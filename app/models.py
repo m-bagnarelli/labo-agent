@@ -1,0 +1,159 @@
+"""SQLAlchemy ORM models — schema per docs/database.md.
+
+Conventions:
+- English table/column names.
+- Status/state columns are plain strings validated against the domain
+  StrEnums (no native PG enums: adding a state must never require a
+  migration).
+- All row timestamps are timezone-aware UTC, set by the database.
+- relationships use lazy="raise" (explicit selectinload only).
+"""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+from app.domain.conversation import ConversationState
+from app.domain.order import OrderStatus
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def _uuid_pk() -> Mapped[uuid.UUID]:
+    return mapped_column(primary_key=True, default=uuid.uuid4)
+
+
+def _created_at() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    slug: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(255))
+    wa_phone_number_id: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = _created_at()
+
+    sedes: Mapped[list["Sede"]] = relationship(back_populates="tenant", lazy="raise")
+
+
+class Sede(Base):
+    __tablename__ = "sedes"
+    __table_args__ = (UniqueConstraint("tenant_id", "slug"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    slug: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(255))
+    labwin_base_url: Mapped[str] = mapped_column(String(512))
+    labwin_bearer_token: Mapped[str | None] = mapped_column(String(255))
+    address: Mapped[str] = mapped_column(String(512), default="")
+    opening_hours: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = _created_at()
+
+    tenant: Mapped[Tenant] = relationship(back_populates="sedes", lazy="raise")
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    __table_args__ = (UniqueConstraint("tenant_id", "wa_phone"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    # Nullable until the patient picks a branch.
+    sede_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sedes.id"))
+    wa_phone: Mapped[str] = mapped_column(String(32))
+    state: Mapped[str] = mapped_column(String(32), default=ConversationState.INICIO.value)
+    context: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class Message(Base):
+    """Append-only message log. Never updated, never deleted (until retention purge)."""
+
+    __tablename__ = "messages"
+    __table_args__ = (Index("ix_messages_conversation_created", "conversation_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"))
+    # UNIQUE dedupes Meta webhook retries; outbound messages get theirs after send.
+    wa_message_id: Mapped[str | None] = mapped_column(String(128), unique=True)
+    direction: Mapped[str] = mapped_column(String(3))  # "in" | "out"
+    type: Mapped[str] = mapped_column(String(32))  # text | image | audio | ...
+    content: Mapped[str | None] = mapped_column(Text)
+    media_ref: Mapped[str | None] = mapped_column(String(512))  # R2 object key (F2)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"))
+    extraction: Mapped[dict | None] = mapped_column(JSONB)  # raw vision output
+    validated_data: Mapped[dict | None] = mapped_column(JSONB)  # post-gates
+    status: Mapped[str] = mapped_column(String(16), default=OrderStatus.EXTRACTED.value)
+    labwin_numero: Mapped[str | None] = mapped_column(String(32))
+    labwin_sucursal: Mapped[str | None] = mapped_column(String(32))
+    # Reserved for F4 (payments) — never populated before then.
+    payment_status: Mapped[str | None] = mapped_column(String(32))
+    invoice_ref: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class LabwinWrite(Base):
+    """Audit of every write request sent (or dry-run logged) to LabWin."""
+
+    __tablename__ = "labwin_writes"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id"))
+    sede_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sedes.id"))
+    endpoint: Mapped[str] = mapped_column(String(255))
+    payload: Mapped[dict] = mapped_column(JSONB)
+    response: Mapped[dict | None] = mapped_column(JSONB)
+    status_code: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))  # success | failed | dry_run
+    created_at: Mapped[datetime] = _created_at()
+
+
+class OutboxItem(Base):
+    """Effect queue. Rows are enqueued in the same transaction as the state
+    change that originates them; consumed with FOR UPDATE SKIP LOCKED."""
+
+    __tablename__ = "outbox"
+    __table_args__ = (Index("ix_outbox_pending", "status", "next_retry_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    type: Mapped[str] = mapped_column(String(32))  # wa_send_text | labwin_create_order | ...
+    payload: Mapped[dict] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | done | failed
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_retry_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created_at()

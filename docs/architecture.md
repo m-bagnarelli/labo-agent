@@ -7,6 +7,8 @@ labo-agent/
 ├── app/
 │   ├── main.py                  # FastAPI app + WhatsApp webhook (verify + receive)
 │   ├── config.py                # Pydantic Settings: env, feature flags, DRY_RUN, tenants/sedes
+│   ├── db.py                    # Async engine + session factory (session_scope)
+│   ├── models.py                # SQLAlchemy ORM models (schema per docs/database.md)
 │   ├── domain/                  # Pure models, no I/O
 │   │   ├── conversation.py      # FSM states and valid transitions
 │   │   ├── order.py             # Medical order: raw extraction vs validated data

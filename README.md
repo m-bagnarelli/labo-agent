@@ -14,13 +14,20 @@ cp .env.example .env          # fill in values
 cp tenants.example.json tenants.json
 ```
 
+Start Postgres (Docker) and apply migrations:
+
+```bash
+docker run -d --name labo-agent-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=labo_agent -p 5432:5432 postgres:16-alpine
+alembic upgrade head
+```
+
 Run the API:
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-Run tests:
+Run tests (DB tests recreate a `labo_agent_test` database in the same Postgres and apply the real migrations):
 
 ```bash
 pytest

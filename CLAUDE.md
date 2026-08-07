@@ -6,8 +6,8 @@ Este archivo es el índice operativo. El detalle vive en `docs/` (ver mapa abajo
 
 ## Estado actual
 
-- **Fase:** F0 — Fundaciones, incremento 1 (scaffold + config) completado.
-- **Próximo:** incremento 2 — esquema de DB + Alembic + repositories.
+- **Fase:** F0 — Fundaciones, incrementos 1 (scaffold + config) y 2 (DB + Alembic + repositories) completados.
+- **Próximo:** incremento 3 — webhook WhatsApp + dedupe + worker de outbox + envío saliente.
 - Seguimiento fino en `docs/roadmap.md`. **Actualizá "Estado actual" y el roadmap al cerrar cada incremento.**
 
 ## Principios no negociables
