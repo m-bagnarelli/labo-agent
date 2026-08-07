@@ -1,0 +1,61 @@
+# Architecture
+
+## Layout
+
+```
+labo-agent/
+├── app/
+│   ├── main.py                  # FastAPI app + WhatsApp webhook (verify + receive)
+│   ├── config.py                # Pydantic Settings: env, feature flags, DRY_RUN, tenants/sedes
+│   ├── domain/                  # Pure models, no I/O
+│   │   ├── conversation.py      # FSM states and valid transitions
+│   │   ├── order.py             # Medical order: raw extraction vs validated data
+│   │   └── tenant.py            # Tenant, Sede
+│   ├── providers/               # One class per external service. All external I/O lives here.
+│   │   ├── llm.py               # LLMProvider: single gateway to the model
+│   │   ├── whatsapp.py          # Cloud API: send text/media, mark read, download media
+│   │   ├── labwin.py            # REST client per sede: get_table, find_patient, create_order
+│   │   └── knowledge.py         # Coverage + studies via Google Drive/Sheets API, in-memory TTL cache
+│   ├── services/                # Use cases. Orchestrate domain + providers + repositories.
+│   │   ├── inbound.py           # Incoming message → dedupe → lock → FSM → reply
+│   │   ├── extraction.py        # Order photo → structured data (vision)
+│   │   ├── coverage.py          # Insurer matching + conditions (deterministic + fuzzy)
+│   │   ├── gates.py             # Pre-write gates (validation against Nomen/ObraSoc)
+│   │   ├── order_intake.py      # Patient confirmation → outbox → POST to LabWin
+│   │   └── handoff.py           # DERIVADO_HUMANO / CONTROLADO_POR_HUMANO / return
+│   ├── repositories/            # Postgres access, one class per aggregate
+│   ├── workers/                 # Outbox consumer, retention purge
+│   └── admin/                   # Endpoints for Retool (list, view, write as human, take/return control)
+├── mock_labwin/                 # FastAPI server mimicking the Biodata API (invented data)
+├── migrations/                  # Alembic
+├── tests/
+└── docs/
+```
+
+Layering rule: `domain` imports nothing from the app; `providers` talk to one external system each; `services` orchestrate and own transactions; the LLM never calls LabWin — the FSM and gates (deterministic code) decide every transition and write.
+
+## Conversation FSM (minimum states)
+
+```
+INICIO → CONSULTA_GENERAL | ESPERANDO_ORDEN → EXTRAYENDO → VERIFICANDO_COBERTURA
+       → PIDIENDO_DATOS → CONFIRMACION_PACIENTE → CARGANDO_LABWIN → CONFIRMADA
+```
+
+Cross-cutting states reachable from anywhere: `DERIVADO_HUMANO` (universal safety net), `CONTROLADO_POR_HUMANO` (operator took over; the LLM stays silent until control is returned). Reserved for F4: `ESPERANDO_PAGO`, `PAGO_CONFIRMADO`.
+
+State lives in `conversations.state` and only there. Valid transitions are encoded in `app/domain/conversation.py`.
+
+## Knowledge bases (Google Drive/Sheets, no DB mirror)
+
+1. **Insurer coverage**: client-maintained sheet (~87 insurers). Columns: name, acronym, attention conditions (pre-formatted for WhatsApp — **quoted verbatim, never regenerated**), requires-authorization, order validity in days, accepts photo order. Name/acronym → `ObraSoc` code mapping resolved once by a cross-reference script in F2.
+2. **Studies/practices**: to be migrated by the client from AsisteClick into a sheet with `{labwin_abbreviation, alternative_names, preanalytic_requirements, required_data}`. Until then: a mock sheet with invented data in the same format.
+
+The knowledge provider queries the Sheets API directly with an in-memory TTL cache (~5 min). If Drive is down and the cache expired → `DERIVADO_HUMANO` for queries depending on that data; never invent coverage.
+
+## Queueing & idempotency
+
+- `outbox` table in Postgres consumed with `FOR UPDATE SKIP LOCKED`; no Redis/broker. Outbox rows are written **in the same transaction** as the state change that originates them.
+- Conversation-level serialization via Postgres advisory locks.
+- Inbound dedupe: `messages.wa_message_id` UNIQUE (Meta retries webhooks).
+- Every LabWin write audited in `labwin_writes`.
+- `DRY_RUN=true` (default outside prod): external writes (LabWin, later payments) are logged, not executed.

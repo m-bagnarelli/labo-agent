@@ -1,0 +1,49 @@
+# Roadmap
+
+Each phase ends with its exit criteria met and **review with Mariano before moving on**. Never start a phase without explicit OK. Within a phase: small, reviewable increments, each reviewed before the next.
+
+Status legend: ☐ pending · ◐ in progress · ☑ done
+
+## ◐ F0 — Foundations
+
+Scaffold per `docs/architecture.md`; Pydantic Settings (tenants/sedes, feature flags, `DRY_RUN`); Postgres + Alembic schema per `docs/database.md`; WhatsApp webhook (verify + receive) answering 200 fast and persisting to `messages` with dedupe; outbox + consumer worker; outbound text via Cloud API; `structlog` + Sentry + Langfuse wired; `mock_labwin` per `docs/labwin-api.md`; local environment documented in README.
+
+**Out of scope:** any business logic, LLM in the flow.
+**Exit criteria:** a WhatsApp message comes in, persists exactly once even if Meta retries, and a fixed reply goes out through the outbox. Dedupe and outbox-cycle tests.
+
+Increments:
+1. ☑ Repo scaffold + config (commit `ae142c3`)
+2. ☐ DB schema + Alembic + repositories
+3. ☐ Webhook + dedupe + outbox worker + outbound send
+4. ☐ mock_labwin + observability wiring + README local env
+
+## ☐ F1 — General queries + handoff net + panel
+
+LLMProvider (Haiku) with institutional system prompt; answers about hours, sedes, addresses and coverage conditions **quoted verbatim** from the coverage sheet; Google Drive/Sheets integration + TTL cache (real coverage sheet, mock studies sheet in final format); FSM with `CONSULTA_GENERAL`, `DERIVADO_HUMANO`, `CONTROLADO_POR_HUMANO`; unsupported message types (audio, sticker, location → friendly reply or handoff); `/admin/*` endpoints + Retool panel: list conversations with state, live history, take control, write as human, return control.
+
+**Exit criteria:** an operator can intercept any conversation from Retool and the LLM goes silent until control returns; no possible input leaves a patient without a reply.
+
+## ☐ F2 — Order interpretation + coverage (read-only)
+
+Image reception (Meta media download → R2); Sonnet vision extraction to structured JSON (`extraction`): patient, document, insurer, credential, doctor, practices; insurer matching against the coverage sheet (normalization + fuzzy; ambiguity → LLM offers candidates, code decides); patient informed of conditions, authorization and validity; real LabWin reads (`GET ObraSoc`, `Nomen`, patient lookup by `TipoDoc`+`HClin`) through the proxy; one-off coverage ↔ `ObraSoc` cross-reference script; gates (`gates.py`) implemented in report-only mode.
+
+**Out of scope:** any LabWin write.
+**Exit criteria:** real order photo → correct extraction JSON on test cases; coverage reported quoting the sheet; gates detect and report inconsistencies (unknown abbreviation, unknown insurer).
+
+## ☐ F3 — Autonomous order creation
+
+Full flow: extraction → gates → ask patient for missing data → sede choice → **summary + patient confirmation** → `POST /Pacientes` (via outbox, audited in `labwin_writes`) → confirmation with protocol number. POST failure handling: no blind retry (verify existence before retrying); any unrecoverable failure → `DERIVADO_HUMANO` with a message to the patient. First against `mock_labwin` and in `DRY_RUN` against prod; the switch to real writes is flipped manually by Mariano.
+
+**Exit criteria:** end-to-end order against the mock with full audit; zero writes without patient confirmation; zero duplicates under simulated webhook and outbox retries.
+
+## ☐ F4 — Invoice & payment link (design only, implementation deferred)
+
+Extension points ready: reserved FSM states (`ESPERANDO_PAGO`, `PAGO_CONFIRMADO`), `orders.payment_status` / `orders.invoice_ref`, generic WhatsApp document sending in the provider. **Do not implement Mercado Pago or invoicing.**
+
+**Exit criteria:** adding payments later requires no schema migration and no changes to the existing FSM — only filling the extension points.
+
+## ☐ F5 — Results over WhatsApp
+
+Results via `/novedades` and/or document lookup; identity validation (document + partial phone match, criterion to close with the client); PDF delivery (`PDFBase64`) only for `Completo` protocols; fan-out across sedes depending on the pending answer in `docs/assumptions.md` #1.
+
+**Exit criteria:** a patient with complete results receives them; a patient without results or with doubtful identity gets a clear message or a handoff.
