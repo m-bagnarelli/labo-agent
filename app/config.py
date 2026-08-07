@@ -1,0 +1,54 @@
+"""Application settings loaded from environment variables (and .env locally).
+
+Secrets never live in code. DRY_RUN defaults to true: external writes
+(LabWin, and later payments) are logged but not executed unless explicitly
+enabled (CLAUDE.md §2.7).
+"""
+
+import json
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.domain.tenant import Tenant
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    environment: str = "local"  # local | staging | production
+    dry_run: bool = True
+
+    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/labo_agent"
+
+    # Meta WhatsApp Business Cloud API
+    wa_verify_token: str = ""  # token echoed back on webhook verification (GET)
+    wa_app_secret: str = ""  # used to validate X-Hub-Signature-256
+    wa_access_token: str = ""
+    wa_phone_number_id: str = ""
+    wa_api_version: str = "v21.0"
+
+    # Observability
+    sentry_dsn: str = ""
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "https://cloud.langfuse.com"
+
+    # Tenant hierarchy config: JSON file with a list of tenants (see tenants.example.json)
+    tenants_config_path: Path = Path("tenants.json")
+
+    # Outbox worker tuning
+    outbox_poll_interval_seconds: float = 1.0
+    outbox_max_attempts: int = 5
+
+    def load_tenants(self) -> list[Tenant]:
+        """Load the tenant/sede hierarchy from the configured JSON file."""
+        raw = json.loads(self.tenants_config_path.read_text(encoding="utf-8"))
+        return [Tenant.model_validate(item) for item in raw]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

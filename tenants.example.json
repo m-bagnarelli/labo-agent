@@ -1,0 +1,17 @@
+[
+  {
+    "id": "galizia",
+    "name": "Laboratorio Galizia",
+    "wa_phone_number_id": "",
+    "sedes": [
+      {
+        "id": "sede-1",
+        "name": "Sede Centro",
+        "labwin_base_url": "http://localhost:8078",
+        "labwin_bearer_token": null,
+        "address": "",
+        "opening_hours": ""
+      }
+    ]
+  }
+]
