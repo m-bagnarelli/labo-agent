@@ -14,10 +14,11 @@ cp .env.example .env          # fill in values
 cp tenants.example.json tenants.json
 ```
 
-Start Postgres (Docker) and apply migrations:
+There is no local database: development and tests use the **Railway staging** Postgres. Set `DATABASE_URL` in `.env` to the staging public URL (Railway dashboard → project `labo-agent` → environment `staging` → Postgres → TCP proxy; scheme must be `postgresql+asyncpg://`). Never point `.env` at the production database.
+
+Apply migrations to staging (usually unnecessary — every Railway deploy runs `alembic upgrade head` as a pre-deploy step):
 
 ```bash
-docker run -d --name labo-agent-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=labo_agent -p 5432:5432 postgres:16-alpine
 alembic upgrade head
 ```
 
@@ -27,10 +28,21 @@ Run the API:
 uvicorn app.main:app --reload
 ```
 
-Run tests (DB tests recreate a `labo_agent_test` database in the same Postgres and apply the real migrations):
+Run tests (DB tests recreate a `labo_agent_test` database on the staging Postgres instance and apply the real migrations; the app's `railway` database is untouched):
 
 ```bash
 pytest
 ```
+
+## Environments (Railway)
+
+Project `labo-agent`; each environment has its own app service and Postgres instance:
+
+| Environment | Service | API | Database access |
+|---|---|---|---|
+| `staging` | `api` | https://api-staging-abb9.up.railway.app | Public TCP proxy (used by local dev/tests) |
+| `production` | `api-production` | https://api-production-production-192d.up.railway.app | Private network only |
+
+Both run with `DRY_RUN=true` until the F3 manual switch. Deploys run `alembic upgrade head` before starting (`pre-deploy command`), start with `uvicorn app.main:app`, health check on `/health`.
 
 Full local environment docs (Postgres, Meta test number, cloudflared, mock LabWin) land at the end of F0.
