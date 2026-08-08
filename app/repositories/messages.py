@@ -69,6 +69,16 @@ class MessageRepository:
             for m in rows
         ]
 
+    async def list_for_conversation(self, conversation_id: uuid.UUID) -> list[Message]:
+        """Full chronological history for the admin panel — every message
+        type, unlike recent_history() which is scoped to the LLM's context."""
+        stmt = (
+            select(Message)
+            .where(Message.conversation_id == conversation_id)
+            .order_by(Message.created_at, Message.id)
+        )
+        return list((await self._session.execute(stmt)).scalars())
+
     async def append_outbound(
         self,
         conversation_id: uuid.UUID,

@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     studies_file_path: Path = Path("data/studies_mock.csv")
     knowledge_cache_ttl_seconds: int = 300
 
+    # /admin/* endpoints consumed by the Retool panel.
+    admin_api_token: str = ""
+
     # Tenant hierarchy config: JSON file with a list of tenants (see tenants.example.json)
     tenants_config_path: Path = Path("tenants.json")
 

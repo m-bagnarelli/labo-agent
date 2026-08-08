@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import BackgroundTasks, FastAPI, Request, Response
 
+from app.admin.router import router as admin_router
 from app.config import Settings, get_settings
 from app.db import create_engine_and_sessionmaker
 from app.observability import configure_observability, get_langfuse
@@ -70,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             knowledge_configured=knowledge is not None,
         )
         app.state.settings = settings
+        app.state.sessionmaker = sessionmaker  # read by app/admin/router.py
         app.state.llm = llm
         app.state.knowledge = knowledge  # None until Google creds + sheet id exist
         app.state.inbound = InboundService(
@@ -98,6 +100,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None if settings.environment == "production" else "/docs",
         lifespan=lifespan,
     )
+
+    app.include_router(admin_router)
 
     @app.get("/health")
     async def health() -> dict[str, str]:
