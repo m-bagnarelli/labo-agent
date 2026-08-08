@@ -15,7 +15,7 @@ Increments:
 1. ☑ Repo scaffold + config (commit `ae142c3`)
 2. ☑ DB schema + Alembic + repositories (FSM domain, 7 tables, migration `231bacd0a443`)
 2b. ☑ Railway provisioning: staging + production envs, Postgres + app service each, pre-deploy migrations, no local DB (ADR 0002)
-3. ☐ Webhook + dedupe + outbox worker + outbound send
+3. ☑ Webhook (verify + signed receive) + inbound pipeline with dedupe + outbox worker + Cloud API text send
 4. ☐ mock_labwin + observability wiring + README local env
 
 ## ☐ F1 — General queries + handoff net + panel

@@ -1,21 +1,92 @@
-"""FastAPI application entry point.
+"""FastAPI application: health check and the WhatsApp webhook.
 
-F0 scope: app factory and health check. The WhatsApp webhook endpoints
-(verify + receive) are added in F0 increment 3.
+The webhook answers 200 as fast as possible and hands processing to a
+background task — Meta retries anything slow or non-200, and retries are only
+harmless because the inbound pipeline dedupes on wa_message_id.
+
+The outbox worker runs as an asyncio task inside this same process (see
+docs/adr/0003-outbox-worker-in-api-process.md).
 """
 
-from fastapi import FastAPI
+import asyncio
+from contextlib import asynccontextmanager
 
-from app.config import get_settings
+import structlog
+from fastapi import BackgroundTasks, FastAPI, Request, Response
+
+from app.config import Settings, get_settings
+from app.db import create_engine_and_sessionmaker
+from app.observability import configure_observability
+from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
+from app.services.inbound import InboundService
+from app.workers.outbox import OutboxWorker
+
+log = structlog.get_logger(__name__)
 
 
-def create_app() -> FastAPI:
-    settings = get_settings()
-    app = FastAPI(title="labo-agent", docs_url=None if settings.environment == "production" else "/docs")
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_observability(settings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        engine, sessionmaker = create_engine_and_sessionmaker(settings.database_url)
+        whatsapp = WhatsAppProvider(
+            access_token=settings.wa_access_token,
+            phone_number_id=settings.wa_phone_number_id,
+            api_version=settings.wa_api_version,
+        )
+        app.state.settings = settings
+        app.state.inbound = InboundService(sessionmaker)
+        worker = OutboxWorker(sessionmaker, settings, whatsapp)
+        worker_task = asyncio.create_task(worker.run_forever())
+        try:
+            yield
+        finally:
+            worker.stop()
+            worker_task.cancel()
+            await asyncio.gather(worker_task, return_exceptions=True)
+            await engine.dispose()
+
+    app = FastAPI(
+        title="labo-agent",
+        docs_url=None if settings.environment == "production" else "/docs",
+        lifespan=lifespan,
+    )
 
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok", "environment": settings.environment}
+
+    @app.get("/webhook/whatsapp")
+    async def verify_webhook(request: Request) -> Response:
+        """Meta's subscription handshake: echo hub.challenge when the token matches."""
+        params = request.query_params
+        if (
+            params.get("hub.mode") == "subscribe"
+            and params.get("hub.verify_token") == settings.wa_verify_token
+            and settings.wa_verify_token
+        ):
+            return Response(content=params.get("hub.challenge", ""), media_type="text/plain")
+        log.warning("webhook.verification_rejected")
+        return Response(status_code=403)
+
+    @app.post("/webhook/whatsapp")
+    async def receive_webhook(request: Request, background: BackgroundTasks) -> Response:
+        raw_body = await request.body()
+        if settings.wa_app_secret and not verify_signature(
+            settings.wa_app_secret, raw_body, request.headers.get("X-Hub-Signature-256")
+        ):
+            log.warning("webhook.bad_signature")
+            return Response(status_code=403)
+
+        payload = await request.json()
+        messages = parse_webhook(payload)
+        for message in messages:
+            background.add_task(app.state.inbound.handle, message)
+        # Always 200, even for status callbacks we ignore: a non-200 makes Meta
+        # retry the whole batch.
+        return Response(status_code=200)
 
     return app
 

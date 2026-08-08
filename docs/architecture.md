@@ -9,6 +9,7 @@ labo-agent/
 │   ├── config.py                # Pydantic Settings: env, feature flags, DRY_RUN, tenants/sedes
 │   ├── db.py                    # Async engine + session factory (session_scope)
 │   ├── models.py                # SQLAlchemy ORM models (schema per docs/database.md)
+│   ├── observability.py         # structlog JSON + Sentry init (Langfuse in F1)
 │   ├── domain/                  # Pure models, no I/O
 │   │   ├── conversation.py      # FSM states and valid transitions
 │   │   ├── order.py             # Medical order: raw extraction vs validated data
@@ -58,6 +59,8 @@ The knowledge provider queries the Sheets API directly with an in-memory TTL cac
 
 - `outbox` table in Postgres consumed with `FOR UPDATE SKIP LOCKED`; no Redis/broker. Outbox rows are written **in the same transaction** as the state change that originates them.
 - Conversation-level serialization via Postgres advisory locks.
-- Inbound dedupe: `messages.wa_message_id` UNIQUE (Meta retries webhooks).
+- Inbound dedupe: `messages.wa_message_id` UNIQUE (Meta retries webhooks). The webhook answers 200 for every well-signed payload — including status callbacks it ignores — because a non-200 makes Meta retry the whole batch; processing happens in a background task.
+- The outbox consumer runs as an asyncio task inside the API process (ADR 0003); `SKIP LOCKED` already makes N consumers safe, so splitting it out later is a deployment change, not a code change.
+- Delivery is **at-least-once**: claim, execute and mark all happen in one transaction, so a crash mid-flight leaves the item pending for retry. Handlers must be safe to re-run or guarded upstream.
 - Every LabWin write audited in `labwin_writes`.
 - `DRY_RUN=true` (default outside prod): external writes (LabWin, later payments) are logged, not executed.
