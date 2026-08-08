@@ -1,0 +1,13 @@
+labwin_abbreviation,alternative_names,preanalytic_requirements,required_data
+GLU,"glucemia, glucosa, azucar en sangre","Ayuno de 8 horas. Podés tomar agua.",peso
+HMG,"hemograma, hemograma completo, analisis de sangre completo","No requiere ayuno.",
+TSH,"tirotrofina, tiroides","No requiere ayuno. Concurrir antes de las 10 hs.",medicación tiroidea actual
+T4L,"tiroxina libre, t4 libre","No requiere ayuno. Concurrir antes de las 10 hs.",medicación tiroidea actual
+COL,"colesterol total, perfil lipidico basico","Ayuno de 12 horas. Podés tomar agua.",
+TGL,"trigliceridos","Ayuno de 12 horas. Sin alcohol 72 hs antes.",
+URO,"orina completa, sedimento urinario","Primera orina de la mañana en frasco estéril. Higiene previa.",
+URC,"urocultivo, cultivo de orina","Primera orina de la mañana en frasco estéril comprado en farmacia. Higiene previa. No estar tomando antibióticos.",antibióticos recientes
+HBA1C,"hemoglobina glicosilada, hba1c","No requiere ayuno.",
+PSA,"antigeno prostatico, antigeno prostatico especifico","Abstinencia sexual de 48 hs. Sin actividad física intensa 48 hs antes.",edad
+FER,"ferritina","Ayuno de 8 horas.",
+VITD,"vitamina d, 25 oh vitamina d","No requiere ayuno.",

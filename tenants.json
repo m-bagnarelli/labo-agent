@@ -5,12 +5,28 @@
     "wa_phone_number_id": "1040333952504598",
     "sedes": [
       {
-        "id": "sede-1",
-        "name": "Sede 1",
+        "id": "sede-centro",
+        "name": "Sede Centro (datos de prueba)",
         "labwin_base_url": "https://labgalizia.ddns.net",
         "labwin_bearer_token": null,
-        "address": "",
-        "opening_hours": ""
+        "address": "Av. Ejemplo 1234, Centro — DATO DE PRUEBA",
+        "opening_hours": "Lunes a viernes de 7:00 a 12:00 — DATO DE PRUEBA"
+      },
+      {
+        "id": "sede-norte",
+        "name": "Sede Norte (datos de prueba)",
+        "labwin_base_url": "https://labgalizia.ddns.net",
+        "labwin_bearer_token": null,
+        "address": "Calle Ficticia 567, Barrio Norte — DATO DE PRUEBA",
+        "opening_hours": "Lunes a viernes de 7:30 a 11:30, sábados de 8:00 a 11:00 — DATO DE PRUEBA"
+      },
+      {
+        "id": "sede-sur",
+        "name": "Sede Sur (datos de prueba)",
+        "labwin_base_url": "https://labgalizia.ddns.net",
+        "labwin_bearer_token": null,
+        "address": "Pasaje de Muestra 890, Zona Sur — DATO DE PRUEBA",
+        "opening_hours": "Lunes a viernes de 7:00 a 10:30 — DATO DE PRUEBA"
       }
     ]
   }

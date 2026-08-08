@@ -1,0 +1,292 @@
+"""KnowledgeProvider: coverage and studies knowledge bases on Google Sheets.
+
+Two client-maintained spreadsheets (docs/architecture.md):
+- Coverage: one row per insurer. The attention-conditions column is curated
+  text pre-formatted for WhatsApp — it is quoted verbatim by the service,
+  never rewritten by the LLM (CLAUDE.md §2.4).
+- Studies: `{labwin_abbreviation, alternative_names, preanalytic_requirements,
+  required_data}`. Mock data in the final format until the client migrates
+  from AsisteClick (assumption #3).
+
+Reads go straight to the Sheets REST API through httpx, authenticated with a
+self-signed service-account JWT (google-auth signs it locally; no token
+exchange, no google-api-python-client). An in-memory TTL cache (~5 min)
+absorbs traffic; when the cache is expired AND Sheets is unreachable the
+provider raises KnowledgeUnavailable — stale coverage data is never served
+and coverage is never invented; the service derives to a human instead.
+"""
+
+import csv
+import time
+import unicodedata
+from pathlib import Path
+
+import httpx
+import structlog
+from pydantic import BaseModel
+
+log = structlog.get_logger(__name__)
+
+SHEETS_BASE_URL = "https://sheets.googleapis.com/v4/spreadsheets"
+SHEETS_AUDIENCE = "https://sheets.googleapis.com/"
+# First visible sheet tab, all reasonable columns.
+DEFAULT_RANGE = "A:Z"
+
+# Tolerant header matching: the client maintains the sheet by hand, so accept
+# the natural Spanish spellings. Keys are canonical field names; values are
+# accepted (normalized) header aliases.
+COVERAGE_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
+    "name": ("nombre", "obra social", "obra social / prepaga", "os"),
+    "acronym": ("sigla", "siglas", "abreviatura"),
+    "conditions_text": ("condiciones", "condiciones de atencion", "condiciones de cobertura"),
+    # "aututorizacion" is a live typo in the client's sheet; tolerate it.
+    "requires_authorization": ("requiere autorizacion", "autorizacion",
+                               "requiere aututorizacion"),
+    "order_validity_days": ("vigencia", "vigencia (dias)", "vigencia orden (dias)",
+                            "validez orden", "vencimiento de la orden en dias"),
+    "accepts_photo_order": ("acepta foto", "acepta orden por foto", "orden por foto",
+                            "acepta la orden por foto"),
+    # Already maintained in the client's sheet; F2's coverage ↔ ObraSoc
+    # cross-reference builds on it (assumption #4).
+    "labwin_code": ("codigo labwin",),
+}
+
+STUDIES_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
+    "labwin_abbreviation": ("labwin_abbreviation", "abreviatura labwin", "codigo labwin"),
+    "alternative_names": ("alternative_names", "nombres alternativos", "sinonimos"),
+    "preanalytic_requirements": ("preanalytic_requirements", "requisitos preanaliticos",
+                                 "preparacion"),
+    "required_data": ("required_data", "datos requeridos"),
+}
+
+_TRUTHY = {"si", "sí", "true", "x", "1", "yes"}
+
+
+class KnowledgeUnavailable(RuntimeError):
+    """Sheets is unreachable and the cache is expired. The caller must not
+    guess: coverage questions get a human handoff."""
+
+
+class CoverageEntry(BaseModel):
+    name: str
+    acronym: str = ""
+    conditions_text: str = ""  # curated, quoted verbatim to the patient
+    requires_authorization: bool = False
+    order_validity_days: int | None = None
+    accepts_photo_order: bool = True
+    labwin_code: str = ""  # LabWin ObraSoc code, used from F2 onward
+
+
+class StudyEntry(BaseModel):
+    labwin_abbreviation: str
+    alternative_names: list[str] = []
+    preanalytic_requirements: str = ""
+    required_data: str = ""
+
+
+def normalize(text: str) -> str:
+    """Accent-insensitive, case-insensitive, trimmed — used for header
+    matching and insurer lookup."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    stripped = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return " ".join(stripped.lower().split())
+
+
+def _parse_bool(raw: str) -> bool:
+    return normalize(raw) in _TRUTHY
+
+
+def _map_headers(header_row: list[str], aliases: dict[str, tuple[str, ...]],
+                 sheet: str) -> dict[str, int]:
+    """Resolve canonical field -> column index. Missing required columns fail
+    loudly at fetch time rather than producing silently empty knowledge."""
+    normalized = [normalize(cell) for cell in header_row]
+    mapping: dict[str, int] = {}
+    for field, names in aliases.items():
+        for candidate in names:
+            if candidate in normalized:
+                mapping[field] = normalized.index(candidate)
+                break
+    missing = set(aliases) - set(mapping)
+    if "name" in missing or "labwin_abbreviation" in missing:
+        raise KnowledgeUnavailable(f"{sheet} sheet is missing its key column: {header_row}")
+    if missing:
+        log.warning("knowledge.columns_missing", sheet=sheet, missing=sorted(missing))
+    return mapping
+
+
+def _cell(row: list[str], index: int | None) -> str:
+    if index is None or index >= len(row):
+        return ""
+    return row[index].strip()
+
+
+class KnowledgeProvider:
+    """Read-only gateway to the coverage and studies sheets with a TTL cache."""
+
+    def __init__(
+        self,
+        service_account_info: dict | None,
+        coverage_sheet_id: str,
+        studies_sheet_id: str,
+        studies_file_path: Path | None = None,
+        ttl_seconds: int = 300,
+        client: httpx.AsyncClient | None = None,
+        token_provider=None,
+        clock=time.monotonic,
+    ):
+        self._info = service_account_info
+        self._coverage_sheet_id = coverage_sheet_id
+        self._studies_sheet_id = studies_sheet_id
+        self._studies_file_path = studies_file_path
+        self._ttl = ttl_seconds
+        self._client = client
+        self._token_provider = token_provider or self._service_account_token
+        self._clock = clock
+        self._credentials = None
+        # sheet key -> (fetched_at, parsed rows)
+        self._cache: dict[str, tuple[float, list]] = {}
+
+    # -- public API ---------------------------------------------------------
+
+    async def list_insurers(self) -> list[str]:
+        """Names of every insurer in the coverage sheet (for the LLM prompt)."""
+        return [entry.name for entry in await self._coverage_entries()]
+
+    async def get_coverage(self, insurer_query: str) -> CoverageEntry | None:
+        """Look up one insurer by name or acronym (normalized exact match).
+        Fuzzy matching arrives in F2; F1 keeps it deterministic."""
+        query = normalize(insurer_query)
+        if not query:
+            return None
+        for entry in await self._coverage_entries():
+            if query == normalize(entry.name) or (entry.acronym and query == normalize(entry.acronym)):
+                return entry
+        return None
+
+    async def get_study(self, name: str) -> StudyEntry | None:
+        """Look up one study by LabWin abbreviation or alternative name."""
+        query = normalize(name)
+        if not query:
+            return None
+        for entry in await self._studies_entries():
+            if query == normalize(entry.labwin_abbreviation):
+                return entry
+            if any(query == normalize(alias) for alias in entry.alternative_names):
+                return entry
+        return None
+
+    # -- fetching & caching -------------------------------------------------
+
+    async def _coverage_entries(self) -> list[CoverageEntry]:
+        return await self._cached("coverage", self._coverage_sheet_id, self._parse_coverage)
+
+    async def _studies_entries(self) -> list[StudyEntry]:
+        # The sheet, once migrated by the client, wins over the local mock CSV.
+        if not self._studies_sheet_id and self._studies_file_path is not None:
+            return self._parse_studies(self._read_local_csv(self._studies_file_path))
+        return await self._cached("studies", self._studies_sheet_id, self._parse_studies)
+
+    @staticmethod
+    def _read_local_csv(path: Path) -> list[list[str]]:
+        try:
+            with path.open(encoding="utf-8", newline="") as handle:
+                return list(csv.reader(handle))
+        except OSError as exc:
+            raise KnowledgeUnavailable(f"studies file unreadable: {exc}") from exc
+
+    async def _cached(self, key: str, sheet_id: str, parse) -> list:
+        cached = self._cache.get(key)
+        if cached is not None and self._clock() - cached[0] < self._ttl:
+            return cached[1]
+        try:
+            rows = await self._fetch_values(sheet_id)
+            entries = parse(rows)
+        except KnowledgeUnavailable:
+            raise
+        except Exception as exc:
+            # Expired-or-empty cache + fetch failure: refuse rather than guess.
+            log.warning("knowledge.fetch_failed", sheet=key, error=str(exc))
+            raise KnowledgeUnavailable(f"could not refresh {key} sheet: {exc}") from exc
+        self._cache[key] = (self._clock(), entries)
+        log.info("knowledge.refreshed", sheet=key, entries=len(entries))
+        return entries
+
+    async def _fetch_values(self, sheet_id: str) -> list[list[str]]:
+        if not sheet_id:
+            raise KnowledgeUnavailable("sheet id not configured")
+        token = self._token_provider()
+        url = f"{SHEETS_BASE_URL}/{sheet_id}/values/{DEFAULT_RANGE}"
+        headers = {"Authorization": f"Bearer {token}"}
+        client = self._client or httpx.AsyncClient(timeout=10.0)
+        try:
+            response = await client.get(url, headers=headers, params={"majorDimension": "ROWS"})
+        finally:
+            if self._client is None:
+                await client.aclose()
+        response.raise_for_status()
+        return response.json().get("values", [])
+
+    def _parse_coverage(self, rows: list[list[str]]) -> list[CoverageEntry]:
+        if not rows:
+            return []
+        columns = _map_headers(rows[0], COVERAGE_HEADER_ALIASES, "coverage")
+        entries = []
+        for row in rows[1:]:
+            name = _cell(row, columns.get("name"))
+            if not name:
+                continue
+            validity_raw = _cell(row, columns.get("order_validity_days"))
+            entries.append(
+                CoverageEntry(
+                    name=name,
+                    acronym=_cell(row, columns.get("acronym")),
+                    conditions_text=_cell(row, columns.get("conditions_text")),
+                    requires_authorization=_parse_bool(
+                        _cell(row, columns.get("requires_authorization"))
+                    ),
+                    order_validity_days=int(validity_raw) if validity_raw.isdigit() else None,
+                    accepts_photo_order=_parse_bool(_cell(row, columns.get("accepts_photo_order"))),
+                    labwin_code=_cell(row, columns.get("labwin_code")),
+                )
+            )
+        return entries
+
+    def _parse_studies(self, rows: list[list[str]]) -> list[StudyEntry]:
+        if not rows:
+            return []
+        columns = _map_headers(rows[0], STUDIES_HEADER_ALIASES, "studies")
+        entries = []
+        for row in rows[1:]:
+            abbreviation = _cell(row, columns.get("labwin_abbreviation"))
+            if not abbreviation:
+                continue
+            aliases_raw = _cell(row, columns.get("alternative_names"))
+            entries.append(
+                StudyEntry(
+                    labwin_abbreviation=abbreviation,
+                    alternative_names=[a.strip() for a in aliases_raw.split(",") if a.strip()],
+                    preanalytic_requirements=_cell(row, columns.get("preanalytic_requirements")),
+                    required_data=_cell(row, columns.get("required_data")),
+                )
+            )
+        return entries
+
+    # -- auth -----------------------------------------------------------------
+
+    def _service_account_token(self) -> str:
+        """Self-signed service-account JWT for the Sheets API. Signed locally
+        by google-auth (no OAuth token exchange round-trip); refreshed when
+        close to expiry."""
+        if self._info is None:
+            raise KnowledgeUnavailable("Google service account not configured")
+        from google.auth import jwt
+
+        if self._credentials is None:
+            self._credentials = jwt.Credentials.from_service_account_info(
+                self._info, audience=SHEETS_AUDIENCE
+            )
+        if not self._credentials.valid:
+            self._credentials.refresh(None)  # local signing, no HTTP
+        token = self._credentials.token
+        return token.decode() if isinstance(token, bytes) else token

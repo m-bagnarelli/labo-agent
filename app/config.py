@@ -9,7 +9,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.domain.tenant import Tenant
@@ -30,11 +30,32 @@ class Settings(BaseSettings):
     wa_phone_number_id: str = ""
     wa_api_version: str = "v21.0"
 
+    # Anthropic (LLM) — Haiku for conversation per the closed stack decision.
+    anthropic_api_key: str = ""
+    llm_model: str = "claude-haiku-4-5"
+    llm_max_tokens: int = 1024
+
     # Observability
     sentry_dsn: str = ""
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""
-    langfuse_host: str = "https://cloud.langfuse.com"
+    # Langfuse docs/CLI call this LANGFUSE_BASE_URL; accept both spellings.
+    langfuse_host: str = Field(
+        default="https://cloud.langfuse.com",
+        validation_alias=AliasChoices("LANGFUSE_HOST", "LANGFUSE_BASE_URL"),
+    )
+
+    # Google Sheets knowledge bases (coverage + studies). The service account
+    # JSON can come inline (Railway-friendly) or as a file path (local dev).
+    google_service_account_json: str = ""
+    google_service_account_json_path: Path | None = None
+    coverage_sheet_id: str = ""
+    # Studies: real sheet still unmigrated (assumption #3). Until it exists,
+    # a local CSV in the final column format serves as the knowledge base;
+    # setting STUDIES_SHEET_ID switches to Sheets with no code change.
+    studies_sheet_id: str = ""
+    studies_file_path: Path = Path("data/studies_mock.csv")
+    knowledge_cache_ttl_seconds: int = 300
 
     # Tenant hierarchy config: JSON file with a list of tenants (see tenants.example.json)
     tenants_config_path: Path = Path("tenants.json")
@@ -42,6 +63,15 @@ class Settings(BaseSettings):
     # Outbox worker tuning
     outbox_poll_interval_seconds: float = 1.0
     outbox_max_attempts: int = 5
+
+    def load_google_service_account_info(self) -> dict | None:
+        """Parsed service-account credentials, or None when not configured.
+        Inline JSON wins over the file path."""
+        if self.google_service_account_json:
+            return json.loads(self.google_service_account_json)
+        if self.google_service_account_json_path:
+            return json.loads(self.google_service_account_json_path.read_text(encoding="utf-8"))
+        return None
 
     def load_tenants(self) -> list[Tenant]:
         """Load the tenant/sede hierarchy from the configured JSON file."""
