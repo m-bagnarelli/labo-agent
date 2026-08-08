@@ -15,8 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import Settings
 from app.providers.whatsapp import WhatsAppError, WhatsAppProvider
 from app.repositories.messages import MessageRepository
-from app.repositories.outbox import OutboxRepository
-from app.services.inbound import OUTBOX_TYPE_SEND_TEXT
+from app.repositories.outbox import OUTBOX_TYPE_SEND_TEXT, OutboxRepository
 
 log = structlog.get_logger(__name__)
 

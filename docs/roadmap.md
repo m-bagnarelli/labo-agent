@@ -18,11 +18,17 @@ Increments:
 3. ☑ Webhook (verify + signed receive) + inbound pipeline with dedupe + outbox worker + Cloud API text send
 4. ☑ mock_labwin (full contract, verified against every PDF example) + README local env + phase closeout. **Langfuse deferred to F1** — no LLM call exists yet, so wiring it here would be an unverifiable client that traces nothing; it belongs with `LLMProvider`.
 
-## ☐ F1 — General queries + handoff net + panel
+## ◐ F1 — General queries + handoff net + panel (started 2026-08-07)
 
 LLMProvider (Haiku) with institutional system prompt **and Langfuse tracing (carried over from F0)**; answers about hours, sedes, addresses and coverage conditions **quoted verbatim** from the coverage sheet; Google Drive/Sheets integration + TTL cache (real coverage sheet, mock studies sheet in final format); FSM with `CONSULTA_GENERAL`, `DERIVADO_HUMANO`, `CONTROLADO_POR_HUMANO`; unsupported message types (audio, sticker, location → friendly reply or handoff); `/admin/*` endpoints + Retool panel: list conversations with state, live history, take control, write as human, return control.
 
 **Exit criteria:** an operator can intercept any conversation from Retool and the LLM goes silent until control returns; no possible input leaves a patient without a reply.
+
+Increments:
+1. ☑ LLMProvider (Haiku, structured output via `messages.parse`) + institutional system prompt + Langfuse tracing with phone-number masking. Live-verified 2026-08-08: 3 real Haiku calls, traces audited in Langfuse via `langfuse-cli` (model, tokens, cost, session_id, tenant tag, masked phone all present). Langfuse skill installed at `.claude/skills/langfuse`.
+2. ☑ KnowledgeProvider (Google Sheets via `google-auth` self-signed JWT + httpx) + in-memory TTL cache (expired cache + Sheets down → `KnowledgeUnavailable`, stale data never served); tolerant Spanish header aliases matched against the real sheet's headers (typo included); normalized insurer/study lookup. Live-verified 2026-08-08 against the real coverage sheet (87 insurers; sheet already carries a partial `Código LabWin` column → assumption #4 note). Studies: local mock CSV `data/studies_mock.csv` in the final format (`STUDIES_SHEET_ID` switches to Sheets, no code change). `tenants.json`: 3 sedes with clearly-marked test data pending real info.
+3. ◐ FSM wired into `InboundService` (two-transaction flow, ADR 0005): CONSULTA_GENERAL loop, verbatim coverage quoting, DERIVADO_HUMANO on any failure or `pedir_humano` intent, silence in human states, takeover race closed by Tx2 re-check, image/audio/sticker fixed replies. `handoff.py` (derive/take/return) ready for the admin increment. 19 integration tests green. Pending: deploy to staging + live WhatsApp verification
+4. ☐ `/admin/*` endpoints (static bearer token) + Retool panel: list, history, take control, write as human, return control
 
 ## ☐ F2 — Order interpretation + coverage (read-only)
 

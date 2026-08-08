@@ -1,6 +1,7 @@
-"""End-to-end F0 pipeline against the real database: an inbound message is
-persisted once (even when Meta retries) and one fixed reply leaves through the
-outbox."""
+"""End-to-end pipeline against the real database: an inbound message is
+persisted once (even when Meta retries) and one reply leaves through the
+outbox. Since F1 the reply comes from a (faked here) LLM instead of a fixed
+placeholder; the mechanics under test (dedupe, outbox cycle) are unchanged."""
 
 import uuid
 
@@ -11,10 +12,24 @@ from app.config import Settings
 from app.domain.tenant import Sede as SedeConfig
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, Message, OutboxItem
+from app.providers.llm import LLMReply
 from app.providers.whatsapp import InboundMessage, WhatsAppError
 from app.repositories.tenants import TenantRepository
-from app.services.inbound import PLACEHOLDER_REPLY, InboundService
+from app.services.inbound import InboundService
 from app.workers.outbox import OutboxWorker
+
+FAKE_REPLY = "¡Hola! Soy la respuesta de prueba del laboratorio."
+
+
+class FakeLLM:
+    """Always proposes the same general-query reply; counts calls."""
+
+    def __init__(self):
+        self.calls = 0
+
+    async def converse(self, system, history, user_message, **kwargs) -> LLMReply:
+        self.calls += 1
+        return LLMReply(intent="consulta_general", reply_text=FAKE_REPLY)
 
 
 class FakeWhatsApp:
@@ -33,7 +48,8 @@ class FakeWhatsApp:
 
 @pytest.fixture
 async def seeded_tenant(db_sessionmaker):
-    """A tenant whose WhatsApp number id we can address in webhook payloads."""
+    """A tenant whose WhatsApp number id we can address in webhook payloads.
+    Yields (tenant_db_id, phone_number_id, config)."""
     phone_number_id = f"PHONE_{uuid.uuid4().hex[:8]}"
     config = TenantConfig(
         id=f"lab-{uuid.uuid4().hex[:8]}",
@@ -45,7 +61,15 @@ async def seeded_tenant(db_sessionmaker):
     )
     async with db_sessionmaker() as session, session.begin():
         tenant = await TenantRepository(session).sync_from_config(config)
-        return tenant.id, phone_number_id
+        return tenant.id, phone_number_id, config
+
+
+def make_service(db_sessionmaker, config: TenantConfig, llm=None) -> InboundService:
+    return InboundService(
+        db_sessionmaker,
+        llm=llm or FakeLLM(),
+        tenants_by_slug={config.id: config},
+    )
 
 
 def _inbound(phone_number_id: str, wa_message_id: str, phone: str) -> InboundMessage:
@@ -67,10 +91,10 @@ async def test_message_from_unknown_number_is_rejected(db_sessionmaker):
 
 
 async def test_inbound_persists_once_and_enqueues_one_reply(db_sessionmaker, seeded_tenant):
-    _, phone_number_id = seeded_tenant
+    _, phone_number_id, config = seeded_tenant
     wa_id = f"wamid.{uuid.uuid4().hex}"
     phone = f"54911{uuid.uuid4().int % 10**8:08d}"
-    service = InboundService(db_sessionmaker)
+    service = make_service(db_sessionmaker, config)
 
     assert await service.handle(_inbound(phone_number_id, wa_id, phone)) is True
     # Meta retries the exact same delivery.
@@ -97,15 +121,15 @@ async def test_inbound_persists_once_and_enqueues_one_reply(db_sessionmaker, see
 
     assert inbound_count == 1  # duplicate webhook did not create a second row
     assert len(queued) == 1  # ...nor a second reply
-    assert queued[0].payload["body"] == PLACEHOLDER_REPLY
+    assert queued[0].payload["body"] == FAKE_REPLY
 
 
 async def test_outbox_worker_sends_reply_and_logs_outbound_message(
     db_sessionmaker, seeded_tenant
 ):
-    _, phone_number_id = seeded_tenant
+    _, phone_number_id, config = seeded_tenant
     phone = f"54911{uuid.uuid4().int % 10**8:08d}"
-    await InboundService(db_sessionmaker).handle(
+    await make_service(db_sessionmaker, config).handle(
         _inbound(phone_number_id, f"wamid.{uuid.uuid4().hex}", phone)
     )
 
@@ -115,7 +139,7 @@ async def test_outbox_worker_sends_reply_and_logs_outbound_message(
     # assertions below count only what was sent to this conversation's phone.
     await worker.run_once(batch_size=100)
 
-    assert [s for s in whatsapp.sent if s[0] == phone] == [(phone, PLACEHOLDER_REPLY)]
+    assert [s for s in whatsapp.sent if s[0] == phone] == [(phone, FAKE_REPLY)]
 
     async with db_sessionmaker() as session:
         conversation_id = await session.scalar(
@@ -140,7 +164,7 @@ async def test_outbox_worker_sends_reply_and_logs_outbound_message(
         )
 
     assert len(outbound) == 1
-    assert outbound[0].content == PLACEHOLDER_REPLY
+    assert outbound[0].content == FAKE_REPLY
     assert pending == 0
 
     # Re-running the worker must not send this reply twice.
@@ -149,9 +173,9 @@ async def test_outbox_worker_sends_reply_and_logs_outbound_message(
 
 
 async def test_permanent_send_failure_dead_letters_without_retry(db_sessionmaker, seeded_tenant):
-    _, phone_number_id = seeded_tenant
+    _, phone_number_id, config = seeded_tenant
     phone = f"54911{uuid.uuid4().int % 10**8:08d}"
-    await InboundService(db_sessionmaker).handle(
+    await make_service(db_sessionmaker, config).handle(
         _inbound(phone_number_id, f"wamid.{uuid.uuid4().hex}", phone)
     )
 
@@ -176,9 +200,9 @@ async def test_permanent_send_failure_dead_letters_without_retry(db_sessionmaker
 
 
 async def test_transient_send_failure_is_retried(db_sessionmaker, seeded_tenant):
-    _, phone_number_id = seeded_tenant
+    _, phone_number_id, config = seeded_tenant
     phone = f"54911{uuid.uuid4().int % 10**8:08d}"
-    await InboundService(db_sessionmaker).handle(
+    await make_service(db_sessionmaker, config).handle(
         _inbound(phone_number_id, f"wamid.{uuid.uuid4().hex}", phone)
     )
 

@@ -2,6 +2,7 @@
 
 import uuid
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,6 +39,35 @@ class MessageRepository:
         )
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def recent_history(
+        self,
+        conversation_id: uuid.UUID,
+        limit: int = 20,
+        exclude_message_id: uuid.UUID | None = None,
+    ) -> list[dict]:
+        """Last `limit` text messages in chronological order, shaped for the
+        LLM: [{"role": "user"|"assistant", "content": str}]. The message being
+        processed right now is excluded (the provider appends it itself).
+        Served by ix_messages_conversation_created."""
+        stmt = (
+            select(Message)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.type == "text",
+                Message.content.is_not(None),
+            )
+            .order_by(Message.created_at.desc(), Message.id.desc())
+            .limit(limit)
+        )
+        if exclude_message_id is not None:
+            stmt = stmt.where(Message.id != exclude_message_id)
+        rows = list((await self._session.execute(stmt)).scalars())
+        rows.reverse()
+        return [
+            {"role": "user" if m.direction == "in" else "assistant", "content": m.content}
+            for m in rows
+        ]
 
     async def append_outbound(
         self,

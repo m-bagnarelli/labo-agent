@@ -9,7 +9,7 @@ Este archivo es el índice operativo. El detalle vive en `docs/` (ver mapa abajo
 - **Fase: F0 cerrada (2026-08-08).** Resumen completo en `docs/phases/F0.md`. Criterio de salida verificado con tráfico real de Meta: mensaje de WhatsApp → respuesta automática en el mismo segundo, end to end contra staging.
 - **Infra:** Railway aprovisionado (proyecto `labo-agent`, environments `staging` y `production`, Postgres + app por environment, migraciones como pre-deploy). **Sin base de datos local**: dev y tests usan el Postgres de staging (ADR 0002). URLs y setup de Meta en `README.md`.
 - **`mock_labwin` listo**: implementa el contrato completo del PDF de Biodata; es contra esto que se construye F2/F3 hasta que el proxy del laboratorio esté disponible.
-- **Próximo: F1** — LLMProvider (Haiku) + Langfuse (diferido de F0), knowledge provider sobre Drive/Sheets con cache TTL, estados `CONSULTA_GENERAL`/`DERIVADO_HUMANO`/`CONTROLADO_POR_HUMANO` en el servicio, y endpoints `/admin/*` + panel Retool. **Requiere OK explícito de Mariano antes de arrancar.**
+- **En curso: F1 (OK de Mariano 2026-08-07).** Incremento 1 cerrado 2026-08-08: LLMProvider (Haiku) + prompt institucional + Langfuse con masking, verificado en vivo y traces auditados con `langfuse-cli`. Siguen: knowledge provider (Sheets + cache TTL), FSM en el servicio, `/admin/*` + Retool. Decisiones de diseño de F1 en `docs/roadmap.md` y el plan aprobado.
 - Seguimiento fino en `docs/roadmap.md`. **Actualizá "Estado actual" y el roadmap al cerrar cada incremento.**
 
 ## Principios no negociables

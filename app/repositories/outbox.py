@@ -12,6 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import OutboxItem
 
+# Queue vocabulary lives next to the queue: enqueuers (inbound, handoff, admin)
+# and the worker all import it from here.
+OUTBOX_TYPE_SEND_TEXT = "wa_send_text"
+
 
 class OutboxRepository:
     def __init__(self, session: AsyncSession):
