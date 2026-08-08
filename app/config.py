@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     llm_model: str = "claude-haiku-4-5"
     llm_max_tokens: int = 1024
+    # A degenerate generation can otherwise burn the SDK's 10-minute default
+    # while a patient waits; one retry fits inside a sane WhatsApp latency.
+    llm_timeout_seconds: float = 25.0
 
     # Observability
     sentry_dsn: str = ""

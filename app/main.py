@@ -42,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             api_key=settings.anthropic_api_key,
             model=settings.llm_model,
             max_tokens=settings.llm_max_tokens,
+            timeout_seconds=settings.llm_timeout_seconds,
             langfuse=get_langfuse(),
         )
         google_info = settings.load_google_service_account_info()
