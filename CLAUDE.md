@@ -8,7 +8,8 @@ Este archivo es el índice operativo. El detalle vive en `docs/` (ver mapa abajo
 
 - **Fase:** F0 — Fundaciones, incrementos 1 (scaffold + config), 2 (DB + Alembic + repositories) y 3 (webhook + pipeline entrante + worker de outbox) completados.
 - **Infra:** Railway aprovisionado (proyecto `labo-agent`, environments `staging` y `production`, Postgres + app por environment, migraciones como pre-deploy). **Sin base de datos local**: dev y tests usan el Postgres de staging (ADR 0002). URLs en `README.md`.
-- **Próximo:** incremento 4 — `mock_labwin` + cableado de Langfuse + README de entorno local (número de test de Meta, cloudflared) + cierre de F0.
+- **Verificado en vivo (2026-08-08):** mensaje real de WhatsApp al número de prueba de Meta → respuesta automática en el mismo segundo, end to end contra staging. Criterio de salida de F0 cumplido.
+- **Próximo:** incremento 4 — `mock_labwin` + cableado de Langfuse + README de entorno local + cierre de F0.
 - Seguimiento fino en `docs/roadmap.md`. **Actualizá "Estado actual" y el roadmap al cerrar cada incremento.**
 
 ## Principios no negociables

@@ -9,7 +9,7 @@ Status legend: ☐ pending · ◐ in progress · ☑ done
 Scaffold per `docs/architecture.md`; Pydantic Settings (tenants/sedes, feature flags, `DRY_RUN`); Postgres + Alembic schema per `docs/database.md`; WhatsApp webhook (verify + receive) answering 200 fast and persisting to `messages` with dedupe; outbox + consumer worker; outbound text via Cloud API; `structlog` + Sentry + Langfuse wired; `mock_labwin` per `docs/labwin-api.md`; local environment documented in README.
 
 **Out of scope:** any business logic, LLM in the flow.
-**Exit criteria:** a WhatsApp message comes in, persists exactly once even if Meta retries, and a fixed reply goes out through the outbox. Dedupe and outbox-cycle tests.
+**Exit criteria:** a WhatsApp message comes in, persists exactly once even if Meta retries, and a fixed reply goes out through the outbox. Dedupe and outbox-cycle tests. — ☑ **met with live traffic on 2026-08-08**: a real message to the Meta test number was answered autonomously within the same second (staging, end to end).
 
 Increments:
 1. ☑ Repo scaffold + config (commit `ae142c3`)
