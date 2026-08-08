@@ -48,7 +48,7 @@ Both run with `DRY_RUN=true` until the F3 manual switch. Deploys run `alembic up
 ## WhatsApp webhook
 
 - `GET /webhook/whatsapp` — Meta's subscription handshake; echoes `hub.challenge` when `hub.verify_token` matches `WA_VERIFY_TOKEN`.
-- `POST /webhook/whatsapp` — validates `X-Hub-Signature-256` against `WA_APP_SECRET`, answers 200 immediately and processes in the background. Inbound messages are deduped by `wa_message_id`, so Meta's retries are harmless.
+- `POST /webhook/whatsapp` — validates `X-Hub-Signature-256` against `WA_APP_SECRET`, answers 200 immediately and processes in the background. Inbound messages are deduped by `wa_message_id`, so Meta's retries are harmless. Outside `ENVIRONMENT=local` a missing `WA_APP_SECRET` makes the endpoint reject everything (a public URL with no signing secret would accept forged payloads).
 
 Register the staging URL `https://api-staging-abb9.up.railway.app/webhook/whatsapp` in the Meta app. To point Meta at your laptop instead, expose it with a tunnel:
 

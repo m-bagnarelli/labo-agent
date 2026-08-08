@@ -74,7 +74,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/webhook/whatsapp")
     async def receive_webhook(request: Request, background: BackgroundTasks) -> Response:
         raw_body = await request.body()
-        if settings.wa_app_secret and not verify_signature(
+        if not settings.wa_app_secret:
+            # Deployed webhooks are publicly reachable: without a secret we
+            # cannot tell Meta's traffic from anyone else's. Only local
+            # development is allowed to skip the check.
+            if settings.environment != "local":
+                log.error("webhook.rejected_missing_app_secret")
+                return Response(status_code=403)
+            log.warning("webhook.signature_check_skipped")
+        elif not verify_signature(
             settings.wa_app_secret, raw_body, request.headers.get("X-Hub-Signature-256")
         ):
             log.warning("webhook.bad_signature")

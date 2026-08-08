@@ -133,6 +133,31 @@ def test_status_callbacks_are_ignored_but_answered_200():
     assert handled == []
 
 
+def test_deployed_webhook_refuses_to_run_without_app_secret():
+    """A public URL with no signing secret would accept forged payloads."""
+    settings = Settings(_env_file=None, environment="staging", wa_app_secret="", sentry_dsn="")
+    client = TestClient(create_app(settings))
+    response = client.post("/webhook/whatsapp", json=TEXT_PAYLOAD)
+    assert response.status_code == 403
+
+
+def test_local_development_may_skip_signature_check():
+    settings = Settings(_env_file=None, environment="local", wa_app_secret="", sentry_dsn="")
+    app = create_app(settings)
+    handled = []
+
+    class FakeInbound:
+        async def handle(self, message):
+            handled.append(message)
+
+    with TestClient(app) as client:
+        app.state.inbound = FakeInbound()
+        response = client.post("/webhook/whatsapp", json=TEXT_PAYLOAD)
+
+    assert response.status_code == 200
+    assert len(handled) == 1
+
+
 def test_verify_signature_helper():
     body = b'{"a":1}'
     digest = hmac.new(APP_SECRET.encode(), body, hashlib.sha256).hexdigest()
