@@ -54,6 +54,7 @@ class MessageOut(BaseModel):
     direction: str
     type: str
     content: str | None
+    source: str | None = None  # "agent" | "human" for outbound; None for inbound
     created_at: datetime
 
 
@@ -101,7 +102,8 @@ async def get_conversation_messages(conversation_id: uuid.UUID, request: Request
         messages = await MessageRepository(session).list_for_conversation(conversation_id)
     return [
         MessageOut(
-            id=m.id, direction=m.direction, type=m.type, content=m.content, created_at=m.created_at
+            id=m.id, direction=m.direction, type=m.type, content=m.content,
+            source=m.source, created_at=m.created_at,
         )
         for m in messages
     ]
@@ -149,7 +151,7 @@ async def write_as_human(
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
         conversation = await _get_conversation_or_404(session, conversation_id)
-        await enqueue_reply(session, conversation, body.body)
+        await enqueue_reply(session, conversation, body.body, source="human")
         state = conversation.state
     log.info("admin.message_written", conversation_id=str(conversation_id))
     return ConversationStateOut(id=conversation_id, state=state)

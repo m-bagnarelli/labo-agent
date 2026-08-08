@@ -91,4 +91,6 @@ class OutboxWorker:
             type="text",
             content=payload["body"],
             wa_message_id=wa_message_id or None,
+            # Old pending items predate the source field: all of them were agent writes.
+            source=payload.get("source", "agent"),
         )

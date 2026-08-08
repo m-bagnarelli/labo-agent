@@ -160,6 +160,9 @@ async def test_get_messages_returns_full_history_and_404_for_unknown(db_sessionm
     assert ok.status_code == 200
     contents = [(m["direction"], m["content"]) for m in ok.json()]
     assert contents == [("in", "primera"), ("out", "respuesta")]
+    sources = [(m["direction"], m["source"]) for m in ok.json()]
+    # Inbound has no writer; outbound defaults to the agent.
+    assert sources == [("in", None), ("out", "agent")]
     assert missing.status_code == 404
 
 
@@ -244,6 +247,7 @@ async def test_write_as_human_enqueues_outbox_item(db_sessionmaker, seeded):
         "conversation_id": str(conversation_id),
         "to": phone,
         "body": "Hola, te escribe Mariano del laboratorio",
+        "source": "human",
     }
 
 

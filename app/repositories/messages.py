@@ -86,6 +86,7 @@ class MessageRepository:
         content: str | None,
         wa_message_id: str | None = None,
         media_ref: str | None = None,
+        source: str | None = "agent",
     ) -> Message:
         message = Message(
             conversation_id=conversation_id,
@@ -94,6 +95,7 @@ class MessageRepository:
             type=type,
             content=content,
             media_ref=media_ref,
+            source=source,
         )
         self._session.add(message)
         await self._session.flush()

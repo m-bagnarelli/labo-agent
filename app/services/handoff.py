@@ -28,14 +28,19 @@ class InvalidTransition(RuntimeError):
     """The requested state change is not allowed by the FSM."""
 
 
-async def enqueue_reply(session: AsyncSession, conversation: Conversation, body: str) -> None:
-    """Queue one outbound text for this conversation in the caller's tx."""
+async def enqueue_reply(
+    session: AsyncSession, conversation: Conversation, body: str, source: str = "agent"
+) -> None:
+    """Queue one outbound text for this conversation in the caller's tx.
+    `source` records who wrote it — "agent" (default) or "human" — so the
+    operator panel can tell the agent's replies apart from the operator's."""
     await OutboxRepository(session).enqueue(
         OUTBOX_TYPE_SEND_TEXT,
         {
             "conversation_id": str(conversation.id),
             "to": conversation.wa_phone,
             "body": body,
+            "source": source,
         },
     )
 

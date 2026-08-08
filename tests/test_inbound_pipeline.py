@@ -165,6 +165,7 @@ async def test_outbox_worker_sends_reply_and_logs_outbound_message(
 
     assert len(outbound) == 1
     assert outbound[0].content == FAKE_REPLY
+    assert outbound[0].source == "agent"  # written by the agent, propagated via payload
     assert pending == 0
 
     # Re-running the worker must not send this reply twice.

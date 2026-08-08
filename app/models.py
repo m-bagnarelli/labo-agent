@@ -101,6 +101,9 @@ class Message(Base):
     direction: Mapped[str] = mapped_column(String(3))  # "in" | "out"
     type: Mapped[str] = mapped_column(String(32))  # text | image | audio | ...
     content: Mapped[str | None] = mapped_column(Text)
+    # Who wrote an outbound message: "agent" | "human" (NULL for inbound). Lets
+    # the operator panel tell the agent's replies apart from the operator's.
+    source: Mapped[str | None] = mapped_column(String(16))
     media_ref: Mapped[str | None] = mapped_column(String(512))  # R2 object key (F2)
     created_at: Mapped[datetime] = _created_at()
 

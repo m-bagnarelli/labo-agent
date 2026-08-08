@@ -68,6 +68,17 @@ Both run with `DRY_RUN=true` until the manual switch in F3. Deploys run `alembic
 
 Secrets live in Railway variables, never in the repo. `.env` is gitignored; `.env.example` is the template.
 
+## Operator panel (Retool)
+
+The supervision panel is a Retool app consuming the `/admin/*` endpoints:
+
+- **URL:** https://labagent--panel-conversaciones.retool.app (sign in with the Retool account)
+- **Backend:** `app/admin/router.py` — conversation list (filter by state), full history (with `source`: agent vs operator), take/return control, write as human.
+- **Auth:** `ADMIN_API_TOKEN` (static bearer token). Set in staging; **not yet set in production** — the panel is a staging tool until F1 reaches production.
+- The panel polls the list every 5s and the open thread every 3s, and fires browser notifications when a conversation lands in `DERIVADO_HUMANO` (permission is requested on first use).
+
+The token currently lives hardcoded in the Retool app's backend functions (the REST resource's default headers don't persist through the MCP); moving it to a Retool configuration variable is a pending cleanup.
+
 ## WhatsApp (Meta Cloud API)
 
 Endpoints:
