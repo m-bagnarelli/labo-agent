@@ -66,6 +66,22 @@ class WhatsAppError(RuntimeError):
         self.retryable = retryable
 
 
+def to_sendable_phone(wa_id: str) -> str:
+    """Convert a WhatsApp id into the number Meta accepts as a send recipient.
+
+    Argentine mobile WhatsApp ids carry a `9` between the country code and the
+    area code that is not part of the dialable number: an inbound message from
+    +54 11 3079-9821 arrives as `5491130799821`, and sending back to that exact
+    string is rejected. Meta expects `541130799821`.
+
+    The id is still what identifies the person, so conversations keep storing
+    the original; only the outbound recipient is normalized.
+    """
+    if wa_id.startswith("549") and len(wa_id) == 13 and wa_id.isdigit():
+        return "54" + wa_id[3:]
+    return wa_id
+
+
 def verify_signature(app_secret: str, raw_body: bytes, header_value: str | None) -> bool:
     """Validate Meta's X-Hub-Signature-256 header against the raw request body."""
     if not header_value or not header_value.startswith("sha256="):
@@ -115,19 +131,21 @@ class WhatsAppProvider:
         return response.json()
 
     async def send_text(self, to: str, body: str) -> str:
-        """Send a plain text message. Returns the WhatsApp message id."""
+        """Send a plain text message. `to` is the WhatsApp id as received;
+        it is normalized for Meta. Returns the WhatsApp message id."""
+        recipient = to_sendable_phone(to)
         data = await self._post(
             f"{self._phone_number_id}/messages",
             {
                 "messaging_product": "whatsapp",
                 "recipient_type": "individual",
-                "to": to,
+                "to": recipient,
                 "type": "text",
                 "text": {"preview_url": False, "body": body},
             },
         )
         wa_message_id = data.get("messages", [{}])[0].get("id", "")
-        log.info("whatsapp.sent", to=to, wa_message_id=wa_message_id)
+        log.info("whatsapp.sent", to=recipient, wa_message_id=wa_message_id)
         return wa_message_id
 
     async def mark_read(self, wa_message_id: str) -> None:

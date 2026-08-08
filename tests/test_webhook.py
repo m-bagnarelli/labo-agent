@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
-from app.providers.whatsapp import parse_webhook, verify_signature
+from app.providers.whatsapp import parse_webhook, to_sendable_phone, verify_signature
 
 APP_SECRET = "test-app-secret"
 VERIFY_TOKEN = "test-verify-token"
@@ -156,6 +156,20 @@ def test_local_development_may_skip_signature_check():
 
     assert response.status_code == 200
     assert len(handled) == 1
+
+
+def test_argentine_wa_id_drops_the_nine_when_sending():
+    """Meta rejects sends addressed to the raw Argentine WhatsApp id."""
+    assert to_sendable_phone("5491130799821") == "541130799821"
+    assert to_sendable_phone("5491155551234") == "541155551234"
+
+
+def test_other_numbers_are_sent_unchanged():
+    assert to_sendable_phone("541130799821") == "541130799821"  # already normalized
+    assert to_sendable_phone("5511987654321") == "5511987654321"  # Brazil, also 13 digits
+    assert to_sendable_phone("14155552671") == "14155552671"  # US
+    assert to_sendable_phone("549113079982") == "549113079982"  # 12 digits: not the AR pattern
+    assert to_sendable_phone("") == ""
 
 
 def test_verify_signature_helper():
