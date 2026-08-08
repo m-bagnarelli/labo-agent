@@ -1,0 +1,17 @@
+[
+  {
+    "id": "galizia",
+    "name": "Laboratorio Galizia",
+    "wa_phone_number_id": "1040333952504598",
+    "sedes": [
+      {
+        "id": "sede-1",
+        "name": "Sede 1",
+        "labwin_base_url": "https://labgalizia.ddns.net",
+        "labwin_bearer_token": null,
+        "address": "",
+        "opening_hours": ""
+      }
+    ]
+  }
+]

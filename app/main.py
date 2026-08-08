@@ -36,6 +36,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             phone_number_id=settings.wa_phone_number_id,
             api_version=settings.wa_api_version,
         )
+        # Surfaced at boot rather than at first send: a missing token otherwise
+        # only shows up as failed outbox items minutes later.
+        log.info(
+            "startup",
+            environment=settings.environment,
+            dry_run=settings.dry_run,
+            whatsapp_token_configured=bool(settings.wa_access_token),
+            whatsapp_phone_number_id=settings.wa_phone_number_id or None,
+            app_secret_configured=bool(settings.wa_app_secret),
+        )
         app.state.settings = settings
         app.state.inbound = InboundService(sessionmaker)
         worker = OutboxWorker(sessionmaker, settings, whatsapp)
