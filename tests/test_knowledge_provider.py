@@ -179,3 +179,51 @@ async def test_studies_from_local_csv_when_no_sheet_configured():
 def test_normalize_strips_accents_case_and_spaces():
     assert normalize("  Swiss  MÉDICAL ") == "swiss medical"
     assert normalize("Sí") == "si"
+
+
+# -- tolerant coverage lookup (ADR 0008) ---------------------------------------
+
+# Reproduces the real sheet's PAMI row (2026-08-08): the curated name is longer
+# than what patients type, so "PAMI" must still resolve to it.
+PAMI_LIKE_VALUES = [
+    COVERAGE_VALUES[0],
+    ["", "2729", "", "PAMI UGL X - XXXVII", "PAMI UGL X - XXXVII",
+     "Cobertura completa. Orden electronica.", "NO", "150", "NO"],
+]
+
+# Two entries sharing a prefix: a short query must stay unresolved rather than
+# guessing which plan the patient meant.
+SCIS_LIKE_VALUES = [
+    COVERAGE_VALUES[0],
+    ["", "1", "", "SCIS S.A - PLANES SC 500", "SCIS CONURBANO", "c1", "SI", "30", "SI"],
+    ["", "2", "", "SCIS S.A - PLANES SC 600", "SCIS CONURBANO", "c2", "SI", "30", "SI"],
+]
+
+
+def values_handler(coverage_values, studies_values):
+    def handler(request: httpx.Request) -> httpx.Response:
+        sheet = "coverage" if "cov-sheet" in str(request.url) else "studies"
+        values = coverage_values if sheet == "coverage" else studies_values
+        return httpx.Response(200, json={"values": values})
+
+    return handler
+
+
+async def test_tolerant_lookup_resolves_short_name_to_curated_entry():
+    provider = make_provider(values_handler(PAMI_LIKE_VALUES, STUDIES_VALUES))
+
+    entry = await provider.get_coverage("PAMI")
+    assert entry is not None
+    assert entry.name == "PAMI UGL X - XXXVII"
+    assert "Cobertura completa" in entry.conditions_text
+
+    # Exact match still wins; an unknown short query still fails.
+    assert await provider.get_coverage("pami ugl x - xxxvii") is entry
+    assert await provider.get_coverage("ZZ") is None
+    assert await provider.get_coverage("") is None
+
+
+async def test_tolerant_lookup_ambiguous_prefix_returns_none():
+    provider = make_provider(values_handler(SCIS_LIKE_VALUES, STUDIES_VALUES))
+    # "scis" is a prefix of both names: ambiguous → None, never a guess.
+    assert await provider.get_coverage("SCIS") is None

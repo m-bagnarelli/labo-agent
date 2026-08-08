@@ -38,6 +38,7 @@ from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.tenants import TenantRepository
 from app.services.handoff import derive_to_human, enqueue_reply
+from app.services.security import SECURITY_REPLY, detect_injection
 
 log = structlog.get_logger(__name__)
 
@@ -177,6 +178,14 @@ class InboundService:
             return _Decision(reply_body=IMAGE_REPLY)
         if message.type != "text" or not message.text:
             return _Decision(reply_body=UNSUPPORTED_REPLY)
+        injected = detect_injection(message.text)
+        if injected:
+            # Prompt-injection attempt: answer a fixed refusal without ever
+            # calling the LLM, and never escalate (ADR 0008). The model cannot
+            # reach patient data anyway; the refusal keeps the reply
+            # deterministic and the attacker unconfirmed.
+            log.warning("security.injection_detected", category=injected)
+            return _Decision(reply_body=SECURITY_REPLY)
         if state not in LLM_STATES:
             # Mid-order states (F2/F3) don't exist yet; be safe, hand off.
             return _Decision(reply_body=None, derive=True, reason=f"unexpected state {state}")

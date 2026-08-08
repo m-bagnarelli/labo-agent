@@ -154,14 +154,33 @@ class KnowledgeProvider:
         return [entry.name for entry in await self._coverage_entries()]
 
     async def get_coverage(self, insurer_query: str) -> CoverageEntry | None:
-        """Look up one insurer by name or acronym (normalized exact match).
-        Fuzzy matching arrives in F2; F1 keeps it deterministic."""
+        """Look up one insurer by name or acronym.
+
+        Exact normalized match first (unchanged behavior). When that fails, a
+        tolerant prefix match lets a common short name ("PAMI") resolve to a
+        longer curated entry ("PAMI UGL X - XXXVII") so its verbatim coverage
+        conditions still get attached. The tolerant branch is only honored when
+        it is unambiguous: more than one entry sharing the prefix returns None
+        rather than guessing (ADR 0008)."""
         query = normalize(insurer_query)
         if not query:
             return None
-        for entry in await self._coverage_entries():
-            if query == normalize(entry.name) or (entry.acronym and query == normalize(entry.acronym)):
+        entries = await self._coverage_entries()
+        for entry in entries:
+            if query == normalize(entry.name) or (
+                entry.acronym and query == normalize(entry.acronym)
+            ):
                 return entry
+        if len(query) < 3:
+            return None
+        candidates = [
+            entry
+            for entry in entries
+            if normalize(entry.name).startswith(query)
+            or (entry.acronym and normalize(entry.acronym).startswith(query))
+        ]
+        if len(candidates) == 1:
+            return candidates[0]
         return None
 
     async def get_study(self, name: str) -> StudyEntry | None:
