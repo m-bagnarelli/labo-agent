@@ -6,10 +6,10 @@ Este archivo es el índice operativo. El detalle vive en `docs/` (ver mapa abajo
 
 ## Estado actual
 
-- **Fase:** F0 — Fundaciones, incrementos 1 (scaffold + config), 2 (DB + Alembic + repositories) y 3 (webhook + pipeline entrante + worker de outbox) completados.
-- **Infra:** Railway aprovisionado (proyecto `labo-agent`, environments `staging` y `production`, Postgres + app por environment, migraciones como pre-deploy). **Sin base de datos local**: dev y tests usan el Postgres de staging (ADR 0002). URLs en `README.md`.
-- **Verificado en vivo (2026-08-08):** mensaje real de WhatsApp al número de prueba de Meta → respuesta automática en el mismo segundo, end to end contra staging. Criterio de salida de F0 cumplido.
-- **Próximo:** incremento 4 — `mock_labwin` + cableado de Langfuse + README de entorno local + cierre de F0.
+- **Fase: F0 cerrada (2026-08-08).** Resumen completo en `docs/phases/F0.md`. Criterio de salida verificado con tráfico real de Meta: mensaje de WhatsApp → respuesta automática en el mismo segundo, end to end contra staging.
+- **Infra:** Railway aprovisionado (proyecto `labo-agent`, environments `staging` y `production`, Postgres + app por environment, migraciones como pre-deploy). **Sin base de datos local**: dev y tests usan el Postgres de staging (ADR 0002). URLs y setup de Meta en `README.md`.
+- **`mock_labwin` listo**: implementa el contrato completo del PDF de Biodata; es contra esto que se construye F2/F3 hasta que el proxy del laboratorio esté disponible.
+- **Próximo: F1** — LLMProvider (Haiku) + Langfuse (diferido de F0), knowledge provider sobre Drive/Sheets con cache TTL, estados `CONSULTA_GENERAL`/`DERIVADO_HUMANO`/`CONTROLADO_POR_HUMANO` en el servicio, y endpoints `/admin/*` + panel Retool. **Requiere OK explícito de Mariano antes de arrancar.**
 - Seguimiento fino en `docs/roadmap.md`. **Actualizá "Estado actual" y el roadmap al cerrar cada incremento.**
 
 ## Principios no negociables

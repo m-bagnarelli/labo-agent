@@ -4,7 +4,7 @@ Each phase ends with its exit criteria met and **review with Mariano before movi
 
 Status legend: ☐ pending · ◐ in progress · ☑ done
 
-## ◐ F0 — Foundations
+## ☑ F0 — Foundations (closed 2026-08-08 — see `docs/phases/F0.md`)
 
 Scaffold per `docs/architecture.md`; Pydantic Settings (tenants/sedes, feature flags, `DRY_RUN`); Postgres + Alembic schema per `docs/database.md`; WhatsApp webhook (verify + receive) answering 200 fast and persisting to `messages` with dedupe; outbox + consumer worker; outbound text via Cloud API; `structlog` + Sentry + Langfuse wired; `mock_labwin` per `docs/labwin-api.md`; local environment documented in README.
 
@@ -16,11 +16,11 @@ Increments:
 2. ☑ DB schema + Alembic + repositories (FSM domain, 7 tables, migration `231bacd0a443`)
 2b. ☑ Railway provisioning: staging + production envs, Postgres + app service each, pre-deploy migrations, no local DB (ADR 0002)
 3. ☑ Webhook (verify + signed receive) + inbound pipeline with dedupe + outbox worker + Cloud API text send
-4. ☐ mock_labwin + observability wiring + README local env
+4. ☑ mock_labwin (full contract, verified against every PDF example) + README local env + phase closeout. **Langfuse deferred to F1** — no LLM call exists yet, so wiring it here would be an unverifiable client that traces nothing; it belongs with `LLMProvider`.
 
 ## ☐ F1 — General queries + handoff net + panel
 
-LLMProvider (Haiku) with institutional system prompt; answers about hours, sedes, addresses and coverage conditions **quoted verbatim** from the coverage sheet; Google Drive/Sheets integration + TTL cache (real coverage sheet, mock studies sheet in final format); FSM with `CONSULTA_GENERAL`, `DERIVADO_HUMANO`, `CONTROLADO_POR_HUMANO`; unsupported message types (audio, sticker, location → friendly reply or handoff); `/admin/*` endpoints + Retool panel: list conversations with state, live history, take control, write as human, return control.
+LLMProvider (Haiku) with institutional system prompt **and Langfuse tracing (carried over from F0)**; answers about hours, sedes, addresses and coverage conditions **quoted verbatim** from the coverage sheet; Google Drive/Sheets integration + TTL cache (real coverage sheet, mock studies sheet in final format); FSM with `CONSULTA_GENERAL`, `DERIVADO_HUMANO`, `CONTROLADO_POR_HUMANO`; unsupported message types (audio, sticker, location → friendly reply or handoff); `/admin/*` endpoints + Retool panel: list conversations with state, live history, take control, write as human, return control.
 
 **Exit criteria:** an operator can intercept any conversation from Retool and the LLM goes silent until control returns; no possible input leaves a patient without a reply.
 

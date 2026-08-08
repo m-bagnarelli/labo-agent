@@ -1,65 +1,106 @@
 # labo-agent
 
-WhatsApp conversational agent for LabWin-based clinical laboratories (first tenant: Laboratorio Galizia). See [CLAUDE.md](CLAUDE.md) for the full project spec.
+WhatsApp conversational agent for LabWin-based clinical laboratories (first tenant: Laboratorio Galizia). [CLAUDE.md](CLAUDE.md) is the project index; design details live in [docs/](docs/).
 
-## Local setup (WIP — completed through F0 increment 1)
+Phase F0 (foundations) is complete: a WhatsApp message arrives, is persisted exactly once even when Meta retries, and a fixed reply goes out through the outbox. Verified against live Meta traffic — see [docs/phases/F0.md](docs/phases/F0.md).
 
-Requires Python 3.12+.
+## Local setup
+
+Requires Python 3.12+. **There is no local database**: development and tests use the Railway *staging* Postgres ([ADR 0002](docs/adr/0002-railway-only-no-local-db.md)).
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env          # fill in values
+cp .env.example .env
 cp tenants.example.json tenants.json
 ```
 
-There is no local database: development and tests use the **Railway staging** Postgres. Set `DATABASE_URL` in `.env` to the staging public URL (Railway dashboard → project `labo-agent` → environment `staging` → Postgres → TCP proxy; scheme must be `postgresql+asyncpg://`). Never point `.env` at the production database.
+Fill in `.env`:
 
-Apply migrations to staging (usually unnecessary — every Railway deploy runs `alembic upgrade head` as a pre-deploy step):
+- `DATABASE_URL` — the staging Postgres public URL (Railway dashboard → `labo-agent` → environment `staging` → Postgres → TCP proxy). The scheme must be `postgresql+asyncpg://`. **Never point this at production.**
+- `WA_*` — the Meta credentials (see below).
 
-```bash
-alembic upgrade head
-```
-
-Run the API:
-
-```bash
-uvicorn app.main:app --reload
-```
-
-Run tests (DB tests recreate a `labo_agent_test` database on the staging Postgres instance and apply the real migrations; the app's `railway` database is untouched):
-
-```bash
-pytest
-```
-
-## Environments (Railway)
-
-Project `labo-agent`; each environment has its own app service and Postgres instance:
-
-| Environment | Service | API | Database access |
-|---|---|---|---|
-| `staging` | `api` | https://api-staging-abb9.up.railway.app | Public TCP proxy (used by local dev/tests) |
-| `production` | `api-production` | https://api-production-production-192d.up.railway.app | Private network only |
-
-Both run with `DRY_RUN=true` until the F3 manual switch. Deploys run `alembic upgrade head` before starting (`pre-deploy command`), start with `uvicorn app.main:app`, health check on `/health`. The outbox worker runs inside the same process (ADR 0003).
-
-## WhatsApp webhook
-
-- `GET /webhook/whatsapp` — Meta's subscription handshake; echoes `hub.challenge` when `hub.verify_token` matches `WA_VERIFY_TOKEN`.
-- `POST /webhook/whatsapp` — validates `X-Hub-Signature-256` against `WA_APP_SECRET`, answers 200 immediately and processes in the background. Inbound messages are deduped by `wa_message_id`, so Meta's retries are harmless. Outside `ENVIRONMENT=local` a missing `WA_APP_SECRET` makes the endpoint reject everything (a public URL with no signing secret would accept forged payloads).
-
-Register the staging URL `https://api-staging-abb9.up.railway.app/webhook/whatsapp` in the Meta app. To point Meta at your laptop instead, expose it with a tunnel:
-
-```bash
-cloudflared tunnel --url http://localhost:8000
-```
-
-Seed the tenant/sede rows from `tenants.json` (idempotent; needed before the webhook can attribute messages to a laboratory):
+Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped.
 
 ```bash
 python -m scripts.seed_tenants
 ```
 
-Full local environment docs (Postgres, Meta test number, cloudflared, mock LabWin) land at the end of F0.
+Run the API (the outbox worker runs inside the same process, see [ADR 0003](docs/adr/0003-outbox-worker-in-api-process.md)):
+
+```bash
+uvicorn app.main:app --reload
+```
+
+Run the LabWin mock, when working on anything that talks to LabWin:
+
+```bash
+uvicorn mock_labwin.main:app --port 8078
+```
+
+Run the tests. DB tests recreate a `labo_agent_test` database on the staging instance and apply the real Alembic migrations, so each run also proves the migrations work. The app's own database is never touched.
+
+```bash
+pytest
+```
+
+Migrations normally need no manual run — every Railway deploy applies them as a pre-deploy step. To apply them by hand:
+
+```bash
+alembic upgrade head
+```
+
+### Two workers, one queue
+
+While a local app runs against the staging database, **two outbox consumers share one queue**: yours and the deployed staging one. `FOR UPDATE SKIP LOCKED` hands each item to whichever claims it first, which is safe but confusing when debugging — an item you enqueue locally may be delivered inside the Railway container, and its logs are the ones to read. Stop the local app when debugging outbox behaviour.
+
+## Environments (Railway)
+
+Project `labo-agent`; each environment has its own app service and Postgres instance.
+
+| Environment | Service | API | Database access |
+|---|---|---|---|
+| `staging` | `api` | https://api-staging-abb9.up.railway.app | Public TCP proxy (used by local dev and tests) |
+| `production` | `api-production` | https://api-production-production-192d.up.railway.app | Private network only |
+
+Both run with `DRY_RUN=true` until the manual switch in F3. Deploys run `alembic upgrade head` before starting, serve with `uvicorn app.main:app`, and health-check on `/health`.
+
+Secrets live in Railway variables, never in the repo. `.env` is gitignored; `.env.example` is the template.
+
+## WhatsApp (Meta Cloud API)
+
+Endpoints:
+
+- `GET /webhook/whatsapp` — Meta's subscription handshake; echoes `hub.challenge` when `hub.verify_token` matches `WA_VERIFY_TOKEN`.
+- `POST /webhook/whatsapp` — validates `X-Hub-Signature-256` against `WA_APP_SECRET`, answers 200 immediately, processes in the background. Inbound messages are deduped by `wa_message_id`, so Meta's retries are harmless. Outside `ENVIRONMENT=local`, a missing `WA_APP_SECRET` makes the endpoint reject everything: a public URL with no signing secret would accept forged payloads.
+
+### Current Meta setup
+
+App **LAC** (App ID `1688280395677086`), in development mode, using a Meta **test number** (`+1 555-630-0178`, phone number id `1040333952504598`, WABA `1646213480034328`). Its webhook points at the staging URL above and is subscribed to the `messages` field.
+
+Four values go into the environment — `WA_VERIFY_TOKEN` (any random string you choose, which must match what you type in the Meta panel), `WA_APP_SECRET`, `WA_ACCESS_TOKEN` and `WA_PHONE_NUMBER_ID`.
+
+To inspect or change the webhook without clicking through the dashboard:
+
+```bash
+curl -s -H "Authorization: Bearer <APP_ID>|<APP_SECRET>" "https://graph.facebook.com/v21.0/<APP_ID>/subscriptions"
+```
+
+### Gotchas that cost us time
+
+**Test numbers only message allowlisted recipients.** Add each destination under WhatsApp → API Setup and complete its verification code, or sends fail with `(#131030)`.
+
+**Argentine numbers carry a `9` that must be stripped when sending.** An inbound message from +54 11 3079-9821 arrives as `5491130799821`, but sending to that exact string is rejected — Meta wants `541130799821`. Handled by `to_sendable_phone()` in `app/providers/whatsapp.py`; the misleading error it produces is `(#131030)`, which reads like an allowlist problem. See [ADR 0004](docs/adr/0004-argentine-phone-normalization.md).
+
+**Tunnel URLs expire.** To point Meta at your laptop:
+
+```bash
+cloudflared tunnel --url http://localhost:8000
+```
+
+The free tunnel gets a **new URL every run**, and Meta keeps delivering to the old one — silently, with no error on our side. If webhooks stop arriving, check the registered `callback_url` first. A stale ngrok URL from a previous session is exactly what broke this project's first live test.
+
+## Repository layout
+
+See [docs/architecture.md](docs/architecture.md). In short: `app/domain` is pure models, `app/providers` owns all external I/O, `app/services` orchestrates, `app/repositories` handles Postgres, `mock_labwin/` is a standalone simulator of the Biodata API.
