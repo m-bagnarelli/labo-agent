@@ -1,16 +1,44 @@
-"""Logging and error reporting setup.
+"""Logging, error reporting and LLM tracing setup.
 
 structlog emits JSON so Railway logs stay queryable; every log line in the
 inbound pipeline carries conversation_id and wa_message_id for correlation.
-Langfuse is wired in F1, when the first LLM call exists.
+
+Langfuse traces every LLM call (via LLMProvider). Patient messages are health
+data: the client is configured with a masking hook that redacts phone numbers
+before anything leaves the process, and traces carry conversation UUIDs, never
+WhatsApp identities.
 """
 
 import logging
+import re
 import sys
 
 import structlog
 
 from app.config import Settings
+
+_langfuse = None
+
+# WhatsApp ids and Argentine phones: 10-15 digits, optional +, ignoring spaces/dashes.
+_PHONE_RE = re.compile(r"\+?\d[\d\s\-]{8,14}\d")
+
+
+def mask_sensitive(data):
+    """Langfuse masking hook: redact phone-number-shaped substrings anywhere
+    in the traced payload. Recurses through dicts and lists."""
+    if isinstance(data, str):
+        return _PHONE_RE.sub("[tel]", data)
+    if isinstance(data, dict):
+        return {key: mask_sensitive(value) for key, value in data.items()}
+    if isinstance(data, list):
+        return [mask_sensitive(item) for item in data]
+    return data
+
+
+def get_langfuse():
+    """The process-wide Langfuse client, or None when keys are not configured
+    (tracing is then a no-op in LLMProvider)."""
+    return _langfuse
 
 
 def configure_observability(settings: Settings) -> None:
@@ -31,6 +59,18 @@ def configure_observability(settings: Settings) -> None:
         logger_factory=structlog.PrintLoggerFactory(),
         cache_logger_on_first_use=True,
     )
+
+    global _langfuse
+    if settings.langfuse_public_key and settings.langfuse_secret_key:
+        from langfuse import Langfuse
+
+        _langfuse = Langfuse(
+            public_key=settings.langfuse_public_key,
+            secret_key=settings.langfuse_secret_key,
+            host=settings.langfuse_host,
+            environment=settings.environment,
+            mask=mask_sensitive,
+        )
 
     if settings.sentry_dsn:
         import sentry_sdk
