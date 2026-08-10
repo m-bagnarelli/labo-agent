@@ -43,11 +43,18 @@ that never ran directly contradicts principio 2 — *si algo no valida →
 derivar*. When F2 persists gates and coverage, the sections are added without
 redesigning anything.
 
-**3. Media is served as a 302 to a short-lived presigned URL, and its key is
-recovered by probing.** `/admin/media/{message_id}` redirects rather than
-proxying: the bytes go from the bucket straight to the operator's browser and
-the app never holds an order photo in memory to forward it. Expiry is 5 minutes
-— the URL is minted per render, and a leaked one should stop working fast.
+**3. Media is handed over as a presigned URL in JSON, and its key is recovered
+by probing.** `/admin/media/{message_id}` returns `{"url", "expires_in"}`
+rather than redirecting. A 302 was the first design and it is wrong here: every
+`/admin` route requires the bearer header, and an `<img>` tag cannot send one,
+so the browser would fetch the redirect unauthenticated and get 403 before ever
+reaching the bucket. (A `curl -H Authorization` check passes and hides this
+exactly because it sends the header the browser will not.) The presigned URL
+authenticates itself, so the panel fetches it with the token and then puts it
+straight in `<img src>`. Still not a proxy — the bytes go from the bucket to
+the browser, and the app never holds an order photo in memory. Expiry is 5
+minutes: the URL is minted per render, and a leaked one should stop working
+fast.
 
 The subtlety is finding the object. Per ADR 0009 bucket keys are *derived,
 never stored*, and `messages.media_ref` holds **Meta's media id** — not a key.

@@ -16,7 +16,6 @@ from datetime import datetime
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -27,6 +26,10 @@ from app.repositories.messages import MessageRepository
 from app.services.handoff import InvalidTransition, enqueue_reply, return_control, take_control
 
 log = structlog.get_logger(__name__)
+
+# Short on purpose: the URL is minted per panel render, and a leaked one
+# should stop working quickly.
+MEDIA_URL_TTL_SECONDS = 300
 
 
 def _patient_name(extraction: dict | None) -> str | None:
@@ -83,6 +86,11 @@ class MessageOut(BaseModel):
     source: str | None = None  # "agent" | "human" for outbound; None for inbound
     has_media: bool = False  # fetch it from /admin/media/{id}
     created_at: datetime
+
+
+class MediaOut(BaseModel):
+    url: str  # presigned, self-authenticating — safe to put in an <img src>
+    expires_in: int
 
 
 class SedeOut(BaseModel):
@@ -206,13 +214,18 @@ async def get_conversation(conversation_id: uuid.UUID, request: Request) -> Conv
     )
 
 
-@router.get("/media/{message_id}")
-async def get_media(message_id: uuid.UUID, request: Request) -> RedirectResponse:
-    """Redirect to a short-lived signed URL for a message's media object.
+@router.get("/media/{message_id}", response_model=MediaOut)
+async def get_media(message_id: uuid.UUID, request: Request) -> MediaOut:
+    """Hand back a short-lived signed URL for a message's media object.
 
-    A redirect rather than a proxy: the bytes go straight from the bucket to
-    the operator's browser, and the app never holds an order photo in memory
-    just to forward it.
+    JSON rather than a 302, deliberately: every /admin route requires the
+    bearer header, and an `<img>` tag cannot send one — a redirect here would
+    be fetched unauthenticated by the browser and die on 403 before reaching
+    the bucket. The presigned URL authenticates itself, so the panel fetches it
+    with the token and then renders `<img src={url}>`.
+
+    Not a proxy either: the bytes go straight from the bucket to the operator's
+    browser, and the app never holds an order photo in memory to forward it.
     """
     storage = getattr(request.app.state, "storage", None)
     if storage is None:
@@ -239,7 +252,8 @@ async def get_media(message_id: uuid.UUID, request: Request) -> RedirectResponse
     try:
         for key in media_key_candidates(tenant_slug, wa_message_id):
             if await storage.exists(key):
-                return RedirectResponse(await storage.presigned_url(key), status_code=302)
+                url = await storage.presigned_url(key, expires_in=MEDIA_URL_TTL_SECONDS)
+                return MediaOut(url=url, expires_in=MEDIA_URL_TTL_SECONDS)
     except StorageError as exc:
         log.warning("admin.media_lookup_failed", message_id=str(message_id), error=str(exc))
         raise HTTPException(status_code=502, detail="could not read media") from exc

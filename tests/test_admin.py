@@ -390,9 +390,13 @@ async def tenant_slug_of(db_sessionmaker, conversation_id) -> str:
         return tenant.slug
 
 
-async def test_media_redirects_to_a_signed_url_for_the_derived_key(db_sessionmaker, seeded):
+async def test_media_returns_a_signed_url_for_the_derived_key(db_sessionmaker, seeded):
     """media_ref holds Meta's media id, not a bucket key — the key is derived
-    from tenant slug + wa_message_id, and the extension recovered by probing."""
+    from tenant slug + wa_message_id, and the extension recovered by probing.
+
+    The URL comes back as JSON, not a 302: /admin/* needs a bearer header and
+    an <img> tag cannot send one, so a redirect would 403 in the browser.
+    """
     conversation_id, *_ = seeded
     message_id, wa_message_id = await add_image_message(db_sessionmaker, conversation_id)
     slug = await tenant_slug_of(db_sessionmaker, conversation_id)
@@ -402,8 +406,8 @@ async def test_media_redirects_to_a_signed_url_for_the_derived_key(db_sessionmak
     async with await media_client(db_sessionmaker, storage) as client:
         response = await client.get(f"/admin/media/{message_id}", headers=auth_headers())
 
-    assert response.status_code == 302
-    assert response.headers["location"] == storage.url
+    assert response.status_code == 200
+    assert response.json() == {"url": storage.url, "expires_in": 300}
     assert storage.signed == [stored_key]
     # Never signs Meta's media id, which is not a bucket key at all.
     assert "meta-media-1" not in "".join(storage.probed)
