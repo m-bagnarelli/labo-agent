@@ -95,6 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         app.state.settings = settings
         app.state.sessionmaker = sessionmaker  # read by app/admin/router.py
+        app.state.storage = storage  # None without bucket creds; read by /admin/media
         app.state.llm = llm
         app.state.knowledge = knowledge  # None until Google creds + sheet id exist
         app.state.inbound = InboundService(
