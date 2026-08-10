@@ -1,9 +1,9 @@
 """LLMProvider: the single gateway to the Anthropic API.
 
-The LLM proposes, the code disposes (CLAUDE.md §2.1): this provider returns a
-*structured* proposal (`LLMReply`) — intent, insurer mention, reply draft —
-and never touches state, LabWin or the outbox. Deciding what to do with the
-proposal is the service layer's job.
+The LLM proposes, the code disposes (CLAUDE.md §2.1): this provider returns
+*structured* proposals — an `LLMReply` for conversational turns, an
+`OrderExtraction` for order photos — and never touches state, LabWin or the
+outbox. Deciding what to do with a proposal is the service layer's job.
 
 Failures never escape as raw SDK exceptions: everything becomes `LLMError`,
 which the inbound service converts into a DERIVADO_HUMANO handoff so no
@@ -16,7 +16,9 @@ Langfuse docs suggest: patient messages are health data, and manual
 observations keep exact control over what leaves the process (plus no new
 dependency, per CLAUDE.md). Traces carry the conversation UUID as session_id
 and the tenant as a tag; there is deliberately no user_id — the patient's only
-identifier is their phone number, which must never reach Langfuse.
+identifier is their phone number, which must never reach Langfuse. For vision
+calls the same rule applies harder: the trace records media type and byte size
+plus the parsed output — **never the image itself**.
 
 Bug found in staging 2026-08-08: replaying prior assistant turns as plain
 prose while forcing this turn's output into a JSON grammar occasionally makes
@@ -27,6 +29,7 @@ turns into the same JSON shape the grammar demands, which cleared 20/20 runs
 where the previous version failed 1/20.
 """
 
+import base64
 import json
 from typing import Literal
 
@@ -35,11 +38,19 @@ import structlog
 from langfuse import propagate_attributes
 from pydantic import BaseModel, Field
 
+from app.domain.order import OrderExtraction
+from app.prompts.extraction import EXTRACTION_SYSTEM_PROMPT
+
 log = structlog.get_logger(__name__)
 
 # Cap on replayed assistant turns: avoids feeding long curated coverage text
 # back as if it were the model's own natural phrasing, and bounds prompt size.
 MAX_REPLAYED_ASSISTANT_CHARS = 400
+
+# Image types the Anthropic API accepts as base64 sources.
+SUPPORTED_IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
+
+EXTRACTION_USER_INSTRUCTION = "Extraé los datos de la orden médica de la imagen."
 
 
 class LLMError(RuntimeError):
@@ -70,15 +81,29 @@ class LLMReply(BaseModel):
     )
 
 
-def _build_output_schema() -> dict:
-    schema = LLMReply.model_json_schema()
-    # Required by output_config.format for object schemas; not implied by
-    # Pydantic's own schema export.
-    schema["additionalProperties"] = False
-    return schema
+def _strict_objects(node) -> None:
+    """Set additionalProperties=False on every object schema in the tree.
+    output_config.format requires it explicitly on *each* object — including
+    nested models under $defs, which Pydantic's export leaves untouched."""
+    if isinstance(node, dict):
+        if node.get("type") == "object":
+            node["additionalProperties"] = False
+        for value in node.values():
+            _strict_objects(value)
+    elif isinstance(node, list):
+        for item in node:
+            _strict_objects(item)
 
 
-_OUTPUT_FORMAT = {"type": "json_schema", "schema": _build_output_schema()}
+def _output_format(model: type[BaseModel]) -> dict:
+    """JSON-schema output format for one Pydantic model."""
+    schema = model.model_json_schema()
+    _strict_objects(schema)
+    return {"type": "json_schema", "schema": schema}
+
+
+_REPLY_FORMAT = _output_format(LLMReply)
+_EXTRACTION_FORMAT = _output_format(OrderExtraction)
 
 
 def _replay_history(history: list[dict]) -> list[dict]:
@@ -107,7 +132,8 @@ def _replay_history(history: list[dict]) -> list[dict]:
 
 
 class LLMProvider:
-    """Wraps the Anthropic SDK for conversational turns (Haiku)."""
+    """Wraps the Anthropic SDK: conversational turns (Haiku) and order-photo
+    extraction (Sonnet vision)."""
 
     def __init__(
         self,
@@ -116,6 +142,9 @@ class LLMProvider:
         max_tokens: int = 1024,
         timeout_seconds: float = 25.0,
         max_attempts: int = 2,
+        vision_model: str | None = None,
+        vision_max_tokens: int = 2048,
+        vision_timeout_seconds: float = 60.0,
         client: anthropic.AsyncAnthropic | None = None,
         langfuse=None,
     ):
@@ -123,6 +152,9 @@ class LLMProvider:
         self._model = model
         self._max_tokens = max_tokens
         self._max_attempts = max_attempts
+        self._vision_model = vision_model or model
+        self._vision_max_tokens = vision_max_tokens
+        self._vision_timeout_seconds = vision_timeout_seconds
         self._langfuse = langfuse
 
     async def converse(
@@ -153,41 +185,82 @@ class LLMProvider:
             f"model returned unparsable output after {self._max_attempts} attempt(s)"
         )
 
-    async def _call_once(
+    async def extract_order(
         self,
-        system: str,
-        messages: list[dict],
+        image: bytes,
+        media_type: str,
+        conversation_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> OrderExtraction:
+        """Read an order photo into structured data (Sonnet vision). Raises
+        LLMError on any failure — including unsupported media types, which the
+        caller maps to a friendly reply, not a retry.
+
+        The image bytes never leave the process beyond the Anthropic API:
+        the Langfuse trace records media type and byte size plus the parsed
+        extraction, never the image itself (health data).
+        """
+        if media_type not in SUPPORTED_IMAGE_TYPES:
+            raise LLMError(f"unsupported image media type: {media_type}")
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": media_type,
+                            "data": base64.b64encode(image).decode("ascii"),
+                        },
+                    },
+                    {"type": "text", "text": EXTRACTION_USER_INSTRUCTION},
+                ],
+            }
+        ]
+        for attempt in range(1, self._max_attempts + 1):
+            extraction = await self._extract_once(
+                messages, media_type, len(image), conversation_id, tenant_id, attempt
+            )
+            if extraction is not None:
+                return extraction
+        raise LLMError(
+            f"vision returned unparsable output after {self._max_attempts} attempt(s)"
+        )
+
+    def _start_generation(
+        self,
+        name: str,
+        model: str,
+        max_tokens: int,
+        langfuse_input: dict,
         conversation_id: str | None,
         tenant_id: str | None,
         attempt: int,
-    ) -> LLMReply | None:
-        """One model call. Returns the parsed reply, or None when the output
-        didn't validate (the caller decides whether to retry). Raises
-        LLMError for actual API failures."""
-        generation = None
-        if self._langfuse is not None:
-            # propagate_attributes must wrap the root span's creation for the
-            # trace-level attributes (session, tags) to apply.
-            with propagate_attributes(
-                session_id=conversation_id,
-                tags=[f"tenant:{tenant_id}"] if tenant_id else None,
-            ):
-                generation = self._langfuse.start_observation(
-                    name="answer-general-query",
-                    as_type="generation",
-                    model=self._model,
-                    model_parameters={"max_tokens": self._max_tokens},
-                    input={"system": system, "messages": messages},
-                    metadata={"conversation_id": conversation_id, "attempt": attempt},
-                )
-        try:
-            response = await self._client.messages.create(
-                model=self._model,
-                max_tokens=self._max_tokens,
-                system=system,
-                messages=messages,
-                output_config={"format": _OUTPUT_FORMAT},
+    ):
+        """Open a Langfuse generation for one model call (None when no client
+        is configured). propagate_attributes must wrap the root span's
+        creation for the trace-level attributes (session, tags) to apply."""
+        if self._langfuse is None:
+            return None
+        with propagate_attributes(
+            session_id=conversation_id,
+            tags=[f"tenant:{tenant_id}"] if tenant_id else None,
+        ):
+            return self._langfuse.start_observation(
+                name=name,
+                as_type="generation",
+                model=model,
+                model_parameters={"max_tokens": max_tokens},
+                input=langfuse_input,
+                metadata={"conversation_id": conversation_id, "attempt": attempt},
             )
+
+    async def _create_message(self, generation, **kwargs) -> anthropic.types.Message:
+        """One Anthropic messages.create call with the project's error
+        mapping: every SDK failure becomes LLMError and fails the generation."""
+        try:
+            return await self._client.messages.create(**kwargs)
         except (anthropic.APIConnectionError, anthropic.RateLimitError) as exc:
             if generation is not None:
                 generation.update(level="ERROR", status_message=str(exc))
@@ -207,33 +280,68 @@ class LLMProvider:
                 generation.end()
             raise LLMError(f"unexpected LLM failure: {exc}") from exc
 
+    @staticmethod
+    def _finish_generation(
+        generation,
+        response,
+        parsed: BaseModel | None,
+        raw_text: str,
+    ) -> None:
+        """Close the generation with the parsed output (or the raw text plus a
+        WARNING when parsing failed) and token usage."""
+        if generation is None:
+            return
+        usage = getattr(response, "usage", None)
+        usage_details = {
+            "input": getattr(usage, "input_tokens", 0),
+            "output": getattr(usage, "output_tokens", 0),
+        }
+        if parsed is not None:
+            generation.update(output=parsed.model_dump(), usage_details=usage_details)
+        else:
+            generation.update(
+                output=raw_text,
+                level="WARNING",
+                status_message=f"unparsable output (stop_reason={response.stop_reason})",
+                usage_details=usage_details,
+            )
+        generation.end()
+
+    async def _call_once(
+        self,
+        system: str,
+        messages: list[dict],
+        conversation_id: str | None,
+        tenant_id: str | None,
+        attempt: int,
+    ) -> LLMReply | None:
+        """One model call. Returns the parsed reply, or None when the output
+        didn't validate (the caller decides whether to retry). Raises
+        LLMError for actual API failures."""
+        generation = self._start_generation(
+            "answer-general-query",
+            self._model,
+            self._max_tokens,
+            {"system": system, "messages": messages},
+            conversation_id,
+            tenant_id,
+            attempt,
+        )
+        response = await self._create_message(
+            generation,
+            model=self._model,
+            max_tokens=self._max_tokens,
+            system=system,
+            messages=messages,
+            output_config={"format": _REPLY_FORMAT},
+        )
+
         raw_text = next((block.text for block in response.content if block.type == "text"), "")
         try:
             reply = LLMReply.model_validate_json(raw_text)
         except Exception:  # noqa: BLE001 — any parse/validation failure means "retry", not a crash
             reply = None
-
-        usage = getattr(response, "usage", None)
-        if generation is not None:
-            if reply is not None:
-                generation.update(
-                    output=reply.model_dump(),
-                    usage_details={
-                        "input": getattr(usage, "input_tokens", 0),
-                        "output": getattr(usage, "output_tokens", 0),
-                    },
-                )
-            else:
-                generation.update(
-                    output=raw_text,
-                    level="WARNING",
-                    status_message=f"unparsable output (stop_reason={response.stop_reason})",
-                    usage_details={
-                        "input": getattr(usage, "input_tokens", 0),
-                        "output": getattr(usage, "output_tokens", 0),
-                    },
-                )
-            generation.end()
+        self._finish_generation(generation, response, reply, raw_text)
 
         if reply is None:
             log.warning(
@@ -241,6 +349,58 @@ class LLMProvider:
                 conversation_id=conversation_id,
                 attempt=attempt,
                 stop_reason=response.stop_reason,
-                output_tokens=getattr(usage, "output_tokens", None),
+                output_tokens=getattr(getattr(response, "usage", None), "output_tokens", None),
             )
         return reply
+
+    async def _extract_once(
+        self,
+        messages: list[dict],
+        media_type: str,
+        size_bytes: int,
+        conversation_id: str | None,
+        tenant_id: str | None,
+        attempt: int,
+    ) -> OrderExtraction | None:
+        """One vision call. Same contract as _call_once: parsed extraction,
+        None on unparsable output, LLMError on API failure. The Langfuse input
+        deliberately excludes the image — only its metadata is traced."""
+        generation = self._start_generation(
+            "extract-order-image",
+            self._vision_model,
+            self._vision_max_tokens,
+            {
+                "system": EXTRACTION_SYSTEM_PROMPT,
+                "media_type": media_type,
+                "size_bytes": size_bytes,
+                "instruction": EXTRACTION_USER_INSTRUCTION,
+            },
+            conversation_id,
+            tenant_id,
+            attempt,
+        )
+        response = await self._create_message(
+            generation,
+            model=self._vision_model,
+            max_tokens=self._vision_max_tokens,
+            system=EXTRACTION_SYSTEM_PROMPT,
+            messages=messages,
+            output_config={"format": _EXTRACTION_FORMAT},
+            timeout=self._vision_timeout_seconds,
+        )
+
+        raw_text = next((block.text for block in response.content if block.type == "text"), "")
+        try:
+            extraction = OrderExtraction.model_validate_json(raw_text)
+        except Exception:  # noqa: BLE001 — any parse/validation failure means "retry", not a crash
+            extraction = None
+        self._finish_generation(generation, response, extraction, raw_text)
+
+        if extraction is None:
+            log.warning(
+                "llm.unparsable_vision_output",
+                conversation_id=conversation_id,
+                attempt=attempt,
+                stop_reason=response.stop_reason,
+            )
+        return extraction

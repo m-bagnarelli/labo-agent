@@ -38,6 +38,22 @@ class Settings(BaseSettings):
     # while a patient waits; one retry fits inside a sane WhatsApp latency.
     llm_timeout_seconds: float = 25.0
 
+    # Vision extraction (F2) — Sonnet reads order photos into structured JSON.
+    # Separate budget: image payloads are slower and the output is larger.
+    vision_model: str = "claude-sonnet-4-5"
+    vision_max_tokens: int = 2048
+    vision_timeout_seconds: float = 60.0
+
+    # Object storage for order photos (S3-compatible). Railway bucket in
+    # deployed environments; any S3-compatible endpoint works (e.g. Cloudflare
+    # R2), so nothing here is Railway-specific (ADR 0009). Empty endpoint =
+    # media pipeline disabled.
+    s3_endpoint: str = ""
+    s3_bucket: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    s3_region: str = "auto"
+
     # Observability
     sentry_dsn: str = ""
     langfuse_public_key: str = ""
@@ -78,6 +94,15 @@ class Settings(BaseSettings):
         if self.google_service_account_json_path:
             return json.loads(self.google_service_account_json_path.read_text(encoding="utf-8"))
         return None
+
+    def s3_configured(self) -> bool:
+        """Whether the media bucket is fully configured (all four values)."""
+        return bool(
+            self.s3_endpoint
+            and self.s3_bucket
+            and self.s3_access_key_id
+            and self.s3_secret_access_key
+        )
 
     def load_tenants(self) -> list[Tenant]:
         """Load the tenant/sede hierarchy from the configured JSON file."""

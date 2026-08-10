@@ -68,6 +68,10 @@ Both run with `DRY_RUN=true` until the manual switch in F3. Deploys run `alembic
 
 Secrets live in Railway variables, never in the repo. `.env` is gitignored; `.env.example` is the template.
 
+### Media bucket (order photos, F2)
+
+Order photos are stored in a private S3-compatible Railway bucket ([ADR 0009](docs/adr/0009-media-storage-railway-bucket.md)) — one isolated bucket per environment. Staging's is `labo-agent-media`; the app service receives its credentials as `S3_*` reference variables, so there is nothing to copy by hand. Locally, leave the `S3_*` values empty to disable the media pipeline, or copy them from the staging service to run it against the real bucket.
+
 ## Operator panel (Retool)
 
 The supervision panel is a Retool app consuming the `/admin/*` endpoints:

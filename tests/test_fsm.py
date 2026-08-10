@@ -40,5 +40,18 @@ def test_patient_can_reject_summary_and_fix_data():
     assert can_transition(S.CONFIRMACION_PACIENTE, S.PIDIENDO_DATOS)
 
 
+def test_order_photo_paths():
+    """F2.2: a photo can arrive mid-small-talk, and the outcome of the
+    extraction routes back to general mode (retake) or forward to coverage."""
+    assert can_transition(S.INICIO, S.EXTRAYENDO)
+    assert can_transition(S.CONSULTA_GENERAL, S.EXTRAYENDO)
+    assert can_transition(S.EXTRAYENDO, S.VERIFICANDO_COBERTURA)
+    assert can_transition(S.EXTRAYENDO, S.CONSULTA_GENERAL)
+    # A new photo during disambiguation restarts extraction; an unreadable
+    # retake falls back to general mode from either state.
+    assert can_transition(S.VERIFICANDO_COBERTURA, S.EXTRAYENDO)
+    assert can_transition(S.VERIFICANDO_COBERTURA, S.CONSULTA_GENERAL)
+
+
 def test_self_transition_is_noop_allowed():
     assert can_transition(S.PIDIENDO_DATOS, S.PIDIENDO_DATOS)

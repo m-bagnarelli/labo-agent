@@ -20,7 +20,9 @@ from app.db import create_engine_and_sessionmaker
 from app.observability import configure_observability, get_langfuse
 from app.providers.knowledge import KnowledgeProvider
 from app.providers.llm import LLMProvider
+from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
+from app.services.extraction import ExtractionService
 from app.services.inbound import InboundService
 from app.workers.outbox import OutboxWorker
 
@@ -44,7 +46,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             model=settings.llm_model,
             max_tokens=settings.llm_max_tokens,
             timeout_seconds=settings.llm_timeout_seconds,
+            vision_model=settings.vision_model,
+            vision_max_tokens=settings.vision_max_tokens,
+            vision_timeout_seconds=settings.vision_timeout_seconds,
             langfuse=get_langfuse(),
+        )
+        storage = None
+        if settings.s3_configured():
+            storage = MediaStorage(
+                endpoint=settings.s3_endpoint,
+                bucket=settings.s3_bucket,
+                access_key_id=settings.s3_access_key_id,
+                secret_access_key=settings.s3_secret_access_key,
+                region=settings.s3_region,
+            )
+        # Shadow extraction needs the full chain (download → bucket → vision);
+        # without the bucket there is nothing to persist the photo to.
+        extraction = (
+            ExtractionService(sessionmaker, whatsapp=whatsapp, storage=storage, llm=llm)
+            if storage is not None
+            else None
         )
         google_info = settings.load_google_service_account_info()
         knowledge = None
@@ -67,8 +88,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app_secret_configured=bool(settings.wa_app_secret),
             anthropic_key_configured=bool(settings.anthropic_api_key),
             llm_model=settings.llm_model,
+            vision_model=settings.vision_model,
             langfuse_configured=get_langfuse() is not None,
             knowledge_configured=knowledge is not None,
+            media_storage_configured=storage is not None,
         )
         app.state.settings = settings
         app.state.sessionmaker = sessionmaker  # read by app/admin/router.py
@@ -79,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             llm=llm,
             knowledge=knowledge,
             tenants_by_slug={t.id: t for t in settings.load_tenants()},
+            extraction=extraction,
         )
         worker = OutboxWorker(sessionmaker, settings, whatsapp)
         worker_task = asyncio.create_task(worker.run_forever())

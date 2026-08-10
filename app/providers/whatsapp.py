@@ -1,9 +1,8 @@
 """Meta WhatsApp Business Cloud API client.
 
 Single gateway to WhatsApp: nothing else in the app talks to Meta directly.
-Media download and document sending land in later phases (F2/F4); the send
-methods here already funnel through one request helper so adding them is
-additive.
+Outbound sends (text here, documents in F4) and inbound media downloads (F2)
+funnel through one request helper so error semantics stay consistent.
 """
 
 import hashlib
@@ -14,6 +13,10 @@ import httpx
 import structlog
 
 log = structlog.get_logger(__name__)
+
+# Meta caps media at 16MB; the guard is defensive (a corrupt/oversized object
+# must never reach vision or storage).
+MAX_MEDIA_BYTES = 20 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,15 @@ class InboundMessage:
     type: str  # text | image | audio | ...
     text: str | None = None
     media_id: str | None = None
+
+
+@dataclass(frozen=True)
+class DownloadedMedia:
+    """Binary content of an inbound media message, fetched from Meta."""
+
+    content: bytes
+    mime_type: str
+    file_size: int | None
 
 
 def parse_webhook(payload: dict) -> list[InboundMessage]:
@@ -105,12 +117,20 @@ class WhatsAppProvider:
         self._base_url = f"https://graph.facebook.com/{api_version}"
         self._client = client
 
-    async def _post(self, path: str, payload: dict) -> dict:
-        url = f"{self._base_url}/{path}"
+    async def _request(
+        self,
+        method: str,
+        url: str,
+        *,
+        json_payload: dict | None = None,
+        timeout: float = 15.0,
+    ) -> httpx.Response:
+        """One authenticated HTTP call with the shared error semantics:
+        network trouble and 5xx/429 are retryable, other 4xx are not."""
         headers = {"Authorization": f"Bearer {self._access_token}"}
-        client = self._client or httpx.AsyncClient(timeout=15.0)
+        client = self._client or httpx.AsyncClient(timeout=timeout)
         try:
-            response = await client.post(url, json=payload, headers=headers)
+            response = await client.request(method, url, json=json_payload, headers=headers)
         except httpx.RequestError as exc:  # network trouble: worth retrying
             raise WhatsAppError(f"request failed: {exc}", retryable=True) from exc
         finally:
@@ -128,7 +148,43 @@ class WhatsAppProvider:
                 f"rejected {response.status_code}: {response.text}",
                 status_code=response.status_code,
             )
-        return response.json()
+        return response
+
+    async def _post(self, path: str, payload: dict) -> dict:
+        url = f"{self._base_url}/{path}"
+        return (await self._request("POST", url, json_payload=payload)).json()
+
+    async def download_media(self, media_id: str) -> DownloadedMedia:
+        """Fetch an inbound media object. Meta's flow is two steps, both
+        authenticated with the same Bearer token:
+        1. GET /{media_id} → metadata with an expiring download URL.
+        2. GET {url} → the binary content.
+        The URL expires within minutes, so downloads happen at processing
+        time, never later from a stored URL."""
+        metadata = (
+            await self._request("GET", f"{self._base_url}/{media_id}", timeout=15.0)
+        ).json()
+        url = metadata.get("url")
+        if not url:
+            raise WhatsAppError(f"media {media_id}: metadata response without url")
+        mime_type = metadata.get("mime_type", "application/octet-stream")
+        file_size = metadata.get("file_size")
+        if file_size is not None and int(file_size) > MAX_MEDIA_BYTES:
+            raise WhatsAppError(
+                f"media {media_id}: declared size {file_size} exceeds cap",
+                status_code=413,
+            )
+
+        content = (
+            await self._request("GET", url, timeout=30.0)
+        ).content
+        if len(content) > MAX_MEDIA_BYTES:
+            raise WhatsAppError(
+                f"media {media_id}: downloaded {len(content)} bytes exceeds cap",
+                status_code=413,
+            )
+        log.info("whatsapp.media_downloaded", media_id=media_id, bytes=len(content))
+        return DownloadedMedia(content=content, mime_type=mime_type, file_size=file_size)
 
     async def send_text(self, to: str, body: str) -> str:
         """Send a plain text message. `to` is the WhatsApp id as received;

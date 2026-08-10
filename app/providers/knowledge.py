@@ -153,6 +153,10 @@ class KnowledgeProvider:
         """Names of every insurer in the coverage sheet (for the LLM prompt)."""
         return [entry.name for entry in await self._coverage_entries()]
 
+    async def list_coverage(self) -> list[CoverageEntry]:
+        """Full coverage entries, for deterministic matching (services/coverage.py)."""
+        return await self._coverage_entries()
+
     async def get_coverage(self, insurer_query: str) -> CoverageEntry | None:
         """Look up one insurer by name or acronym.
 

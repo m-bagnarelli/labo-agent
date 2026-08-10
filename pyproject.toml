@@ -19,6 +19,12 @@ dependencies = [
     # Signs service-account JWTs for the Sheets API; the HTTP calls themselves
     # go through httpx (no google-api-python-client).
     "google-auth>=2.35",
+    # S3 client for the media bucket (order photos). Railway buckets speak the
+    # S3 API, and so does Cloudflare R2 — one client covers both. boto3 is
+    # synchronous; calls run in asyncio.to_thread (media volume is low).
+    # aiobotocore was considered and dropped: it pins botocore versions and
+    # routinely conflicts with other deps.
+    "boto3>=1.35",
 ]
 
 [project.optional-dependencies]
@@ -26,6 +32,8 @@ dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "ruff>=0.6",
+    # Generates the synthetic order image used by the live vision test.
+    "pillow>=10.4",
 ]
 
 [build-system]

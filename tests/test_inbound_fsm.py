@@ -81,13 +81,14 @@ def make_service(db_sessionmaker, config, llm=None, knowledge=None) -> InboundSe
     )
 
 
-def inbound(phone_number_id, phone, text="hola", type="text", wa_message_id=None):
+def inbound(phone_number_id, phone, text="hola", type="text", wa_message_id=None, media_id=None):
     return InboundMessage(
         wa_message_id=wa_message_id or f"wamid.{uuid.uuid4().hex}",
         from_phone=phone,
         phone_number_id=phone_number_id,
         type=type,
         text=text if type == "text" else None,
+        media_id=media_id,
     )
 
 
