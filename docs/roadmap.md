@@ -48,6 +48,37 @@ Increments:
 
 **Known gap, accepted for F2:** process death between ack and extraction outcome leaves an ack without a result — F3 moves the pipeline behind the durable outbox.
 
+## ◐ Operator panel redesign (cross-cutting, started 2026-08-10)
+
+Rebuild of the Retool panel (F1 increment 4) against a Claude Design mock: a dense
+three-pane console — queue prioritised by waiting time, thread with distinct identity
+per sender (patient / bot / operator), and a dossier showing the extracted order.
+Replaces the generic shadcn-styled list with something that answers the operator's
+actual question: *who do I attend first, and why is it stuck?*
+
+Increments:
+1. ☑ Read surface in `/admin/*` (ADR 0011) — **verified live against staging 2026-08-10**.
+   `conversations.state_changed_at` (new column, stamped in `set_state`): the queue sorts by
+   waiting time and `updated_at` was unusable for it, since every inbound message bumps it.
+   `GET /admin/conversations` gains `sede_name`, `created_at`, `state_changed_at`,
+   `patient_name`, `labwin_failed`, all joined into the existing LATERAL query (no N+1).
+   New: `GET /admin/conversations/{id}` (dossier: sede, order extraction verbatim, LabWin
+   state, error of a failed write), `GET /admin/sedes`, and `GET /admin/media/{message_id}`
+   → 302 to a 5-minute presigned URL. The media key is *derived*, not stored: `media_ref`
+   holds Meta's media id (ADR 0009), so the reader rebuilds `{tenant}/{wa_message_id}{ext}`
+   and probes the known extensions, because the mime type is persisted nowhere.
+   Live check: real Bristol Medicine conversation → dossier returns the full extraction;
+   media endpoint serves the patient's actual order photo (JPEG 720×1280).
+   Tests written but **not run** (per Mariano's instruction to coordinate tests first).
+2. ◐ Retool UI rebuild — in progress in thread "Rediseño panel operador (consola densa)"
+   on app `58d07668`. Step 1 (data layer + the admin token de-duplicated into
+   `backend/conversations/config.ts`) ☑. Steps remaining: layout shell + design tokens,
+   queue grouping/sort, thread + composer, dossier.
+
+**Deliberately not built:** validation gates, structured coverage and patient history are in
+the mock but have no data source (nothing writes `orders.validated_data`; coverage is computed
+transiently; there is no patient table). They are omitted, not stubbed — see ADR 0011.
+
 ## ☐ F3 — Autonomous order creation
 
 Full flow: extraction → **gates** (report-only `gates.py` against `Nomen`/`ObraSoc`) → ask patient for missing data → sede choice → **summary + patient confirmation** → `POST /Pacientes` (via outbox, audited in `labwin_writes`) → confirmation with protocol number. POST failure handling: no blind retry (verify existence before retrying); any unrecoverable failure → `DERIVADO_HUMANO` with a message to the patient. First against `mock_labwin` and in `DRY_RUN` against prod; the switch to real writes is flipped manually by Mariano.
