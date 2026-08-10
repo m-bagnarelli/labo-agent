@@ -15,16 +15,18 @@ labo-agent/
 │   │   ├── order.py             # Medical order: raw extraction vs validated data
 │   │   └── tenant.py            # Tenant, Sede
 │   ├── providers/               # One class per external service. All external I/O lives here.
-│   │   ├── llm.py               # LLMProvider: single gateway to the model
+│   │   ├── llm.py               # LLMProvider: single gateway to the model (Haiku chat, Sonnet vision)
 │   │   ├── whatsapp.py          # Cloud API: send text/media, mark read, download media
 │   │   ├── labwin.py            # REST client per sede: get_table, find_patient, create_order
+│   │   ├── storage.py           # S3-compatible media bucket (Railway; R2-migrable)
 │   │   └── knowledge.py         # Coverage + studies via Google Drive/Sheets API, in-memory TTL cache
 │   ├── services/                # Use cases. Orchestrate domain + providers + repositories.
 │   │   ├── inbound.py           # Incoming message → dedupe → lock → FSM → reply
-│   │   ├── extraction.py        # Order photo → structured data (vision)
-│   │   ├── coverage.py          # Insurer matching + conditions (deterministic + fuzzy)
-│   │   ├── gates.py             # Pre-write gates (validation against Nomen/ObraSoc)
-│   │   ├── order_intake.py      # Patient confirmation → outbox → POST to LabWin
+│   │   ├── extraction.py        # Order photo → structured data (vision) + image pre-processing
+│   │   ├── coverage.py          # Insurer matching + conditions (deterministic exact/prefix/fuzzy)
+│   │   ├── order_intent.py      # Deterministic detection of order announcements in text
+│   │   ├── gates.py             # Pre-write gates (validation against Nomen/ObraSoc) — F3
+│   │   ├── order_intake.py      # Patient confirmation → outbox → POST to LabWin — F3
 │   │   └── handoff.py           # DERIVADO_HUMANO / CONTROLADO_POR_HUMANO / return
 │   ├── repositories/            # Postgres access, one class per aggregate
 │   ├── workers/                 # Outbox consumer, retention purge
@@ -50,7 +52,7 @@ State lives in `conversations.state` and only there. Valid transitions are encod
 
 ## Knowledge bases (Google Drive/Sheets, no DB mirror)
 
-1. **Insurer coverage**: client-maintained sheet (~87 insurers). Columns: name, acronym, attention conditions (pre-formatted for WhatsApp — **quoted verbatim, never regenerated**), requires-authorization, order validity in days, accepts photo order. Name/acronym → `ObraSoc` code mapping resolved once by a cross-reference script in F2.
+1. **Insurer coverage**: client-maintained sheet (~87 insurers). Columns: name, acronym, attention conditions (pre-formatted for WhatsApp — **quoted verbatim, never regenerated**), requires-authorization, order validity in days, accepts photo order. Name/acronym → `ObraSoc` code mapping resolved once by a cross-reference script in F3.
 2. **Studies/practices**: to be migrated by the client from AsisteClick into a sheet with `{labwin_abbreviation, alternative_names, preanalytic_requirements, required_data}`. Until then: a mock sheet with invented data in the same format.
 
 The knowledge provider queries the Sheets API directly with an in-memory TTL cache (~5 min). If Drive is down and the cache expired → `DERIVADO_HUMANO` for queries depending on that data; never invent coverage.
