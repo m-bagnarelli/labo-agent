@@ -61,7 +61,9 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
     ConversationState.PIDIENDO_DATOS: frozenset({ConversationState.CONFIRMACION_PACIENTE}),
     ConversationState.CONFIRMACION_PACIENTE: frozenset(
         # Patient may reject the summary and go back to fixing data.
-        {ConversationState.CARGANDO_LABWIN, ConversationState.PIDIENDO_DATOS}
+        {ConversationState.CARGANDO_LABWIN, ConversationState.PIDIENDO_DATOS,
+         # F2 read-only closing: order prepared, back to general chat.
+         ConversationState.CONSULTA_GENERAL}
     ),
     ConversationState.CARGANDO_LABWIN: frozenset(
         {ConversationState.CONFIRMADA, ConversationState.ESPERANDO_PAGO}

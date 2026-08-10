@@ -15,10 +15,12 @@ The bucket key is derived from the message (`media_key`), never stored:
 object (idempotent by construction).
 """
 
+import io
 import uuid
 from dataclasses import dataclass
 
 import structlog
+from PIL import Image
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.order import OrderExtraction, OrderStatus
@@ -28,6 +30,12 @@ from app.providers.storage import MediaStorage, StorageError, media_key
 from app.providers.whatsapp import WhatsAppError
 
 log = structlog.get_logger(__name__)
+
+# Vision reads a normalized image: phone photos are 12MP and make Sonnet slow
+# and expensive (image tokens scale with pixel count). 1600px on the long side
+# is plenty for a legible order and keeps inference fast.
+MAX_IMAGE_DIMENSION = 1600
+VISION_JPEG_QUALITY = 85
 
 
 class ExtractionError(RuntimeError):
@@ -42,6 +50,33 @@ class ExtractionResult:
 
     order_id: uuid.UUID
     extraction: OrderExtraction
+
+
+def preprocess_image(data: bytes, media_type: str) -> tuple[bytes, str]:
+    """Normalize a photo for vision: downscale very large images and re-encode
+    to JPEG. Small images are returned untouched (no quality loss from a
+    re-encode). Corrupt or exotic inputs fall through unchanged — the vision
+    model reports them as not-an-order rather than the pipeline failing.
+
+    The *stored* photo is always the original; only what vision sees is
+    normalized."""
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            if img.width <= MAX_IMAGE_DIMENSION and img.height <= MAX_IMAGE_DIMENSION:
+                return data, media_type
+            if img.mode in ("RGBA", "LA"):
+                # Transparency over a white background, or JPEG would render black.
+                background = Image.new("RGB", img.size, "white")
+                background.paste(img, mask=img.split()[-1])
+                img = background
+            else:
+                img = img.convert("RGB")
+            img.thumbnail((MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION))
+            buffer = io.BytesIO()
+            img.save(buffer, format="JPEG", quality=VISION_JPEG_QUALITY)
+            return buffer.getvalue(), "image/jpeg"
+    except Exception:  # noqa: BLE001 — never fail the pipeline on an unreadable image
+        return data, media_type
 
 
 class ExtractionService:
@@ -77,9 +112,11 @@ class ExtractionService:
             media = await self._whatsapp.download_media(media_id)
             key = media_key(tenant_slug, wa_message_id, media.mime_type)
             await self._storage.put(key, media.content, media.mime_type)
+            # Vision sees the normalized photo; the bucket keeps the original.
+            vision_bytes, vision_type = preprocess_image(media.content, media.mime_type)
             extraction = await self._llm.extract_order(
-                media.content,
-                media.mime_type,
+                vision_bytes,
+                vision_type,
                 conversation_id=str(conversation_id),
                 tenant_id=tenant_slug,
             )

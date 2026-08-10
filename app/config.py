@@ -40,9 +40,12 @@ class Settings(BaseSettings):
 
     # Vision extraction (F2) — Sonnet reads order photos into structured JSON.
     # Separate budget: image payloads are slower and the output is larger.
+    # Generous timeout as a safety net for photos that slip past the
+    # pre-processing downscale (images are normalized before vision, so the
+    # common case is fast; 120s only fires on pathological inputs).
     vision_model: str = "claude-sonnet-4-5"
     vision_max_tokens: int = 2048
-    vision_timeout_seconds: float = 60.0
+    vision_timeout_seconds: float = 120.0
 
     # Object storage for order photos (S3-compatible). Railway bucket in
     # deployed environments; any S3-compatible endpoint works (e.g. Cloudflare

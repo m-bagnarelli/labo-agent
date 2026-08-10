@@ -38,7 +38,7 @@ No introduzcas dependencias nuevas sin justificarlas antes.
 
 - **Una fase por vez, incrementos chicos.** Antes de código nuevo, mostrá el plan del incremento. Al cerrarlo, frená y esperá el OK de Mariano. No arranques una fase sin OK explícito.
 - Ante duda de diseño, **preguntá antes de implementar**.
-- Tests junto con el código; los flujos críticos (dedupe, outbox, compuertas, confirmación) se testean primero.
+- **Tests: no los hagas automáticamente.** Todo lo relacionado a tests (escribirlos, correrlos) se coordina antes con Mariano: qué tests, cuándo y cuáles correr. No escribas ni ejecutes tests por tu cuenta.
 - Nada de secretos hardcodeados; todo por env/config.
 - Documentación como parte del trabajo: mantené actualizados este archivo (estado), `docs/roadmap.md`, `README.md`, ADRs cortas en `docs/adr/` para decisiones no triviales, resumen por fase en `docs/phases/`, y docstrings en los entry points de services/providers.
 

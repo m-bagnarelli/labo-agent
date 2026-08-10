@@ -14,11 +14,17 @@ Two transactions per message (ADR 0005):
   transition and enqueues the reply in the same transaction (F0 invariant).
 
 Order photos (F2) add a second beat: the ack goes out in Tx2, then the
-extraction pipeline runs (download → bucket → vision, ~10s) and its outcome
-(coverage report, disambiguation question, retake request or handoff) is
-applied in Tx3 with the same state re-check. Known gap, accepted for F2: if
-the process dies between the ack and Tx3 the patient got the ack without the
-outcome — in F3 the pipeline moves behind the durable outbox.
+extraction pipeline runs (download → bucket → vision, a few seconds) and its
+outcome is applied in Tx3 with the same state re-check. The post-extraction
+flow is a deterministic chain — the patient never gets the whole interpreted
+order recited back; each step asks only what is needed to move forward:
+
+    coverage (or ask) → sede (if undefined) → dni (if the order lacks it,
+    validated against LabWin) → closing ("acercate a [sede]").
+
+Known gap, accepted for F2: if the process dies between the ack and Tx3 the
+patient got the ack without the outcome — in F3 the pipeline moves behind the
+durable outbox.
 
 Structural guarantee: every accepted message produces either a reply or a
 derivation-with-reply. Any failure while deciding — LLMError,
@@ -40,15 +46,19 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.conversation import ConversationState, can_transition
 from app.domain.order import OrderExtraction
+from app.domain.tenant import Sede as SedeConfig
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation
 from app.prompts.consulta_general import build_system_prompt
+from app.providers.knowledge import CoverageEntry, normalize
+from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.whatsapp import InboundMessage
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.tenants import TenantRepository
 from app.services.coverage import InsurerMatch, match_insurer
 from app.services.handoff import derive_to_human, enqueue_reply
+from app.services.order_intent import detect_order_intent
 from app.services.security import SECURITY_REPLY, detect_injection
 
 log = structlog.get_logger(__name__)
@@ -61,39 +71,120 @@ LLM_STATES = frozenset(
     {ConversationState.INICIO, ConversationState.CONSULTA_GENERAL, ConversationState.CONFIRMADA}
 )
 
-# How many unreadable / not-an-order photos before handing off to a human.
-MAX_ORDER_PHOTO_ATTEMPTS = 2
+# How many unreadable / not-an-order photos, bad DNI answers or ambiguous sede
+# answers before handing off to a human.
+MAX_ATTEMPTS = 2
 
-# Patient-facing copy is rioplatense Spanish.
+# Patient-facing copy is rioplatense Spanish, in the sober tone of an
+# Argentine laboratory admin — natural and professional, no emojis.
 IMAGE_REPLY = (
-    "¡Gracias por la imagen! No la pude procesar en este momento. "
+    "Gracias por la imagen. No la pude procesar en este momento. "
     "Si tenés una consulta, escribime por acá."
 )
 UNSUPPORTED_REPLY = (
-    "Por ahora solo puedo leer mensajes de texto. Contame por escrito en qué te puedo "
+    "Por ahora solo leo mensajes de texto. Contame por escrito en qué te puedo "
     "ayudar y te respondo enseguida."
 )
-ORDER_ACK_REPLY = (
-    "¡Gracias! Ya recibí tu orden y la estoy leyendo. Dame unos segundos…"
+ORDER_ACK_REPLY = "Dale, recibí la foto. Te estoy revisando la orden, un toque."
+ORDER_INVITE_REPLY = (
+    "Buen día, sí. Mandame una foto de la orden y te confirmo la cobertura. "
+    "Que se vea bien, con la letra clara y sin sombras."
 )
 ORDER_RESEND_REPLY = (
-    "No pude leer bien la orden en esa foto. ¿Me la mandás de nuevo? "
-    "Sacala con buena luz, de frente y que se lea completa."
+    "No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? "
+    "De frente y con buena luz."
 )
 ORDER_UNREADABLE_REPLY = (
-    "Tampoco pude leerla esta vez. No te hagas problema: ya le pasé tu caso a una "
-    "persona del laboratorio que te va a ayudar con el alta."
+    "Sigue sin leerse bien. No pasa nada: te derivo con una persona del laboratorio "
+    "para que te ayude con el alta."
 )
 ORDER_PIPELINE_FAILURE_REPLY = (
-    "Tuve un problema técnico para leer tu orden. Ya le avisé a una persona del "
-    "laboratorio para que te ayude por acá."
+    "Se me complicó procesar la foto. Te derivo con una persona del laboratorio para "
+    "que te ayude, no te quedás sin respuesta."
+)
+ORDER_NO_INSURER_ASK = (
+    "En la orden no me figura obra social. ¿Tenés obra social o prepaga? "
+    "Si sos particular, también lo resolvemos."
+)
+ORDER_PARTICULAR_REPLY = (
+    "Dale. Te va a contactar una persona del laboratorio para pasarte los valores "
+    "y coordinar el alta."
+)
+ORDER_ASK_DNI = "¿Me pasás tu DNI para verificar tus datos?"
+ORDER_DNI_INVALID = "No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?"
+ORDER_DNI_GIVE_UP = (
+    "Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio "
+    "para que te ayude."
+)
+ORDER_ASK_SEDE = "¿En qué sede te atendés? {sedes}."
+ORDER_SEDE_INVALID = "No me quedó claro la sede. {sedes}."
+ORDER_SEDE_GIVE_UP = (
+    "No me quedó claro en qué sede te atendés. Te derivo con una persona del "
+    "laboratorio para que te ayude."
 )
 CANDIDATE_UNRESOLVED_REPLY = (
-    "No logré identificar tu cobertura con esa respuesta. Prefiero que lo confirme una "
-    "persona: ya derivo tu caso al laboratorio y te contactan por acá."
+    "No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona "
+    "para que lo confirme y te vuelve a contactar."
 )
-HANDOFF_INTAKE_NOTICE = "Una persona del laboratorio te va a contactar para completar el alta."
-HANDOFF_CHECK_NOTICE = "Una persona del laboratorio te va a contactar para verificarlo."
+
+
+def _coverage_dict(entry: CoverageEntry) -> dict:
+    """Coverage fields kept in context to build the closing message."""
+    return {
+        "name": entry.name,
+        "conditions_text": entry.conditions_text,
+        "requires_authorization": entry.requires_authorization,
+        "order_validity_days": entry.order_validity_days,
+    }
+
+
+def _extract_dni(text: str) -> str | None:
+    """A 6–9 digit document number out of free text (Argentine DNI is 7–8)."""
+    digits = "".join(c for c in text if c.isdigit())
+    if 6 <= len(digits) <= 9:
+        return digits
+    return None
+
+
+def _is_particular_reply(text: str) -> bool:
+    """The patient answered 'no obra social / soy particular'."""
+    q = normalize(text)
+    if "particular" in q:
+        return True
+    if q in ("no", "ninguna", "ninguna obra social", "ninguna prepaga", "sin obra social"):
+        return True
+    return ("no tengo" in q or "no cuento con" in q) and any(
+        word in q for word in ("obra", "social", "prepaga", "cobertura")
+    )
+
+
+_STOP_TOKENS = frozenset(
+    {"sede", "de", "datos", "prueba", "la", "el", "en", "me", "atendo",
+     "atender", "voy", "a", "sucursal", "por"}
+)
+
+
+def _match_sede(query: str, sedes: list[SedeConfig]) -> SedeConfig | None:
+    """Resolve a free-text answer against the tenant's sedes by their
+    distinctive name tokens ("la del centro" → Sede Centro). Ambiguous or
+    unknown answers return None (the patient is asked again, then handed off)."""
+    q = normalize(query)
+    hits = []
+    for sede in sedes:
+        tokens = {
+            t for t in normalize(sede.name).replace("(", " ").replace(")", " ").split()
+            if t not in _STOP_TOKENS
+        }
+        if any(token in q for token in tokens):
+            hits.append(sede)
+    return hits[0] if len(hits) == 1 else None
+
+
+def _candidate_question(insurer_as_written: str, candidates) -> str:
+    lines = [f"No me quedó claro cuál es tu obra social en la orden (dice {insurer_as_written!r}). ¿Cuál es?"]
+    lines += [f"• {entry.name}" for entry in candidates]
+    lines.append("Respondeme con el nombre tal como figura en tu credencial.")
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
@@ -109,56 +200,10 @@ class _Decision:
     context_updates: dict = field(default_factory=dict)
 
 
-def _extraction_summary(extraction: OrderExtraction) -> dict:
-    """The few fields the coverage report needs, in JSON-able form (it is also
-    stored in context while a disambiguation question is pending)."""
-    return {
-        "patient_full_name": extraction.patient_full_name,
-        "document_number": extraction.document_number,
-        "practices": [p.name for p in extraction.practices],
-    }
-
-
-def _order_lines(summary: dict) -> list[str]:
-    lines = ["Leí tu orden:"]
-    patient = summary.get("patient_full_name")
-    document = summary.get("document_number")
-    if patient:
-        lines.append(f"• Paciente: {patient}" + (f" (DNI {document})" if document else ""))
-    elif document:
-        lines.append(f"• Documento: {document}")
-    practices = summary.get("practices") or []
-    if practices:
-        shown = practices[:6]
-        suffix = f" y {len(practices) - 6} más" if len(practices) > 6 else ""
-        lines.append(f"• Prácticas: {', '.join(shown)}{suffix}")
-    return lines
-
-
-def _coverage_report(summary: dict, entry) -> str:
-    """The order read back to the patient + the sheet's curated conditions,
-    verbatim (CLAUDE.md §2.4). Authorization/validity lines are structured
-    sheet data formatted by code — never rephrased by the LLM either."""
-    lines = _order_lines(summary)
-    lines.append(f"• Cobertura: {entry.name}")
-    body = "\n".join(lines)
-    if entry.conditions_text:
-        body += f"\n\n{entry.conditions_text}"
-    extras = []
-    if entry.requires_authorization:
-        extras.append("Requiere autorización previa.")
-    if entry.order_validity_days:
-        extras.append(f"Vigencia de la orden: {entry.order_validity_days} días.")
-    if extras:
-        body += "\n\n" + "\n".join(extras)
-    return f"{body}\n\n{HANDOFF_INTAKE_NOTICE}"
-
-
-def _candidate_question(insurer_as_written: str, candidates) -> str:
-    lines = [f'Tu orden dice "{insurer_as_written}". ¿Cuál de estas es tu cobertura?']
-    lines += [f"• {entry.name}" for entry in candidates]
-    lines.append("Respondeme con el nombre tal como figura en tu credencial.")
-    return "\n".join(lines)
+def _merged(context: dict, updates: dict) -> dict:
+    merged = dict(context)
+    merged.update(updates)
+    return merged
 
 
 class InboundService:
@@ -170,6 +215,7 @@ class InboundService:
         tenants_by_slug: dict[str, TenantConfig] | None = None,
         history_limit: int = 20,
         extraction=None,
+        patient_lookup=None,
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
@@ -177,6 +223,7 @@ class InboundService:
         self._tenants_by_slug = tenants_by_slug or {}
         self._history_limit = history_limit
         self._extraction = extraction
+        self._patient_lookup = patient_lookup
 
     async def handle(self, message: InboundMessage) -> bool:
         """Process one inbound message. Returns True if it was accepted, False
@@ -319,7 +366,7 @@ class InboundService:
                 return _Decision(
                     reply_body=ORDER_ACK_REPLY,
                     target_state=ConversationState.EXTRAYENDO,
-                    context_updates={"pending_insurer_candidates": []},
+                    context_updates={"pending_insurer_candidates": [], "pending_question": None},
                 )
             # Media pipeline not configured (e.g. local without a bucket).
             return _Decision(reply_body=IMAGE_REPLY)
@@ -328,48 +375,37 @@ class InboundService:
         injected = detect_injection(message.text)
         if injected:
             # Prompt-injection attempt: answer a fixed refusal without ever
-            # calling the LLM, and never escalate (ADR 0008). The model cannot
-            # reach patient data anyway; the refusal keeps the reply
-            # deterministic and the attacker unconfirmed.
+            # calling the LLM, and never escalate (ADR 0008).
             log.warning("security.injection_detected", category=injected)
             return _Decision(reply_body=SECURITY_REPLY)
         if state == ConversationState.VERIFICANDO_COBERTURA:
-            return await self._decide_disambiguation(message.text, context)
+            return await self._decide_verifying_text(message.text, context, tenant_slug)
+        if state == ConversationState.PIDIENDO_DATOS:
+            return await self._decide_datos_text(message.text, context, tenant_slug)
+        if state == ConversationState.CONFIRMACION_PACIENTE:
+            return await self._decide_confirmacion_text(message.text, context, tenant_slug)
+        if state == ConversationState.ESPERANDO_ORDEN:
+            # Waiting for the order photo but got text: never strand the
+            # patient — treat it as a normal turn and return to general chat
+            # (a new order announcement will re-invite the photo).
+            return await self._decide_text(
+                message.text, history, tenant_slug, conversation_id
+            )
+        if state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL) and detect_order_intent(
+            message.text
+        ):
+            # The patient announces a medical order: invite the photo and
+            # wait for it (deterministic — the LLM never decides transitions).
+            return _Decision(
+                reply_body=ORDER_INVITE_REPLY,
+                target_state=ConversationState.ESPERANDO_ORDEN,
+            )
         if state not in LLM_STATES:
             # Later mid-order states arrive in F3; be safe, hand off.
             return _Decision(reply_body=None, derive=True, reason=f"unexpected state {state}")
         return await self._decide_text(message.text, history, tenant_slug, conversation_id)
 
-    async def _decide_disambiguation(self, text: str, context: dict) -> _Decision:
-        """The patient answered the candidate question. The reply is matched
-        against *those* candidates only — deterministic code decides, never
-        the model, and never the whole sheet."""
-        names = context.get("pending_insurer_candidates") or []
-        summary = context.get("pending_extraction") or {}
-        try:
-            entries = await self._knowledge.list_coverage() if self._knowledge else []
-        except Exception as exc:  # noqa: BLE001 — Sheets down with expired cache
-            return _Decision(reply_body=None, derive=True,
-                             reason=f"coverage unavailable during disambiguation: {exc}")
-        candidates = [e for e in entries if e.name in names]
-        if not candidates:
-            return _Decision(reply_body=None, derive=True,
-                             reason="disambiguation without pending candidates")
-        match = match_insurer(candidates, text)
-        if match is not None and match.entry is not None:
-            return _Decision(
-                reply_body=_coverage_report(summary, match.entry),
-                derive=True,
-                reason="coverage confirmed after disambiguation",
-                context_updates={"pending_insurer_candidates": [],
-                                 "pending_extraction": None},
-            )
-        return _Decision(
-            reply_body=CANDIDATE_UNRESOLVED_REPLY,
-            derive=True,
-            reason="candidate not resolved by patient reply",
-            context_updates={"pending_insurer_candidates": [], "pending_extraction": None},
-        )
+    # -- post-extraction flow (F2.5) -----------------------------------------
 
     async def _process_order_image(
         self,
@@ -381,9 +417,9 @@ class InboundService:
         context: dict,
         logger,
     ) -> None:
-        """Second beat of the order-photo flow: run the pipeline, match the
-        extracted insurer against the coverage sheet, apply the outcome in
-        Tx3. Never raises — any failure derives with a fixed message."""
+        """Second beat of the order-photo flow: run the pipeline, then apply
+        the next patient-facing step in Tx3. Never raises — any failure
+        derives with a fixed message."""
         try:
             result = await self._extraction.process_image(
                 tenant_slug=tenant_slug,
@@ -392,7 +428,8 @@ class InboundService:
                 media_id=media_id,
             )
             match = await self._match_extracted_insurer(result.extraction)
-            decision = self._decide_extraction_outcome(result.extraction, match, context)
+            decision = await self._route_extraction(result.extraction, match, context,
+                                                    tenant_slug)
         except Exception as exc:  # noqa: BLE001 — universal safety net (CLAUDE.md §2.3)
             logger.warning("extraction.failed", error=str(exc))
             decision = _Decision(
@@ -413,15 +450,15 @@ class InboundService:
         entries = await self._knowledge.list_coverage()
         return match_insurer(entries, insurer)
 
-    def _decide_extraction_outcome(
+    async def _route_extraction(
         self,
         extraction: OrderExtraction,
         match: InsurerMatch | None,
         context: dict,
+        tenant_slug: str,
     ) -> _Decision:
-        """Pure routing of the extraction result: coverage report, candidate
-        question, retake request or handoff. All patient-facing copy is fixed
-        or quoted verbatim from the sheet."""
+        """First step after a successful extraction: retake, insurer ask or the
+        flow chain. Pure routing; the patient is never read the order back."""
         illegible_key = any(
             f in extraction.illegible_fields for f in ("document_number", "insurer_name")
         )
@@ -432,7 +469,7 @@ class InboundService:
         )
         if unreadable:
             attempts = int(context.get("order_photo_attempts", 0)) + 1
-            if attempts < MAX_ORDER_PHOTO_ATTEMPTS:
+            if attempts < MAX_ATTEMPTS:
                 return _Decision(
                     reply_body=ORDER_RESEND_REPLY,
                     target_state=ConversationState.CONSULTA_GENERAL,
@@ -445,46 +482,223 @@ class InboundService:
                 context_updates={"order_photo_attempts": 0},
             )
 
-        summary = _extraction_summary(extraction)
-        settled = {"order_photo_attempts": 0}
+        dni = _extract_dni(extraction.document_number or "")
         insurer = (extraction.insurer_name or "").strip()
         if not insurer:
-            body = "\n".join(_order_lines(summary))
             return _Decision(
-                reply_body=(
-                    f"{body}\n\nNo figura obra social o prepaga en la orden. "
-                    f"{HANDOFF_INTAKE_NOTICE}"
-                ),
-                derive=True,
-                reason="order without insurer",
-                context_updates=settled,
+                reply_body=ORDER_NO_INSURER_ASK,
+                target_state=ConversationState.VERIFICANDO_COBERTURA,
+                context_updates={"pending_question": "obra_social",
+                                 "order_document_number": dni,
+                                 "order_photo_attempts": 0},
             )
         if match is not None and match.entry is not None:
-            return _Decision(
-                reply_body=_coverage_report(summary, match.entry),
-                derive=True,
-                reason="coverage informed",
-                context_updates=settled,
+            merged = _merged(
+                context,
+                {"order_coverage": _coverage_dict(match.entry),
+                 "order_document_number": dni, "order_photo_attempts": 0},
             )
+            return await self._advance_flow(tenant_slug, merged)
         if match is not None and match.candidates:
             return _Decision(
                 reply_body=_candidate_question(insurer, match.candidates),
                 target_state=ConversationState.VERIFICANDO_COBERTURA,
                 context_updates={
-                    **settled,
                     "pending_insurer_candidates": [e.name for e in match.candidates],
-                    "pending_extraction": summary,
+                    "order_document_number": dni, "order_photo_attempts": 0,
                 },
             )
         return _Decision(
             reply_body=(
-                f'Tu orden indica "{insurer}", pero no la tengo registrada entre las '
-                f"coberturas que trabajamos. {HANDOFF_CHECK_NOTICE}"
+                f"La orden menciona {insurer!r}, pero no la tengo registrada entre las "
+                f"coberturas con las que trabajamos. Se lo paso a una persona para que "
+                f"lo verifique y te contacta."
             ),
             derive=True,
             reason="insurer not found in coverage sheet",
-            context_updates=settled,
+            context_updates={"order_photo_attempts": 0},
         )
+
+    async def _decide_verifying_text(
+        self, text: str, context: dict, tenant_slug: str
+    ) -> _Decision:
+        """Text while the coverage is being settled: the 'do you have an
+        insurer?' answer or the candidate pick."""
+        candidates = context.get("pending_insurer_candidates") or []
+        if candidates:
+            try:
+                entries = await self._knowledge.list_coverage() if self._knowledge else []
+            except Exception as exc:  # noqa: BLE001 — Sheets down with expired cache
+                return _Decision(reply_body=None, derive=True,
+                                 reason=f"coverage unavailable during disambiguation: {exc}")
+            candidate_entries = [e for e in entries if e.name in candidates]
+            match = match_insurer(candidate_entries, text)
+            if match is not None and match.entry is not None:
+                merged = _merged(
+                    context,
+                    {"order_coverage": _coverage_dict(match.entry),
+                     "pending_insurer_candidates": []},
+                )
+                return await self._advance_flow(tenant_slug, merged)
+            return _Decision(
+                reply_body=CANDIDATE_UNRESOLVED_REPLY,
+                derive=True,
+                reason="candidate not resolved by patient reply",
+                context_updates={"pending_insurer_candidates": [],
+                                 "pending_question": None},
+            )
+
+        if _is_particular_reply(text):
+            return _Decision(
+                reply_body=ORDER_PARTICULAR_REPLY,
+                derive=True,
+                reason="patient is particular",
+                context_updates={"pending_question": None},
+            )
+        try:
+            entries = await self._knowledge.list_coverage() if self._knowledge else []
+        except Exception as exc:  # noqa: BLE001 — Sheets down with expired cache
+            return _Decision(reply_body=None, derive=True,
+                             reason=f"coverage unavailable: {exc}")
+        match = match_insurer(entries, text)
+        if match is not None and match.entry is not None:
+            merged = _merged(
+                context,
+                {"order_coverage": _coverage_dict(match.entry), "pending_question": None},
+            )
+            return await self._advance_flow(tenant_slug, merged)
+        if match is not None and match.candidates:
+            return _Decision(
+                reply_body=_candidate_question(text, match.candidates),
+                target_state=ConversationState.VERIFICANDO_COBERTURA,
+                context_updates={
+                    "pending_insurer_candidates": [e.name for e in match.candidates],
+                },
+            )
+        return _Decision(
+            reply_body=(
+                f"{text!r} no me figura entre las coberturas con las que trabajamos. "
+                f"Se lo paso a una persona para que lo verifique y te contacta."
+            ),
+            derive=True,
+            reason="insurer not found in coverage sheet",
+            context_updates={"pending_question": None},
+        )
+
+    async def _decide_datos_text(
+        self, text: str, context: dict, tenant_slug: str
+    ) -> _Decision:
+        """Text while PIDIENDO_DATOS: the patient's DNI."""
+        sede_id = context.get("order_sede_id")
+        dni = _extract_dni(text)
+        if dni is None:
+            attempts = int(context.get("dni_attempts", 0)) + 1
+            if attempts < MAX_ATTEMPTS:
+                return _Decision(
+                    reply_body=ORDER_DNI_INVALID,
+                    target_state=ConversationState.PIDIENDO_DATOS,
+                    context_updates={"dni_attempts": attempts},
+                )
+            return _Decision(
+                reply_body=ORDER_DNI_GIVE_UP,
+                derive=True,
+                reason="dni not resolved after 2 attempts",
+                context_updates={"dni_attempts": 0, "pending_question": None},
+            )
+        return await self._after_dni(tenant_slug, context, sede_id, dni)
+
+    async def _decide_confirmacion_text(
+        self, text: str, context: dict, tenant_slug: str
+    ) -> _Decision:
+        """Text while CONFIRMACION_PACIENTE: which sede the patient will attend."""
+        sede = _match_sede(text, self._tenant_sedes(tenant_slug))
+        if sede is None:
+            attempts = int(context.get("sede_attempts", 0)) + 1
+            if attempts < MAX_ATTEMPTS:
+                return _Decision(
+                    reply_body=ORDER_SEDE_INVALID.format(sedes=self._sedes_names(tenant_slug)),
+                    target_state=ConversationState.CONFIRMACION_PACIENTE,
+                    context_updates={"sede_attempts": attempts},
+                )
+            return _Decision(
+                reply_body=ORDER_SEDE_GIVE_UP,
+                derive=True,
+                reason="sede not resolved after 2 attempts",
+                context_updates={"sede_attempts": 0, "pending_question": None},
+            )
+        merged = _merged(context, {"order_sede_id": sede.id, "sede_attempts": 0})
+        return await self._advance_flow(tenant_slug, merged)
+
+    async def _advance_flow(self, tenant_slug: str, context: dict) -> _Decision:
+        """Next patient-facing step once the coverage is settled:
+        ask sede → ask dni → closing. Deterministic; one step per message."""
+        sede_id = context.get("order_sede_id")
+        if sede_id is None:
+            return _Decision(
+                reply_body=ORDER_ASK_SEDE.format(sedes=self._sedes_names(tenant_slug)),
+                target_state=ConversationState.CONFIRMACION_PACIENTE,
+                context_updates={"pending_question": "sede"},
+            )
+        dni = context.get("order_document_number")
+        if dni is None:
+            return _Decision(
+                reply_body=ORDER_ASK_DNI,
+                target_state=ConversationState.PIDIENDO_DATOS,
+                context_updates={"pending_question": "dni", "order_sede_id": sede_id},
+            )
+        return await self._after_dni(tenant_slug, context, sede_id, dni)
+
+    async def _after_dni(
+        self, tenant_slug: str, context: dict, sede_id, dni: str
+    ) -> _Decision:
+        """Closing once the patient's document is known: validate against
+        LabWin (best-effort in F2) and give the 'acercate' message."""
+        status = await self._patient_status(tenant_slug, sede_id, dni)
+        sede = self._sede(tenant_slug, sede_id)
+        return _Decision(
+            reply_body=_closing_text(context, sede),
+            target_state=ConversationState.CONSULTA_GENERAL,
+            context_updates={
+                "order_patient_status": status,
+                "order_sede_id": sede_id,
+                "pending_question": None,
+                "pending_insurer_candidates": [],
+                "order_photo_attempts": 0,
+                "dni_attempts": 0,
+            },
+        )
+
+    async def _patient_status(self, tenant_slug: str, sede_id, dni: str) -> str:
+        """'ok' patient exists in LabWin, 'new' they don't, 'unavailable' the
+        lookup couldn't run (F2 reads are best-effort — never block the flow)."""
+        if self._patient_lookup is not None:
+            return self._patient_lookup(tenant_slug, sede_id, dni)
+        sede = self._sede(tenant_slug, sede_id)
+        if sede is None or not sede.labwin_base_url:
+            return "unavailable"
+        provider = LabWinProvider(sede.labwin_base_url, sede.labwin_bearer_token)
+        try:
+            exists = await provider.find_patient("0", dni)
+        except LabWinError as exc:
+            log.warning("labwin.lookup_failed", sede=sede.id, error=str(exc))
+            return "unavailable"
+        return "ok" if exists else "new"
+
+    # -- tenant helpers -------------------------------------------------------
+
+    def _tenant_sedes(self, tenant_slug: str) -> list[SedeConfig]:
+        tenant = self._tenants_by_slug.get(tenant_slug)
+        return list(tenant.sedes) if tenant else []
+
+    def _sede(self, tenant_slug: str, sede_id) -> SedeConfig | None:
+        tenant = self._tenants_by_slug.get(tenant_slug)
+        return tenant.get_sede(sede_id) if tenant else None
+
+    def _sedes_names(self, tenant_slug: str) -> str:
+        """Comma-separated sede names for a question prompt."""
+        return ", ".join(s.name for s in self._tenant_sedes(tenant_slug))
+
+    # -- general chat ---------------------------------------------------------
 
     async def _decide_text(
         self,
@@ -533,3 +747,28 @@ class InboundService:
                 "inbound.decide_failed", conversation_id=str(conversation_id), error=str(exc)
             )
             return _Decision(reply_body=None, derive=True, reason=f"decide failed: {exc}")
+
+
+def _closing_text(context: dict, sede: SedeConfig | None) -> str:
+    """The final message: no patient data recited back, just what the patient
+    needs — sede, coverage conditions verbatim, and how to proceed."""
+    coverage = context.get("order_coverage") or {}
+    sede_name = sede.name if sede else "(sede pendiente)"
+    lines = [f"Listo. Tu orden quedó registrada en **{sede_name}**."]
+    if coverage.get("name"):
+        lines.append(f"Te confirmo la cobertura: **{coverage['name']}**.")
+    body = "\n".join(lines)
+    if coverage.get("conditions_text"):
+        body += f"\n\n{coverage['conditions_text']}"
+    extras = []
+    if coverage.get("requires_authorization"):
+        extras.append("Requiere autorización previa.")
+    if coverage.get("order_validity_days"):
+        extras.append(f"Vigencia de la orden: {coverage['order_validity_days']} días.")
+    if extras:
+        body += "\n\n" + "\n".join(extras)
+    if sede and sede.opening_hours:
+        body += f"\n\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios."
+    else:
+        body += "\n\nAcercate cuando puedas para hacerte los estudios."
+    return body

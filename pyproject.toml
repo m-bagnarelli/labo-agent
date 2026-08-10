@@ -25,6 +25,10 @@ dependencies = [
     # aiobotocore was considered and dropped: it pins botocore versions and
     # routinely conflicts with other deps.
     "boto3>=1.35",
+    # Downscales order photos before vision: 12MP phone shots make Sonnet slow
+    # and expensive (image tokens scale with pixel count). Runtime dependency
+    # since F2.4 — the media pipeline cannot do without it.
+    "pillow>=10.4",
 ]
 
 [project.optional-dependencies]
@@ -32,8 +36,6 @@ dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "ruff>=0.6",
-    # Generates the synthetic order image used by the live vision test.
-    "pillow>=10.4",
 ]
 
 [build-system]

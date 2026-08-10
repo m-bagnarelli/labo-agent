@@ -3,9 +3,11 @@ inbound image into one `orders` row with the raw extraction, and every
 provider failure becomes ExtractionError without persisting anything.
 WhatsApp, storage and the LLM are faked; persistence is real."""
 
+import io
 import uuid
 
 import pytest
+from PIL import Image
 from sqlalchemy import select
 
 from app.domain.order import OrderExtraction, OrderStatus
@@ -16,21 +18,32 @@ from app.providers.storage import StorageError
 from app.providers.whatsapp import DownloadedMedia, WhatsAppError
 from app.repositories.conversations import ConversationRepository
 from app.repositories.tenants import TenantRepository
-from app.services.extraction import ExtractionError, ExtractionService
+from app.services.extraction import ExtractionError, ExtractionService, MAX_IMAGE_DIMENSION
 
 JPEG_BYTES = b"\xff\xd8\xff\xe0photo"
 
 
+def big_png() -> bytes:
+    """A 3000x2000 photo — the kind that makes vision slow without downscaling."""
+    img = Image.new("RGB", (3000, 2000), "white")
+    buffer = io.BytesIO()
+    img.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 class FakeWhatsApp:
-    def __init__(self, error: Exception | None = None):
+    def __init__(self, error: Exception | None = None, media: DownloadedMedia | None = None):
         self.error = error
+        self.media = media or DownloadedMedia(
+            content=JPEG_BYTES, mime_type="image/jpeg", file_size=len(JPEG_BYTES)
+        )
         self.calls: list[str] = []
 
     async def download_media(self, media_id: str) -> DownloadedMedia:
         self.calls.append(media_id)
         if self.error is not None:
             raise self.error
-        return DownloadedMedia(content=JPEG_BYTES, mime_type="image/jpeg", file_size=len(JPEG_BYTES))
+        return self.media
 
 
 class FakeStorage:
@@ -145,3 +158,47 @@ async def test_any_provider_failure_raises_and_persists_nothing(
         )
 
     assert await stored_orders(db_sessionmaker, conversation_id) == []
+
+
+async def test_bucket_keeps_original_vision_sees_downscaled(db_sessionmaker, seeded_conversation):
+    """The photo stored is the original as downloaded from Meta; what reaches
+    the vision model is normalized (≤1600px JPEG) — the F2.4 latency fix."""
+    tenant_slug, conversation_id = seeded_conversation
+    photo = big_png()
+    whatsapp = FakeWhatsApp(media=DownloadedMedia(content=photo, mime_type="image/png",
+                                                  file_size=len(photo)))
+    storage, llm = FakeStorage(), FakeVisionLLM()
+    service = ExtractionService(db_sessionmaker, whatsapp=whatsapp, storage=storage, llm=llm)
+
+    await service.process_image(
+        tenant_slug=tenant_slug,
+        conversation_id=conversation_id,
+        wa_message_id="wamid.photo3",
+        media_id="media-3",
+    )
+
+    # Bucket: the original PNG, byte for byte.
+    assert storage.puts == [(f"{tenant_slug}/wamid.photo3.png", photo, "image/png")]
+    # Vision: a downscaled JPEG.
+    assert llm.calls[0]["media_type"] == "image/jpeg"
+    vision_bytes = llm.calls[0]["image"]
+    with Image.open(io.BytesIO(vision_bytes)) as img:
+        assert max(img.width, img.height) <= MAX_IMAGE_DIMENSION
+
+
+async def test_small_image_reaches_vision_untouched(db_sessionmaker, seeded_conversation):
+    tenant_slug, conversation_id = seeded_conversation
+    whatsapp = FakeWhatsApp()
+    storage, llm = FakeStorage(), FakeVisionLLM()
+    service = ExtractionService(db_sessionmaker, whatsapp=whatsapp, storage=storage, llm=llm)
+
+    await service.process_image(
+        tenant_slug=tenant_slug,
+        conversation_id=conversation_id,
+        wa_message_id="wamid.photo4",
+        media_id="media-4",
+    )
+
+    assert storage.puts == [(f"{tenant_slug}/wamid.photo4.jpg", JPEG_BYTES, "image/jpeg")]
+    assert llm.calls[0]["image"] == JPEG_BYTES
+    assert llm.calls[0]["media_type"] == "image/jpeg"

@@ -220,6 +220,19 @@ def test_mask_sensitive_redacts_phones_recursively():
     assert masked["count"] == 3
 
 
+def test_prompt_bans_emojis_and_invites_order_photo():
+    from app.domain.tenant import Tenant
+
+    prompt = build_system_prompt(Tenant(id="lab", name="Laboratorio", sedes=[]))
+    # Mariano: friendly but not over-the-top — no emojis, sober tone.
+    assert "emojis" in prompt and "NO uses emojis" in prompt
+    # A patient announcing an order must be invited to upload the photo,
+    # and explicitly told *not* to ask for insurer/sede (that comes from the order).
+    order_rule = prompt.split("Si el paciente dice que tiene una orden")[1].split("NUNCA inventes")[0]
+    assert "mandar una foto de la orden" in order_rule
+    assert "No le pidas obra social" in order_rule
+
+
 def test_system_prompt_interpolates_sedes_and_insurers():
     from app.domain.tenant import Sede, Tenant
 
