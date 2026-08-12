@@ -26,7 +26,9 @@ labo-agent/
 │   │   ├── coverage.py          # Insurer matching + conditions (deterministic exact/prefix/fuzzy)
 │   │   ├── order_intent.py      # Deterministic detection of order announcements in text
 │   │   ├── gates.py             # Pre-write gates (validation against Nomen/ObraSoc) — F3
-│   │   ├── order_intake.py      # Patient confirmation → outbox → POST to LabWin — F3
+│   │   ├── intake.py            # Patient confirmation → outbox → POST to LabWin — F3
+│   │   ├── security.py          # Deterministic prompt-injection refusal, pre-LLM
+│   │   ├── reset.py             # /reset dev command: wipe one conversation — non-prod only
 │   │   └── handoff.py           # DERIVADO_HUMANO / CONTROLADO_POR_HUMANO / return
 │   ├── repositories/            # Postgres access, one class per aggregate
 │   ├── workers/                 # Outbox consumer, retention purge
