@@ -27,6 +27,16 @@ class TenantRepository:
         result = await self._session.execute(select(Tenant).where(Tenant.slug == slug))
         return result.scalar_one_or_none()
 
+    async def get_sede(self, tenant_slug: str, sede_slug: str) -> Sede | None:
+        """The DB sede row for a tenant+slug pair (the audit table references
+        `sedes.id`, while the flow carries the config slug in context)."""
+        result = await self._session.execute(
+            select(Sede)
+            .join(Tenant)
+            .where(Tenant.slug == tenant_slug, Sede.slug == sede_slug)
+        )
+        return result.scalar_one_or_none()
+
     async def sync_from_config(self, config: TenantConfig) -> Tenant:
         """Upsert a tenant and its sedes from the JSON config. Idempotent."""
         tenant = await self.get_by_slug(config.id)

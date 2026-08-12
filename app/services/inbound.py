@@ -13,18 +13,19 @@ Two transactions per message (ADR 0005):
   discarded and the agent stays silent), then applies the validated state
   transition and enqueues the reply in the same transaction (F0 invariant).
 
-Order photos (F2) add a second beat: the ack goes out in Tx2, then the
-extraction pipeline runs (download → bucket → vision, a few seconds) and its
-outcome is applied in Tx3 with the same state re-check. The post-extraction
-flow is a deterministic chain — the patient never gets the whole interpreted
-order recited back; each step asks only what is needed to move forward:
+Order photos add a second beat (F3.1, durable): the ack goes out in Tx2 and an
+`order_extract` outbox item is enqueued **in the same transaction**; the outbox
+worker runs the extraction pipeline (download → bucket → vision) *outside* the
+claim transaction (ADR 0005 — no lock or connection held across model latency)
+and applies its outcome in a final transaction with the same state re-check.
+The order row and the reply commit atomically there, keyed by `wa_message_id`
+(idempotent — a crash mid-pipeline leaves the item pending and a retry redoes
+it without duplicating orders). The post-extraction flow is a deterministic
+chain — the patient never gets the whole interpreted order recited back; each
+step asks only what is needed to move forward:
 
     coverage (or ask) → sede (if undefined) → dni (if the order lacks it,
     validated against LabWin) → closing ("acercate a [sede]").
-
-Known gap, accepted for F2: if the process dies between the ack and Tx3 the
-patient got the ack without the outcome — in F3 the pipeline moves behind the
-durable outbox.
 
 Structural guarantee: every accepted message produces either a reply or a
 derivation-with-reply. Any failure while deciding — LLMError,
@@ -45,19 +46,27 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.conversation import ConversationState, can_transition
-from app.domain.order import OrderExtraction
+from app.domain.order import OrderExtraction, OrderStatus
 from app.domain.tenant import Sede as SedeConfig
 from app.domain.tenant import Tenant as TenantConfig
-from app.models import Conversation
+from app.models import Conversation, LabwinWrite, Order, OutboxItem
 from app.prompts.consulta_general import build_system_prompt
 from app.providers.knowledge import CoverageEntry, normalize
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.whatsapp import InboundMessage
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
+from app.repositories.orders import OrderRepository
+from app.repositories.outbox import (
+    OUTBOX_TYPE_LABWIN_CREATE,
+    OUTBOX_TYPE_ORDER_EXTRACT,
+    OutboxRepository,
+)
 from app.repositories.tenants import TenantRepository
 from app.services.coverage import InsurerMatch, match_insurer
+from app.services.gates import GatesReport, GatesUnavailable, run_gates
 from app.services.handoff import derive_to_human, enqueue_reply
+from app.services.intake import build_pacientes_payload
 from app.services.order_intent import detect_order_intent
 from app.services.security import SECURITY_REPLY, detect_injection
 
@@ -125,6 +134,39 @@ ORDER_SEDE_GIVE_UP = (
 CANDIDATE_UNRESOLVED_REPLY = (
     "No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona "
     "para que lo confirme y te vuelve a contactar."
+)
+ORDER_GATES_FAILED_REPLY = (
+    "Revisé la orden y hay algo que no me cierra para el alta automático. "
+    "Se lo paso a una persona del laboratorio para que lo verifique y te contacta."
+)
+ORDER_GATES_UNAVAILABLE_REPLY = (
+    "Se me complicó validar la orden en este momento. Te derivo con una persona "
+    "del laboratorio para que te ayude, no te quedás sin respuesta."
+)
+# F3.3 — confirmation before the write. Per Mariano: the patient is not asked
+# to correct anything nor is the order recited back; just a short confirmation
+# after interpreting it. No data, no study list.
+ORDER_CONFIRM_ASK = "Dale, ya tengo todo. ¿Confirmo el alta?"
+ORDER_CONFIRM_INVALID = "¿Confirmo el alta? Solo decime sí o no."
+ORDER_CONFIRM_DECLINED = (
+    "No hay problema. Se lo paso a una persona del laboratorio para que te ayude "
+    "con el alta."
+)
+ORDER_WRITE_START_REPLY = "Dale, te lo estoy cargando. Ya te confirmo."
+ORDER_WRITE_SUCCESS_PREFIX = "Listo. Tu orden quedó registrada"
+ORDER_WRITE_FAILED_REPLY = (
+    "Se me complicó cargar la orden en el sistema. Te derivo con una persona del "
+    "laboratorio para que te ayude, no te quedás sin respuesta."
+)
+
+# Write confirmation (F3.3): normalized (accent-insensitive) yes/no tokens.
+_CONFIRM_YES = frozenset(
+    {"si", "sí", "dale", "dale que si", "ok", "okey", "confirmo", "confirmado",
+     "de acuerdo", "adelante", "perfecto", "listo", "buenisimo", "genial"}
+)
+_CONFIRM_NO = frozenset(
+    {"no", "no dale", "no, gracias", "no gracias", "no quiero", "parate",
+     "no me interesa", "dejalo", "no, no"}
 )
 
 
@@ -198,6 +240,13 @@ class _Decision:
     reason: str = ""
     # Merged into conversations.context in the same transaction.
     context_updates: dict = field(default_factory=dict)
+    # Effects enqueued in the same transaction as the state change (F0
+    # invariant). Each is an (outbox type, payload) pair — e.g. the durable
+    # `order_extract` item that runs the extraction pipeline in the worker.
+    outbox_items: list[tuple[str, dict]] = field(default_factory=list)
+    # F3.2: validated data (gate outcome) to persist on the order row in the
+    # same transaction as the state change.
+    order_validated_data: dict | None = None
 
 
 def _merged(context: dict, updates: dict) -> dict:
@@ -216,6 +265,8 @@ class InboundService:
         history_limit: int = 20,
         extraction=None,
         patient_lookup=None,
+        gates_reader=None,
+        write_order=None,
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
@@ -224,6 +275,15 @@ class InboundService:
         self._history_limit = history_limit
         self._extraction = extraction
         self._patient_lookup = patient_lookup
+        # F3.2: async callable (tenant_slug) -> GateTables | None. When set,
+        # every settled coverage runs the pre-write gates; None (not wired, or
+        # a fetch failure) makes them unavailable (derive) or skipped.
+        self._gates_reader = gates_reader
+        # F3.3: async callable (tenant_slug, sede_id, intake_payload, tipo_doc,
+        # hclin) -> LabWin response dict. Verify-then-create against the chosen
+        # sede; None means the write path is not wired (test/dev shape, or the
+        # F2 read-only closing fallback).
+        self._write_order = write_order
 
     async def handle(self, message: InboundMessage) -> bool:
         """Process one inbound message. Returns True if it was accepted, False
@@ -274,44 +334,85 @@ class InboundService:
                                       conversation_id)
 
         # Tx2 — re-check state under the lock, transition + enqueue atomically.
-        applied = await self._apply_decision(conversation_id, decision, logger)
-        if not applied:
-            return True
-
-        # Order photo, second beat: the ack is already queued; now the
-        # extraction runs and its outcome is applied in Tx3 with the same
-        # re-check. Awaited (not a loose task) so the work outlives nothing.
-        if (
-            message.type == "image"
-            and message.media_id
-            and self._extraction is not None
-            and not decision.derive
-        ):
-            await self._process_order_image(
-                tenant_slug=tenant_slug,
-                conversation_id=conversation_id,
-                wa_message_id=message.wa_message_id,
-                media_id=message.media_id,
-                context=context,
-                logger=logger,
-            )
+        # (For an order photo the durable `order_extract` item is enqueued here
+        # alongside the ack; the outcome arrives via the outbox worker.)
+        await self._apply_decision(conversation_id, decision, logger)
         return True
 
     async def _apply_decision(
-        self, conversation_id: uuid.UUID, decision: _Decision, logger
+        self,
+        conversation_id: uuid.UUID,
+        decision: _Decision,
+        logger,
+        *,
+        order_extraction: OrderExtraction | None = None,
+        order_wa_message_id: str | None = None,
+        mark_outbox_done: int | None = None,
+        order_id: uuid.UUID | None = None,
+        order_updates: dict | None = None,
+        labwin_audit: dict | None = None,
     ) -> bool:
-        """The transactional half of the pipeline (Tx2, and Tx3 for the
-        extraction outcome): re-read state under the advisory lock, discard the
-        reply if an operator intervened, otherwise apply context updates +
-        transition + enqueue atomically. Returns False when discarded."""
+        """The transactional half of the pipeline: re-read state under the
+        advisory lock, discard the reply if an operator intervened, otherwise
+        apply context updates + transition + enqueue atomically.
+
+        For the durable extraction outcome (F3.1) the same transaction also
+        persists the order row (`order_extraction` + `order_wa_message_id`,
+        create-or-reuse by message id) and marks the outbox item done
+        (`mark_outbox_done`) — so a crash either leaves the item pending for a
+        clean retry or has applied everything, never a half-applied outcome.
+
+        For the write outcome (F3.3) it updates an existing order
+        (`order_id` + `order_updates`: labwin_numero, status) and inserts the
+        `labwin_writes` audit row (`labwin_audit`) in the same transaction.
+        These record facts that already happened (the POST executed or was
+        dry-run logged), so they commit even when an operator took over —
+        only the patient-facing reply is discarded then.
+        Returns False when the reply was discarded (human owns the conversation);
+        the item is still marked done — the work ran, only the reply is skipped.
+        """
         async with self._sessionmaker() as session, session.begin():
             await ConversationRepository(session).acquire_lock(conversation_id)
             conversation = await session.get(Conversation, conversation_id)
             current = ConversationState(conversation.state)
+
+            if labwin_audit is not None:
+                # Audit the external write (or dry-run log) before anything
+                # else: it already happened, it must be recorded regardless of
+                # who owns the conversation.
+                session.add(LabwinWrite(**labwin_audit))
+            if order_id is not None and order_updates:
+                order = await session.get(Order, order_id)
+                if order is not None:
+                    for field, value in order_updates.items():
+                        setattr(order, field, value)
+
             if current in HUMAN_STATES:
                 # An operator intervened while we were deciding.
                 logger.info("inbound.reply_discarded", state=current.value)
+                if mark_outbox_done is not None:
+                    item = await session.get(OutboxItem, mark_outbox_done)
+                    if item is not None:
+                        await OutboxRepository(session).mark_done(item)
                 return False
+
+            order = None
+            if order_extraction is not None and order_wa_message_id is not None:
+                order = await OrderRepository(session).create_or_reuse(
+                    conversation_id,
+                    order_wa_message_id,
+                    order_extraction.model_dump(),
+                )
+            if decision.order_validated_data is not None:
+                # Attach the gate outcome (validated data) to the order in the
+                # same transaction — whether the order was just created here or
+                # already exists (coverage settled on a later message).
+                if order is None:
+                    order = await OrderRepository(session).latest_for_conversation(
+                        conversation_id
+                    )
+                if order is not None:
+                    order.validated_data = decision.order_validated_data
 
             if decision.context_updates:
                 merged = dict(conversation.context or {})
@@ -342,6 +443,12 @@ class InboundService:
                         )
                 if decision.reply_body is not None:
                     await enqueue_reply(session, conversation, decision.reply_body)
+            for outbox_type, outbox_payload in decision.outbox_items:
+                await OutboxRepository(session).enqueue(outbox_type, outbox_payload)
+            if mark_outbox_done is not None:
+                item = await session.get(OutboxItem, mark_outbox_done)
+                if item is not None:
+                    await OutboxRepository(session).mark_done(item)
             logger.info(
                 "inbound.replied", derived=decision.derive,
                 state=decision.target_state.value if decision.target_state else current.value,
@@ -361,12 +468,28 @@ class InboundService:
         a derivation so the patient always gets an answer."""
         if message.type == "image":
             if message.media_id and self._extraction is not None:
-                # First beat: ack now, extraction outcome in Tx3. Any pending
-                # disambiguation is superseded by the new photo.
+                # First beat: ack now, and enqueue the durable extraction
+                # pipeline in the same transaction (F3.1). The worker runs it
+                # outside any transaction and applies the outcome atomically;
+                # the context snapshot travels in the payload so routing sees
+                # the state the photo arrived in. Any pending disambiguation
+                # is superseded by the new photo.
                 return _Decision(
                     reply_body=ORDER_ACK_REPLY,
                     target_state=ConversationState.EXTRAYENDO,
                     context_updates={"pending_insurer_candidates": [], "pending_question": None},
+                    outbox_items=[
+                        (
+                            OUTBOX_TYPE_ORDER_EXTRACT,
+                            {
+                                "tenant_slug": tenant_slug,
+                                "conversation_id": str(conversation_id),
+                                "wa_message_id": message.wa_message_id,
+                                "media_id": message.media_id,
+                                "context": context,
+                            },
+                        )
+                    ],
                 )
             # Media pipeline not configured (e.g. local without a bucket).
             return _Decision(reply_body=IMAGE_REPLY)
@@ -379,11 +502,19 @@ class InboundService:
             log.warning("security.injection_detected", category=injected)
             return _Decision(reply_body=SECURITY_REPLY)
         if state == ConversationState.VERIFICANDO_COBERTURA:
-            return await self._decide_verifying_text(message.text, context, tenant_slug)
+            return await self._decide_verifying_text(
+                message.text, context, tenant_slug, conversation_id
+            )
         if state == ConversationState.PIDIENDO_DATOS:
-            return await self._decide_datos_text(message.text, context, tenant_slug)
+            return await self._decide_datos_text(message.text, context, tenant_slug, conversation_id)
         if state == ConversationState.CONFIRMACION_PACIENTE:
-            return await self._decide_confirmacion_text(message.text, context, tenant_slug)
+            return await self._decide_confirmacion_text(
+                message.text, context, tenant_slug, conversation_id
+            )
+        if state == ConversationState.CARGANDO_LABWIN:
+            # The write is in flight (outbox worker): never strand the patient
+            # mid-write — acknowledge and stay; the outcome arrives shortly.
+            return _Decision(reply_body=ORDER_WRITE_START_REPLY)
         if state == ConversationState.ESPERANDO_ORDEN:
             # Waiting for the order photo but got text: never strand the
             # patient — treat it as a normal turn and return to general chat
@@ -405,31 +536,41 @@ class InboundService:
             return _Decision(reply_body=None, derive=True, reason=f"unexpected state {state}")
         return await self._decide_text(message.text, history, tenant_slug, conversation_id)
 
-    # -- post-extraction flow (F2.5) -----------------------------------------
+    # -- post-extraction flow (F2.5, durable since F3.1) ----------------------
 
-    async def _process_order_image(
-        self,
-        *,
-        tenant_slug: str,
-        conversation_id: uuid.UUID,
-        wa_message_id: str,
-        media_id: str,
-        context: dict,
-        logger,
-    ) -> None:
-        """Second beat of the order-photo flow: run the pipeline, then apply
-        the next patient-facing step in Tx3. Never raises — any failure
-        derives with a fixed message."""
+    async def process_order_extraction(self, payload: dict, *, outbox_item_id: int) -> bool:
+        """Durable handler for the `order_extract` outbox item, invoked by the
+        worker *outside* its claim transaction. Runs phase A (download → bucket
+        → vision), routes the outcome, then applies it in a transaction that
+        atomically persists the order row, transitions state, enqueues the
+        reply and marks the outbox item done. Never raises: any pipeline
+        failure derives with a fixed message. Returns False when the reply was
+        discarded (an operator took over while the pipeline ran)."""
+        tenant_slug = payload["tenant_slug"]
+        conversation_id = uuid.UUID(payload["conversation_id"])
+        wa_message_id = payload["wa_message_id"]
+        media_id = payload["media_id"]
+        context = payload.get("context") or {}
+        logger = log.bind(
+            conversation_id=str(conversation_id),
+            wa_message_id=wa_message_id,
+            outbox_id=outbox_item_id,
+        )
+
+        extraction: OrderExtraction | None = None
         try:
-            result = await self._extraction.process_image(
+            if self._extraction is None:
+                raise RuntimeError("extraction service not configured")
+            extraction = await self._extraction.extract_photo(
                 tenant_slug=tenant_slug,
                 conversation_id=conversation_id,
                 wa_message_id=wa_message_id,
                 media_id=media_id,
             )
-            match = await self._match_extracted_insurer(result.extraction)
-            decision = await self._route_extraction(result.extraction, match, context,
-                                                    tenant_slug)
+            match = await self._match_extracted_insurer(extraction)
+            decision = await self._route_extraction(
+                extraction, match, context, tenant_slug, conversation_id
+            )
         except Exception as exc:  # noqa: BLE001 — universal safety net (CLAUDE.md §2.3)
             logger.warning("extraction.failed", error=str(exc))
             decision = _Decision(
@@ -437,7 +578,188 @@ class InboundService:
                 derive=True,
                 reason=f"order pipeline failed: {exc}",
             )
-        await self._apply_decision(conversation_id, decision, logger)
+        return await self._apply_decision(
+            conversation_id,
+            decision,
+            logger,
+            order_extraction=extraction,
+            order_wa_message_id=wa_message_id,
+            mark_outbox_done=outbox_item_id,
+        )
+
+    async def process_labwin_create(
+        self,
+        payload: dict,
+        *,
+        outbox_item_id: int,
+        dry_run: bool,
+        attempts: int = 0,
+        max_attempts: int = 1,
+    ) -> bool:
+        """Durable handler for the `labwin_create_order` outbox item, invoked by
+        the worker *outside* its claim transaction (F3.3, ADR 0011 shape). It
+        builds the intake payload from the stored order, executes the write
+        (or logs it in dry-run), and applies the outcome atomically: audit in
+        `labwin_writes`, `orders.labwin_numero` + status, FSM → CONFIRMADA,
+        patient-facing reply, and mark the item done.
+
+        Failure semantics follow the roadmap: no blind retry — a retryable
+        LabWin error with attempts remaining re-raises so the outbox backs off
+        and retries, and the retry goes through verify-then-create (no
+        duplicate). Any permanent failure, or the last attempt, derives to a
+        human with a fixed message (CLAUDE.md §2.3) and the item is finished."""
+        tenant_slug = payload["tenant_slug"]
+        conversation_id = uuid.UUID(payload["conversation_id"])
+        order_id = uuid.UUID(payload["order_id"])
+        sede_id = payload["sede_id"]
+        logger = log.bind(
+            conversation_id=str(conversation_id),
+            order_id=str(order_id),
+            outbox_id=outbox_item_id,
+        )
+
+        async with self._sessionmaker() as session:
+            order = await session.get(Order, order_id)
+            conversation = await session.get(Conversation, conversation_id)
+            sede = await TenantRepository(session).get_sede(tenant_slug, sede_id)
+        if order is None or conversation is None or sede is None or not order.extraction:
+            # Nothing to write: fail the item and derive — a patient must not
+            # be stranded waiting on a write that can never run.
+            logger.warning("labwin_create.missing_references")
+            decision = _Decision(
+                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reason="order, conversation or sede not found for write",
+            )
+            return await self._apply_decision(
+                conversation_id, decision, logger, mark_outbox_done=outbox_item_id
+            )
+
+        try:
+            extraction = OrderExtraction.model_validate(order.extraction)
+        except Exception as exc:  # noqa: BLE001 — stored data should validate
+            logger.warning("labwin_create.invalid_extraction", error=str(exc))
+            decision = _Decision(
+                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reason=f"stored extraction invalid: {exc}",
+            )
+            return await self._apply_decision(
+                conversation_id, decision, logger, mark_outbox_done=outbox_item_id
+            )
+
+        context = dict(conversation.context or {})
+        payload_body = build_pacientes_payload(
+            extraction=extraction,
+            validated_data=order.validated_data or {},
+            context=context,
+            wa_phone=conversation.wa_phone,
+        )
+        tipo_doc = "0"  # DNI — the only document type the flow collects.
+        hclin = context.get("order_document_number") or extraction.document_number
+
+        if dry_run:
+            # CLAUDE.md §2.7: external writes are logged, not executed, outside
+            # production. Audit as dry_run; reply the closing without a number.
+            audit = {
+                "order_id": order.id,
+                "sede_id": sede.id,
+                "endpoint": "/Pacientes",
+                "payload": payload_body,
+                "response": None,
+                "status_code": None,
+                "status": "dry_run",
+            }
+            decision = _Decision(
+                reply_body=_closing_text(context, self._sede(tenant_slug, sede_id)),
+                target_state=ConversationState.CONFIRMADA,
+            )
+            return await self._apply_decision(
+                conversation_id, decision, logger,
+                order_id=order.id,
+                order_updates={"status": OrderStatus.CONFIRMED.value},
+                labwin_audit=audit,
+                mark_outbox_done=outbox_item_id,
+            )
+
+        response: dict | None = None
+        try:
+            if self._write_order is None:
+                raise RuntimeError("write_order not configured")
+            response = await self._write_order(tenant_slug, sede_id, payload_body,
+                                               tipo_doc, hclin)
+        except LabWinError as exc:
+            logger.warning("labwin_create.failed", error=str(exc), retryable=exc.retryable)
+            if exc.retryable and attempts + 1 < max_attempts:
+                # Transient (network/5xx): back off and retry; the retry
+                # verifies existence first, so it can never duplicate.
+                raise
+            audit = {
+                "order_id": order.id,
+                "sede_id": sede.id,
+                "endpoint": "/Pacientes",
+                "payload": payload_body,
+                "response": None,
+                "status_code": None,
+                "status": "failed",
+            }
+            decision = _Decision(
+                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reason=f"labwin create order failed: {exc}",
+            )
+            return await self._apply_decision(
+                conversation_id, decision, logger,
+                order_id=order.id,
+                order_updates={"status": OrderStatus.FAILED.value},
+                labwin_audit=audit,
+                mark_outbox_done=outbox_item_id,
+            )
+        except Exception as exc:  # noqa: BLE001 — universal safety net
+            logger.warning("labwin_create.failed", error=str(exc))
+            audit = {
+                "order_id": order.id,
+                "sede_id": sede.id,
+                "endpoint": "/Pacientes",
+                "payload": payload_body,
+                "response": None,
+                "status_code": None,
+                "status": "failed",
+            }
+            decision = _Decision(
+                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reason=f"labwin create order failed: {exc}",
+            )
+            return await self._apply_decision(
+                conversation_id, decision, logger,
+                order_id=order.id,
+                order_updates={"status": OrderStatus.FAILED.value},
+                labwin_audit=audit,
+                mark_outbox_done=outbox_item_id,
+            )
+
+        numero = response.get("Numero")
+        audit = {
+            "order_id": order.id,
+            "sede_id": sede.id,
+            "endpoint": "/Pacientes",
+            "payload": payload_body,
+            "response": response,
+            "status_code": 200,
+            "status": "success",
+        }
+        decision = _Decision(
+            reply_body=_closing_text(context, self._sede(tenant_slug, sede_id), numero=numero),
+            target_state=ConversationState.CONFIRMADA,
+        )
+        return await self._apply_decision(
+            conversation_id, decision, logger,
+            order_id=order.id,
+            order_updates={
+                "status": OrderStatus.LOADED.value,
+                "labwin_numero": numero,
+                "labwin_sucursal": response.get("Sucursal"),
+            },
+            labwin_audit=audit,
+            mark_outbox_done=outbox_item_id,
+        )
 
     async def _match_extracted_insurer(self, extraction: OrderExtraction) -> InsurerMatch | None:
         """Match the verbatim insurer text against the coverage sheet. None
@@ -456,6 +778,7 @@ class InboundService:
         match: InsurerMatch | None,
         context: dict,
         tenant_slug: str,
+        conversation_id: uuid.UUID,
     ) -> _Decision:
         """First step after a successful extraction: retake, insurer ask or the
         flow chain. Pure routing; the patient is never read the order back."""
@@ -493,12 +816,9 @@ class InboundService:
                                  "order_photo_attempts": 0},
             )
         if match is not None and match.entry is not None:
-            merged = _merged(
-                context,
-                {"order_coverage": _coverage_dict(match.entry),
-                 "order_document_number": dni, "order_photo_attempts": 0},
+            return await self._settle_coverage(
+                tenant_slug, conversation_id, context, match.entry, dni, extraction
             )
-            return await self._advance_flow(tenant_slug, merged)
         if match is not None and match.candidates:
             return _Decision(
                 reply_body=_candidate_question(insurer, match.candidates),
@@ -519,8 +839,120 @@ class InboundService:
             context_updates={"order_photo_attempts": 0},
         )
 
+    # -- coverage settlement + gates (F3.2) -----------------------------------
+
+    async def _settle_coverage_with_stored_order(
+        self, tenant_slug: str, conversation_id: uuid.UUID, context: dict, entry: CoverageEntry
+    ) -> _Decision:
+        """Coverage settled from the *text* path (the patient named the insurer
+        or picked a candidate): read the order the extraction persisted and
+        settle against it."""
+        extraction = await self._latest_extraction(conversation_id)
+        if extraction is None:
+            return _Decision(
+                reply_body=None,
+                derive=True,
+                reason="no stored extraction to run gates",
+                context_updates={"pending_question": None, "pending_insurer_candidates": []},
+            )
+        return await self._settle_coverage(
+            tenant_slug, conversation_id, context, entry,
+            context.get("order_document_number"), extraction,
+        )
+
+    async def _settle_coverage(
+        self,
+        tenant_slug: str,
+        conversation_id: uuid.UUID,
+        context: dict,
+        entry: CoverageEntry,
+        dni: str | None,
+        extraction: OrderExtraction,
+    ) -> _Decision:
+        """Coverage is resolved (an insurer entry matched): run the pre-write
+        gates against Nomen/ObraSoc/Medicos, persist the settlement facts, and
+        advance the deterministic flow. A critical finding or an unavailable
+        gate table derives to a human. The gate outcome travels as
+        `order_validated_data` so the order row records it either way."""
+        persistence = {
+            "order_coverage": _coverage_dict(entry),
+            "order_document_number": dni,
+            "order_photo_attempts": 0,
+            "pending_question": None,
+            "pending_insurer_candidates": [],
+        }
+        try:
+            report = await self._run_gates(tenant_slug, extraction, entry)
+        except GatesUnavailable:
+            log.warning("gates.unavailable", tenant_slug=tenant_slug)
+            return _Decision(
+                reply_body=ORDER_GATES_UNAVAILABLE_REPLY,
+                derive=True,
+                reason="gate tables unavailable",
+                context_updates=persistence,
+            )
+        if report is not None and report.critical:
+            log.warning(
+                "gates.critical", tenant_slug=tenant_slug, findings=report.findings
+            )
+            return _Decision(
+                reply_body=ORDER_GATES_FAILED_REPLY,
+                derive=True,
+                reason=f"critical gate finding: {report.findings}",
+                context_updates=persistence,
+                order_validated_data=report.validated_data,
+            )
+        merged = _merged(context, persistence)
+        decision = await self._advance_flow(tenant_slug, merged, conversation_id)
+        combined = dict(persistence)
+        combined.update(decision.context_updates)
+        return _Decision(
+            reply_body=decision.reply_body,
+            target_state=decision.target_state,
+            derive=decision.derive,
+            reason=decision.reason,
+            context_updates=combined,
+            outbox_items=decision.outbox_items,
+            order_validated_data=report.validated_data if report is not None else None,
+        )
+
+    async def _run_gates(
+        self, tenant_slug: str, extraction: OrderExtraction, entry: CoverageEntry
+    ) -> GatesReport | None:
+        """Fetch the gate tables and run the gates. None = gates not wired
+        (skipped). Raises GatesUnavailable when the reader is wired but no
+        tables could be fetched — a write must never skip validation."""
+        if self._gates_reader is None:
+            log.warning("gates.disabled", tenant_slug=tenant_slug)
+            return None
+        try:
+            tables = await self._gates_reader(tenant_slug)
+        except Exception as exc:  # noqa: BLE001 — any reader failure is an unavailable gate
+            log.warning("gates.reader_failed", tenant_slug=tenant_slug, error=str(exc))
+            tables = None
+        if tables is None:
+            raise GatesUnavailable("gate tables unavailable")
+        return run_gates(
+            extraction,
+            entry,
+            nomen_rows=tables.nomen,
+            obrasoc_rows=tables.obrasoc,
+            medicos_rows=tables.medicos,
+        )
+
+    async def _latest_extraction(self, conversation_id: uuid.UUID) -> OrderExtraction | None:
+        """The raw extraction of the most recent order of a conversation."""
+        async with self._sessionmaker() as session:
+            order = await OrderRepository(session).latest_for_conversation(conversation_id)
+        if order is None or not order.extraction:
+            return None
+        try:
+            return OrderExtraction.model_validate(order.extraction)
+        except Exception:  # noqa: BLE001 — stored data should validate; treat as absent
+            return None
+
     async def _decide_verifying_text(
-        self, text: str, context: dict, tenant_slug: str
+        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
     ) -> _Decision:
         """Text while the coverage is being settled: the 'do you have an
         insurer?' answer or the candidate pick."""
@@ -534,12 +966,9 @@ class InboundService:
             candidate_entries = [e for e in entries if e.name in candidates]
             match = match_insurer(candidate_entries, text)
             if match is not None and match.entry is not None:
-                merged = _merged(
-                    context,
-                    {"order_coverage": _coverage_dict(match.entry),
-                     "pending_insurer_candidates": []},
+                return await self._settle_coverage_with_stored_order(
+                    tenant_slug, conversation_id, context, match.entry
                 )
-                return await self._advance_flow(tenant_slug, merged)
             return _Decision(
                 reply_body=CANDIDATE_UNRESOLVED_REPLY,
                 derive=True,
@@ -562,11 +991,9 @@ class InboundService:
                              reason=f"coverage unavailable: {exc}")
         match = match_insurer(entries, text)
         if match is not None and match.entry is not None:
-            merged = _merged(
-                context,
-                {"order_coverage": _coverage_dict(match.entry), "pending_question": None},
+            return await self._settle_coverage_with_stored_order(
+                tenant_slug, conversation_id, context, match.entry
             )
-            return await self._advance_flow(tenant_slug, merged)
         if match is not None and match.candidates:
             return _Decision(
                 reply_body=_candidate_question(text, match.candidates),
@@ -586,7 +1013,7 @@ class InboundService:
         )
 
     async def _decide_datos_text(
-        self, text: str, context: dict, tenant_slug: str
+        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
     ) -> _Decision:
         """Text while PIDIENDO_DATOS: the patient's DNI."""
         sede_id = context.get("order_sede_id")
@@ -605,12 +1032,15 @@ class InboundService:
                 reason="dni not resolved after 2 attempts",
                 context_updates={"dni_attempts": 0, "pending_question": None},
             )
-        return await self._after_dni(tenant_slug, context, sede_id, dni)
+        return await self._after_dni(tenant_slug, context, sede_id, dni, conversation_id)
 
     async def _decide_confirmacion_text(
-        self, text: str, context: dict, tenant_slug: str
+        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
     ) -> _Decision:
-        """Text while CONFIRMACION_PACIENTE: which sede the patient will attend."""
+        """Text while CONFIRMACION_PACIENTE: the sede answer, or the yes/no of
+        the F3.3 write confirmation (discriminated by `pending_question`)."""
+        if context.get("pending_question") == "confirmar":
+            return await self._decide_confirmation_text(text, context, tenant_slug, conversation_id)
         sede = _match_sede(text, self._tenant_sedes(tenant_slug))
         if sede is None:
             attempts = int(context.get("sede_attempts", 0)) + 1
@@ -627,11 +1057,76 @@ class InboundService:
                 context_updates={"sede_attempts": 0, "pending_question": None},
             )
         merged = _merged(context, {"order_sede_id": sede.id, "sede_attempts": 0})
-        return await self._advance_flow(tenant_slug, merged)
+        return await self._advance_flow(tenant_slug, merged, conversation_id)
 
-    async def _advance_flow(self, tenant_slug: str, context: dict) -> _Decision:
+    async def _decide_confirmation_text(
+        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
+    ) -> _Decision:
+        """The F3.3 write confirmation. Per Mariano: the patient is not asked
+        to correct anything, the order is not recited; just a yes/no. 'Yes'
+        enqueues the durable `labwin_create_order` write (outcome arrives via
+        the worker); 'no' or unclear derives to a human."""
+        q = normalize(text)
+        if q in _CONFIRM_YES:
+            order_id = await self._latest_order_id(conversation_id)
+            sede_id = context.get("order_sede_id")
+            if order_id is None or sede_id is None:
+                return _Decision(
+                    reply_body=None,
+                    derive=True,
+                    reason="no stored order to write",
+                    context_updates={"pending_question": None},
+                )
+            return _Decision(
+                reply_body=ORDER_WRITE_START_REPLY,
+                target_state=ConversationState.CARGANDO_LABWIN,
+                context_updates={"pending_question": None},
+                outbox_items=[
+                    (
+                        OUTBOX_TYPE_LABWIN_CREATE,
+                        {
+                            "tenant_slug": tenant_slug,
+                            "conversation_id": str(conversation_id),
+                            "order_id": str(order_id),
+                            "sede_id": sede_id,
+                        },
+                    )
+                ],
+            )
+        if q in _CONFIRM_NO:
+            return _Decision(
+                reply_body=ORDER_CONFIRM_DECLINED,
+                derive=True,
+                reason="patient declined write confirmation",
+                context_updates={"pending_question": None},
+            )
+        # Unclear answer: ask once more, then give up and derive.
+        attempts = int(context.get("confirm_attempts", 0)) + 1
+        if attempts < MAX_ATTEMPTS:
+            return _Decision(
+                reply_body=ORDER_CONFIRM_INVALID,
+                target_state=ConversationState.CONFIRMACION_PACIENTE,
+                context_updates={"confirm_attempts": attempts},
+            )
+        return _Decision(
+            reply_body=ORDER_CONFIRM_DECLINED,
+            derive=True,
+            reason="write confirmation unclear after 2 attempts",
+            context_updates={"pending_question": None, "confirm_attempts": 0},
+        )
+
+    async def _latest_order_id(self, conversation_id: uuid.UUID) -> uuid.UUID | None:
+        """The id of the most recent order of a conversation, or None."""
+        async with self._sessionmaker() as session:
+            order = await OrderRepository(session).latest_for_conversation(conversation_id)
+        return order.id if order is not None else None
+
+    async def _advance_flow(
+        self, tenant_slug: str, context: dict, conversation_id: uuid.UUID | None = None
+    ) -> _Decision:
         """Next patient-facing step once the coverage is settled:
-        ask sede → ask dni → closing. Deterministic; one step per message."""
+        ask sede → ask dni → confirmation (F3.3) or closing. Deterministic;
+        one step per message."""
         sede_id = context.get("order_sede_id")
         if sede_id is None:
             return _Decision(
@@ -646,26 +1141,35 @@ class InboundService:
                 target_state=ConversationState.PIDIENDO_DATOS,
                 context_updates={"pending_question": "dni", "order_sede_id": sede_id},
             )
-        return await self._after_dni(tenant_slug, context, sede_id, dni)
+        return await self._after_dni(tenant_slug, context, sede_id, dni, conversation_id)
 
     async def _after_dni(
-        self, tenant_slug: str, context: dict, sede_id, dni: str
+        self, tenant_slug: str, context: dict, sede_id, dni: str, conversation_id: uuid.UUID | None = None
     ) -> _Decision:
-        """Closing once the patient's document is known: validate against
-        LabWin (best-effort in F2) and give the 'acercate' message."""
+        """Once the patient's document is known: validate against LabWin
+        (best-effort) and, when the write path is wired (F3.3), ask the write
+        confirmation; otherwise close with the read-only 'acercate' message."""
         status = await self._patient_status(tenant_slug, sede_id, dni)
         sede = self._sede(tenant_slug, sede_id)
+        context_updates = {
+            "order_patient_status": status,
+            "order_sede_id": sede_id,
+            "pending_question": None,
+            "pending_insurer_candidates": [],
+            "order_photo_attempts": 0,
+            "dni_attempts": 0,
+        }
+        if self._write_order is not None:
+            # F3.3: everything gathered — confirm the write before charging it.
+            return _Decision(
+                reply_body=ORDER_CONFIRM_ASK,
+                target_state=ConversationState.CONFIRMACION_PACIENTE,
+                context_updates={**context_updates, "pending_question": "confirmar"},
+            )
         return _Decision(
             reply_body=_closing_text(context, sede),
             target_state=ConversationState.CONSULTA_GENERAL,
-            context_updates={
-                "order_patient_status": status,
-                "order_sede_id": sede_id,
-                "pending_question": None,
-                "pending_insurer_candidates": [],
-                "order_photo_attempts": 0,
-                "dni_attempts": 0,
-            },
+            context_updates=context_updates,
         )
 
     async def _patient_status(self, tenant_slug: str, sede_id, dni: str) -> str:
@@ -749,12 +1253,19 @@ class InboundService:
             return _Decision(reply_body=None, derive=True, reason=f"decide failed: {exc}")
 
 
-def _closing_text(context: dict, sede: SedeConfig | None) -> str:
+def _closing_text(
+    context: dict, sede: SedeConfig | None, numero: str | None = None
+) -> str:
     """The final message: no patient data recited back, just what the patient
-    needs — sede, coverage conditions verbatim, and how to proceed."""
+    needs — sede, coverage conditions verbatim, and how to proceed. `numero`
+    is the LabWin protocol number when the order was really created; without
+    it (dry-run / F2 read-only closing) the message omits it."""
     coverage = context.get("order_coverage") or {}
     sede_name = sede.name if sede else "(sede pendiente)"
-    lines = [f"Listo. Tu orden quedó registrada en **{sede_name}**."]
+    if numero:
+        lines = [f"Listo. Tu orden quedó registrada en **{sede_name}** con el número **{numero}**."]
+    else:
+        lines = [f"{ORDER_WRITE_SUCCESS_PREFIX} en **{sede_name}**."]
     if coverage.get("name"):
         lines.append(f"Te confirmo la cobertura: **{coverage['name']}**.")
     body = "\n".join(lines)

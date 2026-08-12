@@ -119,6 +119,10 @@ class Order(Base):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"))
+    # Inbound message that originated the order. UNIQUE so the durable outbox
+    # pipeline can re-run extraction after a crash without duplicating orders
+    # (F3.1 — idempotency at the frontier, CLAUDE.md §2.5).
+    wa_message_id: Mapped[str | None] = mapped_column(String(128), unique=True)
     extraction: Mapped[dict | None] = mapped_column(JSONB)  # raw vision output
     validated_data: Mapped[dict | None] = mapped_column(JSONB)  # post-gates
     status: Mapped[str] = mapped_column(String(16), default=OrderStatus.EXTRACTED.value)

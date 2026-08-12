@@ -1,0 +1,225 @@
+"""Pre-write gates (F3.2): validate an interpreted order against LabWin's own
+tables before anything is written.
+
+The LLM proposes, the code disposes. Once the coverage is settled these gates
+map the *verbatim* extraction to LabWin's nomenclator — each practice → `Nomen`
+abbreviation, the insurer → `ObraSoc` number, the doctor → `NumMedico` — and
+report every inconsistency. A critical finding (a practice LabWin doesn't know,
+an insurer without an `ObraSoc` code, a coverage that rejects photo orders)
+blocks the flow: the conversation derives to a human instead of writing an
+order LabWin cannot honor. Non-critical findings (unknown doctor) are
+best-effort: the write proceeds with what maps.
+
+The functions are pure — extraction + table rows in, a report out — so they are
+unit-testable without LabWin. Fetching the rows is the caller's job
+(`services/inbound.py` via `LabWinProvider.fetch_table`); a reader returning
+no rows for a tenant means the gates cannot run and the caller derives
+(`GatesUnavailable`).
+
+The output `validated_data` is what the F3.5 intake turns into the
+`POST /Pacientes` payload (Mutual, practice codes, NumMedico).
+"""
+
+from dataclasses import dataclass, field
+
+from app.domain.order import OrderExtraction
+from app.providers.knowledge import CoverageEntry, normalize
+
+
+class GatesUnavailable(RuntimeError):
+    """The gate tables could not be read (no sede, LabWin unreachable). The
+    caller derives to a human — a write must never skip validation."""
+
+
+@dataclass(frozen=True)
+class GateTables:
+    """The three LabWin tables the gates read. Codes are identical across
+    sedes (client-confirmed), so one sede's read serves the tenant."""
+
+    nomen: list[dict]
+    obrasoc: list[dict]
+    medicos: list[dict]
+
+
+@dataclass(frozen=True)
+class GatesReport:
+    """Outcome of one gate run: whether it blocks, the validated data the
+    intake will use, and every finding (critical and warn)."""
+
+    critical: bool
+    validated_data: dict
+    findings: list[dict] = field(default_factory=list)
+
+
+def _norm(value: str | None) -> str:
+    return normalize(value or "")
+
+
+def _match_nomen(practice, nomen_rows: list[dict]) -> tuple[dict | None, str]:
+    """One practice → one Nomen row. Ordered by determinism: exact abbreviation,
+    exact name, then a unique one-way substring on the name. Anything ambiguous
+    is unknown — never guess which code the patient meant."""
+    abbrev = _norm(practice.abbreviation)
+    name = _norm(practice.name)
+    for row in nomen_rows:
+        if abbrev and abbrev == _norm(row.get("Abrev")):
+            return row, "abbreviation"
+    by_name = [
+        row
+        for row in nomen_rows
+        if name
+        and (
+            name == _norm(row.get("Nombre"))
+            or (name and _norm(row.get("Nombre")) and name in _norm(row.get("Nombre")))
+            or (name and _norm(row.get("Nombre")) and _norm(row.get("Nombre")) in name)
+        )
+    ]
+    if len(by_name) == 1:
+        return by_name[0], "name"
+    return None, "unknown"
+
+
+def _match_insurer(coverage_entry: CoverageEntry, obrasoc_rows: list[dict]):
+    """Coverage → ObraSoc row via the sheet's `labwin_code` (the `Numero` in
+    LabWin's ObraSoc table). No code or no row = critical."""
+    code = _norm(coverage_entry.labwin_code)
+    if not code:
+        return None, "missing_labwin_code"
+    for row in obrasoc_rows:
+        if code == _norm(row.get("Numero")):
+            return row, "matched"
+    return None, "not_found"
+
+
+def _match_doctor(extraction: OrderExtraction, medicos_rows: list[dict]):
+    """Doctor name → Medicos row (NumMedico). Best-effort: an unknown doctor is
+    a warn, never a block — the POST can proceed without the code."""
+    name = _norm(extraction.doctor_name)
+    if not name:
+        return None, "absent"
+    matches = [
+        row
+        for row in medicos_rows
+        if name == _norm(row.get("Nombre"))
+        or (name and _norm(row.get("Nombre")) and _norm(row.get("Nombre")) in name)
+        or (name and _norm(row.get("Nombre")) and name in _norm(row.get("Nombre")))
+    ]
+    if len(matches) == 1:
+        return matches[0], "matched"
+    if len(matches) > 1:
+        return None, "ambiguous"
+    return None, "not_found"
+
+
+def run_gates(
+    extraction: OrderExtraction,
+    coverage_entry: CoverageEntry,
+    *,
+    nomen_rows: list[dict],
+    obrasoc_rows: list[dict],
+    medicos_rows: list[dict],
+) -> GatesReport:
+    """Validate an interpreted order against the LabWin tables. `critical`
+    means the flow must not write (or continue toward a write): the conversation
+    derives to a human."""
+    findings: list[dict] = []
+    critical = False
+
+    practices_out: list[dict] = []
+    for practice in extraction.practices:
+        row, _how = _match_nomen(practice, nomen_rows)
+        if row is not None:
+            practices_out.append(
+                {
+                    "as_written": practice.name,
+                    "abbreviation": row.get("Abrev"),
+                    "codigo": row.get("Codigo"),
+                    "name": row.get("Nombre"),
+                    "status": "matched",
+                }
+            )
+            continue
+        practices_out.append(
+            {
+                "as_written": practice.name,
+                "abbreviation": practice.abbreviation,
+                "codigo": None,
+                "name": None,
+                "status": "unknown",
+            }
+        )
+        critical = True
+        findings.append(
+            {
+                "item": "practice",
+                "level": "critical",
+                "detail": f"practice {practice.name!r} not found in Nomen",
+            }
+        )
+
+    mutual, insurer_status = _match_insurer(coverage_entry, obrasoc_rows)
+    if insurer_status == "missing_labwin_code":
+        critical = True
+        findings.append(
+            {
+                "item": "insurer",
+                "level": "critical",
+                "detail": f"{coverage_entry.name} has no labwin_code",
+            }
+        )
+    elif insurer_status == "not_found":
+        critical = True
+        findings.append(
+            {
+                "item": "insurer",
+                "level": "critical",
+                "detail": f"labwin_code {coverage_entry.labwin_code} not found in ObraSoc",
+            }
+        )
+    mutual_out = {
+        "obrasoc_numero": mutual.get("Numero") if mutual is not None else None,
+        "name": mutual.get("Nombre") if mutual is not None else None,
+        "labwin_code": coverage_entry.labwin_code,
+        "status": insurer_status,
+    }
+
+    if not coverage_entry.accepts_photo_order:
+        critical = True
+        findings.append(
+            {
+                "item": "photo_order",
+                "level": "critical",
+                "detail": f"{coverage_entry.name} does not accept photo orders",
+            }
+        )
+
+    doctor, doctor_status = _match_doctor(extraction, medicos_rows)
+    if doctor_status == "not_found":
+        findings.append(
+            {
+                "item": "doctor",
+                "level": "warn",
+                "detail": f"doctor {extraction.doctor_name!r} not found in Medicos",
+            }
+        )
+    elif doctor_status == "ambiguous":
+        findings.append(
+            {
+                "item": "doctor",
+                "level": "warn",
+                "detail": f"doctor {extraction.doctor_name!r} matches several Medicos rows",
+            }
+        )
+
+    validated_data = {
+        "mutual": mutual_out,
+        "practices": practices_out,
+        "doctor": {
+            "name": extraction.doctor_name,
+            "num_medico": doctor.get("Numero") if doctor is not None else None,
+            "status": doctor_status,
+        },
+        "photo_order_accepted": coverage_entry.accepts_photo_order,
+        "report": findings,
+    }
+    return GatesReport(critical=critical, validated_data=validated_data, findings=findings)
