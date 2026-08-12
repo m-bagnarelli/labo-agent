@@ -71,6 +71,7 @@ STUDIES_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 _TRUTHY = {"si", "sí", "true", "x", "1", "yes"}
+_FALSY = {"no", "false", "0", "-", "n"}
 
 
 class KnowledgeUnavailable(RuntimeError):
@@ -107,6 +108,25 @@ def _parse_bool(raw: str) -> bool:
     return normalize(raw) in _TRUTHY
 
 
+def _parse_optional_bool(raw: str) -> bool | None:
+    """Three-valued read of a hand-maintained yes/no cell: True, False, or
+    None for "not stated".
+
+    The distinction is what keeps a spreadsheet omission from becoming an
+    outage. `accepts_photo_order` defaults to True on the model, but a plain
+    `_parse_bool` turns a missing column — or a blank cell — into False, which
+    the F3.2 gates treat as "this coverage rejects photo orders" and derive
+    *every* order to a human. Only an explicit negative may say no; silence
+    means the sheet does not restrict this insurer.
+    """
+    value = normalize(raw)
+    if value in _TRUTHY:
+        return True
+    if value in _FALSY:
+        return False
+    return None
+
+
 def _map_headers(
     header_row: list[str], aliases: dict[str, tuple[str, ...]], sheet: str
 ) -> dict[str, int]:
@@ -123,7 +143,15 @@ def _map_headers(
     if "name" in missing or "labwin_abbreviation" in missing:
         raise KnowledgeUnavailable(f"{sheet} sheet is missing its key column: {header_row}")
     if missing:
-        log.warning("knowledge.columns_missing", sheet=sheet, missing=sorted(missing))
+        # Named consequences, not just names: `labwin_code` absent means every
+        # order fails the F3.2 insurer gate, which reads as a mysterious
+        # derivation unless this line is findable in the logs.
+        log.warning(
+            "knowledge.columns_missing",
+            sheet=sheet,
+            missing=sorted(missing),
+            blocks_orders="labwin_code" in missing,
+        )
     return mapping
 
 
@@ -272,19 +300,22 @@ class KnowledgeProvider:
             if not name:
                 continue
             validity_raw = _cell(row, columns.get("order_validity_days"))
-            entries.append(
-                CoverageEntry(
-                    name=name,
-                    acronym=_cell(row, columns.get("acronym")),
-                    conditions_text=_cell(row, columns.get("conditions_text")),
-                    requires_authorization=_parse_bool(
-                        _cell(row, columns.get("requires_authorization"))
-                    ),
-                    order_validity_days=int(validity_raw) if validity_raw.isdigit() else None,
-                    accepts_photo_order=_parse_bool(_cell(row, columns.get("accepts_photo_order"))),
-                    labwin_code=_cell(row, columns.get("labwin_code")),
-                )
-            )
+            fields = {
+                "name": name,
+                "acronym": _cell(row, columns.get("acronym")),
+                "conditions_text": _cell(row, columns.get("conditions_text")),
+                "requires_authorization": _parse_bool(
+                    _cell(row, columns.get("requires_authorization"))
+                ),
+                "order_validity_days": int(validity_raw) if validity_raw.isdigit() else None,
+                "labwin_code": _cell(row, columns.get("labwin_code")),
+            }
+            # Only stated when the cell says so: an unstated value must fall
+            # back to the model's default (True) rather than block the order.
+            accepts_photo = _parse_optional_bool(_cell(row, columns.get("accepts_photo_order")))
+            if accepts_photo is not None:
+                fields["accepts_photo_order"] = accepts_photo
+            entries.append(CoverageEntry(**fields))
         return entries
 
     def _parse_studies(self, rows: list[list[str]]) -> list[StudyEntry]:

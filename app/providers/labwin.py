@@ -130,16 +130,32 @@ class LabWinProvider:
         log.info("labwin.order_created", numero=data.get("Numero"))
         return data
 
-    async def create_order_if_missing(self, payload: dict, tipo_doc: str, hclin: str) -> dict:
-        """Verify-then-create (CLAUDE.md §2.5): POST /Pacientes is treated as
-        non-idempotent, so before creating we check whether a protocol for the
-        same patient already landed in the retry window (a previous attempt may
-        have succeeded before the connection dropped) and reuse its numero
-        instead of creating a duplicate."""
-        existing = await self.find_latest_order(tipo_doc, hclin)
-        if existing is not None:
-            log.info("labwin.order_reused", numero=existing)
-            return {"Numero": existing, "Sucursal": "0", "Suc_Numero": "0", "reused": True}
+    async def create_order_if_missing(
+        self, payload: dict, tipo_doc: str, hclin: str, *, verify_first: bool
+    ) -> dict:
+        """Create a protocol, optionally verifying first that a previous
+        attempt did not already create it.
+
+        `verify_first` is **retry-only** and has no default on purpose. The
+        check asks "does this patient have a protocol from the last day?" —
+        which on a first attempt answers yes for anyone the laboratory served
+        at the counter this morning, or who sent another order hours ago. This
+        method would then reuse that unrelated number and report success, and
+        the practices on the new order would never reach LabWin while the
+        patient is told it was registered.
+
+        On a retry the same question is the right one: POST /Pacientes is
+        non-idempotent (CLAUDE.md §2.5), a previous attempt may have landed
+        before the connection dropped, and reusing its numero is what stops a
+        duplicate. The looseness that makes it wrong on the first attempt is
+        acceptable on a retry, where a protocol from minutes ago is far more
+        likely ours than a coincidence.
+        """
+        if verify_first:
+            existing = await self.find_latest_order(tipo_doc, hclin)
+            if existing is not None:
+                log.info("labwin.order_reused", numero=existing)
+                return {"Numero": existing, "Sucursal": "0", "Suc_Numero": "0", "reused": True}
         return await self.create_order(payload)
 
     async def find_latest_order(self, tipo_doc: str, hclin: str) -> str | None:

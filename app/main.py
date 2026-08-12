@@ -25,7 +25,7 @@ from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
 from app.services.extraction import ExtractionService
 from app.services.gates import GateTables
-from app.services.inbound import InboundService
+from app.services.inbound import InboundService, assert_router_edges_are_declared
 from app.workers.outbox import OutboxWorker
 
 log = structlog.get_logger(__name__)
@@ -34,6 +34,10 @@ log = structlog.get_logger(__name__)
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_observability(settings)
+    # Before anything else: the inbound router and the FSM table must agree.
+    # They drifted apart silently for two phases (ADR 0017); a failed deploy is
+    # the cheap way to find out, a corrupted conversation is the expensive one.
+    assert_router_edges_are_declared()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -121,17 +125,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
 
         async def write_order(
-            tenant_slug: str, sede_id: str, payload: dict, tipo_doc: str, hclin: str
+            tenant_slug: str,
+            sede_id: str,
+            payload: dict,
+            tipo_doc: str,
+            hclin: str,
+            attempts: int,
         ) -> dict:
-            """The F3.3 write: build a provider for the chosen sede and
-            verify-then-create (no blind retry — POST /Pacientes is
-            non-idempotent, CLAUDE.md §2.5)."""
+            """The F3.3 write: build a provider for the chosen sede and create
+            the protocol. A retry (`attempts > 0`) verifies first that the
+            previous attempt did not already land — no blind retry, since
+            POST /Pacientes is non-idempotent (CLAUDE.md §2.5). A first attempt
+            must not verify: the window would match any unrelated protocol the
+            patient already has from today (ADR 0018)."""
             tenant = tenants_by_slug.get(tenant_slug)
             sede = tenant.get_sede(sede_id) if tenant else None
             if sede is None or not sede.labwin_base_url:
                 raise RuntimeError(f"no sede {sede_id} with labwin for tenant {tenant_slug}")
             provider = LabWinProvider(sede.labwin_base_url, sede.labwin_bearer_token)
-            return await provider.create_order_if_missing(payload, tipo_doc, hclin)
+            return await provider.create_order_if_missing(
+                payload, tipo_doc, hclin, verify_first=attempts > 0
+            )
 
         inbound = InboundService(
             sessionmaker,
@@ -143,6 +157,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             write_order=write_order,
             # ADR 0016: the "/reset" dev command exists everywhere but prod.
             reset_command_enabled=settings.environment != "production",
+            # ADR 0018: where nothing is written, a gate finding is recorded
+            # rather than derived. Tied to DRY_RUN so the two can never
+            # disagree: gates block exactly when a real write can happen.
+            gates_report_only=settings.dry_run,
         )
         app.state.inbound = inbound
         worker = OutboxWorker(sessionmaker, settings, whatsapp, inbound=inbound)

@@ -40,6 +40,18 @@ class GateTables:
     obrasoc: list[dict]
     medicos: list[dict]
 
+    def usable(self) -> bool:
+        """Whether these tables can validate anything.
+
+        An empty `Nomen` or `ObraSoc` is a failed read wearing the costume of a
+        successful one: running the gates against them marks every practice
+        unknown and every insurer not-found, so the patient hears "there is
+        something about your order that does not add up" when the truth is that
+        we could not reach the nomenclator. `Medicos` may legitimately be empty
+        — an unknown doctor is a warn, never a block.
+        """
+        return bool(self.nomen) and bool(self.obrasoc)
+
 
 @dataclass(frozen=True)
 class GatesReport:

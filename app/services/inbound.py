@@ -31,7 +31,11 @@ Structural guarantee: every accepted message produces either a reply or a
 derivation-with-reply. Any failure while deciding — LLMError,
 KnowledgeUnavailable, ExtractionError, anything — degrades to
 DERIVADO_HUMANO with a fixed message; no input leaves a patient without an
-answer (F1 exit criterion).
+answer (F1 exit criterion). Transitions are part of that guarantee: a target
+the FSM does not declare reachable derives too, rather than replying from a
+state that never moved (ADR 0017). `ROUTER_ROUTES` below declares every
+transition this module emits, and the app refuses to boot if the FSM table
+disagrees.
 
 The LLM proposes, this service disposes: intents, insurer mentions and the
 raw extraction coming back from the models are inputs to deterministic code;
@@ -39,6 +43,7 @@ coverage conditions are quoted verbatim from the sheet, appended by code,
 never rewritten.
 """
 
+import re
 import uuid
 from dataclasses import dataclass, field
 
@@ -87,6 +92,123 @@ LLM_STATES = frozenset(
     {ConversationState.INICIO, ConversationState.CONSULTA_GENERAL, ConversationState.CONFIRMADA}
 )
 
+# Reserved for F4 (payments): no route below reaches them, so they are excluded
+# from the source sets rather than declared with speculative edges.
+_UNWIRED_STATES = frozenset({ConversationState.ESPERANDO_PAGO, ConversationState.PAGO_CONFIRMADO})
+# A photo is routed before any state check, so it can land in any state the
+# pipeline still owns (HUMAN_STATES return earlier and never reach a decision).
+_PHOTO_SOURCES = frozenset(ConversationState) - HUMAN_STATES - _UNWIRED_STATES
+
+# Every (state a decision is applied in → target) this router can emit, and the
+# reason it exists. `assert_router_edges_are_declared()` checks all of them
+# against the FSM table at boot and refuses to start on a mismatch.
+#
+# This table exists because the router and app/domain/conversation.py drifted
+# apart silently for two phases: seven routes — the main happy path among them —
+# targeted states the FSM declared unreachable, and the transition was skipped
+# while the reply went out anyway. Adding a `target_state` anywhere in this
+# module means adding its route here (ADR 0017).
+ROUTER_ROUTES: tuple[tuple[str, frozenset, frozenset], ...] = (
+    (
+        "photo ack: any inbound image starts the extraction pipeline",
+        _PHOTO_SOURCES,
+        frozenset({ConversationState.EXTRAYENDO}),
+    ),
+    (
+        "order announcement invites the photo",
+        frozenset({ConversationState.INICIO, ConversationState.CONSULTA_GENERAL}),
+        frozenset({ConversationState.ESPERANDO_ORDEN}),
+    ),
+    (
+        "general-query LLM turn",
+        LLM_STATES | {ConversationState.ESPERANDO_ORDEN},
+        frozenset({ConversationState.CONSULTA_GENERAL}),
+    ),
+    (
+        "extraction outcome: retake, insurer ask, or the deterministic chain",
+        frozenset({ConversationState.EXTRAYENDO}),
+        frozenset(
+            {
+                ConversationState.CONSULTA_GENERAL,
+                ConversationState.VERIFICANDO_COBERTURA,
+                ConversationState.CONFIRMACION_PACIENTE,
+                ConversationState.PIDIENDO_DATOS,
+            }
+        ),
+    ),
+    (
+        "coverage answer settles and advances the chain",
+        frozenset({ConversationState.VERIFICANDO_COBERTURA}),
+        frozenset(
+            {
+                ConversationState.VERIFICANDO_COBERTURA,
+                ConversationState.CONFIRMACION_PACIENTE,
+                ConversationState.PIDIENDO_DATOS,
+                ConversationState.CONSULTA_GENERAL,
+            }
+        ),
+    ),
+    (
+        "dni answer advances the chain",
+        frozenset({ConversationState.PIDIENDO_DATOS}),
+        frozenset(
+            {
+                ConversationState.PIDIENDO_DATOS,
+                ConversationState.CONFIRMACION_PACIENTE,
+                ConversationState.CONSULTA_GENERAL,
+            }
+        ),
+    ),
+    (
+        "sede answer, then the write confirmation",
+        frozenset({ConversationState.CONFIRMACION_PACIENTE}),
+        frozenset(
+            {
+                ConversationState.CONFIRMACION_PACIENTE,
+                ConversationState.PIDIENDO_DATOS,
+                ConversationState.CARGANDO_LABWIN,
+                ConversationState.CONSULTA_GENERAL,
+            }
+        ),
+    ),
+    (
+        "labwin write outcome",
+        frozenset({ConversationState.CARGANDO_LABWIN}),
+        frozenset({ConversationState.CONFIRMADA}),
+    ),
+)
+
+
+def undeclared_router_edges() -> list[tuple[str, ConversationState, ConversationState]]:
+    """Routes this module can emit that the FSM table does not allow.
+
+    Empty is the only healthy answer. Anything here would, at runtime, derive a
+    patient mid-flow (ADR 0017) instead of doing what the route intends.
+    """
+    return [
+        (label, source, target)
+        for label, sources, targets in ROUTER_ROUTES
+        for source in sorted(sources)
+        for target in sorted(targets)
+        if not can_transition(source, target)
+    ]
+
+
+def assert_router_edges_are_declared() -> None:
+    """Boot gate: refuse to start when the router and the FSM table disagree.
+
+    Loud at deploy time beats silent in a conversation. Called from
+    `create_app`; a failure here means either the table is missing an edge or a
+    route was added that should not exist.
+    """
+    undeclared = undeclared_router_edges()
+    if undeclared:
+        detail = ", ".join(
+            f"{source.value} -> {target.value} ({label})" for label, source, target in undeclared
+        )
+        raise RuntimeError(f"router emits transitions the FSM does not declare: {detail}")
+
+
 # How many unreadable / not-an-order photos, bad DNI answers or ambiguous sede
 # answers before handing off to a human.
 MAX_ATTEMPTS = 2
@@ -102,6 +224,7 @@ UNSUPPORTED_REPLY = (
     "ayudar y te respondo enseguida."
 )
 ORDER_ACK_REPLY = "Dale, recibí la foto. Te estoy revisando la orden, un toque."
+ORDER_EXTRACTING_REPLY = "Ahí la estoy leyendo. Dame un momento y te confirmo."
 ORDER_INVITE_REPLY = (
     "Buen día, sí. Mandame una foto de la orden y te confirmo la cobertura. "
     "Que se vea bien, con la letra clara y sin sombras."
@@ -157,7 +280,12 @@ ORDER_CONFIRM_DECLINED = (
     "No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta."
 )
 ORDER_WRITE_START_REPLY = "Dale, te lo estoy cargando. Ya te confirmo."
-ORDER_WRITE_SUCCESS_PREFIX = "Listo. Tu orden quedó registrada"
+# The order really reached LabWin and came back with a protocol number.
+ORDER_REGISTERED_PREFIX = "Listo. Tu orden quedó registrada"
+# Nothing was written (dry-run, or the F2 read-only closing): say what is true
+# — the order is interpreted and the patient can come in — without claiming a
+# registration that never happened.
+ORDER_PREPARED_PREFIX = "Listo, ya tengo todo para tu orden"
 ORDER_WRITE_FAILED_REPLY = (
     "Se me complicó cargar la orden en el sistema. Te derivo con una persona del "
     "laboratorio para que te ayude, no te quedás sin respuesta."
@@ -207,11 +335,30 @@ def _coverage_dict(entry: CoverageEntry) -> dict:
     }
 
 
+# One run of digits, tolerating the dots or spaces Argentines write as thousand
+# separators *inside* a single number ("30.123.456"). Runs are delimited by any
+# other character, which is what keeps a date and a time apart.
+_DIGIT_RUN_RE = re.compile(r"\d+(?:[. ]\d{3})+|\d+")
+
+
 def _extract_dni(text: str) -> str | None:
-    """A 6–9 digit document number out of free text (Argentine DNI is 7–8)."""
-    digits = "".join(c for c in text if c.isdigit())
-    if 6 <= len(digits) <= 9:
-        return digits
+    """A 6–9 digit document number out of free text (Argentine DNI is 7–8; 6
+    covers the oldest patients, 9 is slack).
+
+    The digits must be *contiguous*. The previous version concatenated every
+    digit in the message, so "¿puedo ir el 12/03 a las 7:30?" parsed as the DNI
+    1203730 — and that number became the patient's HClin, the identity key of
+    the LabWin record. A message with two plausible numbers (a document and a
+    phone, say) is ambiguous and returns None so the flow asks again rather
+    than guessing which one the patient meant.
+    """
+    candidates = set()
+    for run in _DIGIT_RUN_RE.findall(text):
+        digits = "".join(c for c in run if c.isdigit())
+        if 6 <= len(digits) <= 9:
+            candidates.add(digits)
+    if len(candidates) == 1:
+        return candidates.pop()
     return None
 
 
@@ -312,6 +459,7 @@ class InboundService:
         gates_reader=None,
         write_order=None,
         reset_command_enabled: bool = False,
+        gates_report_only: bool = False,
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
@@ -325,14 +473,21 @@ class InboundService:
         # a fetch failure) makes them unavailable (derive) or skipped.
         self._gates_reader = gates_reader
         # F3.3: async callable (tenant_slug, sede_id, intake_payload, tipo_doc,
-        # hclin) -> LabWin response dict. Verify-then-create against the chosen
-        # sede; None means the write path is not wired (test/dev shape, or the
-        # F2 read-only closing fallback).
+        # hclin, attempts) -> LabWin response dict, writing against the chosen
+        # sede. `attempts` is what tells it whether this is a retry allowed to
+        # reuse an existing protocol (ADR 0018). None means the write path is
+        # not wired (test/dev shape, or the F2 read-only closing fallback).
         self._write_order = write_order
         # ADR 0016: whether "/reset" is honoured. False (the production wiring)
         # makes the text an ordinary message — never an "unauthorized" reply,
         # which would advertise the command to a patient.
         self._reset_command_enabled = reset_command_enabled
+        # ADR 0018: gates observe instead of blocking. Wired from DRY_RUN, so
+        # it is on exactly where no external write can happen. Without it the
+        # flow cannot be exercised end to end in an environment where LabWin is
+        # unreachable — every settled coverage derives — and the derivation
+        # blames the patient's order for our own missing connectivity.
+        self._gates_report_only = gates_report_only
 
     async def handle(self, message: InboundMessage) -> bool:
         """Process one inbound message. Returns True if it was accepted, False
@@ -439,8 +594,16 @@ class InboundService:
         These record facts that already happened (the POST executed or was
         dry-run logged), so they commit even when an operator took over —
         only the patient-facing reply is discarded then.
-        Returns False when the reply was discarded (human owns the conversation);
-        the item is still marked done — the work ran, only the reply is skipped.
+
+        Transitions fail closed (ADR 0017): a target the FSM does not declare
+        reachable from the current state derives to a human instead of skipping
+        the state change and replying anyway. The reply and the decision's
+        outbox items are dropped — a decision whose transition is invalid is a
+        bug, and acting on half of it is what corrupts a conversation silently.
+
+        Returns False when the reply was discarded (human owns the conversation,
+        or the transition was blocked); the item is still marked done — the work
+        ran, only the reply is skipped.
         """
         async with self._sessionmaker() as session, session.begin():
             await ConversationRepository(session).acquire_lock(conversation_id)
@@ -488,8 +651,35 @@ class InboundService:
                 merged.update(decision.context_updates)
                 conversation.context = merged
 
-            if decision.derive:
-                if decision.reply_body is not None:
+            blocked = (
+                not decision.derive
+                and decision.target_state is not None
+                and decision.target_state != current
+                and not can_transition(current, decision.target_state)
+            )
+            if decision.derive or blocked:
+                if blocked:
+                    # Fail closed: an edge the FSM does not declare is a bug in
+                    # the router or in the table, never a state change to skip.
+                    # Sending the reply anyway would ask the patient a question
+                    # the current state cannot answer, and the next message
+                    # would route by a state that no longer matches what we
+                    # asked — the conversation corrupts in silence. Deriving
+                    # keeps the patient answered (CLAUDE.md §2.3) and puts the
+                    # case in front of an operator. See ADR 0017.
+                    logger.warning(
+                        "inbound.invalid_transition",
+                        from_state=current.value,
+                        to_state=decision.target_state.value,
+                    )
+                    await derive_to_human(
+                        session,
+                        conversation,
+                        reason=(
+                            f"invalid transition {current.value} -> {decision.target_state.value}"
+                        ),
+                    )
+                elif decision.reply_body is not None:
                     # The decision carries its own copy (e.g. the coverage
                     # report already says a human takes over): enqueue it and
                     # derive without the fixed handoff notice.
@@ -501,30 +691,27 @@ class InboundService:
                     await derive_to_human(session, conversation, reason=decision.reason)
             else:
                 if decision.target_state is not None and decision.target_state != current:
-                    if can_transition(current, decision.target_state):
-                        await ConversationRepository(session).set_state(
-                            conversation, decision.target_state.value
-                        )
-                    else:  # pragma: no cover - all current routes are valid
-                        logger.warning(
-                            "inbound.invalid_transition",
-                            from_state=current.value,
-                            to_state=decision.target_state.value,
-                        )
+                    await ConversationRepository(session).set_state(
+                        conversation, decision.target_state.value
+                    )
                 if decision.reply_body is not None:
                     await enqueue_reply(session, conversation, decision.reply_body)
-            for outbox_type, outbox_payload in decision.outbox_items:
-                await OutboxRepository(session).enqueue(outbox_type, outbox_payload)
+            if not blocked:
+                # A blocked decision is not trusted enough to fan out its
+                # effects: enqueuing e.g. the extraction pipeline would burn a
+                # vision call whose outcome a derived conversation discards.
+                for outbox_type, outbox_payload in decision.outbox_items:
+                    await OutboxRepository(session).enqueue(outbox_type, outbox_payload)
             if mark_outbox_done is not None:
                 item = await session.get(OutboxItem, mark_outbox_done)
                 if item is not None:
                     await OutboxRepository(session).mark_done(item)
             logger.info(
                 "inbound.replied",
-                derived=decision.derive,
-                state=decision.target_state.value if decision.target_state else current.value,
+                derived=decision.derive or blocked,
+                state=ConversationState(conversation.state).value,
             )
-        return True
+        return not blocked
 
     async def _decide(
         self,
@@ -584,6 +771,11 @@ class InboundService:
             return await self._decide_confirmacion_text(
                 message.text, context, tenant_slug, conversation_id
             )
+        if state == ConversationState.EXTRAYENDO:
+            # Vision is in flight (seconds): a patient who writes "gracias" while
+            # waiting must not end the automated flow. Acknowledge and stay; the
+            # extraction outcome arrives from the worker.
+            return _Decision(reply_body=ORDER_EXTRACTING_REPLY)
         if state == ConversationState.CARGANDO_LABWIN:
             # The write is in flight (outbox worker): never strand the patient
             # mid-write — acknowledge and stay; the outcome arrives shortly.
@@ -604,7 +796,8 @@ class InboundService:
                 target_state=ConversationState.ESPERANDO_ORDEN,
             )
         if state not in LLM_STATES:
-            # Later mid-order states arrive in F3; be safe, hand off.
+            # Only the F4 payment states reach this today (every other state is
+            # routed above). Be safe until they are wired: hand off.
             return _Decision(reply_body=None, derive=True, reason=f"unexpected state {state}")
         return await self._decide_text(message.text, history, tenant_slug, conversation_id)
 
@@ -760,7 +953,11 @@ class InboundService:
         try:
             if self._write_order is None:
                 raise RuntimeError("write_order not configured")
-            response = await self._write_order(tenant_slug, sede_id, payload_body, tipo_doc, hclin)
+            # `attempts` decides whether the provider verifies before creating:
+            # only a retry may reuse an existing protocol (ADR 0018).
+            response = await self._write_order(
+                tenant_slug, sede_id, payload_body, tipo_doc, hclin, attempts
+            )
         except LabWinError as exc:
             logger.warning("labwin_create.failed", error=str(exc), retryable=exc.retryable)
             if exc.retryable and attempts + 1 < max_attempts:
@@ -962,7 +1159,9 @@ class InboundService:
         """Coverage is resolved (an insurer entry matched): run the pre-write
         gates against Nomen/ObraSoc/Medicos, persist the settlement facts, and
         advance the deterministic flow. A critical finding or an unavailable
-        gate table derives to a human. The gate outcome travels as
+        gate table derives to a human — unless the gates are report-only, in
+        which case the finding is recorded and the flow continues (see
+        `_gates_report_only`). The gate outcome travels as
         `order_validated_data` so the order row records it either way."""
         persistence = {
             "order_coverage": _coverage_dict(entry),
@@ -971,25 +1170,34 @@ class InboundService:
             "pending_question": None,
             "pending_insurer_candidates": [],
         }
+        report: GatesReport | None = None
         try:
             report = await self._run_gates(tenant_slug, extraction, entry)
         except GatesUnavailable:
-            log.warning("gates.unavailable", tenant_slug=tenant_slug)
-            return _Decision(
-                reply_body=ORDER_GATES_UNAVAILABLE_REPLY,
-                derive=True,
-                reason="gate tables unavailable",
-                context_updates=persistence,
-            )
+            if not self._gates_report_only:
+                log.warning("gates.unavailable", tenant_slug=tenant_slug)
+                return _Decision(
+                    reply_body=ORDER_GATES_UNAVAILABLE_REPLY,
+                    derive=True,
+                    reason="gate tables unavailable",
+                    context_updates=persistence,
+                )
+            log.warning("gates.unavailable_report_only", tenant_slug=tenant_slug)
         if report is not None and report.critical:
-            log.warning("gates.critical", tenant_slug=tenant_slug, findings=report.findings)
-            return _Decision(
-                reply_body=ORDER_GATES_FAILED_REPLY,
-                derive=True,
-                reason=f"critical gate finding: {report.findings}",
-                context_updates=persistence,
-                order_validated_data=report.validated_data,
+            log.warning(
+                "gates.critical",
+                tenant_slug=tenant_slug,
+                findings=report.findings,
+                report_only=self._gates_report_only,
             )
+            if not self._gates_report_only:
+                return _Decision(
+                    reply_body=ORDER_GATES_FAILED_REPLY,
+                    derive=True,
+                    reason=f"critical gate finding: {report.findings}",
+                    context_updates=persistence,
+                    order_validated_data=report.validated_data,
+                )
         merged = _merged(context, persistence)
         decision = await self._advance_flow(tenant_slug, merged, conversation_id)
         combined = dict(persistence)
@@ -1009,7 +1217,12 @@ class InboundService:
     ) -> GatesReport | None:
         """Fetch the gate tables and run the gates. None = gates not wired
         (skipped). Raises GatesUnavailable when the reader is wired but no
-        tables could be fetched — a write must never skip validation."""
+        usable tables could be fetched — a write must never skip validation.
+
+        "Usable" excludes a successful read that came back empty: LabWin
+        answering 200 with no rows is a failed read in disguise, and validating
+        against it would mark everything unknown and blame the patient's order
+        for our own connectivity (see GateTables.usable)."""
         if self._gates_reader is None:
             log.warning("gates.disabled", tenant_slug=tenant_slug)
             return None
@@ -1020,6 +1233,14 @@ class InboundService:
             tables = None
         if tables is None:
             raise GatesUnavailable("gate tables unavailable")
+        if not tables.usable():
+            log.warning(
+                "gates.tables_empty",
+                tenant_slug=tenant_slug,
+                nomen=len(tables.nomen),
+                obrasoc=len(tables.obrasoc),
+            )
+            raise GatesUnavailable("gate tables came back empty")
         return run_gates(
             extraction,
             entry,
@@ -1349,17 +1570,25 @@ class InboundService:
 
 def _closing_text(context: dict, sede: SedeConfig | None, numero: str | None = None) -> str:
     """The final message: no patient data recited back, just what the patient
-    needs — sede, coverage conditions verbatim, and how to proceed. `numero`
-    is the LabWin protocol number when the order was really created; without
-    it (dry-run / F2 read-only closing) the message omits it."""
+    needs — sede, coverage conditions verbatim, and how to proceed.
+
+    `numero` is the LabWin protocol number, present only when the order was
+    really created. Without it nothing was written (dry-run, or the F2
+    read-only closing), and the copy must not claim a registration the
+    laboratory's system never received.
+
+    Emphasis is WhatsApp's `*bold*`, not Markdown's `**bold**` — the curated
+    coverage text in the sheet is already written that way, and the asterisks
+    of the other syntax reach the patient as literal characters.
+    """
     coverage = context.get("order_coverage") or {}
     sede_name = sede.name if sede else "(sede pendiente)"
     if numero:
-        lines = [f"Listo. Tu orden quedó registrada en **{sede_name}** con el número **{numero}**."]
+        lines = [f"{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*."]
     else:
-        lines = [f"{ORDER_WRITE_SUCCESS_PREFIX} en **{sede_name}**."]
+        lines = [f"{ORDER_PREPARED_PREFIX} en *{sede_name}*."]
     if coverage.get("name"):
-        lines.append(f"Te confirmo la cobertura: **{coverage['name']}**.")
+        lines.append(f"Te confirmo la cobertura: *{coverage['name']}*.")
     body = "\n".join(lines)
     if coverage.get("conditions_text"):
         body += f"\n\n{coverage['conditions_text']}"
