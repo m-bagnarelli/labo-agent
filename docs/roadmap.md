@@ -164,8 +164,101 @@ Full flow: extraction → **gates** (report-only `gates.py` against `Nomen`/`Obr
 
 Increments:
 1. ◐ Durable extraction pipeline (ADR 0011): `order_extract` outbox item enqueued atomically with the ack; the worker runs the pipeline outside the claim transaction and applies the outcome (order row + FSM + reply) atomically; `orders.wa_message_id` UNIQUE (create-or-reuse) makes retries idempotent. Closes the F2 ack-without-outcome gap. **Tests written but not run yet** (Mariano's rule) — `test_order_flow.py` rewritten around the durable outbox (`worker.run_once()` drains the outcome), `test_extraction_service.py` now DB-free phase-A unit tests, `test_repositories.py` gains `create_or_reuse` idempotency.
-2. ◐ Gates + validated_data (ADR 0012): `LabWinProvider.fetch_table` (path form); pure `services/gates.py` maps practices→`Nomen`, insurer→`ObraSoc` (via the sheet's `labwin_code`), doctor→`NumMedico`; critical findings (unknown practice, missing/unmapped `labwin_code`, photo orders not accepted) → `DERIVADO_HUMANO`; unavailable tables block. Output persisted in `orders.validated_data`. **Also fixes a latent F2 bug**: settlement facts (`order_coverage`, `order_document_number`) now persist to `conversations.context` across flow steps. **Tests written but not run yet** — `test_gates.py` (pure), flow gate tests with a fake reader.
-3. ◐ Durable order write (ADR 0013): minimal patient confirmation (`ORDER_CONFIRM_ASK`, state `CONFIRMACION_PACIENTE` with `pending_question="confirmar"`) → durable `labwin_create_order` outbox item → `services/intake.py` builds the `POST /Pacientes` payload → verify-then-create (no blind retry) → outcome atomically audits `labwin_writes` + sets `orders.labwin_numero`/status → `CONFIRMADA` with protocol number. `DRY_RUN` logs the write and closes without a number. **Tests written but not run yet** — write flow tests (confirm/decline/unclear/failure/retryable-retry/dry-run), `test_intake.py` (pure), provider POST + verify tests, `get_sede` repository test.
+2. ◐ Gates + validated_data (ADR 0012): `LabWinProvider.fetch_table` (path form); pure `services/gates.py` maps practices→`Nomen`, insurer→`ObraSoc` (via the sheet's `labwin_code`), doctor→`NumMedico`; critical findings (unknown practice, missing/unmapped `labwin_code`, photo orders not accepted) → `DERIVADO_HUMANO`; unavailable tables block — **and an empty table now counts as unavailable, not as "everything is invalid"** (ADR 0018). Where no write can happen (`DRY_RUN=true`) the gates are **report-only**: findings are persisted but do not derive, which is what the F2 carry-over asked for and what makes the flow runnable before LabWin is reachable. Output persisted in `orders.validated_data`. **Also fixes a latent F2 bug**: settlement facts (`order_coverage`, `order_document_number`) now persist to `conversations.context` across flow steps. **Tests written but not run yet** — `test_gates.py` (pure), flow gate tests with a fake reader.
+3. ◐ Durable order write (ADR 0013): minimal patient confirmation (`ORDER_CONFIRM_ASK`, state `CONFIRMACION_PACIENTE` with `pending_question="confirmar"`) → durable `labwin_create_order` outbox item → `services/intake.py` builds the `POST /Pacientes` payload → **create on the first attempt, verify-then-create only on a retry** (ADR 0018 corrects F3.3, which verified on every attempt and therefore reused any protocol the patient already had from that day instead of creating the new order) → outcome atomically audits `labwin_writes` + sets `orders.labwin_numero`/status → `CONFIRMADA` with protocol number. `DRY_RUN` logs the write and closes without claiming a registration. **Tests written but not run yet** — write flow tests (confirm/decline/unclear/failure/retryable-retry/dry-run), `test_intake.py` (pure), provider POST + verify tests, `get_sede` repository test.
+
+## ◐ Audit of the deterministic tree (2026-08-12)
+
+A critical read of the LLM layer and the routing tree, verified by execution (every
+`(state → target)` the router can emit evaluated against `can_transition`; the FSM table
+compared against F2 with `git show`) plus five conversations simulated against the real code.
+It found **14 bugs and 9 design gaps**. Two batches are applied; the rest is below.
+
+**The headline:** the router and `VALID_TRANSITIONS` had been disagreeing silently **since
+F2**. Seven of the routes the router emits targeted states the table declared unreachable —
+including the main happy path (photo → matching insurer → ask sede) — and `_apply_decision`
+skipped the transition **while sending the reply anyway**. The conversation stayed in
+`EXTRAYENDO`, and the patient's answer derived to a human. `tests/test_order_flow.py:305`
+asserts a state the code could not produce, so the suite has been red since F2; CI runs ruff
+only, so nothing caught it.
+
+☑ **Batch 1 — stop breaking silently** (ADR 0017): fail-closed transitions (an undeclared edge
+derives, and neither the reply nor the decision's outbox items go out); the seven missing edges
+added; `ROUTER_ROUTES` + `assert_router_edges_are_declared()` as a **boot gate** (verified in
+both directions — against the pre-fix table it reports exactly those seven); `_extract_dni` now
+requires **contiguous** digits (`"¿puedo ir el 12/03 a las 7:30?"` used to parse as DNI
+`1203730`, which became the patient's `HClin`); text arriving in `EXTRAYENDO` gets an ack
+instead of a derivation.
+
+☑ **Batch 2 — let F3 face real traffic** (ADR 0018): three bugs that all read *"unknown"* as
+*"no"* — a missing spreadsheet column blocking every order, an empty LabWin table counting as
+"everything is invalid", and verify-then-create running on the first attempt. Plus gates
+report-only under `DRY_RUN`, and a closing message that no longer claims a registration that
+never happened (now in WhatsApp's `*bold*`, not Markdown's).
+
+☐ **Not done yet — bugs**, roughly by blast radius:
+
+- **B7** `handle` reads `conversations.state` *before* taking the advisory lock and never
+  refreshes (`repositories/conversations.py` `get_or_create` → `acquire_lock`), so with two
+  near-simultaneous messages the second decides on a stale state and context. Tx2 validates the
+  *transition*, not the *branch chosen*. Fix: lock, then re-`get`/`refresh`.
+- **B9** the slow-item claim is not durable (see the queueing section of `architecture.md`).
+  Harmless at one worker, double replies at two. Prerequisite for scaling out.
+- **B11** `_patient_status` spends a LabWin round trip per DNI to populate
+  `context["order_patient_status"]`, which **nothing reads**. Superseded by T1 rather than
+  deleted: the call is right, discarding its `RecordSet` is not. (`OrderStatus.VALIDATED` is
+  likewise never assigned.)
+- **B12** the prompt-injection refusal runs before state routing, so it also fires on answers to
+  closed questions and silently eats the turn. Scope it to the conversational states.
+- **B13** `return_control` drops to `CONSULTA_GENERAL` leaving `pending_question`,
+  `order_sede_id` and `order_document_number` set, so a later flow skips steps. (Its docstring
+  claims it resumes where the operator left off; it never did.)
+- **B14** image captions are discarded in `parse_webhook`; `/reset` races an in-flight slow item.
+
+☐ **Not done yet — design gaps and the tooling they need.** Four decisions taken with Mariano
+on 2026-08-12, from the simulated conversations:
+
+- **D1 — LabWin is the patient's memory**; we build none of our own. The `Pacientes` read by
+  `TipoDoc`+`HClin` already returns `Nombre`, `Apellido`, `Sexo`, `FNacim`, `Mutual`, `Carnet`,
+  `Telefono` (`labwin-api.md`), and `find_patient` throws all of it away to return a bool.
+  ⚠️ The same row carries `Resultados`: the read **must** project with `Fields`, or clinical
+  values enter the process, the logs and Langfuse.
+- **D2 — identity is verified, not assumed.** Today `HClin` (typed by whoever is writing) and
+  `Nombre` (read off the photo) can belong to two different people and nothing compares them —
+  a mother sending her child's order contaminates the laboratory's master record. On mismatch,
+  ask whose order it is (assumption #7).
+- **D3 — whoever takes control finishes it.** The agent does not retry after a derivation. Needs
+  a "finalise" action, distinct from `return-control`, that closes the case and removes it from
+  the queue — today `orders.status` stays `extracted` forever and `labwin_failed` keeps flagging
+  the row, so the operator queue has no exit.
+- **D4 — mid-flow, the LLM classifies and the code routes.** The collection states treat any text
+  that is not the expected answer as a patient error: two reasonable questions ("¿voy en
+  ayunas?") and the flow derives without answering either.
+
+  | # | Tooling | From |
+  |---|---|---|
+  | T1 | LabWin patient read (`find_patient` → a row, `Fields`-projected) | D1 |
+  | T2 | Identity gate: compare LabWin's `Nombre` with the order's; ask on mismatch | D2 |
+  | T3 | Deviation classifier + re-ask without consuming an attempt | D4 |
+  | T4 | Wire `KnowledgeProvider.get_study` (preanalytic requirements) — **it is called from nowhere today**, so the sheet is parsed and cached for no one — against the order's practices | H7 |
+  | T5 | Full dossier in the panel: gate findings, coverage, sede, and a **persisted** derivation reason (today `derive_to_human(reason=…)` only logs) | H5 |
+  | T6 | "Finalise" action for the operator | D3 |
+  | T7 | Watchdog over `state_changed_at` for conversations stranded in non-terminal states — nothing today notices a flow that quietly stopped | H1 |
+  | T8 | Write `conversations.sede_id` (the column exists; the flow only ever sets `context["order_sede_id"]`, so the panel's sede column is always empty) | H5 |
+  | T9 | Clear the per-order scratchpad (`pending_*`, `*_attempts`) when an order closes | H2 |
+  | T10 | Cover `CONFIRMADA` in `detect_order_intent` — the returning patient currently falls through to the LLM | H8 |
+
+☐ **Not done yet — the first step, and the cheapest.** Run the existing suite. It has never been
+green since F2, F3's tests have never been executed at all, and CI runs ruff only. Two batches of
+fixes now sit on top of it. Everything above is worth less than that one run.
+
+**On LangGraph/LangChain:** the decision was reopened during the audit and **stands**. The
+strongest argument for a framework is exactly the bug found here — a declarative table drifting
+from a hand-written router, which a graph cannot express. But the durability primitives
+(advisory lock, `FOR UPDATE SKIP LOCKED`, ADR 0005's two-transaction split, `wa_message_id`
+idempotency) are ours and correct; a checkpointer models one *execution*, not a message arriving
+days later; and it would want to own the state `/admin/*` and the Retool panel read. The boot
+gate buys the one property the framework offered. Reasoning in full in ADR 0017.
 
 ## ☐ F4 — Invoice & payment link (design only, implementation deferred)
 

@@ -45,6 +45,24 @@ Run the tests. DB tests recreate a `labo_agent_test` database on the staging ins
 pytest
 ```
 
+To capture a full run for later analysis — useful because the suite talks to a remote
+database and is slow enough that you do not want to run it twice:
+
+```bash
+pytest -q -rf --tb=short 2>&1 | tee /tmp/pytest.log   # summary + short tracebacks
+tail -40 /tmp/pytest.log                              # the counts and the failure list
+```
+
+`-rf` lists every failure by name at the end, `--tb=short` keeps each traceback to the
+assertion plus its frame. Add `-x` to stop at the first failure when a single bug is
+cascading, or `pytest tests/test_order_flow.py -q` to run one file.
+
+⚠️ **The suite has not been green since F2** — see the audit section in
+[docs/roadmap.md](docs/roadmap.md). `tests/test_order_flow.py` asserts a state the code
+could not produce until the ADR 0017 fix, and the F3 tests have never been executed at all.
+CI runs [ruff](.github/workflows) only, so a red suite does not block a deploy. Expect
+failures on the first run and treat them as data, not as a broken checkout.
+
 Migrations normally need no manual run — every Railway deploy applies them as a pre-deploy step. To apply them by hand:
 
 ```bash
@@ -75,7 +93,7 @@ Project `labo-agent`; each environment has its own app service and Postgres inst
 | `staging` | `api` | https://api-staging-abb9.up.railway.app | Public TCP proxy (used by local dev and tests) |
 | `production` | `api-production` | https://api-production-production-192d.up.railway.app | Private network only |
 
-Both run with `DRY_RUN=true` until the manual switch in F3. Build and deploy settings — builder, the `alembic upgrade head` pre-deploy, the uvicorn start command and the `/health` check — live in [railway.json](railway.json), not in the dashboard, so a commit fully describes its own deployment.
+Both run with `DRY_RUN=true` until the manual switch in F3. That switch does two things now, not one: it enables real LabWin writes **and** it turns the pre-write gates from report-only into blocking ([ADR 0018](docs/adr/0018-gates-report-only-and-first-attempt-writes.md)). They are tied to a single setting on purpose — gates must block exactly when a real write can happen, and two flags could be set to disagree. Build and deploy settings — builder, the `alembic upgrade head` pre-deploy, the uvicorn start command and the `/health` check — live in [railway.json](railway.json), not in the dashboard, so a commit fully describes its own deployment.
 
 Secrets live in Railway variables, never in the repo. `.env` is gitignored; `.env.example` is the template. `DATABASE_URL` is a Railway *reference* variable (`${{Postgres-d8UD.DATABASE_URL}}`) rather than a copied connection string; `Settings` rewrites Railway's `postgresql://` onto the asyncpg driver.
 

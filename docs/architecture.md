@@ -48,9 +48,11 @@ INICIO → CONSULTA_GENERAL | ESPERANDO_ORDEN → EXTRAYENDO → VERIFICANDO_COB
        → PIDIENDO_DATOS → CONFIRMACION_PACIENTE → CARGANDO_LABWIN → CONFIRMADA
 ```
 
+That line is the happy path, not the whole graph. Two families of edge do not appear in it and are load-bearing: the extraction outcome can settle the coverage on its own and jump straight from `EXTRAYENDO` to `CONFIRMACION_PACIENTE` (ask sede) or `PIDIENDO_DATOS` (ask DNI), skipping `VERIFICANDO_COBERTURA`; and a new photo restarts extraction from **every** state that can still receive one, `CONFIRMADA` included — the returning patient sends a bare photo with no conversational turn in between.
+
 Cross-cutting states reachable from anywhere: `DERIVADO_HUMANO` (universal safety net), `CONTROLADO_POR_HUMANO` (operator took over; the LLM stays silent until control is returned). Reserved for F4: `ESPERANDO_PAGO`, `PAGO_CONFIRMADO`.
 
-State lives in `conversations.state` and only there. Valid transitions are encoded in `app/domain/conversation.py`.
+State lives in `conversations.state` and only there. Valid transitions are encoded in `app/domain/conversation.py`, and they are **authoritative**: a transition the table does not declare derives the conversation to a human rather than being skipped while the reply goes out anyway (ADR 0017 — the previous behaviour let the router and the table disagree silently for two phases). Because the table and the router are two artifacts that can drift, `ROUTER_ROUTES` in `app/services/inbound.py` declares every transition the router emits and `assert_router_edges_are_declared()` runs in `create_app`: **the app refuses to boot when they disagree.** Adding a `target_state` means declaring its route.
 
 ## Knowledge bases (Google Drive/Sheets, no DB mirror)
 
@@ -65,6 +67,8 @@ The knowledge provider queries the Sheets API directly with an in-memory TTL cac
 - Conversation-level serialization via Postgres advisory locks.
 - Inbound dedupe: `messages.wa_message_id` UNIQUE (Meta retries webhooks). The webhook answers 200 for every well-signed payload — including status callbacks it ignores — because a non-200 makes Meta retry the whole batch; processing happens in a background task.
 - The outbox consumer runs as an asyncio task inside the API process (ADR 0003); `SKIP LOCKED` already makes N consumers safe, so splitting it out later is a deployment change, not a code change.
-- Delivery is **at-least-once**: claim, execute and mark all happen in one transaction, so a crash mid-flight leaves the item pending for retry. Handlers must be safe to re-run or guarded upstream.
+- Delivery is **at-least-once**: for fast effects, claim, execute and mark all happen in one transaction, so a crash mid-flight leaves the item pending for retry. Handlers must be safe to re-run or guarded upstream.
+- **Slow effects are the exception** (`order_extract`, `labwin_create_order`): they are claimed in the transaction, which then commits, and the pipeline runs outside it — model latency must not hold a lock or a pooled connection (ADR 0005). Their outcome commits atomically in a later transaction that also marks the item done. Note the claim is not durable: the row stays `pending` while it is processed, so **ownership holds only because a single worker runs today**. Two replicas would each pick up the same item; a lease (`status="processing"` or a pushed `next_retry_at`) is a prerequisite for scaling out.
 - Every LabWin write audited in `labwin_writes`.
-- `DRY_RUN=true` (default outside prod): external writes (LabWin, later payments) are logged, not executed.
+- `POST /Pacientes` creates on the first attempt and only **verifies before creating on a retry** (ADR 0018) — the verification window matches any protocol the patient already has from the same day, which on a first attempt silently swallows the new order.
+- `DRY_RUN=true` (default outside prod): external writes (LabWin, later payments) are logged, not executed. It also puts the **pre-write gates in report-only mode** (ADR 0018): findings are still persisted to `orders.validated_data` but do not derive the conversation. The two are deliberately tied to one setting so gates block exactly when a real write can happen.
