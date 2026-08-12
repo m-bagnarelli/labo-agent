@@ -28,7 +28,7 @@ Increments:
 1. ☑ LLMProvider (Haiku, structured output via `messages.parse`) + institutional system prompt + Langfuse tracing with phone-number masking. Live-verified 2026-08-08: 3 real Haiku calls, traces audited in Langfuse via `langfuse-cli` (model, tokens, cost, session_id, tenant tag, masked phone all present). Langfuse skill installed at `.claude/skills/langfuse`.
 2. ☑ KnowledgeProvider (Google Sheets via `google-auth` self-signed JWT + httpx) + in-memory TTL cache (expired cache + Sheets down → `KnowledgeUnavailable`, stale data never served); tolerant Spanish header aliases matched against the real sheet's headers (typo included); normalized insurer/study lookup. Live-verified 2026-08-08 against the real coverage sheet (87 insurers; sheet already carries a partial `Código LabWin` column → assumption #4 note). Studies: local mock CSV `data/studies_mock.csv` in the final format (`STUDIES_SHEET_ID` switches to Sheets, no code change). `tenants.json`: 3 sedes with clearly-marked test data pending real info.
 3. ☑ FSM wired into `InboundService` (two-transaction flow, ADR 0005): CONSULTA_GENERAL loop, verbatim coverage quoting, DERIVADO_HUMANO on any failure or `pedir_humano` intent, silence in human states, takeover race closed by Tx2 re-check, image/audio/sticker fixed replies. `handoff.py` (derive/take/return) ready for the admin increment. 19 integration tests green. Deployed to staging 2026-08-08; live-tested by Mariano.
-   - **Bug found and fixed same day (ADR 0006):** a real "¿Atienden PAMI?" mid-conversation derived to a human instead of answering. Root cause: replaying prior assistant turns as plain prose while this turn's output was grammar-constrained to JSON made the model loop on whitespace until `max_tokens` (~5% of calls — reproduced 19/20 failing before, 20/20 passing after, against the exact failing conversation). Fixed by replaying assistant history in the same JSON shape the grammar demands, plus an explicit LLM call timeout (25s) and one retry on unparsable output. The safety net itself worked correctly throughout — no patient was left without a reply. **Fix re-verified live by Mariano on 2026-08-08.** Staging test-conversation reset handled by Mariano (destructive).
+   - **Bug found and fixed same day (ADR 0006):** a real "¿Atienden PAMI?" mid-conversation derived to a human instead of answering. Root cause: replaying prior assistant turns as plain prose while this turn's output was grammar-constrained to JSON made the model loop on whitespace until `max_tokens` (~5% of calls — reproduced 19/20 failing before, 20/20 passing after, against the exact failing conversation). Fixed by replaying assistant history in the same JSON shape the grammar demands, plus an explicit LLM call timeout (25s) and one retry on unparsable output. The safety net itself worked correctly throughout — no patient was left without a reply. **Fix re-verified live by Mariano on 2026-08-08.** Staging test conversations were reset by hand against the database back then; that is now the `/reset` command (ADR 0016).
 4. ☑ `/admin/*` endpoints (static bearer token) + Retool panel — closed 2026-08-08. Backend endpoints (`app/admin/router.py`) were already in place and deployed; this increment added `messages.source` (agent|human, ADR 0007) so the panel can tell the agent's replies apart from the operator's, plus the Retool panel itself: app **"Panel de Conversaciones"** (https://labagent--panel-conversaciones.retool.app) consuming `/admin/*` against staging — conversation list with state filter/search, stats, live history, take/return control, write-as-human, 5s/3s polling, browser notifications, light/dark. Built via the Retool MCP (had to set the org's preferred app-builder model to Claude Sonnet 4.6 — the Free-plan default, Claude Opus, is unavailable). **Known follow-ups:** the admin token is currently hardcoded in the Retool backend functions (resource-level headers don't persist via MCP) — move to a Retool config variable when convenient; production `ADMIN_API_TOKEN` still unset.
 4b. ☑ Security hardening + tolerant coverage (ADR 0008) — closed 2026-08-08. **Prompt-injection:** deterministic pre-LLM detection in `app/services/security.py` (instruction-override / data-exfiltration / output-coercion patterns, accent-insensitive); a hit answers a fixed cordial refusal and never calls the LLM and never escalates (the model cannot reach patient data — CLAUDE.md §2.1; the risk is reputational). System prompt hardened with a security block. **Tolerant coverage:** `get_coverage` falls back to an unambiguous prefix match, so "PAMI" resolves to the sheet's curated "PAMI UGL X - XXXVII" row and its verbatim conditions get attached again (the sheet stays untouched — the lookup was the bug, not the data). Ambiguous prefixes return None. 106 tests green; deployed to staging; live-verified against the real sheet (PAMI → conditions; injection phrase → detected; "Atienden por PAMI?" → not blocked).
 
@@ -116,6 +116,43 @@ F3 prep, following the runbook in ADR 0015, and will deploy from a `production` 
 **Tests excluded from CI on purpose:** the suite runs against the staging Postgres and
 recreates `labo_agent_test` there (ADR 0002), so it would need database credentials in
 GitHub secrets and would collide with a local run.
+
+## ◐ Dev tooling: `/reset` command (cross-cutting, 2026-08-12 — ADR 0016)
+
+Retires the manual, destructive database edit that resetting a staging test conversation
+used to require. A tester types `/reset` in the WhatsApp thread and the conversation goes
+back to a first-contact state: `outbox` → `labwin_writes` → `orders` → `messages` purged
+in that order (no FK in this schema cascades), then `conversations` reset in place
+(`INICIO`, empty context, no sede, fresh `state_changed_at`). The row survives deletion on
+purpose — the outbox worker's `append_outbound` has an FK to it, so dropping it would
+break the confirmation the reset sends.
+
+Intercepted in `handle()` ahead of the `HUMAN_STATES` return, because `DERIVADO_HUMANO` —
+the state testers land in most — never reaches `_decide`. Gated by
+`environment != "production"`; when off, the text is an ordinary message (never an
+"unauthorized" reply, which would advertise the command).
+
+Scope is wider than the two tables originally asked for, and not by choice:
+`orders.wa_message_id` and `messages.wa_message_id` are independent UNIQUE keys over the
+same value, so purging one without the other makes a re-sent photo either return the stale
+extraction or get swallowed by the dedupe gate.
+
+**Also fixes a latent production bug:** `_replay_history` did not drop leading `assistant`
+turns, which the Messages API rejects with a 400. Post-reset that was guaranteed (the only
+surviving row is the outbound confirmation) and it is already reachable today, since
+`recent_history` is a sliding window of 20 that can open on an assistant turn.
+
+**Tests written? No — not written and not run** (Mariano's rule); coverage to coordinate:
+exact trigger matching, flag off → normal flow, purge from `DERIVADO_HUMANO`,
+`state_changed_at` refreshed when already in `INICIO`, `_replay_history` with a
+history that starts on `assistant`.
+
+**Live verification against staging pending**, including two checks that are easy to skip:
+after the reset, a plain "hola" must get a normal answer (that is what proves the
+`_replay_history` fix — without it the first message post-reset derives to a human); and
+with the flag off, `/reset` must draw an ordinary LLM reply, not silence and not an error.
+The second is the only assertion in the feature that protects a patient rather than a
+tester.
 
 ## ☐ F3 — Autonomous order creation
 

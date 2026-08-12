@@ -9,12 +9,12 @@ it (CLAUDE.md §2.5). `create_or_reuse` is the frontier that guarantees that.
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.order import OrderStatus
-from app.models import Order
+from app.models import LabwinWrite, Order
 
 
 class OrderRepository:
@@ -62,3 +62,38 @@ class OrderRepository:
             .limit(1)
         )
         return (await self._session.execute(stmt)).scalar_one_or_none()
+
+    async def delete_for_conversation(self, conversation_id: uuid.UUID) -> tuple[int, int]:
+        """Drop the orders of one conversation and their LabWin audit rows
+        (ADR 0016, dev reset). Returns (labwin_writes deleted, orders deleted).
+
+        The audit rows go first: labwin_writes.order_id has no ON DELETE
+        CASCADE (no FK in this schema does), so deleting orders first fails.
+        They live here rather than in their own repository because they are
+        only ever written inline by the inbound write outcome — orders owns
+        that subtree.
+
+        Callers that also purge `messages` MUST call this: orders.wa_message_id
+        and messages.wa_message_id are two independent UNIQUE keys over the same
+        value, so keeping orders while dropping messages makes a re-sent photo
+        pass the inbound dedupe and then get the stale extraction back from
+        create_or_reuse.
+        """
+        # synchronize_session=False: the reset runs in a fresh session holding
+        # no instances of either model, and "evaluate" cannot interpret the
+        # subquery in Python.
+        writes = await self._session.execute(
+            delete(LabwinWrite)
+            .where(
+                LabwinWrite.order_id.in_(
+                    select(Order.id).where(Order.conversation_id == conversation_id)
+                )
+            )
+            .execution_options(synchronize_session=False)
+        )
+        orders = await self._session.execute(
+            delete(Order)
+            .where(Order.conversation_id == conversation_id)
+            .execution_options(synchronize_session=False)
+        )
+        return writes.rowcount, orders.rowcount

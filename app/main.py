@@ -141,6 +141,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             extraction=extraction,
             gates_reader=gates_reader,
             write_order=write_order,
+            # ADR 0016: the "/reset" dev command exists everywhere but prod.
+            reset_command_enabled=settings.environment != "production",
         )
         app.state.inbound = inbound
         worker = OutboxWorker(sessionmaker, settings, whatsapp, inbound=inbound)

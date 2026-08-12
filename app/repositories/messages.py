@@ -1,8 +1,14 @@
-"""Message log persistence. Append-only: no update/delete methods on purpose."""
+"""Message log persistence. Append-only: no update methods on purpose.
+
+One deliberate exception to "no delete": `delete_for_conversation`, which only
+the `/reset` dev command calls (ADR 0016). It is gated out of production and
+wipes a whole conversation at once — never a single message. Nothing in the
+patient-facing pipeline may delete from this table.
+"""
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -100,3 +106,23 @@ class MessageRepository:
         self._session.add(message)
         await self._session.flush()
         return message
+
+    async def delete_for_conversation(self, conversation_id: uuid.UUID) -> int:
+        """Wipe the message log of one conversation (ADR 0016, dev reset only —
+        see the module docstring).
+
+        This drops the wa_message_id dedupe rows too, so a Meta webhook retry of
+        any purged inbound is accepted again. That is acceptable for the reset
+        command (re-running it is idempotent) and is the reason nothing else may
+        call this.
+
+        Bucket objects are orphaned by this: media keys are derived from
+        wa_message_id (ADR 0009), which this erases.
+        """
+        stmt = (
+            delete(Message)
+            .where(Message.conversation_id == conversation_id)
+            # Fresh session, no Message instances loaded — nothing to sync.
+            .execution_options(synchronize_session=False)
+        )
+        return (await self._session.execute(stmt)).rowcount

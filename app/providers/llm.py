@@ -110,9 +110,19 @@ def _replay_history(history: list[dict]) -> list[dict]:
     """Reshape stored assistant turns into the JSON grammar this turn's
     output_config demands. Replaying them as plain prose — a shape the model
     never emits under grammar-constrained decoding — is what triggers the
-    whitespace-loop failure this function fixes."""
+    whitespace-loop failure this function fixes.
+
+    Leading assistant turns are dropped: the Messages API requires the first
+    message to be `user` and rejects anything else with a 400. The window
+    `recent_history` returns can legitimately open on an assistant turn — it is
+    a sliding window over the last N text messages, and after a `/reset`
+    (ADR 0016) the only surviving row is the outbound confirmation.
+    """
+    start = 0
+    while start < len(history) and history[start]["role"] == "assistant":
+        start += 1
     reshaped = []
-    for turn in history:
+    for turn in history[start:]:
         if turn["role"] != "assistant":
             reshaped.append(turn)
             continue

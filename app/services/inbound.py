@@ -68,9 +68,16 @@ from app.services.gates import GatesReport, GatesUnavailable, run_gates
 from app.services.handoff import derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
 from app.services.order_intent import detect_order_intent
+from app.services.reset import ResetCounts, reset_conversation
 from app.services.security import SECURITY_REPLY, detect_injection
 
 log = structlog.get_logger(__name__)
+
+# Dev-only command (ADR 0016): wipes the conversation so a tester can re-run a
+# flow from scratch. Matched exactly, never as a substring — this is checked
+# before detect_injection, so the trigger must not be smuggleable inside other
+# text. Enabled per environment; see InboundService.__init__.
+RESET_COMMAND = "/reset"
 
 HUMAN_STATES = frozenset(
     {ConversationState.DERIVADO_HUMANO, ConversationState.CONTROLADO_POR_HUMANO}
@@ -304,6 +311,7 @@ class InboundService:
         patient_lookup=None,
         gates_reader=None,
         write_order=None,
+        reset_command_enabled: bool = False,
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
@@ -321,6 +329,10 @@ class InboundService:
         # sede; None means the write path is not wired (test/dev shape, or the
         # F2 read-only closing fallback).
         self._write_order = write_order
+        # ADR 0016: whether "/reset" is honoured. False (the production wiring)
+        # makes the text an ordinary message — never an "unauthorized" reply,
+        # which would advertise the command to a patient.
+        self._reset_command_enabled = reset_command_enabled
 
     async def handle(self, message: InboundMessage) -> bool:
         """Process one inbound message. Returns True if it was accepted, False
@@ -362,6 +374,16 @@ class InboundService:
 
         logger.info("inbound.accepted", type=message.type, state=state.value)
 
+        # Dev reset (ADR 0016) — handled here, ahead of the HUMAN_STATES return
+        # and of _decide, because the state a tester most needs to escape is
+        # DERIVADO_HUMANO, which never reaches _decide. Note this also bypasses
+        # the operator-owns-this guard: a reset speaks over an operator who took
+        # control. Acceptable for a command that is off in production.
+        if self._is_reset_command(message):
+            counts = await self._reset(conversation_id)
+            logger.info("inbound.reset", **counts._asdict())
+            return True
+
         # A human owns this conversation: persist (done) and stay silent.
         if state in HUMAN_STATES:
             logger.info("inbound.silenced", state=state.value)
@@ -376,6 +398,17 @@ class InboundService:
         # alongside the ack; the outcome arrives via the outbox worker.)
         await self._apply_decision(conversation_id, decision, logger)
         return True
+
+    def _is_reset_command(self, message: InboundMessage) -> bool:
+        if not self._reset_command_enabled or message.type != "text":
+            return False
+        return (message.text or "").strip().lower() == RESET_COMMAND
+
+    async def _reset(self, conversation_id: uuid.UUID) -> ResetCounts:
+        """Purge the conversation in its own transaction. The advisory lock and
+        the confirmation reply are handled by the reset service."""
+        async with self._sessionmaker() as session, session.begin():
+            return await reset_conversation(session, conversation_id)
 
     async def _apply_decision(
         self,

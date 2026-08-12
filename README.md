@@ -51,6 +51,17 @@ Migrations normally need no manual run — every Railway deploy applies them as 
 alembic upgrade head
 ```
 
+### Resetting a test conversation
+
+Send **`/reset`** from the tester's WhatsApp. The conversation goes back to a first-contact state: message log, orders, LabWin audit rows and queued effects are deleted, and the conversation row is reset to `INICIO` with an empty context. The agent confirms and the next message starts a fresh flow.
+
+The command is enabled whenever `ENVIRONMENT != "production"` (ADR 0016) — no extra configuration. In production it does not exist: the text is treated as an ordinary message, so a patient who types it gets a normal reply rather than a hint that the command is there.
+
+Two things to know:
+
+- **If a photo was mid-extraction, run `/reset` again.** A slow outbox item already claimed by a worker runs outside its transaction and can land after the purge, re-driving the conversation.
+- Order photos already uploaded stay in the bucket as unreachable objects — their keys are derived from the `wa_message_id` the reset deletes.
+
 ### Two workers, one queue
 
 While a local app runs against the staging database, **two outbox consumers share one queue**: yours and the deployed staging one. `FOR UPDATE SKIP LOCKED` hands each item to whichever claims it first, which is safe but confusing when debugging — an item you enqueue locally may be delivered inside the Railway container, and its logs are the ones to read. Stop the local app when debugging outbox behaviour.
