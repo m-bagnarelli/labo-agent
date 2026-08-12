@@ -1,5 +1,7 @@
 """Conversation FSM transition rules."""
 
+import itertools
+
 from app.domain.conversation import ConversationState as S
 from app.domain.conversation import can_transition
 
@@ -15,7 +17,7 @@ def test_happy_path_is_valid():
         S.CARGANDO_LABWIN,
         S.CONFIRMADA,
     ]
-    for current, target in zip(path, path[1:]):
+    for current, target in itertools.pairwise(path):
         assert can_transition(current, target), f"{current} -> {target} should be valid"
 
 

@@ -129,7 +129,7 @@ async def test_find_latest_order_returns_most_recent_numero_in_window():
     provider = make_provider(request)
 
     assert await provider.find_latest_order("0", "30123456") == "26130"
-    (args, kwargs) = request.call_args
+    kwargs = request.call_args.kwargs
     body = kwargs["json"]
     assert body["TipoDoc"] == "0" and body["HClin"] == "30123456"
     assert "FechaBegin" in body and "FechaEnd" in body  # bounded window
