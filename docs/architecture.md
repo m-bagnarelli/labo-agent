@@ -31,7 +31,7 @@ labo-agent/
 │   │   ├── reset.py             # /reset dev command: wipe one conversation — non-prod only
 │   │   └── handoff.py           # DERIVADO_HUMANO / CONTROLADO_POR_HUMANO / return
 │   ├── repositories/            # Postgres access, one class per aggregate
-│   ├── workers/                 # Outbox consumer, retention purge
+│   ├── workers/                 # Outbox consumer (no retention purge exists yet)
 │   └── admin/                   # Endpoints for Retool (list, view, write as human, take/return control)
 ├── mock_labwin/                 # FastAPI server mimicking the Biodata API (invented data)
 ├── migrations/                  # Alembic

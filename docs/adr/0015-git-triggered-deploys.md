@@ -102,10 +102,19 @@ points its only callback URL at staging. Wiring it is part of F3 prep:
 
 1. Load its ~20 variables with production values — a distinct
    `ADMIN_API_TOKEN`, `ENVIRONMENT=production`, `DRY_RUN=true` until flipped by
-   hand.
+   hand. `ENVIRONMENT` is load-bearing beyond logging: the `/reset` command
+   (ADR 0016) is gated on `!= "production"` and that gate is fail-open, since
+   `Settings.environment` defaults to `"local"`. A missing or misspelled value
+   leaves a conversation-wiping command reachable by any patient.
 2. Create the environment's own media bucket and attach its `S3_*` reference
    variables.
 3. Set `DATABASE_URL=${{Postgres.DATABASE_URL}}` — never a copy of staging's.
+   **Order matters: not before step 6.** The service today holds a hand-edited
+   `postgresql+asyncpg://` literal because it runs F0-era code, which predates
+   the `Settings` normalizer (`e768f6d`). Railway's reference resolves to
+   `postgresql://`, and code without the normalizer cannot build an async
+   engine from that scheme — swapping the variable while the old build is live
+   breaks the boot. Swap it in the same pass that deploys current code.
 4. Seed tenants. The webhook drops every message with no matching tenant row,
    and the production database is reachable only over the private network, so
    `scripts/seed_tenants.py` (idempotent) runs either as a second

@@ -95,7 +95,8 @@ class Conversation(Base):
 
 
 class Message(Base):
-    """Append-only message log. Never updated, never deleted (until retention purge)."""
+    """Append-only message log. Never updated; the only delete is the non-prod
+    /reset command (ADR 0016), which wipes a whole conversation at once."""
 
     __tablename__ = "messages"
     __table_args__ = (Index("ix_messages_conversation_created", "conversation_id", "created_at"),)
