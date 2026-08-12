@@ -57,14 +57,15 @@ Replaces the generic shadcn-styled list with something that answers the operator
 actual question: *who do I attend first, and why is it stuck?*
 
 Increments:
-1. ☑ Read surface in `/admin/*` (ADR 0011) — **verified live against staging 2026-08-10**.
+1. ☑ Read surface in `/admin/*` (ADR 0014) — **verified live against staging 2026-08-10**.
    `conversations.state_changed_at` (new column, stamped in `set_state`): the queue sorts by
    waiting time and `updated_at` was unusable for it, since every inbound message bumps it.
    `GET /admin/conversations` gains `sede_name`, `created_at`, `state_changed_at`,
    `patient_name`, `labwin_failed`, all joined into the existing LATERAL query (no N+1).
    New: `GET /admin/conversations/{id}` (dossier: sede, order extraction verbatim, LabWin
    state, error of a failed write), `GET /admin/sedes`, and `GET /admin/media/{message_id}`
-   → 302 to a 5-minute presigned URL. The media key is *derived*, not stored: `media_ref`
+   → JSON with a 5-minute presigned URL (not a 302: `<img>` cannot send the bearer header).
+   The media key is *derived*, not stored: `media_ref`
    holds Meta's media id (ADR 0009), so the reader rebuilds `{tenant}/{wa_message_id}{ext}`
    and probes the known extensions, because the mime type is persisted nowhere.
    Live check: real Bristol Medicine conversation → dossier returns the full extraction;
@@ -77,7 +78,7 @@ Increments:
 
 **Deliberately not built:** validation gates, structured coverage and patient history are in
 the mock but have no data source (nothing writes `orders.validated_data`; coverage is computed
-transiently; there is no patient table). They are omitted, not stubbed — see ADR 0011.
+transiently; there is no patient table). They are omitted, not stubbed — see ADR 0014.
 
 ## ☐ F3 — Autonomous order creation
 

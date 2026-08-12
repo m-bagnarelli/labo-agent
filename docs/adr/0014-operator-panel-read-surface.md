@@ -1,4 +1,4 @@
-# ADR 0011 — Operator panel read surface: wait clock, dossier, media redirect
+# ADR 0014 — Operator panel read surface: wait clock, dossier, signed media URL
 
 **Date:** 2026-08-10 · **Status:** accepted
 
