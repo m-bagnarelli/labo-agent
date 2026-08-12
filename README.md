@@ -64,9 +64,24 @@ Project `labo-agent`; each environment has its own app service and Postgres inst
 | `staging` | `api` | https://api-staging-abb9.up.railway.app | Public TCP proxy (used by local dev and tests) |
 | `production` | `api-production` | https://api-production-production-192d.up.railway.app | Private network only |
 
-Both run with `DRY_RUN=true` until the manual switch in F3. Deploys run `alembic upgrade head` before starting, serve with `uvicorn app.main:app`, and health-check on `/health`.
+Both run with `DRY_RUN=true` until the manual switch in F3. Build and deploy settings — builder, the `alembic upgrade head` pre-deploy, the uvicorn start command and the `/health` check — live in [railway.json](railway.json), not in the dashboard, so a commit fully describes its own deployment.
 
-Secrets live in Railway variables, never in the repo. `.env` is gitignored; `.env.example` is the template.
+Secrets live in Railway variables, never in the repo. `.env` is gitignored; `.env.example` is the template. `DATABASE_URL` is a Railway *reference* variable (`${{Postgres-d8UD.DATABASE_URL}}`) rather than a copied connection string; `Settings` rewrites Railway's `postgresql://` onto the asyncpg driver.
+
+### Deploying
+
+**Push to `main` and staging deploys itself** ([ADR 0015](docs/adr/0015-git-triggered-deploys.md)). A GitHub Actions ruff check gates it: while the workflow runs the deployment sits in `WAITING`, and a failure leaves it `SKIPPED`. Pushes that touch only documentation or tests are skipped by the watch patterns in `railway.json` (which also means an empty commit no longer triggers anything — use *Deploy latest commit* in the dashboard).
+
+Production deploys from a **`production` branch**, moved deliberately, never by merging day-to-day work. It is not connected yet: production is still a shell and gets wired as part of F3 (runbook in ADR 0015). Useful meanwhile:
+
+```bash
+git rev-parse production     # what is in production
+git log production..main     # what is not shipped yet
+```
+
+**Rollback:** *Redeploy* the previous deployment from the dashboard, or `git revert` + push. Rolling the image back does **not** roll back a migration — the pre-deploy already ran `alembic upgrade head`, so the database stays ahead of the code. Keep migrations additive.
+
+`railway up` still works as an escape hatch, but it uploads a working tree with no commit attached — exactly the traceability gap ADR 0015 closes. Prefer a push.
 
 ### Media bucket (order photos, F2)
 
