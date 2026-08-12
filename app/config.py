@@ -9,7 +9,7 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.domain.tenant import Tenant
@@ -88,6 +88,24 @@ class Settings(BaseSettings):
     # Outbox worker tuning
     outbox_poll_interval_seconds: float = 1.0
     outbox_max_attempts: int = 5
+
+    @field_validator("database_url")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        """Force the asyncpg driver onto a plain Postgres URL.
+
+        Railway's own `DATABASE_URL` is `postgresql://…` (some tools still emit
+        `postgres://`), while the engine and Alembic both need
+        `postgresql+asyncpg://`. Normalising here is what lets the deployed
+        variable be a reference (`${{Postgres.DATABASE_URL}}`) instead of a
+        hand-copied string with the password baked in — one that silently
+        breaks the day Railway rotates it. Idempotent: a URL that already names
+        a driver is left alone.
+        """
+        scheme, separator, rest = value.partition("://")
+        if separator and scheme in ("postgres", "postgresql"):
+            return f"postgresql+asyncpg://{rest}"
+        return value
 
     def load_google_service_account_info(self) -> dict | None:
         """Parsed service-account credentials, or None when not configured.
