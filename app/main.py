@@ -119,6 +119,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 medicos=await provider.fetch_table("Medicos"),
             )
 
+        async def write_order(
+            tenant_slug: str, sede_id: str, payload: dict, tipo_doc: str, hclin: str
+        ) -> dict:
+            """The F3.3 write: build a provider for the chosen sede and
+            verify-then-create (no blind retry — POST /Pacientes is
+            non-idempotent, CLAUDE.md §2.5)."""
+            tenant = tenants_by_slug.get(tenant_slug)
+            sede = tenant.get_sede(sede_id) if tenant else None
+            if sede is None or not sede.labwin_base_url:
+                raise RuntimeError(f"no sede {sede_id} with labwin for tenant {tenant_slug}")
+            provider = LabWinProvider(sede.labwin_base_url, sede.labwin_bearer_token)
+            return await provider.create_order_if_missing(payload, tipo_doc, hclin)
+
         inbound = InboundService(
             sessionmaker,
             llm=llm,
@@ -126,6 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tenants_by_slug=tenants_by_slug,
             extraction=extraction,
             gates_reader=gates_reader,
+            write_order=write_order,
         )
         app.state.inbound = inbound
         worker = OutboxWorker(sessionmaker, settings, whatsapp, inbound=inbound)

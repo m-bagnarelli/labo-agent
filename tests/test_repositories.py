@@ -5,11 +5,15 @@ import uuid
 import pytest
 from sqlalchemy import func, select
 
-from app.models import Message, Order, OutboxItem, Tenant
+from app.models import Message, Order, OutboxItem, Sede, Tenant
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.orders import OrderRepository
 from app.repositories.outbox import OutboxRepository
+from app.repositories.tenants import TenantRepository
+
+from app.domain.tenant import Tenant as TenantConfig
+from app.domain.tenant import Sede as SedeConfig
 
 
 @pytest.fixture
@@ -132,3 +136,22 @@ async def test_create_or_reuse_is_idempotent_by_wa_message_id(
     assert len(rows) == 1
     assert rows[0].id == first.id
     assert rows[0].extraction == extraction
+
+
+async def test_get_sede_resolves_tenant_slug_and_sede_slug(db_sessionmaker):
+    """F3.3 audit wiring: the flow carries the sede config slug, but
+    `labwin_writes` references `sedes.id` — the repository must bridge."""
+    tenant_slug = f"t-{uuid.uuid4().hex[:8]}"
+    sede_slug = "centro"
+    async with db_sessionmaker() as session, session.begin():
+        repo = TenantRepository(session)
+        tenant = await repo.sync_from_config(
+            TenantConfig(
+                id=tenant_slug, name="Lab", wa_phone_number_id=None,
+                sedes=[SedeConfig(id=sede_slug, name="Sede Centro",
+                                  labwin_base_url="http://mock")],
+            )
+        )
+        sede = await repo.get_sede(tenant_slug, sede_slug)
+        assert sede is not None and sede.slug == sede_slug and sede.tenant_id == tenant.id
+        assert await repo.get_sede(tenant_slug, "norte") is None

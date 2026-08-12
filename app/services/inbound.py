@@ -46,10 +46,10 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.conversation import ConversationState, can_transition
-from app.domain.order import OrderExtraction
+from app.domain.order import OrderExtraction, OrderStatus
 from app.domain.tenant import Sede as SedeConfig
 from app.domain.tenant import Tenant as TenantConfig
-from app.models import Conversation, OutboxItem
+from app.models import Conversation, LabwinWrite, Order, OutboxItem
 from app.prompts.consulta_general import build_system_prompt
 from app.providers.knowledge import CoverageEntry, normalize
 from app.providers.labwin import LabWinError, LabWinProvider
@@ -57,11 +57,16 @@ from app.providers.whatsapp import InboundMessage
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.orders import OrderRepository
-from app.repositories.outbox import OUTBOX_TYPE_ORDER_EXTRACT, OutboxRepository
+from app.repositories.outbox import (
+    OUTBOX_TYPE_LABWIN_CREATE,
+    OUTBOX_TYPE_ORDER_EXTRACT,
+    OutboxRepository,
+)
 from app.repositories.tenants import TenantRepository
 from app.services.coverage import InsurerMatch, match_insurer
 from app.services.gates import GatesReport, GatesUnavailable, run_gates
 from app.services.handoff import derive_to_human, enqueue_reply
+from app.services.intake import build_pacientes_payload
 from app.services.order_intent import detect_order_intent
 from app.services.security import SECURITY_REPLY, detect_injection
 
@@ -137,6 +142,31 @@ ORDER_GATES_FAILED_REPLY = (
 ORDER_GATES_UNAVAILABLE_REPLY = (
     "Se me complicó validar la orden en este momento. Te derivo con una persona "
     "del laboratorio para que te ayude, no te quedás sin respuesta."
+)
+# F3.3 — confirmation before the write. Per Mariano: the patient is not asked
+# to correct anything nor is the order recited back; just a short confirmation
+# after interpreting it. No data, no study list.
+ORDER_CONFIRM_ASK = "Dale, ya tengo todo. ¿Confirmo el alta?"
+ORDER_CONFIRM_INVALID = "¿Confirmo el alta? Solo decime sí o no."
+ORDER_CONFIRM_DECLINED = (
+    "No hay problema. Se lo paso a una persona del laboratorio para que te ayude "
+    "con el alta."
+)
+ORDER_WRITE_START_REPLY = "Dale, te lo estoy cargando. Ya te confirmo."
+ORDER_WRITE_SUCCESS_PREFIX = "Listo. Tu orden quedó registrada"
+ORDER_WRITE_FAILED_REPLY = (
+    "Se me complicó cargar la orden en el sistema. Te derivo con una persona del "
+    "laboratorio para que te ayude, no te quedás sin respuesta."
+)
+
+# Write confirmation (F3.3): normalized (accent-insensitive) yes/no tokens.
+_CONFIRM_YES = frozenset(
+    {"si", "sí", "dale", "dale que si", "ok", "okey", "confirmo", "confirmado",
+     "de acuerdo", "adelante", "perfecto", "listo", "buenisimo", "genial"}
+)
+_CONFIRM_NO = frozenset(
+    {"no", "no dale", "no, gracias", "no gracias", "no quiero", "parate",
+     "no me interesa", "dejalo", "no, no"}
 )
 
 
@@ -236,6 +266,7 @@ class InboundService:
         extraction=None,
         patient_lookup=None,
         gates_reader=None,
+        write_order=None,
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
@@ -248,6 +279,11 @@ class InboundService:
         # every settled coverage runs the pre-write gates; None (not wired, or
         # a fetch failure) makes them unavailable (derive) or skipped.
         self._gates_reader = gates_reader
+        # F3.3: async callable (tenant_slug, sede_id, intake_payload, tipo_doc,
+        # hclin) -> LabWin response dict. Verify-then-create against the chosen
+        # sede; None means the write path is not wired (test/dev shape, or the
+        # F2 read-only closing fallback).
+        self._write_order = write_order
 
     async def handle(self, message: InboundMessage) -> bool:
         """Process one inbound message. Returns True if it was accepted, False
@@ -312,6 +348,9 @@ class InboundService:
         order_extraction: OrderExtraction | None = None,
         order_wa_message_id: str | None = None,
         mark_outbox_done: int | None = None,
+        order_id: uuid.UUID | None = None,
+        order_updates: dict | None = None,
+        labwin_audit: dict | None = None,
     ) -> bool:
         """The transactional half of the pipeline: re-read state under the
         advisory lock, discard the reply if an operator intervened, otherwise
@@ -322,6 +361,13 @@ class InboundService:
         create-or-reuse by message id) and marks the outbox item done
         (`mark_outbox_done`) — so a crash either leaves the item pending for a
         clean retry or has applied everything, never a half-applied outcome.
+
+        For the write outcome (F3.3) it updates an existing order
+        (`order_id` + `order_updates`: labwin_numero, status) and inserts the
+        `labwin_writes` audit row (`labwin_audit`) in the same transaction.
+        These record facts that already happened (the POST executed or was
+        dry-run logged), so they commit even when an operator took over —
+        only the patient-facing reply is discarded then.
         Returns False when the reply was discarded (human owns the conversation);
         the item is still marked done — the work ran, only the reply is skipped.
         """
@@ -329,6 +375,18 @@ class InboundService:
             await ConversationRepository(session).acquire_lock(conversation_id)
             conversation = await session.get(Conversation, conversation_id)
             current = ConversationState(conversation.state)
+
+            if labwin_audit is not None:
+                # Audit the external write (or dry-run log) before anything
+                # else: it already happened, it must be recorded regardless of
+                # who owns the conversation.
+                session.add(LabwinWrite(**labwin_audit))
+            if order_id is not None and order_updates:
+                order = await session.get(Order, order_id)
+                if order is not None:
+                    for field, value in order_updates.items():
+                        setattr(order, field, value)
+
             if current in HUMAN_STATES:
                 # An operator intervened while we were deciding.
                 logger.info("inbound.reply_discarded", state=current.value)
@@ -448,9 +506,15 @@ class InboundService:
                 message.text, context, tenant_slug, conversation_id
             )
         if state == ConversationState.PIDIENDO_DATOS:
-            return await self._decide_datos_text(message.text, context, tenant_slug)
+            return await self._decide_datos_text(message.text, context, tenant_slug, conversation_id)
         if state == ConversationState.CONFIRMACION_PACIENTE:
-            return await self._decide_confirmacion_text(message.text, context, tenant_slug)
+            return await self._decide_confirmacion_text(
+                message.text, context, tenant_slug, conversation_id
+            )
+        if state == ConversationState.CARGANDO_LABWIN:
+            # The write is in flight (outbox worker): never strand the patient
+            # mid-write — acknowledge and stay; the outcome arrives shortly.
+            return _Decision(reply_body=ORDER_WRITE_START_REPLY)
         if state == ConversationState.ESPERANDO_ORDEN:
             # Waiting for the order photo but got text: never strand the
             # patient — treat it as a normal turn and return to general chat
@@ -520,6 +584,180 @@ class InboundService:
             logger,
             order_extraction=extraction,
             order_wa_message_id=wa_message_id,
+            mark_outbox_done=outbox_item_id,
+        )
+
+    async def process_labwin_create(
+        self,
+        payload: dict,
+        *,
+        outbox_item_id: int,
+        dry_run: bool,
+        attempts: int = 0,
+        max_attempts: int = 1,
+    ) -> bool:
+        """Durable handler for the `labwin_create_order` outbox item, invoked by
+        the worker *outside* its claim transaction (F3.3, ADR 0011 shape). It
+        builds the intake payload from the stored order, executes the write
+        (or logs it in dry-run), and applies the outcome atomically: audit in
+        `labwin_writes`, `orders.labwin_numero` + status, FSM → CONFIRMADA,
+        patient-facing reply, and mark the item done.
+
+        Failure semantics follow the roadmap: no blind retry — a retryable
+        LabWin error with attempts remaining re-raises so the outbox backs off
+        and retries, and the retry goes through verify-then-create (no
+        duplicate). Any permanent failure, or the last attempt, derives to a
+        human with a fixed message (CLAUDE.md §2.3) and the item is finished."""
+        tenant_slug = payload["tenant_slug"]
+        conversation_id = uuid.UUID(payload["conversation_id"])
+        order_id = uuid.UUID(payload["order_id"])
+        sede_id = payload["sede_id"]
+        logger = log.bind(
+            conversation_id=str(conversation_id),
+            order_id=str(order_id),
+            outbox_id=outbox_item_id,
+        )
+
+        async with self._sessionmaker() as session:
+            order = await session.get(Order, order_id)
+            conversation = await session.get(Conversation, conversation_id)
+            sede = await TenantRepository(session).get_sede(tenant_slug, sede_id)
+        if order is None or conversation is None or sede is None or not order.extraction:
+            # Nothing to write: fail the item and derive — a patient must not
+            # be stranded waiting on a write that can never run.
+            logger.warning("labwin_create.missing_references")
+            decision = _Decision(
+                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reason="order, conversation or sede not found for write",
+            )
+            return await self._apply_decision(
+                conversation_id, decision, logger, mark_outbox_done=outbox_item_id
+            )
+
+        try:
+            extraction = OrderExtraction.model_validate(order.extraction)
+        except Exception as exc:  # noqa: BLE001 — stored data should validate
+            logger.warning("labwin_create.invalid_extraction", error=str(exc))
+            decision = _Decision(
+                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reason=f"stored extraction invalid: {exc}",
+            )
+            return await self._apply_decision(
+                conversation_id, decision, logger, mark_outbox_done=outbox_item_id
+            )
+
+        context = dict(conversation.context or {})
+        payload_body = build_pacientes_payload(
+            extraction=extraction,
+            validated_data=order.validated_data or {},
+            context=context,
+            wa_phone=conversation.wa_phone,
+        )
+        tipo_doc = "0"  # DNI — the only document type the flow collects.
+        hclin = context.get("order_document_number") or extraction.document_number
+
+        if dry_run:
+            # CLAUDE.md §2.7: external writes are logged, not executed, outside
+            # production. Audit as dry_run; reply the closing without a number.
+            audit = {
+                "order_id": order.id,
+                "sede_id": sede.id,
+                "endpoint": "/Pacientes",
+                "payload": payload_body,
+                "response": None,
+                "status_code": None,
+                "status": "dry_run",
+            }
+            decision = _Decision(
+                reply_body=_closing_text(context, self._sede(tenant_slug, sede_id)),
+                target_state=ConversationState.CONFIRMADA,
+            )
+            return await self._apply_decision(
+                conversation_id, decision, logger,
+                order_id=order.id,
+                order_updates={"status": OrderStatus.CONFIRMED.value},
+                labwin_audit=audit,
+                mark_outbox_done=outbox_item_id,
+            )
+
+        response: dict | None = None
+        try:
+            if self._write_order is None:
+                raise RuntimeError("write_order not configured")
+            response = await self._write_order(tenant_slug, sede_id, payload_body,
+                                               tipo_doc, hclin)
+        except LabWinError as exc:
+            logger.warning("labwin_create.failed", error=str(exc), retryable=exc.retryable)
+            if exc.retryable and attempts + 1 < max_attempts:
+                # Transient (network/5xx): back off and retry; the retry
+                # verifies existence first, so it can never duplicate.
+                raise
+            audit = {
+                "order_id": order.id,
+                "sede_id": sede.id,
+                "endpoint": "/Pacientes",
+                "payload": payload_body,
+                "response": None,
+                "status_code": None,
+                "status": "failed",
+            }
+            decision = _Decision(
+                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reason=f"labwin create order failed: {exc}",
+            )
+            return await self._apply_decision(
+                conversation_id, decision, logger,
+                order_id=order.id,
+                order_updates={"status": OrderStatus.FAILED.value},
+                labwin_audit=audit,
+                mark_outbox_done=outbox_item_id,
+            )
+        except Exception as exc:  # noqa: BLE001 — universal safety net
+            logger.warning("labwin_create.failed", error=str(exc))
+            audit = {
+                "order_id": order.id,
+                "sede_id": sede.id,
+                "endpoint": "/Pacientes",
+                "payload": payload_body,
+                "response": None,
+                "status_code": None,
+                "status": "failed",
+            }
+            decision = _Decision(
+                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reason=f"labwin create order failed: {exc}",
+            )
+            return await self._apply_decision(
+                conversation_id, decision, logger,
+                order_id=order.id,
+                order_updates={"status": OrderStatus.FAILED.value},
+                labwin_audit=audit,
+                mark_outbox_done=outbox_item_id,
+            )
+
+        numero = response.get("Numero")
+        audit = {
+            "order_id": order.id,
+            "sede_id": sede.id,
+            "endpoint": "/Pacientes",
+            "payload": payload_body,
+            "response": response,
+            "status_code": 200,
+            "status": "success",
+        }
+        decision = _Decision(
+            reply_body=_closing_text(context, self._sede(tenant_slug, sede_id), numero=numero),
+            target_state=ConversationState.CONFIRMADA,
+        )
+        return await self._apply_decision(
+            conversation_id, decision, logger,
+            order_id=order.id,
+            order_updates={
+                "status": OrderStatus.LOADED.value,
+                "labwin_numero": numero,
+                "labwin_sucursal": response.get("Sucursal"),
+            },
+            labwin_audit=audit,
             mark_outbox_done=outbox_item_id,
         )
 
@@ -665,7 +903,7 @@ class InboundService:
                 order_validated_data=report.validated_data,
             )
         merged = _merged(context, persistence)
-        decision = await self._advance_flow(tenant_slug, merged)
+        decision = await self._advance_flow(tenant_slug, merged, conversation_id)
         combined = dict(persistence)
         combined.update(decision.context_updates)
         return _Decision(
@@ -775,7 +1013,7 @@ class InboundService:
         )
 
     async def _decide_datos_text(
-        self, text: str, context: dict, tenant_slug: str
+        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
     ) -> _Decision:
         """Text while PIDIENDO_DATOS: the patient's DNI."""
         sede_id = context.get("order_sede_id")
@@ -794,12 +1032,15 @@ class InboundService:
                 reason="dni not resolved after 2 attempts",
                 context_updates={"dni_attempts": 0, "pending_question": None},
             )
-        return await self._after_dni(tenant_slug, context, sede_id, dni)
+        return await self._after_dni(tenant_slug, context, sede_id, dni, conversation_id)
 
     async def _decide_confirmacion_text(
-        self, text: str, context: dict, tenant_slug: str
+        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
     ) -> _Decision:
-        """Text while CONFIRMACION_PACIENTE: which sede the patient will attend."""
+        """Text while CONFIRMACION_PACIENTE: the sede answer, or the yes/no of
+        the F3.3 write confirmation (discriminated by `pending_question`)."""
+        if context.get("pending_question") == "confirmar":
+            return await self._decide_confirmation_text(text, context, tenant_slug, conversation_id)
         sede = _match_sede(text, self._tenant_sedes(tenant_slug))
         if sede is None:
             attempts = int(context.get("sede_attempts", 0)) + 1
@@ -816,11 +1057,76 @@ class InboundService:
                 context_updates={"sede_attempts": 0, "pending_question": None},
             )
         merged = _merged(context, {"order_sede_id": sede.id, "sede_attempts": 0})
-        return await self._advance_flow(tenant_slug, merged)
+        return await self._advance_flow(tenant_slug, merged, conversation_id)
 
-    async def _advance_flow(self, tenant_slug: str, context: dict) -> _Decision:
+    async def _decide_confirmation_text(
+        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
+    ) -> _Decision:
+        """The F3.3 write confirmation. Per Mariano: the patient is not asked
+        to correct anything, the order is not recited; just a yes/no. 'Yes'
+        enqueues the durable `labwin_create_order` write (outcome arrives via
+        the worker); 'no' or unclear derives to a human."""
+        q = normalize(text)
+        if q in _CONFIRM_YES:
+            order_id = await self._latest_order_id(conversation_id)
+            sede_id = context.get("order_sede_id")
+            if order_id is None or sede_id is None:
+                return _Decision(
+                    reply_body=None,
+                    derive=True,
+                    reason="no stored order to write",
+                    context_updates={"pending_question": None},
+                )
+            return _Decision(
+                reply_body=ORDER_WRITE_START_REPLY,
+                target_state=ConversationState.CARGANDO_LABWIN,
+                context_updates={"pending_question": None},
+                outbox_items=[
+                    (
+                        OUTBOX_TYPE_LABWIN_CREATE,
+                        {
+                            "tenant_slug": tenant_slug,
+                            "conversation_id": str(conversation_id),
+                            "order_id": str(order_id),
+                            "sede_id": sede_id,
+                        },
+                    )
+                ],
+            )
+        if q in _CONFIRM_NO:
+            return _Decision(
+                reply_body=ORDER_CONFIRM_DECLINED,
+                derive=True,
+                reason="patient declined write confirmation",
+                context_updates={"pending_question": None},
+            )
+        # Unclear answer: ask once more, then give up and derive.
+        attempts = int(context.get("confirm_attempts", 0)) + 1
+        if attempts < MAX_ATTEMPTS:
+            return _Decision(
+                reply_body=ORDER_CONFIRM_INVALID,
+                target_state=ConversationState.CONFIRMACION_PACIENTE,
+                context_updates={"confirm_attempts": attempts},
+            )
+        return _Decision(
+            reply_body=ORDER_CONFIRM_DECLINED,
+            derive=True,
+            reason="write confirmation unclear after 2 attempts",
+            context_updates={"pending_question": None, "confirm_attempts": 0},
+        )
+
+    async def _latest_order_id(self, conversation_id: uuid.UUID) -> uuid.UUID | None:
+        """The id of the most recent order of a conversation, or None."""
+        async with self._sessionmaker() as session:
+            order = await OrderRepository(session).latest_for_conversation(conversation_id)
+        return order.id if order is not None else None
+
+    async def _advance_flow(
+        self, tenant_slug: str, context: dict, conversation_id: uuid.UUID | None = None
+    ) -> _Decision:
         """Next patient-facing step once the coverage is settled:
-        ask sede → ask dni → closing. Deterministic; one step per message."""
+        ask sede → ask dni → confirmation (F3.3) or closing. Deterministic;
+        one step per message."""
         sede_id = context.get("order_sede_id")
         if sede_id is None:
             return _Decision(
@@ -835,26 +1141,35 @@ class InboundService:
                 target_state=ConversationState.PIDIENDO_DATOS,
                 context_updates={"pending_question": "dni", "order_sede_id": sede_id},
             )
-        return await self._after_dni(tenant_slug, context, sede_id, dni)
+        return await self._after_dni(tenant_slug, context, sede_id, dni, conversation_id)
 
     async def _after_dni(
-        self, tenant_slug: str, context: dict, sede_id, dni: str
+        self, tenant_slug: str, context: dict, sede_id, dni: str, conversation_id: uuid.UUID | None = None
     ) -> _Decision:
-        """Closing once the patient's document is known: validate against
-        LabWin (best-effort in F2) and give the 'acercate' message."""
+        """Once the patient's document is known: validate against LabWin
+        (best-effort) and, when the write path is wired (F3.3), ask the write
+        confirmation; otherwise close with the read-only 'acercate' message."""
         status = await self._patient_status(tenant_slug, sede_id, dni)
         sede = self._sede(tenant_slug, sede_id)
+        context_updates = {
+            "order_patient_status": status,
+            "order_sede_id": sede_id,
+            "pending_question": None,
+            "pending_insurer_candidates": [],
+            "order_photo_attempts": 0,
+            "dni_attempts": 0,
+        }
+        if self._write_order is not None:
+            # F3.3: everything gathered — confirm the write before charging it.
+            return _Decision(
+                reply_body=ORDER_CONFIRM_ASK,
+                target_state=ConversationState.CONFIRMACION_PACIENTE,
+                context_updates={**context_updates, "pending_question": "confirmar"},
+            )
         return _Decision(
             reply_body=_closing_text(context, sede),
             target_state=ConversationState.CONSULTA_GENERAL,
-            context_updates={
-                "order_patient_status": status,
-                "order_sede_id": sede_id,
-                "pending_question": None,
-                "pending_insurer_candidates": [],
-                "order_photo_attempts": 0,
-                "dni_attempts": 0,
-            },
+            context_updates=context_updates,
         )
 
     async def _patient_status(self, tenant_slug: str, sede_id, dni: str) -> str:
@@ -938,12 +1253,19 @@ class InboundService:
             return _Decision(reply_body=None, derive=True, reason=f"decide failed: {exc}")
 
 
-def _closing_text(context: dict, sede: SedeConfig | None) -> str:
+def _closing_text(
+    context: dict, sede: SedeConfig | None, numero: str | None = None
+) -> str:
     """The final message: no patient data recited back, just what the patient
-    needs — sede, coverage conditions verbatim, and how to proceed."""
+    needs — sede, coverage conditions verbatim, and how to proceed. `numero`
+    is the LabWin protocol number when the order was really created; without
+    it (dry-run / F2 read-only closing) the message omits it."""
     coverage = context.get("order_coverage") or {}
     sede_name = sede.name if sede else "(sede pendiente)"
-    lines = [f"Listo. Tu orden quedó registrada en **{sede_name}**."]
+    if numero:
+        lines = [f"Listo. Tu orden quedó registrada en **{sede_name}** con el número **{numero}**."]
+    else:
+        lines = [f"{ORDER_WRITE_SUCCESS_PREFIX} en **{sede_name}**."]
     if coverage.get("name"):
         lines.append(f"Te confirmo la cobertura: **{coverage['name']}**.")
     body = "\n".join(lines)

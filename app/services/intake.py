@@ -1,0 +1,58 @@
+"""Intake: turn a validated order into the exact `POST /Pacientes` payload.
+
+Pure function — validated data and extraction in, the documented LabWin write
+payload out (docs/labwin-api.md "Create order"). Nothing here decides or
+persists; the caller (the `labwin_create_order` outbox handler in
+`services/inbound.py`) builds the payload with this and sends it.
+
+Field mapping:
+- `HClin` = the patient's document number (identity = TipoDoc 0/DNI + HClin).
+- `Mutual` = the ObraSoc number the gates resolved (`validated_data.mutual`).
+- `Medico`/`NumMedico` = the referring doctor, best-effort (null code allowed).
+- `Determinaciones` = only the practices the gates matched, keyed by `Abrev`.
+- `Telefono` = the patient's WhatsApp number (the only phone we know).
+- `Sexo` is intentionally omitted: the order photo does not carry it, and the
+  mock/LabWin contract does not demand it in the create body.
+
+`TrajoMuestra` is `"0"`: the patient registers remotely and comes to the lab
+later to have the sample drawn (the closing message says "acercate"); the
+sample is not in hand at registration time.
+"""
+
+from app.domain.order import OrderExtraction
+
+
+def build_pacientes_payload(
+    *,
+    extraction: OrderExtraction,
+    validated_data: dict,
+    context: dict,
+    wa_phone: str,
+) -> dict:
+    """The `POST /Pacientes` body for one confirmed order."""
+    mutual = validated_data.get("mutual") or {}
+    practices = [
+        p for p in (validated_data.get("practices") or []) if p.get("abbreviation")
+    ]
+    doctor = validated_data.get("doctor") or {}
+    dni = context.get("order_document_number") or extraction.document_number
+    return {
+        "Table": "Pacientes",
+        "HClin": dni,
+        "Nombre": extraction.patient_full_name,
+        "FNacim": extraction.birth_date,
+        "Mutual": mutual.get("obrasoc_numero"),
+        "Medico": extraction.doctor_name,
+        "NumMedico": doctor.get("num_medico"),
+        "Carnet": extraction.credential_number,
+        "Telefono": wa_phone,
+        "Determinaciones": [
+            {
+                "Abrev": p["abbreviation"],
+                "Facturar": "1",
+                "Informar": "1",
+                "TrajoMuestra": "0",
+            }
+            for p in practices
+        ],
+    }

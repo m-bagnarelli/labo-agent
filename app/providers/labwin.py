@@ -15,8 +15,15 @@ handoff, or — before any write — a blocked gate.
 
 import httpx
 import structlog
+from datetime import datetime, timedelta, timezone
 
 log = structlog.get_logger(__name__)
+
+# POST /Pacientes is non-idempotent (docs/labwin-api.md). "Verify before
+# retrying" uses this window: if a protocol for the same patient already
+# exists within it, the previous attempt landed — reuse its numero instead of
+# creating a duplicate (CLAUDE.md §2.5).
+WRITE_RETRY_VERIFY_DAYS = 1
 
 
 class LabWinError(RuntimeError):
@@ -91,3 +98,70 @@ class LabWinProvider:
             message = data.get("Message") or data.get("State")
             raise LabWinError(f"labwin table fetch failed: {message}")
         return data.get("RecordSet", [])
+
+    async def _post(self, path: str, payload: dict) -> dict:
+        headers = {}
+        if self._bearer_token:
+            headers["Authorization"] = f"Bearer {self._bearer_token}"
+        url = f"{self._base_url}/{path.lstrip('/')}"
+        client = self._client or httpx.AsyncClient(timeout=self._timeout)
+        try:
+            response = await client.post(url, json=payload, headers=headers)
+        except httpx.RequestError as exc:  # unreachable LAN/host: worth retrying later
+            raise LabWinError(f"labwin unreachable: {exc}", retryable=True) from exc
+        finally:
+            if self._client is None:
+                await client.aclose()
+
+        if response.status_code >= 500 or response.status_code == 429:
+            raise LabWinError(
+                f"labwin {response.status_code}: {response.text}", retryable=True
+            )
+        if response.status_code >= 400:
+            raise LabWinError(f"labwin rejected {response.status_code}: {response.text}")
+        return response.json()
+
+    async def create_order(self, payload: dict) -> dict:
+        """POST /Pacientes — create a protocol. **Non-idempotent** per the
+        contract: callers must verify existence before retrying (the intake
+        does, via `create_order_if_missing`). Returns the assigned
+        `{"Numero", "Sucursal", "Suc_Numero"}`."""
+        data = await self._post("Pacientes", payload)
+        if data.get("State") == "Error" or "Numero" not in data:
+            message = data.get("Message") or data.get("State") or "no Numero returned"
+            raise LabWinError(f"labwin create order failed: {message}")
+        log.info("labwin.order_created", numero=data.get("Numero"))
+        return data
+
+    async def create_order_if_missing(self, payload: dict, tipo_doc: str, hclin: str) -> dict:
+        """Verify-then-create (CLAUDE.md §2.5): POST /Pacientes is treated as
+        non-idempotent, so before creating we check whether a protocol for the
+        same patient already landed in the retry window (a previous attempt may
+        have succeeded before the connection dropped) and reuse its numero
+        instead of creating a duplicate."""
+        existing = await self.find_latest_order(tipo_doc, hclin)
+        if existing is not None:
+            log.info("labwin.order_reused", numero=existing)
+            return {"Numero": existing, "Sucursal": "0", "Suc_Numero": "0", "reused": True}
+        return await self.create_order(payload)
+
+    async def find_latest_order(self, tipo_doc: str, hclin: str) -> str | None:
+        """The most recent protocol number for a patient within the retry
+        verification window, or None. Used to detect that a previous
+        POST /Pacientes actually landed before retrying (no blind retry)."""
+        end = datetime.now(timezone.utc).date()
+        begin = end - timedelta(days=WRITE_RETRY_VERIFY_DAYS)
+        data = await self._get(
+            {
+                "Table": "Pacientes",
+                "TipoDoc": tipo_doc,
+                "HClin": hclin,
+                "FechaBegin": begin.strftime("%Y%m%d"),
+                "FechaEnd": end.strftime("%Y%m%d"),
+            }
+        )
+        rows = data.get("RecordSet") or []
+        numeros = [int(r["Numero"]) for r in rows if r.get("Numero")]
+        if not numeros:
+            return None
+        return str(max(numeros))
