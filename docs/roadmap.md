@@ -101,12 +101,13 @@ meant rebuilding a tree by hand.
    mechanical commit, and a ruff-only GitHub Actions workflow added.
 4. ◐ Repo connected to the `api` service — **verified live**: pushes to `main` now create
    deployments carrying their commit SHA, and documentation-only ones are `SKIPPED` by the
-   watch patterns. Two caveats: the trigger branch could not be set through the API, so
-   Railway follows the repo default (`main` — correct, but by fallback, and production will
-   have to be connected from the dashboard); and **Wait for CI is still off**, a dashboard
-   toggle with no API equivalent, so CI currently runs alongside the deploy instead of
-   gating it. A push touching a watched path has not been exercised yet — the build config
-   itself is proven, by two `railway up` deploys on the same `railway.json`.
+   watch patterns. Wait for CI enabled by Mariano from the dashboard (no API for it).
+   Caveat: the trigger branch could not be set through the API either, so Railway follows
+   the repo default (`main` — correct, but by fallback, and production will have to be
+   connected from the dashboard). **Still unexercised:** a push touching a watched path,
+   which is what would show the gate holding a deploy in `WAITING` and the build running
+   from a git checkout. The build config itself is proven, by two `railway up` deploys on
+   the same `railway.json`; the first real code push closes the gap.
 
 **Production stays disconnected on purpose.** It is a shell — 3 variables, F0-era code,
 and Meta's single test number points its only callback URL at staging. It gets wired as

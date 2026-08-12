@@ -64,9 +64,9 @@ engine and Alembic — and lets the variable be `${{Postgres.DATABASE_URL}}`.
 
 **4. CI gates deploys, and CI is ruff only.**
 A GitHub Actions workflow runs `ruff check` and `ruff format --check`; Railway's
-*Wait for CI* holds the deployment until it passes. **Wait for CI is not enabled
-yet** — it is a dashboard toggle with no API equivalent, so until someone flips
-it the workflow runs alongside the deploy and gates nothing. The test suite is
+*Wait for CI* holds the deployment until it passes. That toggle lives in the
+dashboard and has no API equivalent, so it is set by hand — and a service
+reconnected from scratch has to have it set again. The test suite is
 deliberately excluded: it runs against the staging Postgres and recreates
 `labo_agent_test` there (ADR 0002), so running it on every push would require
 database credentials in GitHub secrets and would collide with a developer's
