@@ -15,6 +15,9 @@ from app.models import OutboxItem
 # Queue vocabulary lives next to the queue: enqueuers (inbound, handoff, admin)
 # and the worker all import it from here.
 OUTBOX_TYPE_SEND_TEXT = "wa_send_text"
+# Slow effect (F3.1): download → bucket → vision → route. Runs outside the
+# claim transaction (ADR 0005); the outcome applies atomically in the worker.
+OUTBOX_TYPE_ORDER_EXTRACT = "order_extract"
 
 
 class OutboxRepository:

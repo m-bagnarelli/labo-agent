@@ -1,14 +1,16 @@
-"""LabWin (Biodata) REST client — read-only (F2).
+"""LabWin (Biodata) REST client — read-only (F2), table reads + writes (F3).
 
 One instance per sede connection (base_url + optional bearer). Reads use the
-documented GET-with-JSON-body form (docs/labwin-api.md); nothing here writes.
-F2 needs exactly two reads so far: patient lookup by TipoDoc+HClin (used to
-avoid duplicate patients before the F3 intake) and later ObraSoc/Nomen gates.
+documented GET-with-JSON-body form (docs/labwin-api.md); F3.2 adds `fetch_table`
+(path form `GET /Table`) for the gate reads (Nomen, ObraSoc, Medicos) and F3.5
+adds the create-order POST. Nothing here decides anything: the inbound service
+turns reads into patient outcomes and gates, and the intake turns validated
+data into a write.
 
 Failures never escape as raw httpx exceptions: everything becomes LabWinError,
 which the inbound service converts into either a graceful "lookup unavailable"
-(reads are best-effort in F2 — the flow continues without them) or a human
-handoff.
+(reads are best-effort in F2 — the flow continues without them), a human
+handoff, or — before any write — a blocked gate.
 """
 
 import httpx
@@ -27,7 +29,7 @@ class LabWinError(RuntimeError):
 
 
 class LabWinProvider:
-    """Read-only client for one sede's LabWin instance."""
+    """Client for one sede's LabWin instance."""
 
     def __init__(
         self,
@@ -41,13 +43,14 @@ class LabWinProvider:
         self._timeout = timeout
         self._client = client
 
-    async def _get(self, payload: dict) -> dict:
+    async def _get(self, payload: dict, path: str = "") -> dict:
         headers = {}
         if self._bearer_token:
             headers["Authorization"] = f"Bearer {self._bearer_token}"
+        url = f"{self._base_url}/{path.lstrip('/')}" if path else self._base_url
         client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.get(self._base_url, json=payload, headers=headers)
+            response = await client.get(url, json=payload, headers=headers)
         except httpx.RequestError as exc:  # unreachable LAN/host: worth retrying later
             raise LabWinError(f"labwin unreachable: {exc}", retryable=True) from exc
         finally:
@@ -78,3 +81,13 @@ class LabWinProvider:
         exists = data.get("State") == "Ok" and int(data.get("RecordSetCount", 0) or 0) > 0
         log.info("labwin.patient_lookup", tipo_doc=tipo_doc, hclin=hclin, exists=exists)
         return exists
+
+    async def fetch_table(self, table: str) -> list[dict]:
+        """All rows of one table via the documented path form `GET /Table`
+        (docs/labwin-api.md, read form 3). Used by the F3 gates for `Nomen`,
+        `ObraSoc` and `Medicos`, whose codes are identical across sedes."""
+        data = await self._get({}, path=table)
+        if data.get("State") != "Ok":
+            message = data.get("Message") or data.get("State")
+            raise LabWinError(f"labwin table fetch failed: {message}")
+        return data.get("RecordSet", [])

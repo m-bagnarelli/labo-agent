@@ -56,6 +56,10 @@ Full flow: extraction → **gates** (report-only `gates.py` against `Nomen`/`Obr
 
 **Exit criteria:** end-to-end order against the mock with full audit; zero writes without patient confirmation; zero duplicates under simulated webhook and outbox retries.
 
+Increments:
+1. ◐ Durable extraction pipeline (ADR 0011): `order_extract` outbox item enqueued atomically with the ack; the worker runs the pipeline outside the claim transaction and applies the outcome (order row + FSM + reply) atomically; `orders.wa_message_id` UNIQUE (create-or-reuse) makes retries idempotent. Closes the F2 ack-without-outcome gap. **Tests written but not run yet** (Mariano's rule) — `test_order_flow.py` rewritten around the durable outbox (`worker.run_once()` drains the outcome), `test_extraction_service.py` now DB-free phase-A unit tests, `test_repositories.py` gains `create_or_reuse` idempotency.
+2. ◐ Gates + validated_data (ADR 0012): `LabWinProvider.fetch_table` (path form); pure `services/gates.py` maps practices→`Nomen`, insurer→`ObraSoc` (via the sheet's `labwin_code`), doctor→`NumMedico`; critical findings (unknown practice, missing/unmapped `labwin_code`, photo orders not accepted) → `DERIVADO_HUMANO`; unavailable tables block. Output persisted in `orders.validated_data`. **Also fixes a latent F2 bug**: settlement facts (`order_coverage`, `order_document_number`) now persist to `conversations.context` across flow steps. **Tests written but not run yet** — `test_gates.py` (pure), flow gate tests with a fake reader.
+
 ## ☐ F4 — Invoice & payment link (design only, implementation deferred)
 
 Extension points ready: reserved FSM states (`ESPERANDO_PAGO`, `PAGO_CONFIRMADO`), `orders.payment_status` / `orders.invoice_ref`, generic WhatsApp document sending in the provider. **Do not implement Mercado Pago or invoicing.**

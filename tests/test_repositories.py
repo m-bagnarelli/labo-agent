@@ -5,9 +5,10 @@ import uuid
 import pytest
 from sqlalchemy import func, select
 
-from app.models import Message, OutboxItem, Tenant
+from app.models import Message, Order, OutboxItem, Tenant
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
+from app.repositories.orders import OrderRepository
 from app.repositories.outbox import OutboxRepository
 
 
@@ -101,3 +102,33 @@ async def test_outbox_retry_backoff_and_dead_letter(db_sessionmaker):
         await repo.mark_failed_attempt(item, "boom", max_attempts=3)
         assert item.status == "failed"  # dead-lettered
         assert item.last_error == "boom"
+
+
+async def test_create_or_reuse_is_idempotent_by_wa_message_id(
+    db_sessionmaker, conversation_id
+):
+    """F3.1 idempotency frontier: a retry of the same photo (same wa_message_id)
+    must never produce a second order row."""
+    wa_id = f"wamid.{uuid.uuid4().hex}"
+    extraction = {"is_medical_order": True, "patient_full_name": "X"}
+
+    async with db_sessionmaker() as session, session.begin():
+        repo = OrderRepository(session)
+        first = await repo.create_or_reuse(conversation_id, wa_id, extraction)
+        second = await repo.create_or_reuse(conversation_id, wa_id, extraction)
+    assert first.id == second.id
+
+    async with db_sessionmaker() as session:
+        rows = list(
+            (
+                await session.execute(
+                    select(Order).where(
+                        Order.conversation_id == conversation_id,
+                        Order.wa_message_id == wa_id,
+                    )
+                )
+            ).scalars()
+        )
+    assert len(rows) == 1
+    assert rows[0].id == first.id
+    assert rows[0].extraction == extraction

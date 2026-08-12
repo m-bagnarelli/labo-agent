@@ -19,10 +19,12 @@ from app.config import Settings, get_settings
 from app.db import create_engine_and_sessionmaker
 from app.observability import configure_observability, get_langfuse
 from app.providers.knowledge import KnowledgeProvider
+from app.providers.labwin import LabWinProvider
 from app.providers.llm import LLMProvider
 from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
 from app.services.extraction import ExtractionService
+from app.services.gates import GateTables
 from app.services.inbound import InboundService
 from app.workers.outbox import OutboxWorker
 
@@ -61,9 +63,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 region=settings.s3_region,
             )
         # Shadow extraction needs the full chain (download → bucket → vision);
-        # without the bucket there is nothing to persist the photo to.
+        # without the bucket there is nothing to persist the photo to. Since
+        # F3.1 the service only returns the raw extraction — persistence and
+        # the patient-facing outcome happen in the outbox worker.
         extraction = (
-            ExtractionService(sessionmaker, whatsapp=whatsapp, storage=storage, llm=llm)
+            ExtractionService(whatsapp=whatsapp, storage=storage, llm=llm)
             if storage is not None
             else None
         )
@@ -97,14 +101,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sessionmaker = sessionmaker  # read by app/admin/router.py
         app.state.llm = llm
         app.state.knowledge = knowledge  # None until Google creds + sheet id exist
-        app.state.inbound = InboundService(
+        tenants_by_slug = {t.id: t for t in settings.load_tenants()}
+
+        async def gates_reader(tenant_slug: str) -> GateTables | None:
+            """Pre-write gates (F3.2): read Nomen/ObraSoc/Medicos from any sede
+            (their codes are identical across sedes — client-confirmed). None
+            when the tenant has no reachable sede: the flow derives rather than
+            writing unvalidated."""
+            tenant = tenants_by_slug.get(tenant_slug)
+            sede = next((s for s in tenant.sedes if s.labwin_base_url), None) if tenant else None
+            if sede is None:
+                return None
+            provider = LabWinProvider(sede.labwin_base_url, sede.labwin_bearer_token)
+            return GateTables(
+                nomen=await provider.fetch_table("Nomen"),
+                obrasoc=await provider.fetch_table("ObraSoc"),
+                medicos=await provider.fetch_table("Medicos"),
+            )
+
+        inbound = InboundService(
             sessionmaker,
             llm=llm,
             knowledge=knowledge,
-            tenants_by_slug={t.id: t for t in settings.load_tenants()},
+            tenants_by_slug=tenants_by_slug,
             extraction=extraction,
+            gates_reader=gates_reader,
         )
-        worker = OutboxWorker(sessionmaker, settings, whatsapp)
+        app.state.inbound = inbound
+        worker = OutboxWorker(sessionmaker, settings, whatsapp, inbound=inbound)
         worker_task = asyncio.create_task(worker.run_forever())
         try:
             yield
