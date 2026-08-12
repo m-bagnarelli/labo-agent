@@ -18,7 +18,7 @@ cp tenants.example.json tenants.json
 
 Fill in `.env`:
 
-- `DATABASE_URL` — the staging Postgres public URL (Railway dashboard → `labo-agent` → environment `staging` → Postgres → TCP proxy). The scheme must be `postgresql+asyncpg://`. **Never point this at production.**
+- `DATABASE_URL` — the staging Postgres public URL (Railway dashboard → `labo-agent` → environment `staging` → Postgres → TCP proxy). Paste it as given: a plain `postgresql://` URL is rewritten onto the asyncpg driver by `Settings`. **Never point this at production.**
 - `WA_*` — the Meta credentials (see below).
 
 Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped.
