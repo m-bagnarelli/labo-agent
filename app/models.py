@@ -86,6 +86,12 @@ class Conversation(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+    # When the FSM last moved. Distinct from updated_at, which any inbound
+    # message bumps: a patient who keeps writing "hola?" while waiting must not
+    # look freshly arrived in the operator queue, which sorts by wait time.
+    state_changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class Message(Base):

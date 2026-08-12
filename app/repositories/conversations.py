@@ -3,13 +3,50 @@ app.domain.conversation; services enforce them — this repository only persists
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import NamedTuple
 
 from sqlalchemy import select, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Conversation, Message
+from app.models import Conversation, LabwinWrite, Message, Order, Sede
+
+
+class QueueRow(NamedTuple):
+    """One row of the operator queue, joined at read time."""
+
+    conversation: Conversation
+    last_message: str | None
+    last_message_at: datetime | None
+    sede_name: str | None
+    extraction: dict | None
+    labwin_failed: bool
+
+
+class Dossier(NamedTuple):
+    """One conversation's full detail for the dossier panel."""
+
+    conversation: Conversation
+    sede_name: str | None
+    order: Order | None
+    labwin_error: str | None
+
+
+def _write_error(write: LabwinWrite) -> str:
+    """Human-readable reason a LabWin write failed, for the operator panel.
+
+    The response shape is LabWin's, not ours, so prefer its message fields and
+    fall back to the status code rather than dumping raw JSON at the operator.
+    """
+    response = write.response if isinstance(write.response, dict) else {}
+    for key in ("mensaje", "message", "detail", "error"):
+        value = response.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    if write.status_code:
+        return f"LabWin respondió {write.status_code} al escribir la orden."
+    return "La escritura en LabWin falló sin detalle."
 
 
 class ConversationRepository:
@@ -33,20 +70,51 @@ class ConversationRepository:
 
     async def list_with_last_message(
         self, state: str | None, limit: int, offset: int
-    ) -> list[tuple[Conversation, str | None, datetime | None]]:
+    ) -> list[QueueRow]:
         """Admin panel's main table: conversations newest-activity-first, each
-        paired with its most recent message (any type) via a LATERAL join —
-        one query instead of N+1. `state` filters by exact FSM state."""
+        paired with everything the operator queue renders — most recent
+        message, sede, the latest order's extraction (for the patient name)
+        and whether that order's last LabWin write failed.
+
+        All of it in one query via LATERAL joins: the panel lists hundreds of
+        conversations, so an N+1 here would be felt. `state` filters by exact
+        FSM state.
+        """
         last_message = (
             select(Message.content, Message.created_at)
             .where(Message.conversation_id == Conversation.id)
             .order_by(Message.created_at.desc())
             .limit(1)
-            .lateral()
+            .lateral("last_message")
+        )
+        last_order = (
+            select(Order.id.label("id"), Order.extraction.label("extraction"))
+            .where(Order.conversation_id == Conversation.id)
+            .order_by(Order.created_at.desc())
+            .limit(1)
+            .lateral("last_order")
+        )
+        # Correlates to the lateral above — laterals resolve left to right.
+        last_write = (
+            select(LabwinWrite.status.label("status"))
+            .where(LabwinWrite.order_id == last_order.c.id)
+            .order_by(LabwinWrite.created_at.desc())
+            .limit(1)
+            .lateral("last_write")
         )
         stmt = (
-            select(Conversation, last_message.c.content, last_message.c.created_at)
+            select(
+                Conversation,
+                last_message.c.content,
+                last_message.c.created_at,
+                Sede.name,
+                last_order.c.extraction,
+                last_write.c.status,
+            )
+            .outerjoin(Sede, Sede.id == Conversation.sede_id)
             .outerjoin(last_message, true())
+            .outerjoin(last_order, true())
+            .outerjoin(last_write, true())
             .order_by(Conversation.updated_at.desc())
             .limit(limit)
             .offset(offset)
@@ -54,10 +122,68 @@ class ConversationRepository:
         if state:
             stmt = stmt.where(Conversation.state == state)
         result = await self._session.execute(stmt)
-        return [tuple(row) for row in result.all()]
+        return [
+            QueueRow(
+                conversation=row[0],
+                last_message=row[1],
+                last_message_at=row[2],
+                sede_name=row[3],
+                extraction=row[4],
+                labwin_failed=row[5] == "failed",
+            )
+            for row in result.all()
+        ]
+
+    async def get_dossier(self, conversation_id: uuid.UUID) -> Dossier | None:
+        """Everything the dossier panel renders for one conversation: sede, the
+        latest order and, when that order's last LabWin write failed, the
+        error it returned. None when the conversation does not exist."""
+        stmt = (
+            select(Conversation, Sede.name)
+            .outerjoin(Sede, Sede.id == Conversation.sede_id)
+            .where(Conversation.id == conversation_id)
+        )
+        row = (await self._session.execute(stmt)).first()
+        if row is None:
+            return None
+        conversation, sede_name = row
+
+        order = (
+            await self._session.execute(
+                select(Order)
+                .where(Order.conversation_id == conversation_id)
+                .order_by(Order.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
+        labwin_error = None
+        if order is not None:
+            last_write = (
+                await self._session.execute(
+                    select(LabwinWrite)
+                    .where(LabwinWrite.order_id == order.id)
+                    .order_by(LabwinWrite.created_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if last_write is not None and last_write.status == "failed":
+                labwin_error = _write_error(last_write)
+
+        return Dossier(
+            conversation=conversation,
+            sede_name=sede_name,
+            order=order,
+            labwin_error=labwin_error,
+        )
 
     async def set_state(self, conversation: Conversation, state: str) -> None:
-        conversation.state = state
+        """The single chokepoint for FSM moves — hence the only place
+        state_changed_at is stamped. A no-op transition leaves it alone so
+        re-entering the same state does not reset the operator's wait clock."""
+        if conversation.state != state:
+            conversation.state = state
+            conversation.state_changed_at = datetime.now(UTC)
         await self._session.flush()
 
     async def acquire_lock(self, conversation_id: uuid.UUID) -> None:

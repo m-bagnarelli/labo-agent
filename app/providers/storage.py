@@ -25,6 +25,19 @@ _MIME_EXTENSIONS = {
 }
 
 
+def media_key_candidates(tenant_slug: str, wa_message_id: str) -> list[str]:
+    """Every key an object for this message could have been stored under.
+
+    `media_key` folds the mime type into an extension, and that mime type is
+    not persisted (ADR 0009: keys are derived, never stored). Readers that only
+    have the message row recover the object by trying each known extension.
+    """
+    return [
+        f"{tenant_slug}/{wa_message_id}{extension}"
+        for extension in [*_MIME_EXTENSIONS.values(), ".bin"]
+    ]
+
+
 def media_key(tenant_slug: str, wa_message_id: str, mime_type: str) -> str:
     """Deterministic object key for an inbound media message.
 
@@ -86,3 +99,34 @@ class MediaStorage:
         except BotoCoreError as exc:  # network-level failure: worth retrying
             raise StorageError(f"put {key} failed: {exc}", retryable=True) from exc
         log.info("storage.put", key=key, bytes=len(data))
+
+    async def exists(self, key: str) -> bool:
+        """Whether an object is present. Used to recover which extension a
+        stored object got: the mime type it was derived from is not persisted
+        anywhere (ADR 0009 keeps keys derived, never stored)."""
+        try:
+            await asyncio.to_thread(self._client.head_object, Bucket=self._bucket, Key=key)
+        except ClientError:
+            return False
+        except BotoCoreError as exc:
+            raise StorageError(f"head {key} failed: {exc}", retryable=True) from exc
+        return True
+
+    async def presigned_url(self, key: str, *, expires_in: int = 300) -> str:
+        """Time-limited read URL for an object.
+
+        Lets the operator panel render order photos without the bucket being
+        public and without proxying bytes through the app. The default expiry
+        is short: the URL is generated per page render, and a leaked one should
+        stop working quickly.
+        """
+        try:
+            url = await asyncio.to_thread(
+                self._client.generate_presigned_url,
+                "get_object",
+                Params={"Bucket": self._bucket, "Key": key},
+                ExpiresIn=expires_in,
+            )
+        except (BotoCoreError, ClientError) as exc:
+            raise StorageError(f"presign {key} failed: {exc}") from exc
+        return url
