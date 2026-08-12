@@ -73,8 +73,15 @@ async def seeded(db_sessionmaker):
         id=f"lab-{uuid.uuid4().hex[:8]}",
         name="Laboratorio de prueba",
         wa_phone_number_id=phone_number_id,
-        sedes=[SedeConfig(id="centro", name="Sede Centro", labwin_base_url="http://x",
-                          address="Av. Test 1", opening_hours="7 a 12")],
+        sedes=[
+            SedeConfig(
+                id="centro",
+                name="Sede Centro",
+                labwin_base_url="http://x",
+                address="Av. Test 1",
+                opening_hours="7 a 12",
+            )
+        ],
     )
     async with db_sessionmaker() as session, session.begin():
         await TenantRepository(session).sync_from_config(config)

@@ -82,8 +82,9 @@ def make_post_provider(request: AsyncMock, base_url="http://labwin:8078") -> Lab
 
 
 async def test_create_order_posts_pacientes_and_returns_numero():
-    request = AsyncMock(return_value=json_response({"Numero": "26127", "Sucursal": "0",
-                                                    "Suc_Numero": "0"}))
+    request = AsyncMock(
+        return_value=json_response({"Numero": "26127", "Sucursal": "0", "Suc_Numero": "0"})
+    )
     provider = make_post_provider(request)
 
     response = await provider.create_order({"Table": "Pacientes", "HClin": "30123456"})
@@ -122,10 +123,15 @@ async def test_create_order_missing_numero_is_error():
 
 
 async def test_find_latest_order_returns_most_recent_numero_in_window():
-    request = AsyncMock(return_value=json_response({
-        "State": "Ok", "RecordSetCount": 2,
-        "RecordSet": [{"Numero": "26127"}, {"Numero": "26130"}],
-    }))
+    request = AsyncMock(
+        return_value=json_response(
+            {
+                "State": "Ok",
+                "RecordSetCount": 2,
+                "RecordSet": [{"Numero": "26127"}, {"Numero": "26130"}],
+            }
+        )
+    )
     provider = make_provider(request)
 
     assert await provider.find_latest_order("0", "30123456") == "26130"
@@ -145,9 +151,11 @@ async def test_find_latest_order_empty_is_none():
 async def test_create_order_if_missing_reuses_existing():
     """CLAUDE.md §2.5: before creating, verify existence — a protocol that
     already landed (previous attempt) is reused, never duplicated."""
-    get_request = AsyncMock(return_value=json_response({"State": "Ok",
-                                                        "RecordSetCount": 1,
-                                                        "RecordSet": [{"Numero": "26127"}]}))
+    get_request = AsyncMock(
+        return_value=json_response(
+            {"State": "Ok", "RecordSetCount": 1, "RecordSet": [{"Numero": "26127"}]}
+        )
+    )
     post_request = AsyncMock()
     client = MagicMock(spec=httpx.AsyncClient)
     client.get = get_request

@@ -5,7 +5,7 @@ that originates the effect). Claiming uses FOR UPDATE SKIP LOCKED so several
 workers never grab the same row.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,7 +41,7 @@ class OutboxRepository:
             select(OutboxItem)
             .where(
                 OutboxItem.status == "pending",
-                OutboxItem.next_retry_at <= datetime.now(timezone.utc),
+                OutboxItem.next_retry_at <= datetime.now(UTC),
             )
             .order_by(OutboxItem.id)
             .limit(limit)
@@ -65,5 +65,5 @@ class OutboxRepository:
             item.status = "failed"
         else:
             delay = base_backoff_seconds * (2 ** (item.attempts - 1))
-            item.next_retry_at = datetime.now(timezone.utc) + timedelta(seconds=delay)
+            item.next_retry_at = datetime.now(UTC) + timedelta(seconds=delay)
         await self._session.flush()

@@ -31,9 +31,7 @@ def build_pacientes_payload(
 ) -> dict:
     """The `POST /Pacientes` body for one confirmed order."""
     mutual = validated_data.get("mutual") or {}
-    practices = [
-        p for p in (validated_data.get("practices") or []) if p.get("abbreviation")
-    ]
+    practices = [p for p in (validated_data.get("practices") or []) if p.get("abbreviation")]
     doctor = validated_data.get("doctor") or {}
     dni = context.get("order_document_number") or extraction.document_number
     return {

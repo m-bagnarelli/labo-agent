@@ -181,9 +181,7 @@ class LLMProvider:
             reply = await self._call_once(system, messages, conversation_id, tenant_id, attempt)
             if reply is not None:
                 return reply
-        raise LLMError(
-            f"model returned unparsable output after {self._max_attempts} attempt(s)"
-        )
+        raise LLMError(f"model returned unparsable output after {self._max_attempts} attempt(s)")
 
     async def extract_order(
         self,
@@ -224,9 +222,7 @@ class LLMProvider:
             )
             if extraction is not None:
                 return extraction
-        raise LLMError(
-            f"vision returned unparsable output after {self._max_attempts} attempt(s)"
-        )
+        raise LLMError(f"vision returned unparsable output after {self._max_attempts} attempt(s)")
 
     def _start_generation(
         self,

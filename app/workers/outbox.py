@@ -115,9 +115,7 @@ class OutboxWorker:
             if self._inbound is None:
                 raise RuntimeError("inbound service not configured for slow items")
             if item.type == OUTBOX_TYPE_ORDER_EXTRACT:
-                await self._inbound.process_order_extraction(
-                    item.payload, outbox_item_id=item.id
-                )
+                await self._inbound.process_order_extraction(item.payload, outbox_item_id=item.id)
             elif item.type == OUTBOX_TYPE_LABWIN_CREATE:
                 await self._inbound.process_labwin_create(
                     item.payload,

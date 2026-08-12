@@ -48,8 +48,9 @@ def make_provider(create=None, langfuse=None, max_attempts=2) -> LLMProvider:
     )
 
 
-def sdk_response(extraction: OrderExtraction | None, raw_text: str | None = None,
-                 stop_reason="end_turn"):
+def sdk_response(
+    extraction: OrderExtraction | None, raw_text: str | None = None, stop_reason="end_turn"
+):
     text = raw_text if raw_text is not None else extraction.model_dump_json()
     return SimpleNamespace(
         content=[SimpleNamespace(type="text", text=text)],
@@ -69,8 +70,9 @@ async def test_extract_order_parses_and_sends_image_base64():
     create = AsyncMock(return_value=sdk_response(extraction))
     provider = make_provider(create=create)
 
-    result = await provider.extract_order(PNG_BYTES, "image/png", conversation_id="c1",
-                                          tenant_id="galizia")
+    result = await provider.extract_order(
+        PNG_BYTES, "image/png", conversation_id="c1", tenant_id="galizia"
+    )
 
     assert result == extraction
     kwargs = create.call_args.kwargs
@@ -139,8 +141,7 @@ async def test_extract_order_langfuse_trace_never_carries_the_image():
     create = AsyncMock(return_value=sdk_response(extraction))
     provider = make_provider(create=create, langfuse=langfuse)
 
-    await provider.extract_order(PNG_BYTES, "image/png", conversation_id="c1",
-                                 tenant_id="galizia")
+    await provider.extract_order(PNG_BYTES, "image/png", conversation_id="c1", tenant_id="galizia")
 
     start_kwargs = langfuse.start_observation.call_args.kwargs
     assert start_kwargs["name"] == "extract-order-image"

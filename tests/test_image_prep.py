@@ -4,7 +4,6 @@ pipeline. Images are generated in-memory with Pillow — no fixtures, no disk.""
 
 import io
 
-import pytest
 from PIL import Image
 
 from app.services.extraction import MAX_IMAGE_DIMENSION, preprocess_image

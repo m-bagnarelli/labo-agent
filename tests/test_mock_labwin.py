@@ -25,7 +25,9 @@ def request_with_body(client: TestClient, path: str, body: dict):
 
 
 def test_envelope_shape_and_all_values_are_strings(client):
-    response = request_with_body(client, "/", {"Table": "ObraSoc", "Field": "Sigla", "Value": "OSDE"})
+    response = request_with_body(
+        client, "/", {"Table": "ObraSoc", "Field": "Sigla", "Value": "OSDE"}
+    )
     assert response.status_code == 200
     body = response.json()
     assert body["State"] == "Ok"
@@ -45,7 +47,9 @@ def test_table_without_filter_returns_field_structure(client):
 
 def test_path_form_matches_body_form(client):
     by_path = client.get("/Medicos/Numero/92").json()
-    by_body = request_with_body(client, "/", {"Table": "Medicos", "Field": "Numero", "Value": "92"}).json()
+    by_body = request_with_body(
+        client, "/", {"Table": "Medicos", "Field": "Numero", "Value": "92"}
+    ).json()
     assert by_path["RecordSet"] == by_body["RecordSet"]
     assert by_path["RecordSet"][0]["Nombre"] == "PATITUCHI, ROBERTO"
 
@@ -149,7 +153,9 @@ def test_novedades_requires_a_window_and_can_force_all(client):
     assert request_with_body(client, "/novedades", {}).status_code == 400
 
     body = request_with_body(
-        client, "/novedades", {"FechaBegin": "20260101", "FechaEnd": "20260131", "EnviarTodos": True}
+        client,
+        "/novedades",
+        {"FechaBegin": "20260101", "FechaEnd": "20260131", "EnviarTodos": True},
     ).json()
     assert body["RecordSetCount"] >= 3
 
@@ -170,7 +176,8 @@ def test_novedades_can_filter_by_last_modified_date(client):
 
 def test_generic_write_returns_the_assigned_number(client):
     response = client.post(
-        "/", json={"Table": "InterChg", "Nombre": "ALTE. BROWN", "NoInformes": "0", "SubeACloud": "1"}
+        "/",
+        json={"Table": "InterChg", "Nombre": "ALTE. BROWN", "NoInformes": "0", "SubeACloud": "1"},
     )
     assert response.status_code == 200
     numero = response.json()["Numero"]

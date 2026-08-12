@@ -36,42 +36,57 @@ CROSS_CUTTING_STATES = frozenset(
 VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
     ConversationState.INICIO: frozenset(
         # An order photo can arrive at any point of the small talk.
-        {ConversationState.CONSULTA_GENERAL, ConversationState.ESPERANDO_ORDEN,
-         ConversationState.EXTRAYENDO}
+        {
+            ConversationState.CONSULTA_GENERAL,
+            ConversationState.ESPERANDO_ORDEN,
+            ConversationState.EXTRAYENDO,
+        }
     ),
     ConversationState.CONSULTA_GENERAL: frozenset(
-        {ConversationState.INICIO, ConversationState.ESPERANDO_ORDEN,
-         ConversationState.EXTRAYENDO}
+        {ConversationState.INICIO, ConversationState.ESPERANDO_ORDEN, ConversationState.EXTRAYENDO}
     ),
     ConversationState.ESPERANDO_ORDEN: frozenset(
         {ConversationState.EXTRAYENDO, ConversationState.CONSULTA_GENERAL}
     ),
     ConversationState.EXTRAYENDO: frozenset(
-        {ConversationState.VERIFICANDO_COBERTURA, ConversationState.ESPERANDO_ORDEN,
-         # Unreadable / not-an-order: the patient is asked for a retake and the
-         # conversation returns to general mode (the retry arrives as a new photo).
-         ConversationState.CONSULTA_GENERAL}
+        {
+            ConversationState.VERIFICANDO_COBERTURA,
+            ConversationState.ESPERANDO_ORDEN,
+            # Unreadable / not-an-order: the patient is asked for a retake and the
+            # conversation returns to general mode (the retry arrives as a new photo).
+            ConversationState.CONSULTA_GENERAL,
+        }
     ),
     ConversationState.VERIFICANDO_COBERTURA: frozenset(
-        {ConversationState.PIDIENDO_DATOS, ConversationState.CONFIRMACION_PACIENTE,
-         # A new photo during disambiguation restarts the extraction, and an
-         # unreadable retake sends the conversation back to general mode.
-         ConversationState.EXTRAYENDO, ConversationState.CONSULTA_GENERAL}
+        {
+            ConversationState.PIDIENDO_DATOS,
+            ConversationState.CONFIRMACION_PACIENTE,
+            # A new photo during disambiguation restarts the extraction, and an
+            # unreadable retake sends the conversation back to general mode.
+            ConversationState.EXTRAYENDO,
+            ConversationState.CONSULTA_GENERAL,
+        }
     ),
     ConversationState.PIDIENDO_DATOS: frozenset({ConversationState.CONFIRMACION_PACIENTE}),
     ConversationState.CONFIRMACION_PACIENTE: frozenset(
         # Patient may reject the summary and go back to fixing data.
-        {ConversationState.CARGANDO_LABWIN, ConversationState.PIDIENDO_DATOS,
-         # F2 read-only closing: order prepared, back to general chat.
-         ConversationState.CONSULTA_GENERAL}
+        {
+            ConversationState.CARGANDO_LABWIN,
+            ConversationState.PIDIENDO_DATOS,
+            # F2 read-only closing: order prepared, back to general chat.
+            ConversationState.CONSULTA_GENERAL,
+        }
     ),
     ConversationState.CARGANDO_LABWIN: frozenset(
         {ConversationState.CONFIRMADA, ConversationState.ESPERANDO_PAGO}
     ),
     ConversationState.CONFIRMADA: frozenset(
         # A closed flow can start over.
-        {ConversationState.INICIO, ConversationState.CONSULTA_GENERAL,
-         ConversationState.ESPERANDO_ORDEN}
+        {
+            ConversationState.INICIO,
+            ConversationState.CONSULTA_GENERAL,
+            ConversationState.ESPERANDO_ORDEN,
+        }
     ),
     ConversationState.ESPERANDO_PAGO: frozenset({ConversationState.PAGO_CONFIRMADO}),
     ConversationState.PAGO_CONFIRMADO: frozenset({ConversationState.CONFIRMADA}),

@@ -5,15 +5,14 @@ import uuid
 import pytest
 from sqlalchemy import func, select
 
-from app.models import Message, Order, OutboxItem, Sede, Tenant
+from app.domain.tenant import Sede as SedeConfig
+from app.domain.tenant import Tenant as TenantConfig
+from app.models import Message, Order, OutboxItem, Tenant
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.orders import OrderRepository
 from app.repositories.outbox import OutboxRepository
 from app.repositories.tenants import TenantRepository
-
-from app.domain.tenant import Tenant as TenantConfig
-from app.domain.tenant import Sede as SedeConfig
 
 
 @pytest.fixture
@@ -83,9 +82,7 @@ async def test_outbox_claim_is_exclusive(db_sessionmaker):
             await OutboxRepository(s1).mark_done(i)
 
     async with db_sessionmaker() as session:
-        status = await session.scalar(
-            select(OutboxItem.status).where(OutboxItem.id == item_id)
-        )
+        status = await session.scalar(select(OutboxItem.status).where(OutboxItem.id == item_id))
     assert status == "done"
 
 
@@ -108,9 +105,7 @@ async def test_outbox_retry_backoff_and_dead_letter(db_sessionmaker):
         assert item.last_error == "boom"
 
 
-async def test_create_or_reuse_is_idempotent_by_wa_message_id(
-    db_sessionmaker, conversation_id
-):
+async def test_create_or_reuse_is_idempotent_by_wa_message_id(db_sessionmaker, conversation_id):
     """F3.1 idempotency frontier: a retry of the same photo (same wa_message_id)
     must never produce a second order row."""
     wa_id = f"wamid.{uuid.uuid4().hex}"
@@ -147,9 +142,10 @@ async def test_get_sede_resolves_tenant_slug_and_sede_slug(db_sessionmaker):
         repo = TenantRepository(session)
         tenant = await repo.sync_from_config(
             TenantConfig(
-                id=tenant_slug, name="Lab", wa_phone_number_id=None,
-                sedes=[SedeConfig(id=sede_slug, name="Sede Centro",
-                                  labwin_base_url="http://mock")],
+                id=tenant_slug,
+                name="Lab",
+                wa_phone_number_id=None,
+                sedes=[SedeConfig(id=sede_slug, name="Sede Centro", labwin_base_url="http://mock")],
             )
         )
         sede = await repo.get_sede(tenant_slug, sede_slug)

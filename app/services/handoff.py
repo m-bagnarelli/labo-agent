@@ -62,7 +62,9 @@ async def derive_to_human(
     if notify:
         await enqueue_reply(session, conversation, DERIVATION_REPLY)
     log.info(
-        "handoff.derived", conversation_id=str(conversation.id), from_state=current.value,
+        "handoff.derived",
+        conversation_id=str(conversation.id),
+        from_state=current.value,
         reason=reason,
     )
 

@@ -87,7 +87,9 @@ async def test_long_assistant_history_is_truncated():
         "hola",
     )
 
-    reshaped = json.loads(provider._client.messages.create.call_args.kwargs["messages"][0]["content"])
+    reshaped = json.loads(
+        provider._client.messages.create.call_args.kwargs["messages"][0]["content"]
+    )
     assert len(reshaped["reply_text"]) < len(long_conditions)
     assert reshaped["reply_text"].endswith("…")
 
@@ -154,8 +156,9 @@ async def test_langfuse_generation_recorded_and_ended():
     generation = langfuse.start_observation.return_value
     provider = make_provider(create=AsyncMock(return_value=sdk_response(reply)), langfuse=langfuse)
 
-    await provider.converse("system", [], "quiero hablar con alguien", conversation_id="abc",
-                            tenant_id="galizia")
+    await provider.converse(
+        "system", [], "quiero hablar con alguien", conversation_id="abc", tenant_id="galizia"
+    )
 
     start_kwargs = langfuse.start_observation.call_args.kwargs
     assert start_kwargs["as_type"] == "generation"
@@ -196,7 +199,10 @@ async def test_langfuse_records_each_retry_attempt():
     reply = LLMReply(intent="consulta_general", reply_text="ok")
     langfuse = MagicMock()
     create = AsyncMock(
-        side_effect=[sdk_response(None, raw_text=" ", stop_reason="max_tokens"), sdk_response(reply)]
+        side_effect=[
+            sdk_response(None, raw_text=" ", stop_reason="max_tokens"),
+            sdk_response(reply),
+        ]
     )
     provider = make_provider(create=create, langfuse=langfuse)
 
@@ -228,7 +234,9 @@ def test_prompt_bans_emojis_and_invites_order_photo():
     assert "emojis" in prompt and "NO uses emojis" in prompt
     # A patient announcing an order must be invited to upload the photo,
     # and explicitly told *not* to ask for insurer/sede (that comes from the order).
-    order_rule = prompt.split("Si el paciente dice que tiene una orden")[1].split("NUNCA inventes")[0]
+    order_rule = prompt.split("Si el paciente dice que tiene una orden")[1].split("NUNCA inventes")[
+        0
+    ]
     assert "mandar una foto de la orden" in order_rule
     assert "No le pidas obra social" in order_rule
 

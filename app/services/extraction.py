@@ -95,9 +95,7 @@ class ExtractionService:
         """Phase A of the durable pipeline: download → bucket → vision, in that
         order. Returns the raw extraction; raises ExtractionError on any
         failure."""
-        logger = log.bind(
-            conversation_id=str(conversation_id), wa_message_id=wa_message_id
-        )
+        logger = log.bind(conversation_id=str(conversation_id), wa_message_id=wa_message_id)
         try:
             media = await self._whatsapp.download_media(media_id)
             key = media_key(tenant_slug, wa_message_id, media.mime_type)

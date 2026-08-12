@@ -13,9 +13,10 @@ which the inbound service converts into either a graceful "lookup unavailable"
 handoff, or — before any write — a blocked gate.
 """
 
+from datetime import UTC, datetime, timedelta
+
 import httpx
 import structlog
-from datetime import datetime, timedelta, timezone
 
 log = structlog.get_logger(__name__)
 
@@ -65,9 +66,7 @@ class LabWinProvider:
                 await client.aclose()
 
         if response.status_code >= 500 or response.status_code == 429:
-            raise LabWinError(
-                f"labwin {response.status_code}: {response.text}", retryable=True
-            )
+            raise LabWinError(f"labwin {response.status_code}: {response.text}", retryable=True)
         if response.status_code >= 400:
             raise LabWinError(f"labwin rejected {response.status_code}: {response.text}")
         return response.json()
@@ -114,9 +113,7 @@ class LabWinProvider:
                 await client.aclose()
 
         if response.status_code >= 500 or response.status_code == 429:
-            raise LabWinError(
-                f"labwin {response.status_code}: {response.text}", retryable=True
-            )
+            raise LabWinError(f"labwin {response.status_code}: {response.text}", retryable=True)
         if response.status_code >= 400:
             raise LabWinError(f"labwin rejected {response.status_code}: {response.text}")
         return response.json()
@@ -149,7 +146,7 @@ class LabWinProvider:
         """The most recent protocol number for a patient within the retry
         verification window, or None. Used to detect that a previous
         POST /Pacientes actually landed before retrying (no blind retry)."""
-        end = datetime.now(timezone.utc).date()
+        end = datetime.now(UTC).date()
         begin = end - timedelta(days=WRITE_RETRY_VERIFY_DAYS)
         data = await self._get(
             {

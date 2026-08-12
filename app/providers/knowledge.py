@@ -40,12 +40,20 @@ COVERAGE_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     "acronym": ("sigla", "siglas", "abreviatura"),
     "conditions_text": ("condiciones", "condiciones de atencion", "condiciones de cobertura"),
     # "aututorizacion" is a live typo in the client's sheet; tolerate it.
-    "requires_authorization": ("requiere autorizacion", "autorizacion",
-                               "requiere aututorizacion"),
-    "order_validity_days": ("vigencia", "vigencia (dias)", "vigencia orden (dias)",
-                            "validez orden", "vencimiento de la orden en dias"),
-    "accepts_photo_order": ("acepta foto", "acepta orden por foto", "orden por foto",
-                            "acepta la orden por foto"),
+    "requires_authorization": ("requiere autorizacion", "autorizacion", "requiere aututorizacion"),
+    "order_validity_days": (
+        "vigencia",
+        "vigencia (dias)",
+        "vigencia orden (dias)",
+        "validez orden",
+        "vencimiento de la orden en dias",
+    ),
+    "accepts_photo_order": (
+        "acepta foto",
+        "acepta orden por foto",
+        "orden por foto",
+        "acepta la orden por foto",
+    ),
     # Already maintained in the client's sheet; F2's coverage ↔ ObraSoc
     # cross-reference builds on it (assumption #4).
     "labwin_code": ("codigo labwin",),
@@ -54,8 +62,11 @@ COVERAGE_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
 STUDIES_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     "labwin_abbreviation": ("labwin_abbreviation", "abreviatura labwin", "codigo labwin"),
     "alternative_names": ("alternative_names", "nombres alternativos", "sinonimos"),
-    "preanalytic_requirements": ("preanalytic_requirements", "requisitos preanaliticos",
-                                 "preparacion"),
+    "preanalytic_requirements": (
+        "preanalytic_requirements",
+        "requisitos preanaliticos",
+        "preparacion",
+    ),
     "required_data": ("required_data", "datos requeridos"),
 }
 
@@ -96,8 +107,9 @@ def _parse_bool(raw: str) -> bool:
     return normalize(raw) in _TRUTHY
 
 
-def _map_headers(header_row: list[str], aliases: dict[str, tuple[str, ...]],
-                 sheet: str) -> dict[str, int]:
+def _map_headers(
+    header_row: list[str], aliases: dict[str, tuple[str, ...]], sheet: str
+) -> dict[str, int]:
     """Resolve canonical field -> column index. Missing required columns fail
     loudly at fetch time rather than producing silently empty knowledge."""
     normalized = [normalize(cell) for cell in header_row]

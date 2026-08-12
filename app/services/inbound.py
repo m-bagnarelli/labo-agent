@@ -100,8 +100,7 @@ ORDER_INVITE_REPLY = (
     "Que se vea bien, con la letra clara y sin sombras."
 )
 ORDER_RESEND_REPLY = (
-    "No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? "
-    "De frente y con buena luz."
+    "No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? De frente y con buena luz."
 )
 ORDER_UNREADABLE_REPLY = (
     "Sigue sin leerse bien. No pasa nada: te derivo con una persona del laboratorio "
@@ -122,8 +121,7 @@ ORDER_PARTICULAR_REPLY = (
 ORDER_ASK_DNI = "¿Me pasás tu DNI para verificar tus datos?"
 ORDER_DNI_INVALID = "No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?"
 ORDER_DNI_GIVE_UP = (
-    "Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio "
-    "para que te ayude."
+    "Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio para que te ayude."
 )
 ORDER_ASK_SEDE = "¿En qué sede te atendés? {sedes}."
 ORDER_SEDE_INVALID = "No me quedó claro la sede. {sedes}."
@@ -149,8 +147,7 @@ ORDER_GATES_UNAVAILABLE_REPLY = (
 ORDER_CONFIRM_ASK = "Dale, ya tengo todo. ¿Confirmo el alta?"
 ORDER_CONFIRM_INVALID = "¿Confirmo el alta? Solo decime sí o no."
 ORDER_CONFIRM_DECLINED = (
-    "No hay problema. Se lo paso a una persona del laboratorio para que te ayude "
-    "con el alta."
+    "No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta."
 )
 ORDER_WRITE_START_REPLY = "Dale, te lo estoy cargando. Ya te confirmo."
 ORDER_WRITE_SUCCESS_PREFIX = "Listo. Tu orden quedó registrada"
@@ -161,12 +158,35 @@ ORDER_WRITE_FAILED_REPLY = (
 
 # Write confirmation (F3.3): normalized (accent-insensitive) yes/no tokens.
 _CONFIRM_YES = frozenset(
-    {"si", "sí", "dale", "dale que si", "ok", "okey", "confirmo", "confirmado",
-     "de acuerdo", "adelante", "perfecto", "listo", "buenisimo", "genial"}
+    {
+        "si",
+        "sí",
+        "dale",
+        "dale que si",
+        "ok",
+        "okey",
+        "confirmo",
+        "confirmado",
+        "de acuerdo",
+        "adelante",
+        "perfecto",
+        "listo",
+        "buenisimo",
+        "genial",
+    }
 )
 _CONFIRM_NO = frozenset(
-    {"no", "no dale", "no, gracias", "no gracias", "no quiero", "parate",
-     "no me interesa", "dejalo", "no, no"}
+    {
+        "no",
+        "no dale",
+        "no, gracias",
+        "no gracias",
+        "no quiero",
+        "parate",
+        "no me interesa",
+        "dejalo",
+        "no, no",
+    }
 )
 
 
@@ -201,8 +221,22 @@ def _is_particular_reply(text: str) -> bool:
 
 
 _STOP_TOKENS = frozenset(
-    {"sede", "de", "datos", "prueba", "la", "el", "en", "me", "atendo",
-     "atender", "voy", "a", "sucursal", "por"}
+    {
+        "sede",
+        "de",
+        "datos",
+        "prueba",
+        "la",
+        "el",
+        "en",
+        "me",
+        "atendo",
+        "atender",
+        "voy",
+        "a",
+        "sucursal",
+        "por",
+    }
 )
 
 
@@ -214,7 +248,8 @@ def _match_sede(query: str, sedes: list[SedeConfig]) -> SedeConfig | None:
     hits = []
     for sede in sedes:
         tokens = {
-            t for t in normalize(sede.name).replace("(", " ").replace(")", " ").split()
+            t
+            for t in normalize(sede.name).replace("(", " ").replace(")", " ").split()
             if t not in _STOP_TOKENS
         }
         if any(token in q for token in tokens):
@@ -223,7 +258,9 @@ def _match_sede(query: str, sedes: list[SedeConfig]) -> SedeConfig | None:
 
 
 def _candidate_question(insurer_as_written: str, candidates) -> str:
-    lines = [f"No me quedó claro cuál es tu obra social en la orden (dice {insurer_as_written!r}). ¿Cuál es?"]
+    lines = [
+        f"No me quedó claro cuál es tu obra social en la orden (dice {insurer_as_written!r}). ¿Cuál es?"
+    ]
     lines += [f"• {entry.name}" for entry in candidates]
     lines.append("Respondeme con el nombre tal como figura en tu credencial.")
     return "\n".join(lines)
@@ -330,8 +367,9 @@ class InboundService:
             logger.info("inbound.silenced", state=state.value)
             return True
 
-        decision = await self._decide(message, state, history, context, tenant_slug,
-                                      conversation_id)
+        decision = await self._decide(
+            message, state, history, context, tenant_slug, conversation_id
+        )
 
         # Tx2 — re-check state under the lock, transition + enqueue atomically.
         # (For an order photo the durable `order_extract` item is enqueued here
@@ -408,9 +446,7 @@ class InboundService:
                 # same transaction — whether the order was just created here or
                 # already exists (coverage settled on a later message).
                 if order is None:
-                    order = await OrderRepository(session).latest_for_conversation(
-                        conversation_id
-                    )
+                    order = await OrderRepository(session).latest_for_conversation(conversation_id)
                 if order is not None:
                     order.validated_data = decision.order_validated_data
 
@@ -425,8 +461,9 @@ class InboundService:
                     # report already says a human takes over): enqueue it and
                     # derive without the fixed handoff notice.
                     await enqueue_reply(session, conversation, decision.reply_body)
-                    await derive_to_human(session, conversation, reason=decision.reason,
-                                          notify=False)
+                    await derive_to_human(
+                        session, conversation, reason=decision.reason, notify=False
+                    )
                 else:
                     await derive_to_human(session, conversation, reason=decision.reason)
             else:
@@ -450,7 +487,8 @@ class InboundService:
                 if item is not None:
                     await OutboxRepository(session).mark_done(item)
             logger.info(
-                "inbound.replied", derived=decision.derive,
+                "inbound.replied",
+                derived=decision.derive,
                 state=decision.target_state.value if decision.target_state else current.value,
             )
         return True
@@ -506,7 +544,9 @@ class InboundService:
                 message.text, context, tenant_slug, conversation_id
             )
         if state == ConversationState.PIDIENDO_DATOS:
-            return await self._decide_datos_text(message.text, context, tenant_slug, conversation_id)
+            return await self._decide_datos_text(
+                message.text, context, tenant_slug, conversation_id
+            )
         if state == ConversationState.CONFIRMACION_PACIENTE:
             return await self._decide_confirmacion_text(
                 message.text, context, tenant_slug, conversation_id
@@ -519,12 +559,11 @@ class InboundService:
             # Waiting for the order photo but got text: never strand the
             # patient — treat it as a normal turn and return to general chat
             # (a new order announcement will re-invite the photo).
-            return await self._decide_text(
-                message.text, history, tenant_slug, conversation_id
-            )
-        if state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL) and detect_order_intent(
-            message.text
-        ):
+            return await self._decide_text(message.text, history, tenant_slug, conversation_id)
+        if state in (
+            ConversationState.INICIO,
+            ConversationState.CONSULTA_GENERAL,
+        ) and detect_order_intent(message.text):
             # The patient announces a medical order: invite the photo and
             # wait for it (deterministic — the LLM never decides transitions).
             return _Decision(
@@ -627,7 +666,8 @@ class InboundService:
             # be stranded waiting on a write that can never run.
             logger.warning("labwin_create.missing_references")
             decision = _Decision(
-                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reply_body=ORDER_WRITE_FAILED_REPLY,
+                derive=True,
                 reason="order, conversation or sede not found for write",
             )
             return await self._apply_decision(
@@ -639,7 +679,8 @@ class InboundService:
         except Exception as exc:  # noqa: BLE001 — stored data should validate
             logger.warning("labwin_create.invalid_extraction", error=str(exc))
             decision = _Decision(
-                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reply_body=ORDER_WRITE_FAILED_REPLY,
+                derive=True,
                 reason=f"stored extraction invalid: {exc}",
             )
             return await self._apply_decision(
@@ -673,7 +714,9 @@ class InboundService:
                 target_state=ConversationState.CONFIRMADA,
             )
             return await self._apply_decision(
-                conversation_id, decision, logger,
+                conversation_id,
+                decision,
+                logger,
                 order_id=order.id,
                 order_updates={"status": OrderStatus.CONFIRMED.value},
                 labwin_audit=audit,
@@ -684,8 +727,7 @@ class InboundService:
         try:
             if self._write_order is None:
                 raise RuntimeError("write_order not configured")
-            response = await self._write_order(tenant_slug, sede_id, payload_body,
-                                               tipo_doc, hclin)
+            response = await self._write_order(tenant_slug, sede_id, payload_body, tipo_doc, hclin)
         except LabWinError as exc:
             logger.warning("labwin_create.failed", error=str(exc), retryable=exc.retryable)
             if exc.retryable and attempts + 1 < max_attempts:
@@ -702,11 +744,14 @@ class InboundService:
                 "status": "failed",
             }
             decision = _Decision(
-                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reply_body=ORDER_WRITE_FAILED_REPLY,
+                derive=True,
                 reason=f"labwin create order failed: {exc}",
             )
             return await self._apply_decision(
-                conversation_id, decision, logger,
+                conversation_id,
+                decision,
+                logger,
                 order_id=order.id,
                 order_updates={"status": OrderStatus.FAILED.value},
                 labwin_audit=audit,
@@ -724,11 +769,14 @@ class InboundService:
                 "status": "failed",
             }
             decision = _Decision(
-                reply_body=ORDER_WRITE_FAILED_REPLY, derive=True,
+                reply_body=ORDER_WRITE_FAILED_REPLY,
+                derive=True,
                 reason=f"labwin create order failed: {exc}",
             )
             return await self._apply_decision(
-                conversation_id, decision, logger,
+                conversation_id,
+                decision,
+                logger,
                 order_id=order.id,
                 order_updates={"status": OrderStatus.FAILED.value},
                 labwin_audit=audit,
@@ -750,7 +798,9 @@ class InboundService:
             target_state=ConversationState.CONFIRMADA,
         )
         return await self._apply_decision(
-            conversation_id, decision, logger,
+            conversation_id,
+            decision,
+            logger,
             order_id=order.id,
             order_updates={
                 "status": OrderStatus.LOADED.value,
@@ -811,9 +861,11 @@ class InboundService:
             return _Decision(
                 reply_body=ORDER_NO_INSURER_ASK,
                 target_state=ConversationState.VERIFICANDO_COBERTURA,
-                context_updates={"pending_question": "obra_social",
-                                 "order_document_number": dni,
-                                 "order_photo_attempts": 0},
+                context_updates={
+                    "pending_question": "obra_social",
+                    "order_document_number": dni,
+                    "order_photo_attempts": 0,
+                },
             )
         if match is not None and match.entry is not None:
             return await self._settle_coverage(
@@ -825,7 +877,8 @@ class InboundService:
                 target_state=ConversationState.VERIFICANDO_COBERTURA,
                 context_updates={
                     "pending_insurer_candidates": [e.name for e in match.candidates],
-                    "order_document_number": dni, "order_photo_attempts": 0,
+                    "order_document_number": dni,
+                    "order_photo_attempts": 0,
                 },
             )
         return _Decision(
@@ -856,8 +909,12 @@ class InboundService:
                 context_updates={"pending_question": None, "pending_insurer_candidates": []},
             )
         return await self._settle_coverage(
-            tenant_slug, conversation_id, context, entry,
-            context.get("order_document_number"), extraction,
+            tenant_slug,
+            conversation_id,
+            context,
+            entry,
+            context.get("order_document_number"),
+            extraction,
         )
 
     async def _settle_coverage(
@@ -892,9 +949,7 @@ class InboundService:
                 context_updates=persistence,
             )
         if report is not None and report.critical:
-            log.warning(
-                "gates.critical", tenant_slug=tenant_slug, findings=report.findings
-            )
+            log.warning("gates.critical", tenant_slug=tenant_slug, findings=report.findings)
             return _Decision(
                 reply_body=ORDER_GATES_FAILED_REPLY,
                 derive=True,
@@ -961,8 +1016,11 @@ class InboundService:
             try:
                 entries = await self._knowledge.list_coverage() if self._knowledge else []
             except Exception as exc:  # noqa: BLE001 — Sheets down with expired cache
-                return _Decision(reply_body=None, derive=True,
-                                 reason=f"coverage unavailable during disambiguation: {exc}")
+                return _Decision(
+                    reply_body=None,
+                    derive=True,
+                    reason=f"coverage unavailable during disambiguation: {exc}",
+                )
             candidate_entries = [e for e in entries if e.name in candidates]
             match = match_insurer(candidate_entries, text)
             if match is not None and match.entry is not None:
@@ -973,8 +1031,7 @@ class InboundService:
                 reply_body=CANDIDATE_UNRESOLVED_REPLY,
                 derive=True,
                 reason="candidate not resolved by patient reply",
-                context_updates={"pending_insurer_candidates": [],
-                                 "pending_question": None},
+                context_updates={"pending_insurer_candidates": [], "pending_question": None},
             )
 
         if _is_particular_reply(text):
@@ -987,8 +1044,7 @@ class InboundService:
         try:
             entries = await self._knowledge.list_coverage() if self._knowledge else []
         except Exception as exc:  # noqa: BLE001 — Sheets down with expired cache
-            return _Decision(reply_body=None, derive=True,
-                             reason=f"coverage unavailable: {exc}")
+            return _Decision(reply_body=None, derive=True, reason=f"coverage unavailable: {exc}")
         match = match_insurer(entries, text)
         if match is not None and match.entry is not None:
             return await self._settle_coverage_with_stored_order(
@@ -1144,7 +1200,12 @@ class InboundService:
         return await self._after_dni(tenant_slug, context, sede_id, dni, conversation_id)
 
     async def _after_dni(
-        self, tenant_slug: str, context: dict, sede_id, dni: str, conversation_id: uuid.UUID | None = None
+        self,
+        tenant_slug: str,
+        context: dict,
+        sede_id,
+        dni: str,
+        conversation_id: uuid.UUID | None = None,
     ) -> _Decision:
         """Once the patient's document is known: validate against LabWin
         (best-effort) and, when the write path is wired (F3.3), ask the write
@@ -1253,9 +1314,7 @@ class InboundService:
             return _Decision(reply_body=None, derive=True, reason=f"decide failed: {exc}")
 
 
-def _closing_text(
-    context: dict, sede: SedeConfig | None, numero: str | None = None
-) -> str:
+def _closing_text(context: dict, sede: SedeConfig | None, numero: str | None = None) -> str:
     """The final message: no patient data recited back, just what the patient
     needs — sede, coverage conditions verbatim, and how to proceed. `numero`
     is the LabWin protocol number when the order was really created; without

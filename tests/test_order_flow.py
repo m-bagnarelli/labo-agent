@@ -12,7 +12,7 @@ outcome — the exact shape the deployed pipeline runs in.
 """
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -106,8 +106,12 @@ class FakeExtractionService:
     """Phase A of the durable pipeline, faked: returns a canned extraction (or
     raises) and records calls."""
 
-    def __init__(self, extraction: OrderExtraction | None = None,
-                 error: Exception | None = None, side_effect=None):
+    def __init__(
+        self,
+        extraction: OrderExtraction | None = None,
+        error: Exception | None = None,
+        side_effect=None,
+    ):
         self.extraction = extraction or OrderExtraction(
             is_medical_order=True,
             patient_full_name="PÉREZ, JUAN CARLOS",
@@ -129,12 +133,24 @@ class FakeExtractionService:
 
 
 SEDES = [
-    SedeConfig(id="centro", name="Sede Centro", labwin_base_url="http://mock",
-               opening_hours="Lunes a viernes de 7 a 12"),
-    SedeConfig(id="norte", name="Sede Norte", labwin_base_url="http://mock",
-               opening_hours="Lunes a viernes de 7:30 a 11:30"),
-    SedeConfig(id="sur", name="Sede Sur", labwin_base_url="http://mock",
-               opening_hours="Lunes a viernes de 7 a 10:30"),
+    SedeConfig(
+        id="centro",
+        name="Sede Centro",
+        labwin_base_url="http://mock",
+        opening_hours="Lunes a viernes de 7 a 12",
+    ),
+    SedeConfig(
+        id="norte",
+        name="Sede Norte",
+        labwin_base_url="http://mock",
+        opening_hours="Lunes a viernes de 7:30 a 11:30",
+    ),
+    SedeConfig(
+        id="sur",
+        name="Sede Sur",
+        labwin_base_url="http://mock",
+        opening_hours="Lunes a viernes de 7 a 10:30",
+    ),
 ]
 
 
@@ -152,8 +168,15 @@ async def seeded(db_sessionmaker):
     return phone_number_id, config
 
 
-def make_service(db_sessionmaker, config, knowledge=None, extraction=None,
-                 patient_lookup=None, gates_reader=None, write_order=None) -> InboundService:
+def make_service(
+    db_sessionmaker,
+    config,
+    knowledge=None,
+    extraction=None,
+    patient_lookup=None,
+    gates_reader=None,
+    write_order=None,
+) -> InboundService:
     return InboundService(
         db_sessionmaker,
         llm=FakeLLM(),
@@ -175,14 +198,16 @@ def make_worker(db_sessionmaker, service, *, dry_run=True) -> OutboxWorker:
     )
 
 
-def run_order_flow(db_sessionmaker, config, extraction, knowledge=None, *,
-                   dry_run=True, **kwargs):
+def run_order_flow(db_sessionmaker, config, extraction, knowledge=None, *, dry_run=True, **kwargs):
     """A service plus the outbox worker bound to it — the deployed shape since
     F3.1, where extraction outcomes arrive through the durable outbox. `dry_run`
     goes to the worker (F3.3: True = write path logged, not executed)."""
     service = make_service(
-        db_sessionmaker, config, knowledge=knowledge or FakeKnowledge([OSDE_210]),
-        extraction=extraction, **kwargs,
+        db_sessionmaker,
+        config,
+        knowledge=knowledge or FakeKnowledge([OSDE_210]),
+        extraction=extraction,
+        **kwargs,
     )
     return service, make_worker(db_sessionmaker, service, dry_run=dry_run)
 
@@ -249,11 +274,7 @@ async def outbox_bodies(db_sessionmaker, conversation_id) -> list[str]:
                 .order_by(OutboxItem.id)
             )
         ).scalars()
-        return [
-            item.payload["body"]
-            for item in items
-            if item.type == OUTBOX_TYPE_SEND_TEXT
-        ]
+        return [item.payload["body"] for item in items if item.type == OUTBOX_TYPE_SEND_TEXT]
 
 
 async def outbox_items(db_sessionmaker, conversation_id) -> list[OutboxItem]:
@@ -273,9 +294,7 @@ async def stored_orders(db_sessionmaker, conversation_id) -> list[Order]:
     async with db_sessionmaker() as session:
         return list(
             (
-                await session.execute(
-                    select(Order).where(Order.conversation_id == conversation_id)
-                )
+                await session.execute(select(Order).where(Order.conversation_id == conversation_id))
             ).scalars()
         )
 
@@ -287,7 +306,9 @@ async def test_known_insurer_full_flow_to_closing(db_sessionmaker, seeded):
     phone_number_id, config = seeded
     phone = fresh_phone()
     service, worker = run_order_flow(
-        db_sessionmaker, config, FakeExtractionService(),
+        db_sessionmaker,
+        config,
+        FakeExtractionService(),
         patient_lookup=lambda ts, sid, dni: "ok",
     )
 
@@ -323,8 +344,10 @@ async def test_closing_never_recites_patient_data(db_sessionmaker, seeded):
             patient_full_name="PÉREZ, JUAN CARLOS",
             document_number="30123456",
             insurer_name="OSDE 210",
-            practices=[{"name": "Glucemia (GLU)", "abbreviation": "GLU"},
-                       {"name": "Hemograma completo", "abbreviation": "HEMO"}],
+            practices=[
+                {"name": "Glucemia (GLU)", "abbreviation": "GLU"},
+                {"name": "Hemograma completo", "abbreviation": "HEMO"},
+            ],
         )
     )
     service, worker = run_order_flow(db_sessionmaker, config, extraction)
@@ -367,8 +390,12 @@ async def test_order_without_insurer_asks_then_particular_derives(db_sessionmake
     phone_number_id, config = seeded
     phone = fresh_phone()
     extraction = FakeExtractionService(
-        extraction=OrderExtraction(is_medical_order=True, patient_full_name="X",
-                                   document_number="30123456", insurer_name=None)
+        extraction=OrderExtraction(
+            is_medical_order=True,
+            patient_full_name="X",
+            document_number="30123456",
+            insurer_name=None,
+        )
     )
     service, worker = run_order_flow(db_sessionmaker, config, extraction)
 
@@ -388,8 +415,12 @@ async def test_order_without_insurer_matches_one_the_patient_names(db_sessionmak
     phone_number_id, config = seeded
     phone = fresh_phone()
     extraction = FakeExtractionService(
-        extraction=OrderExtraction(is_medical_order=True, patient_full_name="X",
-                                   document_number="30123456", insurer_name=None)
+        extraction=OrderExtraction(
+            is_medical_order=True,
+            patient_full_name="X",
+            document_number="30123456",
+            insurer_name=None,
+        )
     )
     service, worker = run_order_flow(db_sessionmaker, config, extraction)
 
@@ -411,11 +442,17 @@ async def test_order_without_dni_asks_then_closes(db_sessionmaker, seeded):
     phone_number_id, config = seeded
     phone = fresh_phone()
     extraction = FakeExtractionService(
-        extraction=OrderExtraction(is_medical_order=True, patient_full_name="PÉREZ, JUAN",
-                                   document_number=None, insurer_name="OSDE 210")
+        extraction=OrderExtraction(
+            is_medical_order=True,
+            patient_full_name="PÉREZ, JUAN",
+            document_number=None,
+            insurer_name="OSDE 210",
+        )
     )
     service, worker = run_order_flow(
-        db_sessionmaker, config, extraction,
+        db_sessionmaker,
+        config,
+        extraction,
         patient_lookup=lambda ts, sid, dni: "new",
     )
 
@@ -443,8 +480,12 @@ async def test_bad_dni_twice_derives(db_sessionmaker, seeded):
     phone_number_id, config = seeded
     phone = fresh_phone()
     extraction = FakeExtractionService(
-        extraction=OrderExtraction(is_medical_order=True, patient_full_name="X",
-                                   document_number=None, insurer_name="OSDE 210")
+        extraction=OrderExtraction(
+            is_medical_order=True,
+            patient_full_name="X",
+            document_number=None,
+            insurer_name="OSDE 210",
+        )
     )
     service, worker = run_order_flow(db_sessionmaker, config, extraction)
 
@@ -468,8 +509,12 @@ async def test_ambiguous_insurer_then_sede_then_closing(db_sessionmaker, seeded)
     phone_number_id, config = seeded
     phone = fresh_phone()
     extraction = FakeExtractionService(
-        extraction=OrderExtraction(is_medical_order=True, patient_full_name="X",
-                                   document_number="30123456", insurer_name="OSDE")
+        extraction=OrderExtraction(
+            is_medical_order=True,
+            patient_full_name="X",
+            document_number="30123456",
+            insurer_name="OSDE",
+        )
     )
     service, worker = run_order_flow(
         db_sessionmaker, config, extraction, knowledge=FakeKnowledge([OSDE_210, OSDE_310])
@@ -500,8 +545,12 @@ async def test_unresolved_candidate_reply_derives(db_sessionmaker, seeded):
     phone_number_id, config = seeded
     phone = fresh_phone()
     extraction = FakeExtractionService(
-        extraction=OrderExtraction(is_medical_order=True, patient_full_name="X",
-                                   document_number="30123456", insurer_name="OSDE")
+        extraction=OrderExtraction(
+            is_medical_order=True,
+            patient_full_name="X",
+            document_number="30123456",
+            insurer_name="OSDE",
+        )
     )
     service, worker = run_order_flow(
         db_sessionmaker, config, extraction, knowledge=FakeKnowledge([OSDE_210, OSDE_310])
@@ -523,9 +572,12 @@ async def test_unknown_insurer_derives_without_inventing_coverage(db_sessionmake
     phone_number_id, config = seeded
     phone = fresh_phone()
     extraction = FakeExtractionService(
-        extraction=OrderExtraction(is_medical_order=True, patient_full_name="X",
-                                   document_number="30123456",
-                                   insurer_name="PREPAGA INEXISTENTE")
+        extraction=OrderExtraction(
+            is_medical_order=True,
+            patient_full_name="X",
+            document_number="30123456",
+            insurer_name="PREPAGA INEXISTENTE",
+        )
     )
     service, worker = run_order_flow(db_sessionmaker, config, extraction)
 
@@ -543,16 +595,15 @@ async def test_not_an_order_asks_for_a_retake_then_derives_on_second_failure(
 ):
     phone_number_id, config = seeded
     phone = fresh_phone()
-    extraction = FakeExtractionService(
-        extraction=OrderExtraction(is_medical_order=False)
-    )
+    extraction = FakeExtractionService(extraction=OrderExtraction(is_medical_order=False))
     service, worker = run_order_flow(db_sessionmaker, config, extraction)
 
     await service.handle(photo(phone_number_id, phone))
     await drain(worker)
     conversation = await get_conversation(db_sessionmaker, phone)
     assert await outbox_bodies(db_sessionmaker, conversation.id) == [
-        ORDER_ACK_REPLY, ORDER_RESEND_REPLY,
+        ORDER_ACK_REPLY,
+        ORDER_RESEND_REPLY,
     ]
     assert conversation.state == ConversationState.CONSULTA_GENERAL.value
     assert conversation.context["order_photo_attempts"] == 1
@@ -578,12 +629,16 @@ async def test_pipeline_failure_derives_and_marks_item_done(db_sessionmaker, see
 
     conversation = await get_conversation(db_sessionmaker, phone)
     assert await outbox_bodies(db_sessionmaker, conversation.id) == [
-        ORDER_ACK_REPLY, ORDER_PIPELINE_FAILURE_REPLY,
+        ORDER_ACK_REPLY,
+        ORDER_PIPELINE_FAILURE_REPLY,
     ]
     assert conversation.state == ConversationState.DERIVADO_HUMANO.value
 
-    items = [i for i in await outbox_items(db_sessionmaker, conversation.id)
-             if i.type == OUTBOX_TYPE_ORDER_EXTRACT]
+    items = [
+        i
+        for i in await outbox_items(db_sessionmaker, conversation.id)
+        if i.type == OUTBOX_TYPE_ORDER_EXTRACT
+    ]
     assert len(items) == 1
     assert items[0].status == "done"
 
@@ -631,8 +686,11 @@ async def test_operator_takeover_during_extraction_discards_outcome(db_sessionma
     assert await outbox_bodies(db_sessionmaker, conversation.id) == [ORDER_ACK_REPLY]
     assert conversation.state == ConversationState.CONTROLADO_POR_HUMANO.value
 
-    items = [i for i in await outbox_items(db_sessionmaker, conversation.id)
-             if i.type == OUTBOX_TYPE_ORDER_EXTRACT]
+    items = [
+        i
+        for i in await outbox_items(db_sessionmaker, conversation.id)
+        if i.type == OUTBOX_TYPE_ORDER_EXTRACT
+    ]
     assert len(items) == 1
     assert items[0].status == "done"
 
@@ -641,8 +699,12 @@ async def test_photo_during_disambiguation_restarts_extraction(db_sessionmaker, 
     phone_number_id, config = seeded
     phone = fresh_phone()
     extraction = FakeExtractionService(
-        extraction=OrderExtraction(is_medical_order=True, patient_full_name="X",
-                                   document_number="30123456", insurer_name="OSDE")
+        extraction=OrderExtraction(
+            is_medical_order=True,
+            patient_full_name="X",
+            document_number="30123456",
+            insurer_name="OSDE",
+        )
     )
     service, worker = run_order_flow(
         db_sessionmaker, config, extraction, knowledge=FakeKnowledge([OSDE_210, OSDE_310])
@@ -654,7 +716,9 @@ async def test_photo_during_disambiguation_restarts_extraction(db_sessionmaker, 
     assert conversation.state == ConversationState.VERIFICANDO_COBERTURA.value
 
     extraction.extraction = OrderExtraction(
-        is_medical_order=True, patient_full_name="X", document_number="30123456",
+        is_medical_order=True,
+        patient_full_name="X",
+        document_number="30123456",
         insurer_name="OSDE 210",
     )
     await service.handle(photo(phone_number_id, phone))
@@ -730,12 +794,17 @@ async def test_two_photos_create_two_distinct_orders(db_sessionmaker, seeded):
 
 
 OSDE_210_CODED = CoverageEntry(
-    name="OSDE 210", acronym="OSDE", labwin_code="210",
-    conditions_text="*Cobertura completa*", requires_authorization=True,
+    name="OSDE 210",
+    acronym="OSDE",
+    labwin_code="210",
+    conditions_text="*Cobertura completa*",
+    requires_authorization=True,
 )
 GATE_NOMEN = [{"Abrev": "GLU", "Nombre": "GLUCEMIA", "Codigo": "660006", "Precio": "3200"}]
-GATE_OBRASOC = [{"Numero": "1", "Nombre": "PARTICULAR"},
-                {"Numero": "210", "Nombre": "OBRA SOCIAL DEL PERSONAL RURAL"}]
+GATE_OBRASOC = [
+    {"Numero": "1", "Nombre": "PARTICULAR"},
+    {"Numero": "210", "Nombre": "OBRA SOCIAL DEL PERSONAL RURAL"},
+]
 GATE_MEDICOS = [{"Numero": "1", "Nombre": "PARTICULAR"}]
 
 
@@ -747,8 +816,11 @@ async def test_gates_pass_persist_validated_data_and_continue(db_sessionmaker, s
         return GateTables(nomen=GATE_NOMEN, obrasoc=GATE_OBRASOC, medicos=GATE_MEDICOS)
 
     service, worker = run_order_flow(
-        db_sessionmaker, config, FakeExtractionService(),
-        knowledge=FakeKnowledge([OSDE_210_CODED]), gates_reader=reader,
+        db_sessionmaker,
+        config,
+        FakeExtractionService(),
+        knowledge=FakeKnowledge([OSDE_210_CODED]),
+        gates_reader=reader,
     )
 
     await service.handle(photo(phone_number_id, phone))
@@ -756,9 +828,10 @@ async def test_gates_pass_persist_validated_data_and_continue(db_sessionmaker, s
 
     conversation = await get_conversation(db_sessionmaker, phone)
     bodies = await outbox_bodies(db_sessionmaker, conversation.id)
-    assert bodies == [ORDER_ACK_REPLY, ORDER_ASK_SEDE.format(
-        sedes="Sede Centro, Sede Norte, Sede Sur"
-    )]
+    assert bodies == [
+        ORDER_ACK_REPLY,
+        ORDER_ASK_SEDE.format(sedes="Sede Centro, Sede Norte, Sede Sur"),
+    ]
     assert conversation.state == ConversationState.CONFIRMACION_PACIENTE.value
 
     orders = await stored_orders(db_sessionmaker, conversation.id)
@@ -778,8 +851,11 @@ async def test_gates_critical_derives_and_records_the_finding(db_sessionmaker, s
         return GateTables(nomen=[], obrasoc=GATE_OBRASOC, medicos=GATE_MEDICOS)
 
     service, worker = run_order_flow(
-        db_sessionmaker, config, FakeExtractionService(),
-        knowledge=FakeKnowledge([OSDE_210_CODED]), gates_reader=reader,
+        db_sessionmaker,
+        config,
+        FakeExtractionService(),
+        knowledge=FakeKnowledge([OSDE_210_CODED]),
+        gates_reader=reader,
     )
 
     await service.handle(photo(phone_number_id, phone))
@@ -787,9 +863,7 @@ async def test_gates_critical_derives_and_records_the_finding(db_sessionmaker, s
 
     conversation = await get_conversation(db_sessionmaker, phone)
     assert conversation.state == ConversationState.DERIVADO_HUMANO.value
-    assert (await outbox_bodies(db_sessionmaker, conversation.id))[-1] == (
-        ORDER_GATES_FAILED_REPLY
-    )
+    assert (await outbox_bodies(db_sessionmaker, conversation.id))[-1] == (ORDER_GATES_FAILED_REPLY)
 
     orders = await stored_orders(db_sessionmaker, conversation.id)
     assert len(orders) == 1
@@ -808,8 +882,11 @@ async def test_gates_unavailable_derives(db_sessionmaker, seeded):
         return None
 
     service, worker = run_order_flow(
-        db_sessionmaker, config, FakeExtractionService(),
-        knowledge=FakeKnowledge([OSDE_210_CODED]), gates_reader=reader,
+        db_sessionmaker,
+        config,
+        FakeExtractionService(),
+        knowledge=FakeKnowledge([OSDE_210_CODED]),
+        gates_reader=reader,
     )
 
     await service.handle(photo(phone_number_id, phone))
@@ -831,9 +908,12 @@ async def test_order_announcement_invites_photo_and_waits(db_sessionmaker, seede
     extraction = FakeExtractionService()
     service, _ = run_order_flow(db_sessionmaker, config, extraction)
 
-    assert await service.handle(
-        text(phone_number_id, phone, "Hola tengo una orden para hacerme unos análisis")
-    ) is True
+    assert (
+        await service.handle(
+            text(phone_number_id, phone, "Hola tengo una orden para hacerme unos análisis")
+        )
+        is True
+    )
 
     conversation = await get_conversation(db_sessionmaker, phone)
     assert conversation.state == ConversationState.ESPERANDO_ORDEN.value
@@ -893,9 +973,11 @@ async def stored_audits(db_sessionmaker, conversation_id) -> list[LabwinWrite]:
         return list(
             (
                 await session.execute(
-                    select(LabwinWrite).where(LabwinWrite.order_id.in_(
-                        select(Order.id).where(Order.conversation_id == conversation_id)
-                    ))
+                    select(LabwinWrite).where(
+                        LabwinWrite.order_id.in_(
+                            select(Order.id).where(Order.conversation_id == conversation_id)
+                        )
+                    )
                 )
             ).scalars()
         )
@@ -911,8 +993,10 @@ async def test_confirmation_ask_after_flow_then_yes_creates_order(db_sessionmake
     async def reader(tenant_slug):
         return GateTables(
             nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA", "Codigo": "660006"}],
-            obrasoc=[{"Numero": "1", "Nombre": "PARTICULAR"},
-                     {"Numero": "210", "Nombre": "OBRA SOCIAL DEL PERSONAL RURAL"}],
+            obrasoc=[
+                {"Numero": "1", "Nombre": "PARTICULAR"},
+                {"Numero": "210", "Nombre": "OBRA SOCIAL DEL PERSONAL RURAL"},
+            ],
             medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}],
         )
 
@@ -922,15 +1006,19 @@ async def test_confirmation_ask_after_flow_then_yes_creates_order(db_sessionmake
         assert payload["Determinaciones"][0]["Abrev"] == "GLU"
         return {"Numero": "26127", "Sucursal": "0", "Suc_Numero": "0"}
 
-    extraction = FakeExtractionService(extraction=OrderExtraction(
-        is_medical_order=True,
-        patient_full_name="PÉREZ, JUAN CARLOS",
-        document_number="30123456",
-        insurer_name="OSDE 210",
-        practices=[{"name": "Glucemia (GLU)", "abbreviation": "GLU"}],
-    ))
+    extraction = FakeExtractionService(
+        extraction=OrderExtraction(
+            is_medical_order=True,
+            patient_full_name="PÉREZ, JUAN CARLOS",
+            document_number="30123456",
+            insurer_name="OSDE 210",
+            practices=[{"name": "Glucemia (GLU)", "abbreviation": "GLU"}],
+        )
+    )
     service, worker = run_order_flow(
-        db_sessionmaker, config, extraction,
+        db_sessionmaker,
+        config,
+        extraction,
         knowledge=FakeKnowledge([OSDE_210_CODED]),
         gates_reader=reader,
         write_order=write_order,
@@ -972,12 +1060,16 @@ async def test_confirmation_no_derives_to_human(db_sessionmaker, seeded):
     phone = fresh_phone()
 
     async def reader(tenant_slug):
-        return GateTables(nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
-                          obrasoc=[{"Numero": "210", "Nombre": "X"}],
-                          medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}])
+        return GateTables(
+            nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
+            obrasoc=[{"Numero": "210", "Nombre": "X"}],
+            medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}],
+        )
 
     service, worker = run_order_flow(
-        db_sessionmaker, config, FakeExtractionService(),
+        db_sessionmaker,
+        config,
+        FakeExtractionService(),
         knowledge=FakeKnowledge([OSDE_210_CODED]),
         gates_reader=reader,
         write_order=lambda *a, **k: {"Numero": "9", "Sucursal": "0"},
@@ -1001,12 +1093,16 @@ async def test_confirmation_unclear_twice_derives(db_sessionmaker, seeded):
     phone = fresh_phone()
 
     async def reader(tenant_slug):
-        return GateTables(nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
-                          obrasoc=[{"Numero": "210", "Nombre": "X"}],
-                          medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}])
+        return GateTables(
+            nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
+            obrasoc=[{"Numero": "210", "Nombre": "X"}],
+            medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}],
+        )
 
     service, worker = run_order_flow(
-        db_sessionmaker, config, FakeExtractionService(),
+        db_sessionmaker,
+        config,
+        FakeExtractionService(),
         knowledge=FakeKnowledge([OSDE_210_CODED]),
         gates_reader=reader,
         write_order=lambda *a, **k: {"Numero": "9", "Sucursal": "0"},
@@ -1031,15 +1127,19 @@ async def test_write_failure_derives_and_audits_failed(db_sessionmaker, seeded):
     phone = fresh_phone()
 
     async def reader(tenant_slug):
-        return GateTables(nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
-                          obrasoc=[{"Numero": "210", "Nombre": "X"}],
-                          medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}])
+        return GateTables(
+            nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
+            obrasoc=[{"Numero": "210", "Nombre": "X"}],
+            medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}],
+        )
 
     async def broken_write(*args, **kwargs):
         raise RuntimeError("labwin down")
 
     service, worker = run_order_flow(
-        db_sessionmaker, config, FakeExtractionService(),
+        db_sessionmaker,
+        config,
+        FakeExtractionService(),
         knowledge=FakeKnowledge([OSDE_210_CODED]),
         gates_reader=reader,
         write_order=broken_write,
@@ -1071,9 +1171,11 @@ async def test_dry_run_write_audits_and_closes_without_number(db_sessionmaker, s
     phone = fresh_phone()
 
     async def reader(tenant_slug):
-        return GateTables(nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
-                          obrasoc=[{"Numero": "210", "Nombre": "X"}],
-                          medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}])
+        return GateTables(
+            nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
+            obrasoc=[{"Numero": "210", "Nombre": "X"}],
+            medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}],
+        )
 
     called = []
 
@@ -1082,7 +1184,8 @@ async def test_dry_run_write_audits_and_closes_without_number(db_sessionmaker, s
         return {"Numero": "26127", "Sucursal": "0"}
 
     service = make_service(
-        db_sessionmaker, config,
+        db_sessionmaker,
+        config,
         knowledge=FakeKnowledge([OSDE_210_CODED]),
         extraction=FakeExtractionService(),
         gates_reader=reader,
@@ -1116,12 +1219,16 @@ async def test_outbox_item_labwin_create_is_claimed_as_slow(db_sessionmaker, see
     phone = fresh_phone()
 
     async def reader(tenant_slug):
-        return GateTables(nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
-                          obrasoc=[{"Numero": "210", "Nombre": "X"}],
-                          medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}])
+        return GateTables(
+            nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
+            obrasoc=[{"Numero": "210", "Nombre": "X"}],
+            medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}],
+        )
 
     service, worker = run_order_flow(
-        db_sessionmaker, config, FakeExtractionService(),
+        db_sessionmaker,
+        config,
+        FakeExtractionService(),
         knowledge=FakeKnowledge([OSDE_210_CODED]),
         gates_reader=reader,
         write_order=lambda *a, **k: {"Numero": "7", "Sucursal": "0"},
@@ -1134,15 +1241,21 @@ async def test_outbox_item_labwin_create_is_claimed_as_slow(db_sessionmaker, see
     await service.handle(text(phone_number_id, phone, "sí"))
 
     conversation = await get_conversation(db_sessionmaker, phone)
-    items = [i for i in await outbox_items(db_sessionmaker, conversation.id)
-             if i.type == OUTBOX_TYPE_LABWIN_CREATE]
+    items = [
+        i
+        for i in await outbox_items(db_sessionmaker, conversation.id)
+        if i.type == OUTBOX_TYPE_LABWIN_CREATE
+    ]
     assert len(items) == 1
     assert items[0].status == "pending"
 
     await drain(worker)
     conversation = await get_conversation(db_sessionmaker, phone)
-    items = [i for i in await outbox_items(db_sessionmaker, conversation.id)
-             if i.type == OUTBOX_TYPE_LABWIN_CREATE]
+    items = [
+        i
+        for i in await outbox_items(db_sessionmaker, conversation.id)
+        if i.type == OUTBOX_TYPE_LABWIN_CREATE
+    ]
     assert items[0].status == "done"
     assert conversation.state == ConversationState.CONFIRMADA.value
 
@@ -1154,9 +1267,11 @@ async def test_retryable_write_error_is_retried_and_then_succeeds(db_sessionmake
     phone = fresh_phone()
 
     async def reader(tenant_slug):
-        return GateTables(nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
-                          obrasoc=[{"Numero": "210", "Nombre": "X"}],
-                          medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}])
+        return GateTables(
+            nomen=[{"Abrev": "GLU", "Nombre": "GLUCEMIA"}],
+            obrasoc=[{"Numero": "210", "Nombre": "X"}],
+            medicos=[{"Numero": "1", "Nombre": "PARTICULAR"}],
+        )
 
     attempts = 0
 
@@ -1168,7 +1283,9 @@ async def test_retryable_write_error_is_retried_and_then_succeeds(db_sessionmake
         return {"Numero": "26127", "Sucursal": "0"}
 
     service, worker = run_order_flow(
-        db_sessionmaker, config, FakeExtractionService(),
+        db_sessionmaker,
+        config,
+        FakeExtractionService(),
         knowledge=FakeKnowledge([OSDE_210_CODED]),
         gates_reader=reader,
         write_order=flaky_write,
@@ -1181,8 +1298,11 @@ async def test_retryable_write_error_is_retried_and_then_succeeds(db_sessionmake
     await service.handle(text(phone_number_id, phone, "sí"))
 
     conversation = await get_conversation(db_sessionmaker, phone)
-    items = [i for i in await outbox_items(db_sessionmaker, conversation.id)
-             if i.type == OUTBOX_TYPE_LABWIN_CREATE]
+    items = [
+        i
+        for i in await outbox_items(db_sessionmaker, conversation.id)
+        if i.type == OUTBOX_TYPE_LABWIN_CREATE
+    ]
     assert items[0].status == "pending"  # first attempt failed, retried later
     assert attempts == 1
 
@@ -1190,12 +1310,15 @@ async def test_retryable_write_error_is_retried_and_then_succeeds(db_sessionmake
     # drain claims it (the outbox contract under test is the retry itself).
     async with db_sessionmaker() as session, session.begin():
         item = await session.get(OutboxItem, items[0].id)
-        item.next_retry_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        item.next_retry_at = datetime.now(UTC) - timedelta(seconds=1)
 
     await drain(worker)
     conversation = await get_conversation(db_sessionmaker, phone)
-    items = [i for i in await outbox_items(db_sessionmaker, conversation.id)
-             if i.type == OUTBOX_TYPE_LABWIN_CREATE]
+    items = [
+        i
+        for i in await outbox_items(db_sessionmaker, conversation.id)
+        if i.type == OUTBOX_TYPE_LABWIN_CREATE
+    ]
     assert items[0].status == "done"
     assert conversation.state == ConversationState.CONFIRMADA.value
     assert attempts == 2

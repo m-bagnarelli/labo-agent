@@ -23,8 +23,9 @@ OSDE_CONDITIONS = "*Cobertura completa*\n\n• Vitamina D con autorización\n\n*
 
 
 class FakeLLM:
-    def __init__(self, reply: LLMReply | None = None, error: Exception | None = None,
-                 side_effect=None):
+    def __init__(
+        self, reply: LLMReply | None = None, error: Exception | None = None, side_effect=None
+    ):
         self.reply = reply or LLMReply(intent="consulta_general", reply_text="Respuesta de prueba")
         self.error = error
         self.side_effect = side_effect  # async callable run before returning
@@ -40,8 +41,9 @@ class FakeLLM:
 
 
 class FakeKnowledge:
-    def __init__(self, insurers=("OSDE",), coverage: CoverageEntry | None = None,
-                 unavailable: bool = False):
+    def __init__(
+        self, insurers=("OSDE",), coverage: CoverageEntry | None = None, unavailable: bool = False
+    ):
         self.insurers = list(insurers)
         self.coverage = coverage
         self.unavailable = unavailable
@@ -64,8 +66,15 @@ async def seeded(db_sessionmaker):
         id=f"lab-{uuid.uuid4().hex[:8]}",
         name="Laboratorio de prueba",
         wa_phone_number_id=phone_number_id,
-        sedes=[SedeConfig(id="centro", name="Sede Centro", labwin_base_url="http://x",
-                          address="Av. Test 1", opening_hours="7 a 12")],
+        sedes=[
+            SedeConfig(
+                id="centro",
+                name="Sede Centro",
+                labwin_base_url="http://x",
+                address="Av. Test 1",
+                opening_hours="7 a 12",
+            )
+        ],
     )
     async with db_sessionmaker() as session, session.begin():
         await TenantRepository(session).sync_from_config(config)
@@ -232,8 +241,12 @@ async def test_coverage_conditions_quoted_verbatim(db_sessionmaker, seeded):
 
 @pytest.mark.parametrize(
     "type,expected",
-    [("image", IMAGE_REPLY), ("audio", UNSUPPORTED_REPLY), ("sticker", UNSUPPORTED_REPLY),
-     ("location", UNSUPPORTED_REPLY)],
+    [
+        ("image", IMAGE_REPLY),
+        ("audio", UNSUPPORTED_REPLY),
+        ("sticker", UNSUPPORTED_REPLY),
+        ("location", UNSUPPORTED_REPLY),
+    ],
 )
 async def test_non_text_types_get_fixed_reply_without_state_change(
     db_sessionmaker, seeded, type, expected

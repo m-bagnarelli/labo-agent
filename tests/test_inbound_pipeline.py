@@ -124,9 +124,7 @@ async def test_inbound_persists_once_and_enqueues_one_reply(db_sessionmaker, see
     assert queued[0].payload["body"] == FAKE_REPLY
 
 
-async def test_outbox_worker_sends_reply_and_logs_outbound_message(
-    db_sessionmaker, seeded_tenant
-):
+async def test_outbox_worker_sends_reply_and_logs_outbound_message(db_sessionmaker, seeded_tenant):
     _, phone_number_id, config = seeded_tenant
     phone = f"54911{uuid.uuid4().int % 10**8:08d}"
     await make_service(db_sessionmaker, config).handle(

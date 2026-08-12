@@ -179,7 +179,9 @@ def matches_filters(row: dict[str, Any], query: dict[str, Any]) -> bool:
 
 
 def in_date_range(row: dict[str, Any], begin: str, end: str, use_last_modified: bool) -> bool:
-    field = row.get("_LastModified") if use_last_modified else to_yyyymmdd(str(row.get("Fecha", "")))
+    field = (
+        row.get("_LastModified") if use_last_modified else to_yyyymmdd(str(row.get("Fecha", "")))
+    )
     if not field:
         return False
     return begin <= str(field) <= end
@@ -195,9 +197,7 @@ def query_protocols(
     # protocol lookup, to avoid overloading LabWin.
     if novedades or not direct:
         if not begin or not end:
-            return error(
-                "FechaBegin and FechaEnd are required (yyyymmdd) for this query"
-            )
+            return error("FechaBegin and FechaEnd are required (yyyymmdd) for this query")
 
     use_last_modified = bool(query.get("UseLastModifiedDate"))
     send_all = bool(query.get("EnviarTodos"))

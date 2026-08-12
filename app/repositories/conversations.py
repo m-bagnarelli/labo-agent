@@ -189,7 +189,8 @@ class ConversationRepository:
     async def acquire_lock(self, conversation_id: uuid.UUID) -> None:
         """Transaction-scoped advisory lock serializing work per conversation.
         Released automatically at commit/rollback."""
-        from sqlalchemy import func, select as sa_select
+        from sqlalchemy import func
+        from sqlalchemy import select as sa_select
 
         # Advisory locks take bigints; derive a stable 64-bit key from the UUID.
         key = int.from_bytes(conversation_id.bytes[:8], "big", signed=True)

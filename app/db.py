@@ -20,7 +20,9 @@ def create_engine_and_sessionmaker(database_url: str | None = None):
 
 
 @asynccontextmanager
-async def session_scope(sessionmaker: async_sessionmaker[AsyncSession]) -> AsyncIterator[AsyncSession]:
+async def session_scope(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> AsyncIterator[AsyncSession]:
     """Transactional scope: commit on success, rollback on error."""
     async with sessionmaker() as session:
         async with session.begin():

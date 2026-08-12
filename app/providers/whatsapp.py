@@ -161,9 +161,7 @@ class WhatsAppProvider:
         2. GET {url} → the binary content.
         The URL expires within minutes, so downloads happen at processing
         time, never later from a stored URL."""
-        metadata = (
-            await self._request("GET", f"{self._base_url}/{media_id}", timeout=15.0)
-        ).json()
+        metadata = (await self._request("GET", f"{self._base_url}/{media_id}", timeout=15.0)).json()
         url = metadata.get("url")
         if not url:
             raise WhatsAppError(f"media {media_id}: metadata response without url")
@@ -175,9 +173,7 @@ class WhatsAppProvider:
                 status_code=413,
             )
 
-        content = (
-            await self._request("GET", url, timeout=30.0)
-        ).content
+        content = (await self._request("GET", url, timeout=30.0)).content
         if len(content) > MAX_MEDIA_BYTES:
             raise WhatsAppError(
                 f"media {media_id}: downloaded {len(content)} bytes exceeds cap",

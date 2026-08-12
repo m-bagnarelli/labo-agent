@@ -263,22 +263,31 @@ async def get_media(message_id: uuid.UUID, request: Request) -> MediaOut:
 
 
 @router.get("/conversations/{conversation_id}/messages", response_model=list[MessageOut])
-async def get_conversation_messages(conversation_id: uuid.UUID, request: Request) -> list[MessageOut]:
+async def get_conversation_messages(
+    conversation_id: uuid.UUID, request: Request
+) -> list[MessageOut]:
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session:
         await _get_conversation_or_404(session, conversation_id)
         messages = await MessageRepository(session).list_for_conversation(conversation_id)
     return [
         MessageOut(
-            id=m.id, direction=m.direction, type=m.type, content=m.content,
-            source=m.source, has_media=bool(m.media_ref), created_at=m.created_at,
+            id=m.id,
+            direction=m.direction,
+            type=m.type,
+            content=m.content,
+            source=m.source,
+            has_media=bool(m.media_ref),
+            created_at=m.created_at,
         )
         for m in messages
     ]
 
 
 @router.post("/conversations/{conversation_id}/take-control", response_model=ConversationStateOut)
-async def take_control_endpoint(conversation_id: uuid.UUID, request: Request) -> ConversationStateOut:
+async def take_control_endpoint(
+    conversation_id: uuid.UUID, request: Request
+) -> ConversationStateOut:
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
         conversations = ConversationRepository(session)
@@ -294,7 +303,9 @@ async def take_control_endpoint(conversation_id: uuid.UUID, request: Request) ->
 
 
 @router.post("/conversations/{conversation_id}/return-control", response_model=ConversationStateOut)
-async def return_control_endpoint(conversation_id: uuid.UUID, request: Request) -> ConversationStateOut:
+async def return_control_endpoint(
+    conversation_id: uuid.UUID, request: Request
+) -> ConversationStateOut:
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
         conversations = ConversationRepository(session)

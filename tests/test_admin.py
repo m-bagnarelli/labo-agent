@@ -99,8 +99,10 @@ async def test_list_conversations_includes_last_message(db_sessionmaker, seeded)
     conversation_id, phone, _, _ = seeded
     async with db_sessionmaker() as session, session.begin():
         await MessageRepository(session).insert_inbound_deduped(
-            conversation_id=conversation_id, wa_message_id=f"wamid.{uuid.uuid4().hex}",
-            type="text", content="hola, alguien?",
+            conversation_id=conversation_id,
+            wa_message_id=f"wamid.{uuid.uuid4().hex}",
+            type="text",
+            content="hola, alguien?",
         )
 
     async with await admin_client(admin_settings(), db_sessionmaker) as client:
@@ -141,8 +143,10 @@ async def test_get_messages_returns_full_history_and_404_for_unknown(db_sessionm
     # transaction, so sharing one would make both messages tie on created_at.
     async with db_sessionmaker() as session, session.begin():
         await MessageRepository(session).insert_inbound_deduped(
-            conversation_id=conversation_id, wa_message_id=f"wamid.{uuid.uuid4().hex}",
-            type="text", content="primera",
+            conversation_id=conversation_id,
+            wa_message_id=f"wamid.{uuid.uuid4().hex}",
+            type="text",
+            content="primera",
         )
     async with db_sessionmaker() as session, session.begin():
         await MessageRepository(session).append_outbound(
@@ -185,9 +189,13 @@ async def test_queue_row_carries_sede_patient_name_and_labwin_failure(db_session
         await session.flush()
         session.add(
             LabwinWrite(
-                order_id=order.id, sede_id=sede.id, endpoint="/Pacientes",
-                payload={}, response={"mensaje": "credencial vencida"},
-                status_code=409, status="failed",
+                order_id=order.id,
+                sede_id=sede.id,
+                endpoint="/Pacientes",
+                payload={},
+                response={"mensaje": "credencial vencida"},
+                status_code=409,
+                status="failed",
             )
         )
 
@@ -227,8 +235,13 @@ async def test_successful_labwin_write_does_not_flag_the_row(db_sessionmaker, se
         await session.flush()
         session.add(
             LabwinWrite(
-                order_id=order.id, sede_id=sede.id, endpoint="/Ordenes",
-                payload={}, response={}, status_code=200, status="success",
+                order_id=order.id,
+                sede_id=sede.id,
+                endpoint="/Ordenes",
+                payload={},
+                response={},
+                status_code=200,
+                status="success",
             )
         )
 
@@ -278,9 +291,13 @@ async def test_dossier_returns_order_extraction_and_labwin_error(db_sessionmaker
         await session.flush()
         session.add(
             LabwinWrite(
-                order_id=order.id, sede_id=sede.id, endpoint="/Ordenes", payload={},
+                order_id=order.id,
+                sede_id=sede.id,
+                endpoint="/Ordenes",
+                payload={},
                 response={"mensaje": "LABWIN-409: la credencial figura vencida"},
-                status_code=409, status="failed",
+                status_code=409,
+                status="failed",
             )
         )
 
@@ -375,8 +392,12 @@ async def add_image_message(db_sessionmaker, conversation_id, *, media_ref="meta
     wa_message_id = f"wamid.{uuid.uuid4().hex}"
     async with db_sessionmaker() as session, session.begin():
         message = Message(
-            conversation_id=conversation_id, wa_message_id=wa_message_id,
-            direction="in", type="image", content=None, media_ref=media_ref,
+            conversation_id=conversation_id,
+            wa_message_id=wa_message_id,
+            direction="in",
+            type="image",
+            content=None,
+            media_ref=media_ref,
         )
         session.add(message)
         await session.flush()
@@ -428,8 +449,12 @@ async def test_media_for_a_message_without_media_is_404(db_sessionmaker, seeded)
     conversation_id, *_ = seeded
     async with db_sessionmaker() as session, session.begin():
         message = Message(
-            conversation_id=conversation_id, wa_message_id=f"wamid.{uuid.uuid4().hex}",
-            direction="in", type="text", content="hola", media_ref=None,
+            conversation_id=conversation_id,
+            wa_message_id=f"wamid.{uuid.uuid4().hex}",
+            direction="in",
+            type="text",
+            content="hola",
+            media_ref=None,
         )
         session.add(message)
         await session.flush()
@@ -543,12 +568,16 @@ async def test_write_as_human_enqueues_outbox_item(db_sessionmaker, seeded):
     assert response.status_code == 200
     async with db_sessionmaker() as session:
         items = (
-            await session.execute(
-                select(OutboxItem).where(
-                    OutboxItem.payload["conversation_id"].astext == str(conversation_id)
+            (
+                await session.execute(
+                    select(OutboxItem).where(
+                        OutboxItem.payload["conversation_id"].astext == str(conversation_id)
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
     assert len(items) == 1
     assert items[0].payload == {
         "conversation_id": str(conversation_id),
@@ -579,8 +608,11 @@ async def test_takeover_silences_agent_then_return_control_reenables_it(db_sessi
 
     def inbound_msg(text: str) -> InboundMessage:
         return InboundMessage(
-            wa_message_id=f"wamid.{uuid.uuid4().hex}", from_phone=phone,
-            phone_number_id=phone_number_id, type="text", text=text,
+            wa_message_id=f"wamid.{uuid.uuid4().hex}",
+            from_phone=phone,
+            phone_number_id=phone_number_id,
+            type="text",
+            text=text,
         )
 
     async with await admin_client(admin_settings(), db_sessionmaker) as client:
@@ -613,10 +645,14 @@ async def test_takeover_silences_agent_then_return_control_reenables_it(db_sessi
 
     async with db_sessionmaker() as session:
         queued = (
-            await session.execute(
-                select(OutboxItem).where(
-                    OutboxItem.payload["conversation_id"].astext == str(conversation_id)
+            (
+                await session.execute(
+                    select(OutboxItem).where(
+                        OutboxItem.payload["conversation_id"].astext == str(conversation_id)
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
     assert any(item.payload["body"] == "El agente está de vuelta" for item in queued)

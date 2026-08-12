@@ -31,9 +31,7 @@ class TenantRepository:
         """The DB sede row for a tenant+slug pair (the audit table references
         `sedes.id`, while the flow carries the config slug in context)."""
         result = await self._session.execute(
-            select(Sede)
-            .join(Tenant)
-            .where(Tenant.slug == tenant_slug, Sede.slug == sede_slug)
+            select(Sede).join(Tenant).where(Tenant.slug == tenant_slug, Sede.slug == sede_slug)
         )
         return result.scalar_one_or_none()
 

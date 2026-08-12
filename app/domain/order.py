@@ -52,9 +52,7 @@ class OrderExtraction(BaseModel):
     document_number: str | None = Field(
         default=None, description="Número de documento tal como figura, sin puntos ni espacios."
     )
-    birth_date: str | None = Field(
-        default=None, description="Fecha de nacimiento tal como figura."
-    )
+    birth_date: str | None = Field(default=None, description="Fecha de nacimiento tal como figura.")
     insurer_name: str | None = Field(
         default=None,
         description="Obra social o prepaga tal como figura (nombre, sigla o ambas).",
@@ -62,12 +60,8 @@ class OrderExtraction(BaseModel):
     credential_number: str | None = Field(
         default=None, description="Número de credencial/afiliado tal como figura."
     )
-    doctor_name: str | None = Field(
-        default=None, description="Médico solicitante tal como figura."
-    )
-    order_date: str | None = Field(
-        default=None, description="Fecha de la orden tal como figura."
-    )
+    doctor_name: str | None = Field(default=None, description="Médico solicitante tal como figura.")
+    order_date: str | None = Field(default=None, description="Fecha de la orden tal como figura.")
     practices: list[ExtractedPractice] = Field(
         default_factory=list, description="Prácticas solicitadas, una por renglón de la orden."
     )

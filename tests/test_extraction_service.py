@@ -125,8 +125,9 @@ async def test_bucket_keeps_original_vision_sees_downscaled():
     """The photo stored is the original as downloaded from Meta; what reaches
     the vision model is normalized (≤1600px JPEG) — the F2.4 latency fix."""
     photo = big_png()
-    whatsapp = FakeWhatsApp(media=DownloadedMedia(content=photo, mime_type="image/png",
-                                                  file_size=len(photo)))
+    whatsapp = FakeWhatsApp(
+        media=DownloadedMedia(content=photo, mime_type="image/png", file_size=len(photo))
+    )
     storage, llm = FakeStorage(), FakeVisionLLM()
     service = make_service(whatsapp, storage, llm)
 

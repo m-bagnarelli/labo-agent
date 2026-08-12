@@ -15,12 +15,29 @@ from app.providers.knowledge import (
 # Header row copied verbatim from the client's real sheet (2026-08-08),
 # including the "aututorización" typo — the alias table must tolerate it.
 COVERAGE_VALUES = [
-    ["", "Código Mutual", "Código LabWin", "Nombre", "Sigla", "Condiciones de atención",
-     "Requiere aututorización", "Vencimiento de la orden en días", "Acepta la orden por foto"],
-    ["Cobertura", "12", "OSEC", "Obra Social de Empleados de Comercio", "OSECAC",
-     "Presentar credencial y DNI. Coseguro $500.", "SI", "30", "SI"],
-    ["Cobertura", "45", "", "Swiss Medical", "SM", "Orden con firma del médico.", "NO", "60",
-     "SI"],
+    [
+        "",
+        "Código Mutual",
+        "Código LabWin",
+        "Nombre",
+        "Sigla",
+        "Condiciones de atención",
+        "Requiere aututorización",
+        "Vencimiento de la orden en días",
+        "Acepta la orden por foto",
+    ],
+    [
+        "Cobertura",
+        "12",
+        "OSEC",
+        "Obra Social de Empleados de Comercio",
+        "OSECAC",
+        "Presentar credencial y DNI. Coseguro $500.",
+        "SI",
+        "30",
+        "SI",
+    ],
+    ["Cobertura", "45", "", "Swiss Medical", "SM", "Orden con firma del médico.", "NO", "60", "SI"],
     ["", "", "", "", "", "fila vacía que se ignora", "", "", ""],
 ]
 
@@ -187,8 +204,17 @@ def test_normalize_strips_accents_case_and_spaces():
 # than what patients type, so "PAMI" must still resolve to it.
 PAMI_LIKE_VALUES = [
     COVERAGE_VALUES[0],
-    ["", "2729", "", "PAMI UGL X - XXXVII", "PAMI UGL X - XXXVII",
-     "Cobertura completa. Orden electronica.", "NO", "150", "NO"],
+    [
+        "",
+        "2729",
+        "",
+        "PAMI UGL X - XXXVII",
+        "PAMI UGL X - XXXVII",
+        "Cobertura completa. Orden electronica.",
+        "NO",
+        "150",
+        "NO",
+    ],
 ]
 
 # Two entries sharing a prefix: a short query must stay unresolved rather than
