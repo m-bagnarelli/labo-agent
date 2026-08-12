@@ -32,6 +32,15 @@ production and `git log production..main` lists what is not shipped yet.
 `railway up` remains available as an escape hatch (see Rollback), but it is no
 longer the normal path.
 
+Caveat found while wiring staging: the trigger branch could **not** be set
+through Railway's API — `connect_service_source` with an explicit branch fails
+with `ServiceInstance not found` every time, while the same call without one
+connects the repo and leaves the branch unset. Unset means Railway follows the
+repo's default branch, which is `main`, so staging is correct by coincidence
+rather than by configuration — and changing the GitHub default branch would
+silently move what staging deploys. Production, which needs a *non-default*
+branch, therefore has to be connected from the dashboard.
+
 **2. Build and deploy configuration lives in `railway.json`.**
 Builder, `preDeployCommand` (`alembic upgrade head`), start command and
 healthcheck are versioned with the code they deploy, so a commit fully
@@ -55,7 +64,9 @@ engine and Alembic — and lets the variable be `${{Postgres.DATABASE_URL}}`.
 
 **4. CI gates deploys, and CI is ruff only.**
 A GitHub Actions workflow runs `ruff check` and `ruff format --check`; Railway's
-*Wait for CI* holds the deployment until it passes. The test suite is
+*Wait for CI* holds the deployment until it passes. **Wait for CI is not enabled
+yet** — it is a dashboard toggle with no API equivalent, so until someone flips
+it the workflow runs alongside the deploy and gates nothing. The test suite is
 deliberately excluded: it runs against the staging Postgres and recreates
 `labo_agent_test` there (ADR 0002), so running it on every push would require
 database credentials in GitHub secrets and would collide with a developer's
@@ -103,4 +114,5 @@ points its only callback URL at staging. Wiring it is part of F3 prep:
 5. Provision production's own Meta number/app and point its webhook at the
    production URL. This is a Meta process, not a deploy problem — start it early.
 6. Only then: `git branch production <tested sha>` and connect it to
-   `api-production`.
+   `api-production` **from the dashboard** — the API cannot set a non-default
+   trigger branch (see decision 1).

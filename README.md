@@ -70,7 +70,11 @@ Secrets live in Railway variables, never in the repo. `.env` is gitignored; `.en
 
 ### Deploying
 
-**Push to `main` and staging deploys itself** ([ADR 0015](docs/adr/0015-git-triggered-deploys.md)). A GitHub Actions ruff check gates it: while the workflow runs the deployment sits in `WAITING`, and a failure leaves it `SKIPPED`. Pushes that touch only documentation or tests are skipped by the watch patterns in `railway.json` (which also means an empty commit no longer triggers anything — use *Deploy latest commit* in the dashboard).
+**Push to `main` and staging deploys itself** ([ADR 0015](docs/adr/0015-git-triggered-deploys.md)). Pushes that touch only documentation or tests are skipped by the watch patterns in `railway.json` (which also means an empty commit no longer triggers anything — use *Deploy latest commit* in the dashboard).
+
+The trigger branch is not set explicitly: Railway falls back to the repo's default branch, which is `main`. Changing the default branch on GitHub would silently move what staging deploys.
+
+> **Pending:** *Wait for CI* is **not enabled yet** — it is a toggle in the service's dashboard settings and is not exposed through Railway's API. Until it is on, a push with failing lint deploys anyway; the GitHub Actions workflow runs but gates nothing. Once enabled, a deployment sits in `WAITING` while the workflow runs and turns `SKIPPED` if it fails.
 
 Production deploys from a **`production` branch**, moved deliberately, never by merging day-to-day work. It is not connected yet: production is still a shell and gets wired as part of F3 (runbook in ADR 0015). Useful meanwhile:
 
