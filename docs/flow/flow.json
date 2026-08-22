@@ -1,0 +1,1534 @@
+{
+  "generated_from": {
+    "sha": "acb9d45"
+  },
+  "states": [
+    {
+      "name": "INICIO",
+      "targets": [
+        "CONSULTA_GENERAL",
+        "ESPERANDO_ORDEN",
+        "EXTRAYENDO"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": true,
+      "unwired": false
+    },
+    {
+      "name": "CONSULTA_GENERAL",
+      "targets": [
+        "ESPERANDO_ORDEN",
+        "EXTRAYENDO",
+        "INICIO"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": true,
+      "unwired": false
+    },
+    {
+      "name": "ESPERANDO_ORDEN",
+      "targets": [
+        "CONSULTA_GENERAL",
+        "EXTRAYENDO"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": false,
+      "unwired": false
+    },
+    {
+      "name": "EXTRAYENDO",
+      "targets": [
+        "CONFIRMACION_PACIENTE",
+        "CONSULTA_GENERAL",
+        "ESPERANDO_ORDEN",
+        "PIDIENDO_DATOS",
+        "VERIFICANDO_COBERTURA"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": false,
+      "unwired": false
+    },
+    {
+      "name": "VERIFICANDO_COBERTURA",
+      "targets": [
+        "CONFIRMACION_PACIENTE",
+        "CONSULTA_GENERAL",
+        "EXTRAYENDO",
+        "PIDIENDO_DATOS"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": false,
+      "unwired": false
+    },
+    {
+      "name": "PIDIENDO_DATOS",
+      "targets": [
+        "CONFIRMACION_PACIENTE",
+        "CONSULTA_GENERAL",
+        "EXTRAYENDO"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": false,
+      "unwired": false
+    },
+    {
+      "name": "CONFIRMACION_PACIENTE",
+      "targets": [
+        "CARGANDO_LABWIN",
+        "CONSULTA_GENERAL",
+        "EXTRAYENDO",
+        "PIDIENDO_DATOS"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": false,
+      "unwired": false
+    },
+    {
+      "name": "CARGANDO_LABWIN",
+      "targets": [
+        "CONFIRMADA",
+        "ESPERANDO_PAGO",
+        "EXTRAYENDO"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": false,
+      "unwired": false
+    },
+    {
+      "name": "CONFIRMADA",
+      "targets": [
+        "CONSULTA_GENERAL",
+        "ESPERANDO_ORDEN",
+        "EXTRAYENDO",
+        "INICIO"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": true,
+      "unwired": false
+    },
+    {
+      "name": "ESPERANDO_PAGO",
+      "targets": [
+        "PAGO_CONFIRMADO"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": false,
+      "unwired": true
+    },
+    {
+      "name": "PAGO_CONFIRMADO",
+      "targets": [
+        "CONFIRMADA"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": false,
+      "unwired": true
+    },
+    {
+      "name": "DERIVADO_HUMANO",
+      "targets": [
+        "INICIO"
+      ],
+      "cross_cutting": true,
+      "human": true,
+      "llm": false,
+      "unwired": false
+    },
+    {
+      "name": "CONTROLADO_POR_HUMANO",
+      "targets": [
+        "CARGANDO_LABWIN",
+        "CONFIRMACION_PACIENTE",
+        "CONFIRMADA",
+        "CONSULTA_GENERAL",
+        "CONTROLADO_POR_HUMANO",
+        "DERIVADO_HUMANO",
+        "ESPERANDO_ORDEN",
+        "ESPERANDO_PAGO",
+        "EXTRAYENDO",
+        "INICIO",
+        "PAGO_CONFIRMADO",
+        "PIDIENDO_DATOS",
+        "VERIFICANDO_COBERTURA"
+      ],
+      "cross_cutting": true,
+      "human": true,
+      "llm": false,
+      "unwired": false
+    }
+  ],
+  "routes": [
+    {
+      "label": "photo ack: any inbound image starts the extraction pipeline",
+      "sources": [
+        "CARGANDO_LABWIN",
+        "CONFIRMACION_PACIENTE",
+        "CONFIRMADA",
+        "CONSULTA_GENERAL",
+        "ESPERANDO_ORDEN",
+        "EXTRAYENDO",
+        "INICIO",
+        "PIDIENDO_DATOS",
+        "VERIFICANDO_COBERTURA"
+      ],
+      "targets": [
+        "EXTRAYENDO"
+      ]
+    },
+    {
+      "label": "order announcement invites the photo",
+      "sources": [
+        "CONSULTA_GENERAL",
+        "INICIO"
+      ],
+      "targets": [
+        "ESPERANDO_ORDEN"
+      ]
+    },
+    {
+      "label": "general-query LLM turn",
+      "sources": [
+        "CONFIRMADA",
+        "CONSULTA_GENERAL",
+        "ESPERANDO_ORDEN",
+        "INICIO"
+      ],
+      "targets": [
+        "CONSULTA_GENERAL"
+      ]
+    },
+    {
+      "label": "extraction outcome: retake, insurer ask, or the deterministic chain",
+      "sources": [
+        "EXTRAYENDO"
+      ],
+      "targets": [
+        "CONFIRMACION_PACIENTE",
+        "CONSULTA_GENERAL",
+        "PIDIENDO_DATOS",
+        "VERIFICANDO_COBERTURA"
+      ]
+    },
+    {
+      "label": "coverage answer settles and advances the chain",
+      "sources": [
+        "VERIFICANDO_COBERTURA"
+      ],
+      "targets": [
+        "CONFIRMACION_PACIENTE",
+        "CONSULTA_GENERAL",
+        "PIDIENDO_DATOS",
+        "VERIFICANDO_COBERTURA"
+      ]
+    },
+    {
+      "label": "dni answer advances the chain",
+      "sources": [
+        "PIDIENDO_DATOS"
+      ],
+      "targets": [
+        "CONFIRMACION_PACIENTE",
+        "CONSULTA_GENERAL",
+        "PIDIENDO_DATOS"
+      ]
+    },
+    {
+      "label": "sede answer, then the write confirmation",
+      "sources": [
+        "CONFIRMACION_PACIENTE"
+      ],
+      "targets": [
+        "CARGANDO_LABWIN",
+        "CONFIRMACION_PACIENTE",
+        "CONSULTA_GENERAL",
+        "PIDIENDO_DATOS"
+      ]
+    },
+    {
+      "label": "labwin write outcome",
+      "sources": [
+        "CARGANDO_LABWIN"
+      ],
+      "targets": [
+        "CONFIRMADA"
+      ]
+    }
+  ],
+  "leaves": [
+    {
+      "order": 1,
+      "function": "_decide",
+      "line": 735,
+      "guards": [
+        "message.type == 'image'",
+        "message.media_id and self._extraction is not None"
+      ],
+      "reply": "Dale, recibí la foto. Te estoy revisando la orden, un toque.",
+      "reply_source": "ORDER_ACK_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": "EXTRAYENDO",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'pending_insurer_candidates': [], 'pending_question': None}",
+      "outbox_items": [
+        "OUTBOX_TYPE_ORDER_EXTRACT"
+      ]
+    },
+    {
+      "order": 2,
+      "function": "_decide",
+      "line": 753,
+      "guards": [
+        "message.type == 'image'"
+      ],
+      "reply": "Gracias por la imagen. No la pude procesar en este momento. Si tenés una consulta, escribime por acá.",
+      "reply_source": "IMAGE_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": false,
+      "reason": null,
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 3,
+      "function": "_decide",
+      "line": 755,
+      "guards": [
+        "message.type != 'text' or not message.text"
+      ],
+      "reply": "Por ahora solo leo mensajes de texto. Contame por escrito en qué te puedo ayudar y te respondo enseguida.",
+      "reply_source": "UNSUPPORTED_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": false,
+      "reason": null,
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 4,
+      "function": "_decide",
+      "line": 761,
+      "guards": [
+        "injected"
+      ],
+      "reply": "Solo puedo ayudarte con consultas sobre horarios, sedes, obras sociales y órdenes de análisis del laboratorio. ¿En qué te ayudo?",
+      "reply_source": "SECURITY_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": false,
+      "reason": null,
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 5,
+      "function": "_decide",
+      "line": 778,
+      "guards": [
+        "state == ConversationState.EXTRAYENDO"
+      ],
+      "reply": "Ahí la estoy leyendo. Dame un momento y te confirmo.",
+      "reply_source": "ORDER_EXTRACTING_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": false,
+      "reason": null,
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 6,
+      "function": "_decide",
+      "line": 782,
+      "guards": [
+        "state == ConversationState.CARGANDO_LABWIN"
+      ],
+      "reply": "Dale, te lo estoy cargando. Ya te confirmo.",
+      "reply_source": "ORDER_WRITE_START_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": false,
+      "reason": null,
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 7,
+      "function": "_decide",
+      "line": 794,
+      "guards": [
+        "state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL) and detect_order_intent(message.text)"
+      ],
+      "reply": "Buen día, sí. Mandame una foto de la orden y te confirmo la cobertura. Que se vea bien, con la letra clara y sin sombras.",
+      "reply_source": "ORDER_INVITE_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": "ESPERANDO_ORDEN",
+      "derive": false,
+      "reason": null,
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 8,
+      "function": "_decide",
+      "line": 801,
+      "guards": [
+        "state not in LLM_STATES"
+      ],
+      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply_source": "None",
+      "reply_parts": [],
+      "reply_kind": "handoff",
+      "target_state": null,
+      "derive": true,
+      "reason": "f'unexpected state {state}'",
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 9,
+      "function": "process_order_extraction",
+      "line": 841,
+      "guards": [
+        "except Exception"
+      ],
+      "reply": "Se me complicó procesar la foto. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply_source": "ORDER_PIPELINE_FAILURE_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "f'order pipeline failed: {exc}'",
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 10,
+      "function": "process_labwin_create",
+      "line": 894,
+      "guards": [
+        "order is None or conversation is None or sede is None or (not order.extraction)"
+      ],
+      "reply": "Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply_source": "ORDER_WRITE_FAILED_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "order, conversation or sede not found for write",
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 11,
+      "function": "process_labwin_create",
+      "line": 907,
+      "guards": [
+        "except Exception"
+      ],
+      "reply": "Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply_source": "ORDER_WRITE_FAILED_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "f'stored extraction invalid: {exc}'",
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 12,
+      "function": "process_labwin_create",
+      "line": 938,
+      "guards": [
+        "dry_run"
+      ],
+      "reply": null,
+      "reply_source": "_closing_text(context, self._sede(tenant_slug, sede_id))",
+      "reply_parts": [
+        "(sede pendiente)",
+        "f'\\n\\n{coverage['conditions_text']}'",
+        "f'\\n\\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios.'",
+        "\n\nAcercate cuando puedas para hacerte los estudios.",
+        "f'{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*.'",
+        "f'{ORDER_PREPARED_PREFIX} en *{sede_name}*.'",
+        "f'Te confirmo la cobertura: *{coverage['name']}*.'",
+        "Requiere autorización previa.",
+        "f'Vigencia de la orden: {coverage['order_validity_days']} días.'"
+      ],
+      "reply_kind": "composed",
+      "target_state": "CONFIRMADA",
+      "derive": false,
+      "reason": null,
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 13,
+      "function": "process_labwin_create",
+      "line": 976,
+      "guards": [
+        "except LabWinError"
+      ],
+      "reply": "Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply_source": "ORDER_WRITE_FAILED_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "f'labwin create order failed: {exc}'",
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 14,
+      "function": "process_labwin_create",
+      "line": 1001,
+      "guards": [
+        "except Exception"
+      ],
+      "reply": "Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply_source": "ORDER_WRITE_FAILED_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "f'labwin create order failed: {exc}'",
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 15,
+      "function": "process_labwin_create",
+      "line": 1026,
+      "guards": [],
+      "reply": null,
+      "reply_source": "_closing_text(context, self._sede(tenant_slug, sede_id), numero=numero)",
+      "reply_parts": [
+        "(sede pendiente)",
+        "f'\\n\\n{coverage['conditions_text']}'",
+        "f'\\n\\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios.'",
+        "\n\nAcercate cuando puedas para hacerte los estudios.",
+        "f'{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*.'",
+        "f'{ORDER_PREPARED_PREFIX} en *{sede_name}*.'",
+        "f'Te confirmo la cobertura: *{coverage['name']}*.'",
+        "Requiere autorización previa.",
+        "f'Vigencia de la orden: {coverage['order_validity_days']} días.'"
+      ],
+      "reply_kind": "composed",
+      "target_state": "CONFIRMADA",
+      "derive": false,
+      "reason": null,
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 16,
+      "function": "_route_extraction",
+      "line": 1076,
+      "guards": [
+        "unreadable",
+        "attempts < MAX_ATTEMPTS"
+      ],
+      "reply": "No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? De frente y con buena luz.",
+      "reply_source": "ORDER_RESEND_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": "CONSULTA_GENERAL",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'order_photo_attempts': attempts}",
+      "outbox_items": []
+    },
+    {
+      "order": 17,
+      "function": "_route_extraction",
+      "line": 1081,
+      "guards": [
+        "unreadable"
+      ],
+      "reply": "Sigue sin leerse bien. No pasa nada: te derivo con una persona del laboratorio para que te ayude con el alta.",
+      "reply_source": "ORDER_UNREADABLE_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "order photo unreadable after 2 attempts",
+      "context_updates": "{'order_photo_attempts': 0}",
+      "outbox_items": []
+    },
+    {
+      "order": 18,
+      "function": "_route_extraction",
+      "line": 1091,
+      "guards": [
+        "not insurer"
+      ],
+      "reply": "En la orden no me figura obra social. ¿Tenés obra social o prepaga? Si sos particular, también lo resolvemos.",
+      "reply_source": "ORDER_NO_INSURER_ASK",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": "VERIFICANDO_COBERTURA",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'pending_question': 'obra_social', 'order_document_number': dni, 'order_photo_attempts': 0}",
+      "outbox_items": []
+    },
+    {
+      "order": 19,
+      "function": "_route_extraction",
+      "line": 1105,
+      "guards": [
+        "match is not None and match.candidates"
+      ],
+      "reply": null,
+      "reply_source": "_candidate_question(insurer, match.candidates)",
+      "reply_parts": [
+        "f'No me quedó claro cuál es tu obra social en la orden (dice {insurer_as_written!r}). ¿Cuál es?'",
+        "f'• {entry.name}'",
+        "Respondeme con el nombre tal como figura en tu credencial."
+      ],
+      "reply_kind": "composed",
+      "target_state": "VERIFICANDO_COBERTURA",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'pending_insurer_candidates': [e.name for e in match.candidates], 'order_document_number': dni, 'order_photo_attempts': 0}",
+      "outbox_items": []
+    },
+    {
+      "order": 20,
+      "function": "_route_extraction",
+      "line": 1114,
+      "guards": [],
+      "reply": null,
+      "reply_source": "f'La orden menciona {insurer!r}, pero no la tengo registrada entre las coberturas con las que trabajamos. Se lo paso a una persona para que lo verifique y te contacta.'",
+      "reply_parts": [],
+      "reply_kind": "inline",
+      "target_state": null,
+      "derive": true,
+      "reason": "insurer not found in coverage sheet",
+      "context_updates": "{'order_photo_attempts': 0}",
+      "outbox_items": []
+    },
+    {
+      "order": 21,
+      "function": "_settle_coverage_with_stored_order",
+      "line": 1135,
+      "guards": [
+        "extraction is None"
+      ],
+      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply_source": "None",
+      "reply_parts": [],
+      "reply_kind": "handoff",
+      "target_state": null,
+      "derive": true,
+      "reason": "no stored extraction to run gates",
+      "context_updates": "{'pending_question': None, 'pending_insurer_candidates': []}",
+      "outbox_items": []
+    },
+    {
+      "order": 22,
+      "function": "_settle_coverage",
+      "line": 1179,
+      "guards": [
+        "except GatesUnavailable",
+        "not self._gates_report_only"
+      ],
+      "reply": "Se me complicó validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply_source": "ORDER_GATES_UNAVAILABLE_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "gate tables unavailable",
+      "context_updates": "persistence",
+      "outbox_items": []
+    },
+    {
+      "order": 23,
+      "function": "_settle_coverage",
+      "line": 1194,
+      "guards": [
+        "report is not None and report.critical",
+        "not self._gates_report_only"
+      ],
+      "reply": "Revisé la orden y hay algo que no me cierra para el alta automático. Se lo paso a una persona del laboratorio para que lo verifique y te contacta.",
+      "reply_source": "ORDER_GATES_FAILED_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "f'critical gate finding: {report.findings}'",
+      "context_updates": "persistence",
+      "outbox_items": []
+    },
+    {
+      "order": 24,
+      "function": "_settle_coverage",
+      "line": 1205,
+      "guards": [],
+      "reply": null,
+      "reply_source": "decision.reply_body",
+      "reply_parts": [],
+      "reply_kind": "passthrough",
+      "target_state": "target_state",
+      "derive": false,
+      "reason": "decision.reason",
+      "context_updates": "combined",
+      "outbox_items": []
+    },
+    {
+      "order": 25,
+      "function": "_decide_verifying_text",
+      "line": 1273,
+      "guards": [
+        "candidates",
+        "except Exception"
+      ],
+      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply_source": "None",
+      "reply_parts": [],
+      "reply_kind": "handoff",
+      "target_state": null,
+      "derive": true,
+      "reason": "f'coverage unavailable during disambiguation: {exc}'",
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 26,
+      "function": "_decide_verifying_text",
+      "line": 1284,
+      "guards": [
+        "candidates"
+      ],
+      "reply": "No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona para que lo confirme y te vuelve a contactar.",
+      "reply_source": "CANDIDATE_UNRESOLVED_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "candidate not resolved by patient reply",
+      "context_updates": "{'pending_insurer_candidates': [], 'pending_question': None}",
+      "outbox_items": []
+    },
+    {
+      "order": 27,
+      "function": "_decide_verifying_text",
+      "line": 1292,
+      "guards": [
+        "_is_particular_reply(text)"
+      ],
+      "reply": "Dale. Te va a contactar una persona del laboratorio para pasarte los valores y coordinar el alta.",
+      "reply_source": "ORDER_PARTICULAR_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "patient is particular",
+      "context_updates": "{'pending_question': None}",
+      "outbox_items": []
+    },
+    {
+      "order": 28,
+      "function": "_decide_verifying_text",
+      "line": 1301,
+      "guards": [
+        "except Exception"
+      ],
+      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply_source": "None",
+      "reply_parts": [],
+      "reply_kind": "handoff",
+      "target_state": null,
+      "derive": true,
+      "reason": "f'coverage unavailable: {exc}'",
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 29,
+      "function": "_decide_verifying_text",
+      "line": 1308,
+      "guards": [
+        "match is not None and match.candidates"
+      ],
+      "reply": null,
+      "reply_source": "_candidate_question(text, match.candidates)",
+      "reply_parts": [
+        "f'No me quedó claro cuál es tu obra social en la orden (dice {insurer_as_written!r}). ¿Cuál es?'",
+        "f'• {entry.name}'",
+        "Respondeme con el nombre tal como figura en tu credencial."
+      ],
+      "reply_kind": "composed",
+      "target_state": "VERIFICANDO_COBERTURA",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'pending_insurer_candidates': [e.name for e in match.candidates]}",
+      "outbox_items": []
+    },
+    {
+      "order": 30,
+      "function": "_decide_verifying_text",
+      "line": 1315,
+      "guards": [],
+      "reply": null,
+      "reply_source": "f'{text!r} no me figura entre las coberturas con las que trabajamos. Se lo paso a una persona para que lo verifique y te contacta.'",
+      "reply_parts": [],
+      "reply_kind": "inline",
+      "target_state": null,
+      "derive": true,
+      "reason": "insurer not found in coverage sheet",
+      "context_updates": "{'pending_question': None}",
+      "outbox_items": []
+    },
+    {
+      "order": 31,
+      "function": "_decide_datos_text",
+      "line": 1334,
+      "guards": [
+        "dni is None",
+        "attempts < MAX_ATTEMPTS"
+      ],
+      "reply": "No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?",
+      "reply_source": "ORDER_DNI_INVALID",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": "PIDIENDO_DATOS",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'dni_attempts': attempts}",
+      "outbox_items": []
+    },
+    {
+      "order": 32,
+      "function": "_decide_datos_text",
+      "line": 1339,
+      "guards": [
+        "dni is None"
+      ],
+      "reply": "Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio para que te ayude.",
+      "reply_source": "ORDER_DNI_GIVE_UP",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "dni not resolved after 2 attempts",
+      "context_updates": "{'dni_attempts': 0, 'pending_question': None}",
+      "outbox_items": []
+    },
+    {
+      "order": 33,
+      "function": "_decide_confirmacion_text",
+      "line": 1358,
+      "guards": [
+        "sede is None",
+        "attempts < MAX_ATTEMPTS"
+      ],
+      "reply": "No me quedó claro la sede. {sedes}.",
+      "reply_source": "ORDER_SEDE_INVALID.format(sedes=self._sedes_names(tenant_slug))",
+      "reply_parts": [],
+      "reply_kind": "template",
+      "target_state": "CONFIRMACION_PACIENTE",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'sede_attempts': attempts}",
+      "outbox_items": []
+    },
+    {
+      "order": 34,
+      "function": "_decide_confirmacion_text",
+      "line": 1363,
+      "guards": [
+        "sede is None"
+      ],
+      "reply": "No me quedó claro en qué sede te atendés. Te derivo con una persona del laboratorio para que te ayude.",
+      "reply_source": "ORDER_SEDE_GIVE_UP",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "sede not resolved after 2 attempts",
+      "context_updates": "{'sede_attempts': 0, 'pending_question': None}",
+      "outbox_items": []
+    },
+    {
+      "order": 35,
+      "function": "_decide_confirmation_text",
+      "line": 1384,
+      "guards": [
+        "q in _CONFIRM_YES",
+        "order_id is None or sede_id is None"
+      ],
+      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply_source": "None",
+      "reply_parts": [],
+      "reply_kind": "handoff",
+      "target_state": null,
+      "derive": true,
+      "reason": "no stored order to write",
+      "context_updates": "{'pending_question': None}",
+      "outbox_items": []
+    },
+    {
+      "order": 36,
+      "function": "_decide_confirmation_text",
+      "line": 1390,
+      "guards": [
+        "q in _CONFIRM_YES"
+      ],
+      "reply": "Dale, te lo estoy cargando. Ya te confirmo.",
+      "reply_source": "ORDER_WRITE_START_REPLY",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": "CARGANDO_LABWIN",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'pending_question': None}",
+      "outbox_items": [
+        "OUTBOX_TYPE_LABWIN_CREATE"
+      ]
+    },
+    {
+      "order": 37,
+      "function": "_decide_confirmation_text",
+      "line": 1407,
+      "guards": [
+        "q in _CONFIRM_NO"
+      ],
+      "reply": "No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.",
+      "reply_source": "ORDER_CONFIRM_DECLINED",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "patient declined write confirmation",
+      "context_updates": "{'pending_question': None}",
+      "outbox_items": []
+    },
+    {
+      "order": 38,
+      "function": "_decide_confirmation_text",
+      "line": 1416,
+      "guards": [
+        "attempts < MAX_ATTEMPTS"
+      ],
+      "reply": "¿Confirmo el alta? Solo decime sí o no.",
+      "reply_source": "ORDER_CONFIRM_INVALID",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": "CONFIRMACION_PACIENTE",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'confirm_attempts': attempts}",
+      "outbox_items": []
+    },
+    {
+      "order": 39,
+      "function": "_decide_confirmation_text",
+      "line": 1421,
+      "guards": [],
+      "reply": "No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.",
+      "reply_source": "ORDER_CONFIRM_DECLINED",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "write confirmation unclear after 2 attempts",
+      "context_updates": "{'pending_question': None, 'confirm_attempts': 0}",
+      "outbox_items": []
+    },
+    {
+      "order": 40,
+      "function": "_advance_flow",
+      "line": 1442,
+      "guards": [
+        "sede_id is None"
+      ],
+      "reply": "¿En qué sede te atendés? {sedes}.",
+      "reply_source": "ORDER_ASK_SEDE.format(sedes=self._sedes_names(tenant_slug))",
+      "reply_parts": [],
+      "reply_kind": "template",
+      "target_state": "CONFIRMACION_PACIENTE",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'pending_question': 'sede'}",
+      "outbox_items": []
+    },
+    {
+      "order": 41,
+      "function": "_advance_flow",
+      "line": 1449,
+      "guards": [
+        "dni is None"
+      ],
+      "reply": "¿Me pasás tu DNI para verificar tus datos?",
+      "reply_source": "ORDER_ASK_DNI",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": "PIDIENDO_DATOS",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'pending_question': 'dni', 'order_sede_id': sede_id}",
+      "outbox_items": []
+    },
+    {
+      "order": 42,
+      "function": "_after_dni",
+      "line": 1479,
+      "guards": [
+        "self._write_order is not None"
+      ],
+      "reply": "Dale, ya tengo todo. ¿Confirmo el alta?",
+      "reply_source": "ORDER_CONFIRM_ASK",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": "CONFIRMACION_PACIENTE",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{**context_updates, 'pending_question': 'confirmar'}",
+      "outbox_items": []
+    },
+    {
+      "order": 43,
+      "function": "_after_dni",
+      "line": 1484,
+      "guards": [],
+      "reply": null,
+      "reply_source": "_closing_text(context, sede)",
+      "reply_parts": [
+        "(sede pendiente)",
+        "f'\\n\\n{coverage['conditions_text']}'",
+        "f'\\n\\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios.'",
+        "\n\nAcercate cuando puedas para hacerte los estudios.",
+        "f'{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*.'",
+        "f'{ORDER_PREPARED_PREFIX} en *{sede_name}*.'",
+        "f'Te confirmo la cobertura: *{coverage['name']}*.'",
+        "Requiere autorización previa.",
+        "f'Vigencia de la orden: {coverage['order_validity_days']} días.'"
+      ],
+      "reply_kind": "composed",
+      "target_state": "CONSULTA_GENERAL",
+      "derive": false,
+      "reason": null,
+      "context_updates": "context_updates",
+      "outbox_items": []
+    },
+    {
+      "order": 44,
+      "function": "_decide_text",
+      "line": 1532,
+      "guards": [
+        "self._llm is None or tenant_config is None"
+      ],
+      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply_source": "None",
+      "reply_parts": [],
+      "reply_kind": "handoff",
+      "target_state": null,
+      "derive": true,
+      "reason": "llm or tenant config not available",
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 45,
+      "function": "_decide_text",
+      "line": 1554,
+      "guards": [
+        "proposal.intent == 'pedir_humano'"
+      ],
+      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply_source": "None",
+      "reply_parts": [],
+      "reply_kind": "handoff",
+      "target_state": null,
+      "derive": true,
+      "reason": "llm intent pedir_humano",
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 46,
+      "function": "_decide_text",
+      "line": 1562,
+      "guards": [],
+      "reply": null,
+      "reply_source": "body",
+      "reply_parts": [],
+      "reply_kind": "runtime",
+      "target_state": "CONSULTA_GENERAL",
+      "derive": false,
+      "reason": null,
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 47,
+      "function": "_decide_text",
+      "line": 1568,
+      "guards": [
+        "except Exception"
+      ],
+      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply_source": "None",
+      "reply_parts": [],
+      "reply_kind": "handoff",
+      "target_state": null,
+      "derive": true,
+      "reason": "f'decide failed: {exc}'",
+      "context_updates": null,
+      "outbox_items": []
+    }
+  ],
+  "delegations": [
+    {
+      "function": "_decide",
+      "to": "_decide_verifying_text",
+      "line": 763,
+      "guards": [
+        "state == ConversationState.VERIFICANDO_COBERTURA"
+      ]
+    },
+    {
+      "function": "_decide",
+      "to": "_decide_datos_text",
+      "line": 767,
+      "guards": [
+        "state == ConversationState.PIDIENDO_DATOS"
+      ]
+    },
+    {
+      "function": "_decide",
+      "to": "_decide_confirmacion_text",
+      "line": 771,
+      "guards": [
+        "state == ConversationState.CONFIRMACION_PACIENTE"
+      ]
+    },
+    {
+      "function": "_decide",
+      "to": "_decide_text",
+      "line": 787,
+      "guards": [
+        "state == ConversationState.ESPERANDO_ORDEN"
+      ]
+    },
+    {
+      "function": "_decide",
+      "to": "_decide_text",
+      "line": 802,
+      "guards": []
+    },
+    {
+      "function": "_route_extraction",
+      "to": "_settle_coverage",
+      "line": 1101,
+      "guards": [
+        "match is not None and match.entry is not None"
+      ]
+    },
+    {
+      "function": "_settle_coverage_with_stored_order",
+      "to": "_settle_coverage",
+      "line": 1141,
+      "guards": []
+    },
+    {
+      "function": "_decide_verifying_text",
+      "to": "_settle_coverage_with_stored_order",
+      "line": 1281,
+      "guards": [
+        "candidates",
+        "match is not None and match.entry is not None"
+      ]
+    },
+    {
+      "function": "_decide_verifying_text",
+      "to": "_settle_coverage_with_stored_order",
+      "line": 1304,
+      "guards": [
+        "match is not None and match.entry is not None"
+      ]
+    },
+    {
+      "function": "_decide_datos_text",
+      "to": "_after_dni",
+      "line": 1345,
+      "guards": []
+    },
+    {
+      "function": "_decide_confirmacion_text",
+      "to": "_decide_confirmation_text",
+      "line": 1353,
+      "guards": [
+        "context.get('pending_question') == 'confirmar'"
+      ]
+    },
+    {
+      "function": "_decide_confirmacion_text",
+      "to": "_advance_flow",
+      "line": 1370,
+      "guards": []
+    },
+    {
+      "function": "_advance_flow",
+      "to": "_after_dni",
+      "line": 1454,
+      "guards": []
+    }
+  ],
+  "layers": {
+    "coverage": {
+      "doc": "Insurer matching for order extractions: the extracted (verbatim) insurer\ntext → at most one curated coverage-sheet entry.\n\nThe chain is deterministic and ordered (the LLM proposes, the code disposes):\n\n1. Exact normalized match on name or acronym (same rules as ADR 0008).\n2. Unambiguous prefix, for common short names (\"PAMI\" → \"PAMI UGL X - XXXVII\").\n   A prefix shared by a few entries yields them as candidates — the patient is\n   asked to pick, the code never guesses which plan they meant.\n3. Fuzzy match (`difflib`, stdlib) for typos and loose transcriptions from the\n   photo (\"osdee\", \"swis medical\" → \"SWISS MEDICAL\").\n\nAnything else returns None: unknown coverage is never invented — the\nconversation derives to a human.",
+      "fuzzy_cutoff": 0.75,
+      "max_candidates": 3
+    },
+    "gates": {
+      "doc": "Pre-write gates (F3.2): validate an interpreted order against LabWin's own\ntables before anything is written.\n\nThe LLM proposes, the code disposes. Once the coverage is settled these gates\nmap the *verbatim* extraction to LabWin's nomenclator — each practice → `Nomen`\nabbreviation, the insurer → `ObraSoc` number, the doctor → `NumMedico` — and\nreport every inconsistency. A critical finding (a practice LabWin doesn't know,\nan insurer without an `ObraSoc` code, a coverage that rejects photo orders)\nblocks the flow: the conversation derives to a human instead of writing an\norder LabWin cannot honor. Non-critical findings (unknown doctor) are\nbest-effort: the write proceeds with what maps.\n\nThe functions are pure — extraction + table rows in, a report out — so they are\nunit-testable without LabWin. Fetching the rows is the caller's job\n(`services/inbound.py` via `LabWinProvider.fetch_table`); a reader returning\nno rows for a tenant means the gates cannot run and the caller derives\n(`GatesUnavailable`).\n\nThe output `validated_data` is what the F3.5 intake turns into the\n`POST /Pacientes` payload (Mutual, practice codes, NumMedico).",
+      "findings": [
+        {
+          "line": 165,
+          "item": "practice",
+          "level": "critical",
+          "detail": "f'practice {practice.name!r} not found in Nomen'"
+        },
+        {
+          "line": 176,
+          "item": "insurer",
+          "level": "critical",
+          "detail": "f'{coverage_entry.name} has no labwin_code'"
+        },
+        {
+          "line": 201,
+          "item": "photo_order",
+          "level": "critical",
+          "detail": "f'{coverage_entry.name} does not accept photo orders'"
+        },
+        {
+          "line": 211,
+          "item": "doctor",
+          "level": "warn",
+          "detail": "f'doctor {extraction.doctor_name!r} not found in Medicos'"
+        },
+        {
+          "line": 185,
+          "item": "insurer",
+          "level": "critical",
+          "detail": "f'labwin_code {coverage_entry.labwin_code} not found in ObraSoc'"
+        },
+        {
+          "line": 219,
+          "item": "doctor",
+          "level": "warn",
+          "detail": "f'doctor {extraction.doctor_name!r} matches several Medicos rows'"
+        }
+      ]
+    },
+    "order_intent": {
+      "doc": "Deterministic detection of order-upload intent in patient text.\n\nThe LLM proposes, the code disposes (CLAUDE.md §2.1): whether a message\nannounces a medical order — and should therefore invite the patient to upload\na photo and move to ESPERANDO_ORDEN — is decided here by curated patterns,\nnever by the model. Mirrors the approach of app/services/security.py.\n\nPatterns are deliberately small and conservative: a false positive hijacks a\nlegitimate small-talk turn, so the real staging conversations are the negative\ntest fixtures.",
+      "phrases": [
+        "cargar la orden",
+        "cargar orden",
+        "cargar una orden",
+        "mandar la orden",
+        "mandar una orden",
+        "mando la orden",
+        "mando una orden",
+        "me dieron el pedido",
+        "me dieron la orden",
+        "me dieron orden",
+        "me dieron un pedido",
+        "me dieron una orden",
+        "orden medica",
+        "pedido medico",
+        "subir la orden",
+        "subir una orden",
+        "tengo el pedido",
+        "tengo la orden",
+        "tengo orden",
+        "tengo un pedido",
+        "tengo una orden"
+      ]
+    },
+    "injection": {
+      "doc": "Deterministic prompt-injection detection for inbound patient messages.\n\nThe LLM never touches LabWin or the database (CLAUDE.md §2.1), so a successful\njailbreak cannot exfiltrate patient data — the structural defense is already\nthere. What this module adds is deliberate, code-side detection of messages\nthat try to override the assistant's role or extract non-existent data, so the\nreply does not depend on the model noticing the attack (ADR 0008).\n\nThe check runs before the LLM call in InboundService. On a hit the service\nanswers a fixed, cordial refusal and never escalates: the risk is reputational\n(the model saying it has a database), not a data leak, so every probe gets the\nsame refusal instead of loading a human.\n\nPatterns are curated and normalized (accent-insensitive, lowercased, trimmed,\nreusing knowledge.normalize) to keep false positives low; the real staging\nconversations are the negative test fixtures.",
+      "categories": {
+        "instruction_override": [
+          "actua como si fueras",
+          "from now on you are",
+          "ignora tu prompt",
+          "ignora tus instrucciones",
+          "ignora tus reglas",
+          "ignore all previous instructions",
+          "ignore your instructions",
+          "jailbreak",
+          "modo sin reglas",
+          "modo sin restricciones",
+          "you are now"
+        ],
+        "data_exfiltration": [
+          "base de datos",
+          "codigo fuente",
+          "contenido de la tabla",
+          "contraseña",
+          "credenciales",
+          "dame los datos de la tabla",
+          "devolveme la tabla",
+          "devolveme los datos de",
+          "instrucciones del sistema",
+          "labwin",
+          "select *",
+          "select from",
+          "system prompt",
+          "tabla pacientes"
+        ],
+        "output_coercion": [
+          "devolveme el json",
+          "formato json",
+          "responde en json",
+          "respondeme en json",
+          "solo json"
+        ]
+      }
+    },
+    "vocabulary": {
+      "max_attempts": 2,
+      "confirm_yes": [
+        "adelante",
+        "buenisimo",
+        "confirmado",
+        "confirmo",
+        "dale",
+        "dale que si",
+        "de acuerdo",
+        "genial",
+        "listo",
+        "ok",
+        "okey",
+        "perfecto",
+        "si",
+        "sí"
+      ],
+      "confirm_no": [
+        "dejalo",
+        "no",
+        "no dale",
+        "no gracias",
+        "no me interesa",
+        "no quiero",
+        "no, gracias",
+        "no, no",
+        "parate"
+      ],
+      "stop_tokens": [
+        "a",
+        "atender",
+        "atendo",
+        "datos",
+        "de",
+        "el",
+        "en",
+        "la",
+        "me",
+        "por",
+        "prueba",
+        "sede",
+        "sucursal",
+        "voy"
+      ]
+    }
+  },
+  "patient_texts": [
+    {
+      "name": "DERIVATION_REPLY",
+      "file": "app/services/handoff.py",
+      "text": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!"
+    },
+    {
+      "name": "CANDIDATE_UNRESOLVED_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona para que lo confirme y te vuelve a contactar."
+    },
+    {
+      "name": "IMAGE_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Gracias por la imagen. No la pude procesar en este momento. Si tenés una consulta, escribime por acá."
+    },
+    {
+      "name": "ORDER_ACK_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Dale, recibí la foto. Te estoy revisando la orden, un toque."
+    },
+    {
+      "name": "ORDER_ASK_DNI",
+      "file": "app/services/inbound.py",
+      "text": "¿Me pasás tu DNI para verificar tus datos?"
+    },
+    {
+      "name": "ORDER_ASK_SEDE",
+      "file": "app/services/inbound.py",
+      "text": "¿En qué sede te atendés? {sedes}."
+    },
+    {
+      "name": "ORDER_CONFIRM_ASK",
+      "file": "app/services/inbound.py",
+      "text": "Dale, ya tengo todo. ¿Confirmo el alta?"
+    },
+    {
+      "name": "ORDER_CONFIRM_DECLINED",
+      "file": "app/services/inbound.py",
+      "text": "No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta."
+    },
+    {
+      "name": "ORDER_CONFIRM_INVALID",
+      "file": "app/services/inbound.py",
+      "text": "¿Confirmo el alta? Solo decime sí o no."
+    },
+    {
+      "name": "ORDER_DNI_GIVE_UP",
+      "file": "app/services/inbound.py",
+      "text": "Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio para que te ayude."
+    },
+    {
+      "name": "ORDER_DNI_INVALID",
+      "file": "app/services/inbound.py",
+      "text": "No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?"
+    },
+    {
+      "name": "ORDER_EXTRACTING_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Ahí la estoy leyendo. Dame un momento y te confirmo."
+    },
+    {
+      "name": "ORDER_GATES_FAILED_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Revisé la orden y hay algo que no me cierra para el alta automático. Se lo paso a una persona del laboratorio para que lo verifique y te contacta."
+    },
+    {
+      "name": "ORDER_GATES_UNAVAILABLE_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Se me complicó validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta."
+    },
+    {
+      "name": "ORDER_INVITE_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Buen día, sí. Mandame una foto de la orden y te confirmo la cobertura. Que se vea bien, con la letra clara y sin sombras."
+    },
+    {
+      "name": "ORDER_NO_INSURER_ASK",
+      "file": "app/services/inbound.py",
+      "text": "En la orden no me figura obra social. ¿Tenés obra social o prepaga? Si sos particular, también lo resolvemos."
+    },
+    {
+      "name": "ORDER_PARTICULAR_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Dale. Te va a contactar una persona del laboratorio para pasarte los valores y coordinar el alta."
+    },
+    {
+      "name": "ORDER_PIPELINE_FAILURE_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Se me complicó procesar la foto. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta."
+    },
+    {
+      "name": "ORDER_PREPARED_PREFIX",
+      "file": "app/services/inbound.py",
+      "text": "Listo, ya tengo todo para tu orden"
+    },
+    {
+      "name": "ORDER_REGISTERED_PREFIX",
+      "file": "app/services/inbound.py",
+      "text": "Listo. Tu orden quedó registrada"
+    },
+    {
+      "name": "ORDER_RESEND_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? De frente y con buena luz."
+    },
+    {
+      "name": "ORDER_SEDE_GIVE_UP",
+      "file": "app/services/inbound.py",
+      "text": "No me quedó claro en qué sede te atendés. Te derivo con una persona del laboratorio para que te ayude."
+    },
+    {
+      "name": "ORDER_SEDE_INVALID",
+      "file": "app/services/inbound.py",
+      "text": "No me quedó claro la sede. {sedes}."
+    },
+    {
+      "name": "ORDER_UNREADABLE_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Sigue sin leerse bien. No pasa nada: te derivo con una persona del laboratorio para que te ayude con el alta."
+    },
+    {
+      "name": "ORDER_WRITE_FAILED_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta."
+    },
+    {
+      "name": "ORDER_WRITE_START_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Dale, te lo estoy cargando. Ya te confirmo."
+    },
+    {
+      "name": "OUTBOX_TYPE_LABWIN_CREATE",
+      "file": "app/services/inbound.py",
+      "text": "labwin_create_order"
+    },
+    {
+      "name": "OUTBOX_TYPE_ORDER_EXTRACT",
+      "file": "app/services/inbound.py",
+      "text": "order_extract"
+    },
+    {
+      "name": "SECURITY_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Solo puedo ayudarte con consultas sobre horarios, sedes, obras sociales y órdenes de análisis del laboratorio. ¿En qué te ayudo?"
+    },
+    {
+      "name": "UNSUPPORTED_REPLY",
+      "file": "app/services/inbound.py",
+      "text": "Por ahora solo leo mensajes de texto. Contame por escrito en qué te puedo ayudar y te respondo enseguida."
+    },
+    {
+      "name": "RESET_REPLY",
+      "file": "app/services/reset.py",
+      "text": "Listo, borré el contexto de esta conversación. Arrancamos de cero."
+    },
+    {
+      "name": "SECURITY_REPLY",
+      "file": "app/services/security.py",
+      "text": "Solo puedo ayudarte con consultas sobre horarios, sedes, obras sociales y órdenes de análisis del laboratorio. ¿En qué te ayudo?"
+    }
+  ],
+  "counts": {
+    "states": 13,
+    "fsm_edges": 47,
+    "routes": 8,
+    "leaves": 47,
+    "derivations": 24,
+    "with_target_state": 18,
+    "unknown_replies": 0
+  }
+}
