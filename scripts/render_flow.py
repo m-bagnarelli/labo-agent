@@ -56,16 +56,21 @@ ENTRY_POINTS = (
     },
 )
 
-# The order in which the flow actually asks things, which is not the order the
-# state names suggest. Each step is (question, state, pending_question).
+# The order in which the flow actually asks things. Each step is
+# (question, state). One step, one state, one question — which is the point of
+# the drawing: before the split two of these shared CONFIRMACION_PACIENTE and
+# only context["pending_question"] told them apart.
+#
+# The remaining surprise is the order itself: sede is asked before the DNI, so
+# ELIGIENDO_SEDE precedes PIDIENDO_DATOS.
 JOURNEY = (
-    ("Llega la foto", "EXTRAYENDO", None),
-    ("¿Cuál es tu obra social?", "VERIFICANDO_COBERTURA", "obra_social"),
-    ("¿En qué sede te atendés?", "CONFIRMACION_PACIENTE", "sede"),
-    ("¿Me pasás tu DNI?", "PIDIENDO_DATOS", "dni"),
-    ("¿Confirmo el alta?", "CONFIRMACION_PACIENTE", "confirmar"),
-    ("Se escribe en LabWin", "CARGANDO_LABWIN", None),
-    ("Orden registrada", "CONFIRMADA", None),
+    ("Llega la foto", "EXTRAYENDO"),
+    ("¿Cuál es tu obra social?", "VERIFICANDO_COBERTURA"),
+    ("¿En qué sede te atendés?", "ELIGIENDO_SEDE"),
+    ("¿Me pasás tu DNI?", "PIDIENDO_DATOS"),
+    ("¿Confirmo el alta?", "CONFIRMANDO_ALTA"),
+    ("Se escribe en LabWin", "CARGANDO_LABWIN"),
+    ("Orden registrada", "CONFIRMADA"),
 )
 
 REPLY_KINDS = {
@@ -114,7 +119,9 @@ def _leaf(leaf: dict, index: int) -> str:
         parts = "".join(f"<li>{e(p)}</li>" for p in leaf["reply_parts"])
         reply += f'<ul class="fragments">{parts}</ul>'
 
-    meta = [f'<span class="k">a dónde va</span> {_state_chip(leaf["target_state"], derive=leaf["derive"])}']
+    meta = [
+        f'<span class="k">a dónde va</span> {_state_chip(leaf["target_state"], derive=leaf["derive"])}'
+    ]
     if leaf["reason"]:
         meta.append(f'<span class="k">motivo</span> <code>{e(leaf["reason"])}</code>')
     if leaf["context_updates"]:
@@ -177,47 +184,42 @@ def _reachable(root: str, delegations: list[dict], have: set[str]) -> list[str]:
 
 
 def _journey_svg() -> str:
-    box_w, gap, box_h, top = 150, 30, 78, 104
-    shared = [i for i, (_, state, _) in enumerate(JOURNEY) if state == "CONFIRMACION_PACIENTE"]
+    box_w, gap, box_h, top = 150, 30, 70, 100
+    order = {"ELIGIENDO_SEDE": 0, "PIDIENDO_DATOS": 1}
 
     boxes, arrows = [], []
-    for i, (question, state, pending) in enumerate(JOURNEY):
+    for i, (question, state) in enumerate(JOURNEY):
         x = 15 + i * (box_w + gap)
-        emphasis = ' class="hl"' if i in shared else ""
+        emphasis = ' class="hl"' if state in order else ""
         boxes.append(
-            f'<g{emphasis}>'
+            f"<g{emphasis}>"
             f'<rect x="{x}" y="{top}" width="{box_w}" height="{box_h}" rx="3"/>'
-            f'<text class="q" x="{x + box_w / 2}" y="{top + 30}">{e(question)}</text>'
-            f'<text class="st" x="{x + box_w / 2}" y="{top + 51}">{e(state)}</text>'
-            + (
-                f'<text class="pq" x="{x + box_w / 2}" y="{top + 68}">'
-                f"pending_question={e(pending)}</text>"
-                if pending
-                else ""
-            )
-            + "</g>"
+            f'<text class="q" x="{x + box_w / 2}" y="{top + 28}">{e(question)}</text>'
+            f'<text class="st" x="{x + box_w / 2}" y="{top + 50}">{e(state)}</text>'
+            "</g>"
         )
         if i:
-            prev = x - gap
             arrows.append(
-                f'<line x1="{prev + 4}" y1="{top + box_h / 2}" x2="{x - 6}" '
+                f'<line x1="{x - gap + 4}" y1="{top + box_h / 2}" x2="{x - 6}" '
                 f'y2="{top + box_h / 2}" marker-end="url(#tip)"/>'
             )
 
-    a = 15 + shared[0] * (box_w + gap) + box_w / 2
-    b = 15 + shared[1] * (box_w + gap) + box_w / 2
-    bracket = (
-        f'<path class="tie" d="M{a} {top + box_h + 6} V{top + box_h + 30} H{b} '
+    positions = [
+        15 + i * (box_w + gap) + box_w / 2 for i, (_, state) in enumerate(JOURNEY) if state in order
+    ]
+    a, b = positions[0], positions[1]
+    tie = (
+        f'<path class="tie" d="M{a} {top + box_h + 6} V{top + box_h + 26} H{b} '
         f'V{top + box_h + 6}"/>'
-        f'<text class="tie-label" x="{(a + b) / 2}" y="{top + box_h + 50}">'
-        "un mismo estado responde dos preguntas distintas</text>"
+        f'<text class="tie-label" x="{(a + b) / 2}" y="{top + box_h + 46}">'
+        "la sede se pregunta antes que el DNI, al revés de lo que sugieren los nombres</text>"
     )
 
     return f"""<figure class="fig">
-<svg viewBox="0 0 1260 250" role="img" preserveAspectRatio="xMidYMid meet"
-     aria-label="El recorrido de una orden: siete pasos, donde el tercero y el quinto
-     ocurren en el mismo estado CONFIRMACION_PACIENTE y solo los distingue
-     pending_question.">
+<svg viewBox="0 0 1260 240" role="img" preserveAspectRatio="xMidYMid meet"
+     aria-label="El recorrido de una orden: siete pasos, cada uno en su propio estado.
+     La sede se pregunta en el tercer paso y el DNI en el cuarto, aunque el estado
+     PIDIENDO_DATOS suene previo a ELIGIENDO_SEDE.">
   <defs>
     <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6"
             markerHeight="6" orient="auto-start-reverse">
@@ -225,15 +227,15 @@ def _journey_svg() -> str:
     </marker>
   </defs>
   <text class="cap" x="15" y="30">Orden real de las preguntas</text>
-  <text class="cap2" x="15" y="52">Los nombres de los estados sugieren otra secuencia.</text>
+  <text class="cap2" x="15" y="52">Un paso, un estado, una pregunta.</text>
   {"".join(boxes)}
   {"".join(arrows)}
-  {bracket}
+  {tie}
 </svg>
-<figcaption>El paciente contesta sede <em>antes</em> que DNI, aunque
-<code>PIDIENDO_DATOS</code> suene previo a <code>CONFIRMACION_PACIENTE</code>. Y ese
-último estado atiende dos preguntas — la sede y la confirmación del alta — que solo se
-distinguen por <code>context["pending_question"]</code>.</figcaption>
+<figcaption>Cada paso vive en su propio estado, así que el flujo se lee de la FSM sin
+mirar el <code>context</code>. Lo que queda por saber de memoria es el orden: se pregunta
+la sede <em>antes</em> que el DNI, aunque <code>PIDIENDO_DATOS</code> suene previo a
+<code>ELIGIENDO_SEDE</code>.</figcaption>
 </figure>"""
 
 
@@ -287,7 +289,7 @@ def _states_section(doc: dict) -> str:
         rows.append(
             f'<tr><th scope="row"><code>{e(state["name"])}</code>'
             f'<div class="tags">{"".join(tags)}</div></th>'
-            f'<td>{targets or "—"}</td></tr>'
+            f"<td>{targets or '—'}</td></tr>"
         )
     return f"""<section id="estados">
   <h2>Estados y transiciones</h2>
@@ -337,9 +339,9 @@ def _layers(doc: dict) -> str:
     vocabulary = layers["vocabulary"]
 
     findings = "".join(
-        f'<tr><td><code>{e(f.get("item"))}</code></td>'
+        f"<tr><td><code>{e(f.get('item'))}</code></td>"
         f'<td><span class="tag tag-{e(f.get("level"))}">{e(f.get("level"))}</span></td>'
-        f'<td><code>{e(f.get("detail"))}</code></td>'
+        f"<td><code>{e(f.get('detail'))}</code></td>"
         f'<td class="num"><code>gates.py:{f["line"]}</code></td></tr>'
         for f in gates["findings"]
     )
@@ -409,8 +411,8 @@ def _layers(doc: dict) -> str:
 
 def _derivations(doc: dict) -> str:
     rows = "".join(
-        f'<tr><td><code>{e(leaf["reason"])}</code></td>'
-        f'<td><code>{e(leaf["function"])}</code></td>'
+        f"<tr><td><code>{e(leaf['reason'])}</code></td>"
+        f"<td><code>{e(leaf['function'])}</code></td>"
         f'<td class="num"><code>inbound.py:{leaf["line"]}</code></td></tr>'
         for leaf in doc["leaves"]
         if leaf["derive"]

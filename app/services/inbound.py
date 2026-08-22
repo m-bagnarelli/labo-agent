@@ -131,8 +131,11 @@ ROUTER_ROUTES: tuple[tuple[str, frozenset, frozenset], ...] = (
             {
                 ConversationState.CONSULTA_GENERAL,
                 ConversationState.VERIFICANDO_COBERTURA,
-                ConversationState.CONFIRMACION_PACIENTE,
+                ConversationState.ELIGIENDO_SEDE,
                 ConversationState.PIDIENDO_DATOS,
+                # Returning patient: sede and DNI still in context, so the chain
+                # skips both and asks the confirmation straight away.
+                ConversationState.CONFIRMANDO_ALTA,
             }
         ),
     ),
@@ -142,8 +145,9 @@ ROUTER_ROUTES: tuple[tuple[str, frozenset, frozenset], ...] = (
         frozenset(
             {
                 ConversationState.VERIFICANDO_COBERTURA,
-                ConversationState.CONFIRMACION_PACIENTE,
+                ConversationState.ELIGIENDO_SEDE,
                 ConversationState.PIDIENDO_DATOS,
+                ConversationState.CONFIRMANDO_ALTA,
                 ConversationState.CONSULTA_GENERAL,
             }
         ),
@@ -154,18 +158,29 @@ ROUTER_ROUTES: tuple[tuple[str, frozenset, frozenset], ...] = (
         frozenset(
             {
                 ConversationState.PIDIENDO_DATOS,
-                ConversationState.CONFIRMACION_PACIENTE,
+                ConversationState.CONFIRMANDO_ALTA,
                 ConversationState.CONSULTA_GENERAL,
             }
         ),
     ),
     (
-        "sede answer, then the write confirmation",
-        frozenset({ConversationState.CONFIRMACION_PACIENTE}),
+        "sede answer advances the chain",
+        frozenset({ConversationState.ELIGIENDO_SEDE}),
         frozenset(
             {
-                ConversationState.CONFIRMACION_PACIENTE,
+                ConversationState.ELIGIENDO_SEDE,
                 ConversationState.PIDIENDO_DATOS,
+                ConversationState.CONFIRMANDO_ALTA,
+                ConversationState.CONSULTA_GENERAL,
+            }
+        ),
+    ),
+    (
+        "write confirmation: yes charges the write, unclear re-asks",
+        frozenset({ConversationState.CONFIRMANDO_ALTA}),
+        frozenset(
+            {
+                ConversationState.CONFIRMANDO_ALTA,
                 ConversationState.CARGANDO_LABWIN,
                 ConversationState.CONSULTA_GENERAL,
             }
@@ -767,8 +782,10 @@ class InboundService:
             return await self._decide_datos_text(
                 message.text, context, tenant_slug, conversation_id
             )
-        if state == ConversationState.CONFIRMACION_PACIENTE:
-            return await self._decide_confirmacion_text(
+        if state == ConversationState.ELIGIENDO_SEDE:
+            return await self._decide_sede_text(message.text, context, tenant_slug, conversation_id)
+        if state == ConversationState.CONFIRMANDO_ALTA:
+            return await self._decide_confirmation_text(
                 message.text, context, tenant_slug, conversation_id
             )
         if state == ConversationState.EXTRAYENDO:
@@ -1344,20 +1361,21 @@ class InboundService:
             )
         return await self._after_dni(tenant_slug, context, sede_id, dni, conversation_id)
 
-    async def _decide_confirmacion_text(
+    async def _decide_sede_text(
         self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
     ) -> _Decision:
-        """Text while CONFIRMACION_PACIENTE: the sede answer, or the yes/no of
-        the F3.3 write confirmation (discriminated by `pending_question`)."""
-        if context.get("pending_question") == "confirmar":
-            return await self._decide_confirmation_text(text, context, tenant_slug, conversation_id)
+        """Text while ELIGIENDO_SEDE: which branch the patient attends.
+
+        Until the split this shared a state with the write confirmation and the
+        two were told apart by `pending_question`; the state says it now.
+        """
         sede = _match_sede(text, self._tenant_sedes(tenant_slug))
         if sede is None:
             attempts = int(context.get("sede_attempts", 0)) + 1
             if attempts < MAX_ATTEMPTS:
                 return _Decision(
                     reply_body=ORDER_SEDE_INVALID.format(sedes=self._sedes_names(tenant_slug)),
-                    target_state=ConversationState.CONFIRMACION_PACIENTE,
+                    target_state=ConversationState.ELIGIENDO_SEDE,
                     context_updates={"sede_attempts": attempts},
                 )
             return _Decision(
@@ -1415,7 +1433,7 @@ class InboundService:
         if attempts < MAX_ATTEMPTS:
             return _Decision(
                 reply_body=ORDER_CONFIRM_INVALID,
-                target_state=ConversationState.CONFIRMACION_PACIENTE,
+                target_state=ConversationState.CONFIRMANDO_ALTA,
                 context_updates={"confirm_attempts": attempts},
             )
         return _Decision(
@@ -1441,7 +1459,7 @@ class InboundService:
         if sede_id is None:
             return _Decision(
                 reply_body=ORDER_ASK_SEDE.format(sedes=self._sedes_names(tenant_slug)),
-                target_state=ConversationState.CONFIRMACION_PACIENTE,
+                target_state=ConversationState.ELIGIENDO_SEDE,
                 context_updates={"pending_question": "sede"},
             )
         dni = context.get("order_document_number")
@@ -1478,7 +1496,7 @@ class InboundService:
             # F3.3: everything gathered — confirm the write before charging it.
             return _Decision(
                 reply_body=ORDER_CONFIRM_ASK,
-                target_state=ConversationState.CONFIRMACION_PACIENTE,
+                target_state=ConversationState.CONFIRMANDO_ALTA,
                 context_updates={**context_updates, "pending_question": "confirmar"},
             )
         return _Decision(

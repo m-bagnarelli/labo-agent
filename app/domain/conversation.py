@@ -15,7 +15,18 @@ class ConversationState(StrEnum):
     EXTRAYENDO = "EXTRAYENDO"
     VERIFICANDO_COBERTURA = "VERIFICANDO_COBERTURA"
     PIDIENDO_DATOS = "PIDIENDO_DATOS"
-    CONFIRMACION_PACIENTE = "CONFIRMACION_PACIENTE"
+    # Two questions that used to share one state, told apart only by
+    # context["pending_question"]. Splitting them is what lets the flow be read
+    # off the state alone. Note the order the flow really asks in: sede comes
+    # before the DNI, so ELIGIENDO_SEDE precedes PIDIENDO_DATOS despite the
+    # names suggesting otherwise.
+    #
+    # Since the split, `pending_question` has no readers left — the state
+    # answers what it used to. It is still written (and the split migration's
+    # downgrade reads it), so treat it as a debugging breadcrumb, never as the
+    # thing that decides a branch.
+    ELIGIENDO_SEDE = "ELIGIENDO_SEDE"
+    CONFIRMANDO_ALTA = "CONFIRMANDO_ALTA"
     CARGANDO_LABWIN = "CARGANDO_LABWIN"
     CONFIRMADA = "CONFIRMADA"
     # Reserved for F4 (payments) — defined so adding payments never touches this FSM.
@@ -61,8 +72,14 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
             # named an insurer that matched) and the deterministic chain asks the
             # next missing thing straight away — sede, or the DNI the photo did
             # not carry. Both are applied while the conversation is still here.
-            ConversationState.CONFIRMACION_PACIENTE,
+            ConversationState.ELIGIENDO_SEDE,
             ConversationState.PIDIENDO_DATOS,
+            # The returning patient: nothing clears order_sede_id and
+            # order_document_number when an order closes (roadmap T9), so a
+            # second photo can find both already in context, skip sede and DNI,
+            # and land straight on the confirmation. Without this edge that
+            # patient would derive.
+            ConversationState.CONFIRMANDO_ALTA,
             ConversationState.ESPERANDO_ORDEN,
             # Unreadable / not-an-order: the patient is asked for a retake and the
             # conversation returns to general mode (the retry arrives as a new photo).
@@ -72,7 +89,9 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
     ConversationState.VERIFICANDO_COBERTURA: frozenset(
         {
             ConversationState.PIDIENDO_DATOS,
-            ConversationState.CONFIRMACION_PACIENTE,
+            ConversationState.ELIGIENDO_SEDE,
+            # Same returning-patient chain as above, entered from the text path.
+            ConversationState.CONFIRMANDO_ALTA,
             # A new photo during disambiguation restarts the extraction, and an
             # unreadable retake sends the conversation back to general mode.
             ConversationState.EXTRAYENDO,
@@ -81,18 +100,27 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
     ),
     ConversationState.PIDIENDO_DATOS: frozenset(
         {
-            ConversationState.CONFIRMACION_PACIENTE,
+            ConversationState.CONFIRMANDO_ALTA,
             # A new photo always restarts the flow, whatever we were asking.
             ConversationState.EXTRAYENDO,
             # F2 read-only closing: order prepared, back to general chat.
             ConversationState.CONSULTA_GENERAL,
         }
     ),
-    ConversationState.CONFIRMACION_PACIENTE: frozenset(
-        # Patient may reject the summary and go back to fixing data.
+    ConversationState.ELIGIENDO_SEDE: frozenset(
+        {
+            # The sede answer resolves and the chain asks the next missing
+            # thing: the DNI, or the confirmation when the DNI is already known.
+            ConversationState.PIDIENDO_DATOS,
+            ConversationState.CONFIRMANDO_ALTA,
+            ConversationState.EXTRAYENDO,
+            # F2 read-only closing: order prepared, back to general chat.
+            ConversationState.CONSULTA_GENERAL,
+        }
+    ),
+    ConversationState.CONFIRMANDO_ALTA: frozenset(
         {
             ConversationState.CARGANDO_LABWIN,
-            ConversationState.PIDIENDO_DATOS,
             ConversationState.EXTRAYENDO,
             # F2 read-only closing: order prepared, back to general chat.
             ConversationState.CONSULTA_GENERAL,
