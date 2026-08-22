@@ -1,7 +1,7 @@
 <title>Árbol de decisiones del agente</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500&display=swap">
 <style>
 :root{
   --ground:#eef2f1; --surface:#fbfdfc; --sunk:#e4eae8;
@@ -9,7 +9,7 @@
   --line:#cfdad8; --line-soft:#dfe7e5;
   --accent:#0a6159; --accent-soft:#d7e8e5;
   --derive:#9d4420; --derive-soft:#f4e2d8;
-  --warn:#8a6414;
+  --warn:#8a6414; --warn-soft:#f6ecd4;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
@@ -18,7 +18,7 @@
     --line:#27383a; --line-soft:#1e2c2e;
     --accent:#4fb3a5; --accent-soft:#12302d;
     --derive:#e08c60; --derive-soft:#341f14;
-    --warn:#d3ab5a;
+    --warn:#d3ab5a; --warn-soft:#2b2413;
   }
 }
 :root[data-theme="dark"]{
@@ -27,175 +27,109 @@
   --line:#27383a; --line-soft:#1e2c2e;
   --accent:#4fb3a5; --accent-soft:#12302d;
   --derive:#e08c60; --derive-soft:#341f14;
-  --warn:#d3ab5a;
+  --warn:#d3ab5a; --warn-soft:#2b2413;
 }
 
 *{box-sizing:border-box}
-body{
-  margin:0; background:var(--ground); color:var(--ink);
-  font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif;
-  font-size:16px; line-height:1.6;
-}
-code,.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
-h1,h2,h3{font-family:"IBM Plex Sans Condensed","IBM Plex Sans",sans-serif;
-  font-weight:600; text-wrap:balance; line-height:1.2; margin:0}
-a{color:var(--accent)}
+body{margin:0; background:var(--ground); color:var(--ink);
+  font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif; font-size:16px; line-height:1.55}
+code{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace; font-size:.88em}
+h1,h2{font-family:"IBM Plex Sans Condensed","IBM Plex Sans",sans-serif; font-weight:600;
+  text-wrap:balance; line-height:1.2; margin:0}
 :focus-visible{outline:2px solid var(--accent); outline-offset:2px}
 
-.wrapper{max-width:1180px; margin:0 auto; padding:0 24px 96px}
-header.top{padding:56px 0 32px; border-bottom:1px solid var(--line)}
-header.top h1{font-size:clamp(28px,4vw,42px); letter-spacing:-.01em}
-header.top .sub{color:var(--muted); max-width:66ch; margin:12px 0 0}
-header.top .stamp{margin:20px 0 0; font-size:13px; color:var(--muted)}
+.wrapper{max-width:960px; margin:0 auto; padding:0 22px 90px}
+header.top{padding:52px 0 28px}
+header.top h1{font-size:clamp(27px,4vw,40px); letter-spacing:-.01em}
+header.top .sub{color:var(--ink-soft); max-width:62ch; margin:12px 0 0}
+header.top .stamp{margin:18px 0 0; font-size:13px; color:var(--muted)}
 
-nav.toc{position:sticky; top:0; z-index:5; background:var(--ground);
-  border-bottom:1px solid var(--line); padding:10px 0; margin-bottom:8px}
-nav.toc ul{display:flex; flex-wrap:wrap; gap:6px 18px; list-style:none; margin:0; padding:0}
-nav.toc a{font-size:13px; text-decoration:none; color:var(--ink-soft);
-  text-transform:uppercase; letter-spacing:.06em}
-nav.toc a:hover{color:var(--accent)}
-
-section[id]{padding-top:44px; scroll-margin-top:60px}
-section[id] > h2{font-size:26px; padding-bottom:10px; border-bottom:2px solid var(--ink);
-  margin-bottom:18px}
-section p{max-width:70ch}
-.aside{color:var(--muted); font-size:14.5px}
-.trigger{margin:0 0 4px}
-.trigger code{background:var(--sunk); padding:3px 8px; border-radius:3px; font-size:13.5px}
-
-.headline{display:flex; gap:24px; align-items:baseline; flex-wrap:wrap;
+.headline{display:flex; gap:20px; align-items:baseline; flex-wrap:wrap;
   background:var(--derive-soft); border-left:3px solid var(--derive);
-  padding:20px 24px; margin-bottom:24px}
-.headline .big{font-family:"IBM Plex Sans Condensed",sans-serif; font-size:44px;
-  font-weight:600; color:var(--derive); margin:0; white-space:nowrap;
-  font-variant-numeric:tabular-nums}
-.headline p{margin:0}
+  padding:16px 20px; margin:26px 0 0}
+.headline .big{font-family:"IBM Plex Sans Condensed",sans-serif; font-size:38px; font-weight:600;
+  color:var(--derive); margin:0; white-space:nowrap; font-variant-numeric:tabular-nums}
+.headline p{margin:0; max-width:56ch}
 
-.tiles{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:1px;
-  background:var(--line); border:1px solid var(--line)}
-.tile{background:var(--surface); padding:16px 18px; display:flex; flex-direction:column; gap:2px}
-.tile .n{font-family:"IBM Plex Sans Condensed",sans-serif; font-size:30px; font-weight:600;
-  font-variant-numeric:tabular-nums; line-height:1.1}
-.tile .l{font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-soft)}
-.tile .d{font-size:13px; color:var(--muted); line-height:1.4}
-.warn{color:var(--warn); font-weight:500}
-
-.fig{margin:28px 0; padding:0}
+.fig{margin:30px 0 6px; padding:0}
 .fig svg{width:100%; height:auto; color:var(--ink); display:block}
 .fig rect{fill:var(--surface); stroke:var(--line); stroke-width:1.5}
 .fig .hl rect{fill:var(--accent-soft); stroke:var(--accent); stroke-width:2}
 .fig line{stroke:currentColor; stroke-width:1.5}
 .fig text{fill:currentColor}
-.fig .q{font-size:13px; text-anchor:middle; font-family:"IBM Plex Sans",sans-serif}
+.fig .q{font-size:13px; text-anchor:middle}
 .fig .st{font-size:10.5px; text-anchor:middle; fill:var(--muted);
-  font-family:"IBM Plex Mono",monospace}
-.fig .pq{font-size:9.5px; text-anchor:middle; fill:var(--accent);
   font-family:"IBM Plex Mono",monospace}
 .fig .cap{font-size:16px; font-weight:600; font-family:"IBM Plex Sans Condensed",sans-serif}
 .fig .cap2{font-size:12.5px; fill:var(--muted)}
 .fig .tie{fill:none; stroke:var(--accent); stroke-width:1.5; stroke-dasharray:4 3}
 .fig .tie-label{font-size:12px; text-anchor:middle; fill:var(--accent)}
-.fig figcaption{font-size:14px; color:var(--muted); max-width:76ch; margin-top:10px}
+.fig figcaption{font-size:14px; color:var(--muted); max-width:70ch; margin-top:8px}
 
-.fn{background:var(--surface); border:1px solid var(--line); padding:20px 22px; margin:18px 0}
-.fn h3{font-size:18px; margin-bottom:6px}
-.fn h3 code{font-size:16px}
-.tally{font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em;
-  margin:0 0 14px}
-.tally-derive{color:var(--derive)}
-.onward{background:var(--sunk); padding:12px 16px; margin-bottom:16px}
-.onward ul{margin:4px 0 0; padding-left:18px}
-.onward li{font-size:14px}
-.when{color:var(--muted); font-size:13px}
+ol.tree{list-style:none; margin:34px 0 0; padding:0}
+.step{display:grid; grid-template-columns:36px 1fr; gap:16px; position:relative;
+  padding-bottom:30px}
+.step:not(:last-child)::before{content:""; position:absolute; left:17px; top:36px; bottom:0;
+  width:2px; background:var(--line)}
+.step-mark{width:36px; height:36px; border-radius:50%; background:var(--accent);
+  color:var(--ground); display:grid; place-items:center; font-weight:600; font-size:15px;
+  font-family:"IBM Plex Mono",monospace; position:relative; z-index:1}
+.step-body{min-width:0; padding-top:4px}
+.step-body h2{font-size:21px}
+.lead{margin:5px 0 0; color:var(--ink-soft); font-size:14.5px; max-width:64ch}
+.tally{margin:8px 0 10px; font-size:12px; text-transform:uppercase; letter-spacing:.06em;
+  color:var(--muted)}
+.tally strong{color:var(--derive); font-weight:600}
 
-ol.leaves{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px}
-.leaf{display:grid; grid-template-columns:34px 1fr; gap:12px;
-  border-left:2px solid var(--line); padding:10px 0 10px 12px}
-.leaf-derive{border-left-color:var(--derive)}
-.leaf-order{font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--muted);
-  background:var(--sunk); width:26px; height:26px; display:grid; place-items:center;
-  border-radius:50%; font-variant-numeric:tabular-nums}
-.leaf-derive .leaf-order{background:var(--derive-soft); color:var(--derive)}
-.leaf-body{min-width:0}
-.guard{margin:0 0 6px; font-size:14px}
-.guard code{background:var(--sunk); padding:2px 6px; word-break:break-word}
-.guard-fallthrough{color:var(--muted); font-style:italic}
-.say{margin:8px 0; padding:9px 14px; background:var(--sunk);
-  border-left:2px solid var(--accent); font-size:14.5px; white-space:pre-wrap}
-.say-llm{font-style:italic; color:var(--muted); border-left-color:var(--line)}
-.fragments{margin:6px 0 0; padding-left:20px; font-size:13.5px; color:var(--ink-soft)}
-.fragments li{margin-bottom:3px}
-.meta{margin:8px 0 4px; display:flex; flex-direction:column; gap:4px; font-size:13.5px}
-.meta > div{display:flex; gap:8px; align-items:baseline; flex-wrap:wrap}
-.k{font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted);
-  min-width:82px}
-.pair{display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; margin:4px 0}
-.src{margin:6px 0 0; font-size:12.5px; color:var(--muted)}
+ul.branches{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px}
+.branch{position:relative; padding:9px 0 9px 20px; border-top:1px solid var(--line-soft)}
+.branch::before{content:""; position:absolute; left:0; top:19px; width:12px; height:2px;
+  background:var(--line)}
+.branch-head{display:flex; gap:10px; align-items:baseline; flex-wrap:wrap}
+.cond{flex:1 1 260px; min-width:0; font-size:15px}
+.out{font-size:12.5px; padding:2px 10px; border-radius:2px; white-space:nowrap;
+  font-family:"IBM Plex Mono",monospace}
+.out-go{background:var(--accent-soft); color:var(--accent)}
+.out-derive{background:var(--derive-soft); color:var(--derive)}
+.out-back{background:var(--sunk); color:var(--ink-soft)}
+.out-stay{background:var(--sunk); color:var(--muted)}
+.say{margin:6px 0 0; padding:7px 12px; background:var(--sunk); border-left:2px solid var(--line);
+  font-size:14px; color:var(--ink-soft); max-width:66ch; white-space:pre-wrap}
+.say-llm{font-style:italic; color:var(--muted)}
+.flag{font-size:11.5px; padding:1px 8px; background:var(--warn-soft); color:var(--warn);
+  border-radius:2px}
 
-.chip{display:inline-block; padding:2px 9px; font-size:12.5px; border-radius:2px;
-  font-family:"IBM Plex Mono",monospace; white-space:nowrap}
-.chip-move{background:var(--accent-soft); color:var(--accent)}
-.chip-derive{background:var(--derive-soft); color:var(--derive)}
-.chip-stay{background:var(--sunk); color:var(--muted)}
-.tags{display:flex; flex-wrap:wrap; gap:4px; margin-top:4px}
-.tag{font-size:11px; padding:1px 7px; background:var(--sunk); color:var(--muted);
-  border-radius:2px; text-transform:uppercase; letter-spacing:.04em}
-.tag-human{background:var(--derive-soft); color:var(--derive)}
-.tag-llm{background:var(--accent-soft); color:var(--accent)}
-.tag-critical{background:var(--derive-soft); color:var(--derive)}
-.tag-warn{background:var(--sunk); color:var(--warn)}
+.unplaced{margin-top:30px; padding:18px 20px; background:var(--warn-soft);
+  border-left:3px solid var(--warn)}
+.unplaced h2{font-size:18px}
+.unplaced ul{margin:8px 0 0; padding-left:20px}
 
-.scroll{overflow-x:auto; border:1px solid var(--line); background:var(--surface)}
-table{border-collapse:collapse; width:100%; font-size:14px}
-th,td{text-align:left; padding:9px 14px; border-bottom:1px solid var(--line-soft);
-  vertical-align:top}
-thead th{font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted);
-  background:var(--sunk); border-bottom:1px solid var(--line); white-space:nowrap}
-tbody tr:last-child td, tbody tr:last-child th{border-bottom:none}
-td.num{white-space:nowrap; font-variant-numeric:tabular-nums}
-tbody th{font-weight:500}
-
-ol.chain{padding-left:20px; max-width:70ch}
-ol.chain li{margin-bottom:6px}
-ul.wrap{list-style:none; display:flex; flex-wrap:wrap; gap:6px; padding:0; margin:10px 0 0}
-ul.wrap li{background:var(--sunk); padding:3px 9px; font-size:13px}
-.text-item{padding:10px 0; border-bottom:1px solid var(--line-soft)}
-.text-item:last-child{border-bottom:none}
-.text-item > code{font-size:12.5px; color:var(--muted)}
-
-footer{margin-top:56px; padding-top:20px; border-top:1px solid var(--line);
+footer{margin-top:46px; padding-top:18px; border-top:1px solid var(--line);
   font-size:13.5px; color:var(--muted)}
+footer p{max-width:70ch}
 @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important}}
-@media (max-width:640px){
-  .leaf{grid-template-columns:1fr}
-  .leaf-order{display:none}
-  .headline{flex-direction:column; gap:8px}
+@media (max-width:620px){
+  .step{grid-template-columns:26px 1fr; gap:12px}
+  .step:not(:last-child)::before{left:12px; top:28px}
+  .step-mark{width:26px; height:26px; font-size:13px}
+  .headline{flex-direction:column; gap:6px}
 }
 </style>
 <div class="wrapper">
   <header class="top">
     <h1>Árbol de decisiones del agente</h1>
-    <p class="sub">Todo lo que el agente puede decidir, leído del código. La FSM, el router
-    y las 47 salidas de las funciones de decisión, cada una anclada a
-    su línea.</p>
-    <p class="stamp">Generado desde <code>143ec1c</code> por
-    <code>scripts/export_flow.py</code> + <code>scripts/render_flow.py</code>.
-    No se edita a mano: se regenera.</p>
+    <p class="sub">Todo lo que el agente puede decidir con un paciente, paso por paso.
+    Generado desde el código, no dibujado a mano.</p>
+    <p class="stamp">Commit <code>ea5de77</code> · se regenera con
+    <code>export_flow</code> + <code>render_flow</code>.</p>
+    <div class="headline">
+      <p class="big">24 de 47</p>
+      <p>salidas terminan derivando a una persona — el 51%. En el árbol son las
+      marcadas en naranja.</p>
+    </div>
   </header>
-  <nav class="toc" aria-label="Secciones"><ul><li><a href="#resumen">Resumen</a></li><li><a href="#estados">Estados</a></li><li><a href="#mensaje">Mensaje entrante</a></li><li><a href="#extraccion">Resultado de la foto</a></li><li><a href="#alta">Resultado del alta</a></li><li><a href="#capas">Capas de decisión</a></li><li><a href="#derivaciones">Derivaciones</a></li><li><a href="#textos">Textos</a></li></ul></nav>
-  <section id="resumen">
-  <h2>Resumen</h2>
-  <div class="headline">
-    <p class="big">24 de 47</p>
-    <p>salidas del árbol terminan derivando a una persona — el <strong>51%</strong>.
-    Es la primera cosa a mirar: la red de seguridad está haciendo de camino principal en
-    varios tramos.</p>
-  </div>
-  <div class="tiles"><div class="tile"><span class="n">14</span><span class="l">estados</span><span class="d">de los cuales 2 son de F4 y no están cableados</span></div><div class="tile"><span class="n">53</span><span class="l">aristas en la FSM</span><span class="d">transiciones que la tabla declara válidas</span></div><div class="tile"><span class="n">9</span><span class="l">rutas del router</span><span class="d">cada una con su motivo declarado</span></div><div class="tile"><span class="n">47</span><span class="l">salidas del árbol</span><span class="d">cada punto donde el código decide qué contestar</span></div></div>
-  
-</section>
   <figure class="fig">
-<svg viewBox="0 0 1260 240" role="img" preserveAspectRatio="xMidYMid meet"
+<svg viewBox="0 0 1260 225" role="img" preserveAspectRatio="xMidYMid meet"
      aria-label="El recorrido de una orden: siete pasos, cada uno en su propio estado.
      La sede se pregunta en el tercer paso y el DNI en el cuarto, aunque el estado
      PIDIENDO_DATOS suene previo a ELIGIENDO_SEDE.">
@@ -205,644 +139,375 @@ footer{margin-top:56px; padding-top:20px; border-top:1px solid var(--line);
       <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
     </marker>
   </defs>
-  <text class="cap" x="15" y="30">Orden real de las preguntas</text>
-  <text class="cap2" x="15" y="52">Un paso, un estado, una pregunta.</text>
-  <g><rect x="15" y="100" width="150" height="70" rx="3"/><text class="q" x="90.0" y="128">Llega la foto</text><text class="st" x="90.0" y="150">EXTRAYENDO</text></g><g><rect x="195" y="100" width="150" height="70" rx="3"/><text class="q" x="270.0" y="128">¿Cuál es tu obra social?</text><text class="st" x="270.0" y="150">VERIFICANDO_COBERTURA</text></g><g class="hl"><rect x="375" y="100" width="150" height="70" rx="3"/><text class="q" x="450.0" y="128">¿En qué sede te atendés?</text><text class="st" x="450.0" y="150">ELIGIENDO_SEDE</text></g><g class="hl"><rect x="555" y="100" width="150" height="70" rx="3"/><text class="q" x="630.0" y="128">¿Me pasás tu DNI?</text><text class="st" x="630.0" y="150">PIDIENDO_DATOS</text></g><g><rect x="735" y="100" width="150" height="70" rx="3"/><text class="q" x="810.0" y="128">¿Confirmo el alta?</text><text class="st" x="810.0" y="150">CONFIRMANDO_ALTA</text></g><g><rect x="915" y="100" width="150" height="70" rx="3"/><text class="q" x="990.0" y="128">Se escribe en LabWin</text><text class="st" x="990.0" y="150">CARGANDO_LABWIN</text></g><g><rect x="1095" y="100" width="150" height="70" rx="3"/><text class="q" x="1170.0" y="128">Orden registrada</text><text class="st" x="1170.0" y="150">CONFIRMADA</text></g>
-  <line x1="169" y1="135.0" x2="189" y2="135.0" marker-end="url(#tip)"/><line x1="349" y1="135.0" x2="369" y2="135.0" marker-end="url(#tip)"/><line x1="529" y1="135.0" x2="549" y2="135.0" marker-end="url(#tip)"/><line x1="709" y1="135.0" x2="729" y2="135.0" marker-end="url(#tip)"/><line x1="889" y1="135.0" x2="909" y2="135.0" marker-end="url(#tip)"/><line x1="1069" y1="135.0" x2="1089" y2="135.0" marker-end="url(#tip)"/>
-  <path class="tie" d="M450.0 176 V196 H630.0 V176"/><text class="tie-label" x="540.0" y="216">la sede se pregunta antes que el DNI, al revés de lo que sugieren los nombres</text>
+  <text class="cap" x="15" y="28">Si todo sale bien</text>
+  <text class="cap2" x="15" y="50">Un paso, un estado, una pregunta.</text>
+  <g><rect x="15" y="92" width="150" height="70" rx="3"/><text class="q" x="90.0" y="120">Llega la foto</text><text class="st" x="90.0" y="142">EXTRAYENDO</text></g><g><rect x="195" y="92" width="150" height="70" rx="3"/><text class="q" x="270.0" y="120">¿Cuál es tu obra social?</text><text class="st" x="270.0" y="142">VERIFICANDO_COBERTURA</text></g><g class="hl"><rect x="375" y="92" width="150" height="70" rx="3"/><text class="q" x="450.0" y="120">¿En qué sede te atendés?</text><text class="st" x="450.0" y="142">ELIGIENDO_SEDE</text></g><g class="hl"><rect x="555" y="92" width="150" height="70" rx="3"/><text class="q" x="630.0" y="120">¿Me pasás tu DNI?</text><text class="st" x="630.0" y="142">PIDIENDO_DATOS</text></g><g><rect x="735" y="92" width="150" height="70" rx="3"/><text class="q" x="810.0" y="120">¿Confirmo el alta?</text><text class="st" x="810.0" y="142">CONFIRMANDO_ALTA</text></g><g><rect x="915" y="92" width="150" height="70" rx="3"/><text class="q" x="990.0" y="120">Se escribe en LabWin</text><text class="st" x="990.0" y="142">CARGANDO_LABWIN</text></g><g><rect x="1095" y="92" width="150" height="70" rx="3"/><text class="q" x="1170.0" y="120">Orden registrada</text><text class="st" x="1170.0" y="142">CONFIRMADA</text></g>
+  <line x1="169" y1="127.0" x2="189" y2="127.0" marker-end="url(#tip)"/><line x1="349" y1="127.0" x2="369" y2="127.0" marker-end="url(#tip)"/><line x1="529" y1="127.0" x2="549" y2="127.0" marker-end="url(#tip)"/><line x1="709" y1="127.0" x2="729" y2="127.0" marker-end="url(#tip)"/><line x1="889" y1="127.0" x2="909" y2="127.0" marker-end="url(#tip)"/><line x1="1069" y1="127.0" x2="1089" y2="127.0" marker-end="url(#tip)"/>
+  <path class="tie" d="M450.0 168 V186 H630.0 V168"/><text class="tie-label" x="540.0" y="206">la sede se pregunta antes que el DNI, al revés de lo que sugieren los nombres</text>
 </svg>
-<figcaption>Cada paso vive en su propio estado, así que el flujo se lee de la FSM sin
-mirar el <code>context</code>. Lo que queda por saber de memoria es el orden: se pregunta
-la sede <em>antes</em> que el DNI, aunque <code>PIDIENDO_DATOS</code> suene previo a
-<code>ELIGIENDO_SEDE</code>.</figcaption>
+<figcaption>El camino sin tropiezos. Todo lo que puede desviarlo está en el árbol de
+abajo.</figcaption>
 </figure>
-  <section id="estados">
-  <h2>Estados y transiciones</h2>
-  <p>La tabla de <code>VALID_TRANSITIONS</code>, tal como está hoy. Desde la auditoría
-  (ADR&nbsp;0017) una arista que no figure acá <strong>deriva</strong> en vez de saltearse en
-  silencio, y la app no arranca si el router emite algo que esta tabla no declara.</p>
-  <p class="aside">Además de lo listado, <code>DERIVADO_HUMANO</code> y
-  <code>CONTROLADO_POR_HUMANO</code> son alcanzables desde cualquier estado — son
-  transversales y por eso no aparecen en cada fila.</p>
-  <div class="scroll">
-    <table>
-      <thead><tr><th scope="col">estado</th><th scope="col">puede pasar a</th></tr></thead>
-      <tbody><tr><th scope="row"><code>INICIO</code><div class="tags"><span class="tag tag-llm">el LLM contesta acá</span></div></th><td><span class="chip chip-move">CONSULTA_GENERAL</span> <span class="chip chip-move">ESPERANDO_ORDEN</span> <span class="chip chip-move">EXTRAYENDO</span></td></tr><tr><th scope="row"><code>CONSULTA_GENERAL</code><div class="tags"><span class="tag tag-llm">el LLM contesta acá</span></div></th><td><span class="chip chip-move">ESPERANDO_ORDEN</span> <span class="chip chip-move">EXTRAYENDO</span> <span class="chip chip-move">INICIO</span></td></tr><tr><th scope="row"><code>ESPERANDO_ORDEN</code><div class="tags"></div></th><td><span class="chip chip-move">CONSULTA_GENERAL</span> <span class="chip chip-move">EXTRAYENDO</span></td></tr><tr><th scope="row"><code>EXTRAYENDO</code><div class="tags"></div></th><td><span class="chip chip-move">CONFIRMANDO_ALTA</span> <span class="chip chip-move">CONSULTA_GENERAL</span> <span class="chip chip-move">ELIGIENDO_SEDE</span> <span class="chip chip-move">ESPERANDO_ORDEN</span> <span class="chip chip-move">PIDIENDO_DATOS</span> <span class="chip chip-move">VERIFICANDO_COBERTURA</span></td></tr><tr><th scope="row"><code>VERIFICANDO_COBERTURA</code><div class="tags"></div></th><td><span class="chip chip-move">CONFIRMANDO_ALTA</span> <span class="chip chip-move">CONSULTA_GENERAL</span> <span class="chip chip-move">ELIGIENDO_SEDE</span> <span class="chip chip-move">EXTRAYENDO</span> <span class="chip chip-move">PIDIENDO_DATOS</span></td></tr><tr><th scope="row"><code>PIDIENDO_DATOS</code><div class="tags"></div></th><td><span class="chip chip-move">CONFIRMANDO_ALTA</span> <span class="chip chip-move">CONSULTA_GENERAL</span> <span class="chip chip-move">EXTRAYENDO</span></td></tr><tr><th scope="row"><code>ELIGIENDO_SEDE</code><div class="tags"></div></th><td><span class="chip chip-move">CONFIRMANDO_ALTA</span> <span class="chip chip-move">CONSULTA_GENERAL</span> <span class="chip chip-move">EXTRAYENDO</span> <span class="chip chip-move">PIDIENDO_DATOS</span></td></tr><tr><th scope="row"><code>CONFIRMANDO_ALTA</code><div class="tags"></div></th><td><span class="chip chip-move">CARGANDO_LABWIN</span> <span class="chip chip-move">CONSULTA_GENERAL</span> <span class="chip chip-move">EXTRAYENDO</span></td></tr><tr><th scope="row"><code>CARGANDO_LABWIN</code><div class="tags"></div></th><td><span class="chip chip-move">CONFIRMADA</span> <span class="chip chip-move">ESPERANDO_PAGO</span> <span class="chip chip-move">EXTRAYENDO</span></td></tr><tr><th scope="row"><code>CONFIRMADA</code><div class="tags"><span class="tag tag-llm">el LLM contesta acá</span></div></th><td><span class="chip chip-move">CONSULTA_GENERAL</span> <span class="chip chip-move">ESPERANDO_ORDEN</span> <span class="chip chip-move">EXTRAYENDO</span> <span class="chip chip-move">INICIO</span></td></tr><tr><th scope="row"><code>ESPERANDO_PAGO</code><div class="tags"><span class="tag">sin cablear (F4)</span></div></th><td><span class="chip chip-move">PAGO_CONFIRMADO</span></td></tr><tr><th scope="row"><code>PAGO_CONFIRMADO</code><div class="tags"><span class="tag">sin cablear (F4)</span></div></th><td><span class="chip chip-move">CONFIRMADA</span></td></tr><tr><th scope="row"><code>DERIVADO_HUMANO</code><div class="tags"><span class="tag tag-human">en manos de una persona</span></div></th><td><span class="chip chip-move">INICIO</span></td></tr><tr><th scope="row"><code>CONTROLADO_POR_HUMANO</code><div class="tags"><span class="tag tag-human">en manos de una persona</span></div></th><td><span class="chip chip-move">CARGANDO_LABWIN</span> <span class="chip chip-move">CONFIRMADA</span> <span class="chip chip-move">CONFIRMANDO_ALTA</span> <span class="chip chip-move">CONSULTA_GENERAL</span> <span class="chip chip-move">CONTROLADO_POR_HUMANO</span> <span class="chip chip-move">DERIVADO_HUMANO</span> <span class="chip chip-move">ELIGIENDO_SEDE</span> <span class="chip chip-move">ESPERANDO_ORDEN</span> <span class="chip chip-move">ESPERANDO_PAGO</span> <span class="chip chip-move">EXTRAYENDO</span> <span class="chip chip-move">INICIO</span> <span class="chip chip-move">PAGO_CONFIRMADO</span> <span class="chip chip-move">PIDIENDO_DATOS</span> <span class="chip chip-move">VERIFICANDO_COBERTURA</span></td></tr></tbody>
-    </table>
+  <ol class="tree"><li class="step">
+  <div class="step-mark" aria-hidden="true">1</div>
+  <div class="step-body">
+    <h2>El paciente escribe</h2>
+    <p class="lead">Cualquier mensaje de texto, antes de que haya una orden en juego.</p>
+    <p class="tally">12 salidas · <strong>4 derivan</strong></p>
+    <ul class="branches"><li class="branch">
+  <div class="branch-head">
+    <span class="cond">manda una foto</span>
+    <span class="out out-go" title="avanza el flujo">EXTRAYENDO</span>
   </div>
-</section>
-  <section id="mensaje">
-  <h2>Llega un mensaje del paciente</h2>
-  <p class="trigger"><code>webhook de Meta → InboundService.handle()</code></p>
-  <p>Antes de esto, handle() ya resolvió tres cosas sin consultar el árbol: descartó el mensaje si el wa_message_id ya estaba (dedupe), interceptó /reset, y cortó en silencio si la conversación está en manos de un operador.</p>
-  <section class="fn">
-  <h3><code>_decide</code></h3>
-  <p class="tally">8 salidas · <span class="tally-derive">1 derivan</span></p>
-  <div class="onward"><p class="k">delega en</p><ul><li><code>_decide_verifying_text</code> <span class="when">cuando state == ConversationState.VERIFICANDO_COBERTURA</span></li><li><code>_decide_datos_text</code> <span class="when">cuando state == ConversationState.PIDIENDO_DATOS</span></li><li><code>_decide_sede_text</code> <span class="when">cuando state == ConversationState.ELIGIENDO_SEDE</span></li><li><code>_decide_confirmation_text</code> <span class="when">cuando state == ConversationState.CONFIRMANDO_ALTA</span></li><li><code>_decide_text</code> <span class="when">cuando state == ConversationState.ESPERANDO_ORDEN</span></li></ul></div>
-  <ol class="leaves"><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>message.type == &#x27;image&#x27;</code></p><p class="guard"><code>message.media_id and self._extraction is not None</code></p>
-    <blockquote class="say">Dale, recibí la foto. Te estoy revisando la orden, un toque.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">EXTRAYENDO</span></div><div><span class="k">context</span> <code>{&#x27;pending_insurer_candidates&#x27;: [], &#x27;pending_question&#x27;: None}</code></div><div><span class="k">encola</span> <code>OUTBOX_TYPE_ORDER_EXTRACT</code></div></dl>
-    <p class="src"><code>inbound.py:750</code> · respuesta: texto fijo</p>
+  <p class="say">Dale, recibí la foto. Te estoy revisando la orden, un toque.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">manda una foto pero no hay bucket configurado</span>
+    <span class="out out-stay" title="no cambia de estado">sigue esperando</span>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>message.type == &#x27;image&#x27;</code></p>
-    <blockquote class="say">Gracias por la imagen. No la pude procesar en este momento. Si tenés una consulta, escribime por acá.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-stay">sigue igual</span></div></dl>
-    <p class="src"><code>inbound.py:768</code> · respuesta: texto fijo</p>
+  <p class="say">Gracias por la imagen. No la pude procesar en este momento. Si tenés una consulta, escribime por acá.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">manda un audio, un video o algo que no es texto</span>
+    <span class="out out-stay" title="no cambia de estado">sigue esperando</span>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">3</div>
-  <div class="leaf-body">
-    <p class="guard"><code>message.type != &#x27;text&#x27; or not message.text</code></p>
-    <blockquote class="say">Por ahora solo leo mensajes de texto. Contame por escrito en qué te puedo ayudar y te respondo enseguida.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-stay">sigue igual</span></div></dl>
-    <p class="src"><code>inbound.py:770</code> · respuesta: texto fijo</p>
+  <p class="say">Por ahora solo leo mensajes de texto. Contame por escrito en qué te puedo ayudar y te respondo enseguida.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">el texto parece un intento de manipular al agente</span>
+    <span class="out out-stay" title="no cambia de estado">sigue esperando</span>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">4</div>
-  <div class="leaf-body">
-    <p class="guard"><code>injected</code></p>
-    <blockquote class="say">Solo puedo ayudarte con consultas sobre horarios, sedes, obras sociales y órdenes de análisis del laboratorio. ¿En qué te ayudo?</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-stay">sigue igual</span></div></dl>
-    <p class="src"><code>inbound.py:776</code> · respuesta: texto fijo</p>
+  <p class="say">Solo puedo ayudarte con consultas sobre horarios, sedes, obras sociales y órdenes de análisis del laboratorio. ¿En qué te ayudo?</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">escribe mientras se está leyendo su foto</span>
+    <span class="out out-stay" title="no cambia de estado">sigue esperando</span>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">5</div>
-  <div class="leaf-body">
-    <p class="guard"><code>state == ConversationState.EXTRAYENDO</code></p>
-    <blockquote class="say">Ahí la estoy leyendo. Dame un momento y te confirmo.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-stay">sigue igual</span></div></dl>
-    <p class="src"><code>inbound.py:795</code> · respuesta: texto fijo</p>
+  <p class="say">Ahí la estoy leyendo. Dame un momento y te confirmo.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">escribe mientras se está cargando el alta</span>
+    <span class="out out-stay" title="no cambia de estado">sigue esperando</span>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">6</div>
-  <div class="leaf-body">
-    <p class="guard"><code>state == ConversationState.CARGANDO_LABWIN</code></p>
-    <blockquote class="say">Dale, te lo estoy cargando. Ya te confirmo.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-stay">sigue igual</span></div></dl>
-    <p class="src"><code>inbound.py:799</code> · respuesta: texto fijo</p>
+  <p class="say">Dale, te lo estoy cargando. Ya te confirmo.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">anuncia que tiene una orden</span>
+    <span class="out out-go" title="avanza el flujo">ESPERANDO_ORDEN</span>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">7</div>
-  <div class="leaf-body">
-    <p class="guard"><code>state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL) and detect_order_intent(message.text)</code></p>
-    <blockquote class="say">Buen día, sí. Mandame una foto de la orden y te confirmo la cobertura. Que se vea bien, con la letra clara y sin sombras.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">ESPERANDO_ORDEN</span></div></dl>
-    <p class="src"><code>inbound.py:811</code> · respuesta: texto fijo</p>
+  <p class="say">Buen día, sí. Mandame una foto de la orden y te confirmo la cobertura. Que se vea bien, con la letra clara y sin sombras.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">estado sin cablear (solo los de pago, F4)</span>
+    <span class="out out-derive" title="f&#x27;unexpected state {state}&#x27;">deriva a una persona</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">8</div>
-  <div class="leaf-body">
-    <p class="guard"><code>state not in LLM_STATES</code></p>
-    <blockquote class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>f&#x27;unexpected state {state}&#x27;</code></div></dl>
-    <p class="src"><code>inbound.py:818</code> · respuesta: derivación</p>
+  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">el modelo no está configurado</span>
+    <span class="out out-derive" title="llm or tenant config not available">deriva a una persona</span>
   </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_decide_verifying_text</code></h3>
-  <p class="tally">6 salidas · <span class="tally-derive">5 derivan</span></p>
-  <div class="onward"><p class="k">delega en</p><ul><li><code>_settle_coverage_with_stored_order</code> <span class="when">cuando candidates y match is not None and match.entry is not None</span></li></ul></div>
-  <ol class="leaves"><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>candidates</code></p><p class="guard"><code>except Exception</code></p>
-    <blockquote class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>f&#x27;coverage unavailable during disambiguation: {exc}&#x27;</code></div></dl>
-    <p class="src"><code>inbound.py:1290</code> · respuesta: derivación</p>
+  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">el modelo dice que corresponde una persona</span>
+    <span class="out out-derive" title="llm intent pedir_humano">deriva a una persona</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>candidates</code></p>
-    <blockquote class="say">No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona para que lo confirme y te vuelve a contactar.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>candidate not resolved by patient reply</code></div><div><span class="k">context</span> <code>{&#x27;pending_insurer_candidates&#x27;: [], &#x27;pending_question&#x27;: None}</code></div></dl>
-    <p class="src"><code>inbound.py:1301</code> · respuesta: texto fijo</p>
+  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">el modelo contesta la consulta</span>
+    <span class="out out-back" title="vuelve a la charla general">CONSULTA_GENERAL</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">3</div>
-  <div class="leaf-body">
-    <p class="guard"><code>_is_particular_reply(text)</code></p>
-    <blockquote class="say">Dale. Te va a contactar una persona del laboratorio para pasarte los valores y coordinar el alta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>patient is particular</code></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: None}</code></div></dl>
-    <p class="src"><code>inbound.py:1309</code> · respuesta: texto fijo</p>
+  <p class="say say-llm">Lo que escriba el modelo.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">falló la llamada al modelo</span>
+    <span class="out out-derive" title="f&#x27;decide failed: {exc}&#x27;">deriva a una persona</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">4</div>
-  <div class="leaf-body">
-    <p class="guard"><code>except Exception</code></p>
-    <blockquote class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>f&#x27;coverage unavailable: {exc}&#x27;</code></div></dl>
-    <p class="src"><code>inbound.py:1318</code> · respuesta: derivación</p>
+  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+</li></ul>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">5</div>
-  <div class="leaf-body">
-    <p class="guard"><code>match is not None and match.candidates</code></p>
-    <ul class="fragments"><li>f&#x27;No me quedó claro cuál es tu obra social en la orden (dice {insurer_as_written!r}). ¿Cuál es?&#x27;</li><li>f&#x27;• {entry.name}&#x27;</li><li>Respondeme con el nombre tal como figura en tu credencial.</li></ul>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">VERIFICANDO_COBERTURA</span></div><div><span class="k">context</span> <code>{&#x27;pending_insurer_candidates&#x27;: [e.name for e in match.candidates]}</code></div></dl>
-    <p class="src"><code>inbound.py:1325</code> · respuesta: compuesto</p>
+</li><li class="step">
+  <div class="step-mark" aria-hidden="true">2</div>
+  <div class="step-body">
+    <h2>Se lee la foto</h2>
+    <p class="lead">Corre en el worker, segundos después del acuse. Sonnet interpreta la orden.</p>
+    <p class="tally">6 salidas · <strong>3 derivan</strong></p>
+    <ul class="branches"><li class="branch">
+  <div class="branch-head">
+    <span class="cond">falló el pipeline de lectura</span>
+    <span class="out out-derive" title="f&#x27;order pipeline failed: {exc}&#x27;">deriva a una persona</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">6</div>
-  <div class="leaf-body">
-    <p class="guard guard-fallthrough">si no aplicó ninguna de las anteriores</p>
-    
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>insurer not found in coverage sheet</code></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: None}</code></div></dl>
-    <p class="src"><code>inbound.py:1332</code> · respuesta: f-string</p>
+  <p class="say">Se me complicó procesar la foto. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">no se llega a leer: pide otra foto</span>
+    <span class="out out-back" title="vuelve a la charla general">CONSULTA_GENERAL</span>
   </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_decide_datos_text</code></h3>
-  <p class="tally">2 salidas · <span class="tally-derive">1 derivan</span></p>
-  <div class="onward"><p class="k">delega en</p><ul><li><code>_after_dni</code> <span class="when">cuando siempre</span></li></ul></div>
-  <ol class="leaves"><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>dni is None</code></p><p class="guard"><code>attempts &lt; MAX_ATTEMPTS</code></p>
-    <blockquote class="say">No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">PIDIENDO_DATOS</span></div><div><span class="k">context</span> <code>{&#x27;dni_attempts&#x27;: attempts}</code></div></dl>
-    <p class="src"><code>inbound.py:1351</code> · respuesta: texto fijo</p>
+  <p class="say">No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? De frente y con buena luz.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">sigue sin leerse, segundo intento</span>
+    <span class="out out-derive" title="order photo unreadable after 2 attempts">deriva a una persona</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>dni is None</code></p>
-    <blockquote class="say">Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio para que te ayude.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>dni not resolved after 2 attempts</code></div><div><span class="k">context</span> <code>{&#x27;dni_attempts&#x27;: 0, &#x27;pending_question&#x27;: None}</code></div></dl>
-    <p class="src"><code>inbound.py:1356</code> · respuesta: texto fijo</p>
+  <p class="say">Sigue sin leerse bien. No pasa nada: te derivo con una persona del laboratorio para que te ayude con el alta.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">la orden no menciona obra social: la pregunta</span>
+    <span class="out out-go" title="avanza el flujo">VERIFICANDO_COBERTURA</span>
   </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_decide_sede_text</code></h3>
-  <p class="tally">2 salidas · <span class="tally-derive">1 derivan</span></p>
-  <div class="onward"><p class="k">delega en</p><ul><li><code>_advance_flow</code> <span class="when">cuando siempre</span></li></ul></div>
-  <ol class="leaves"><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>sede is None</code></p><p class="guard"><code>attempts &lt; MAX_ATTEMPTS</code></p>
-    <blockquote class="say">No me quedó claro la sede. {sedes}.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">ELIGIENDO_SEDE</span></div><div><span class="k">context</span> <code>{&#x27;sede_attempts&#x27;: attempts}</code></div></dl>
-    <p class="src"><code>inbound.py:1376</code> · respuesta: plantilla</p>
+  <p class="say">En la orden no me figura obra social. ¿Tenés obra social o prepaga? Si sos particular, también lo resolvemos.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">la sigla da varias opciones: pide elegir</span>
+    <span class="out out-go" title="avanza el flujo">VERIFICANDO_COBERTURA</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>sede is None</code></p>
-    <blockquote class="say">No me quedó claro en qué sede te atendés. Te derivo con una persona del laboratorio para que te ayude.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>sede not resolved after 2 attempts</code></div><div><span class="k">context</span> <code>{&#x27;sede_attempts&#x27;: 0, &#x27;pending_question&#x27;: None}</code></div></dl>
-    <p class="src"><code>inbound.py:1381</code> · respuesta: texto fijo</p>
+  <p class="say say-llm">El cierre, armado con la cobertura y la sede.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">la obra social no figura en la planilla</span>
+    <span class="out out-derive" title="insurer not found in coverage sheet">deriva a una persona</span>
   </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_decide_confirmation_text</code></h3>
-  <p class="tally">5 salidas · <span class="tally-derive">3 derivan</span></p>
   
-  <ol class="leaves"><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>q in _CONFIRM_YES</code></p><p class="guard"><code>order_id is None or sede_id is None</code></p>
-    <blockquote class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>no stored order to write</code></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: None}</code></div></dl>
-    <p class="src"><code>inbound.py:1402</code> · respuesta: derivación</p>
+</li></ul>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>q in _CONFIRM_YES</code></p>
-    <blockquote class="say">Dale, te lo estoy cargando. Ya te confirmo.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">CARGANDO_LABWIN</span></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: None}</code></div><div><span class="k">encola</span> <code>OUTBOX_TYPE_LABWIN_CREATE</code></div></dl>
-    <p class="src"><code>inbound.py:1408</code> · respuesta: texto fijo</p>
+</li><li class="step">
+  <div class="step-mark" aria-hidden="true">3</div>
+  <div class="step-body">
+    <h2>Se resuelve la obra social</h2>
+    <p class="lead">Cuando la orden no la trae, o trae una que da varias opciones.</p>
+    <p class="tally">7 salidas · <strong>6 derivan</strong></p>
+    <ul class="branches"><li class="branch">
+  <div class="branch-head">
+    <span class="cond">está eligiendo entre opciones y se cayó la planilla</span>
+    <span class="out out-derive" title="f&#x27;coverage unavailable during disambiguation: {exc}&#x27;">deriva a una persona</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">3</div>
-  <div class="leaf-body">
-    <p class="guard"><code>q in _CONFIRM_NO</code></p>
-    <blockquote class="say">No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>patient declined write confirmation</code></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: None}</code></div></dl>
-    <p class="src"><code>inbound.py:1425</code> · respuesta: texto fijo</p>
+  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">su respuesta no coincide con ninguna de las opciones que le mostramos</span>
+    <span class="out out-derive" title="candidate not resolved by patient reply">deriva a una persona</span>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">4</div>
-  <div class="leaf-body">
-    <p class="guard"><code>attempts &lt; MAX_ATTEMPTS</code></p>
-    <blockquote class="say">¿Confirmo el alta? Solo decime sí o no.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">CONFIRMANDO_ALTA</span></div><div><span class="k">context</span> <code>{&#x27;confirm_attempts&#x27;: attempts}</code></div></dl>
-    <p class="src"><code>inbound.py:1434</code> · respuesta: texto fijo</p>
+  <p class="say">No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona para que lo confirme y te vuelve a contactar.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">dice que es particular</span>
+    <span class="out out-derive" title="patient is particular">deriva a una persona</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">5</div>
-  <div class="leaf-body">
-    <p class="guard guard-fallthrough">si no aplicó ninguna de las anteriores</p>
-    <blockquote class="say">No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>write confirmation unclear after 2 attempts</code></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: None, &#x27;confirm_attempts&#x27;: 0}</code></div></dl>
-    <p class="src"><code>inbound.py:1439</code> · respuesta: texto fijo</p>
+  <p class="say">Dale. Te va a contactar una persona del laboratorio para pasarte los valores y coordinar el alta.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">se cayó la planilla de coberturas</span>
+    <span class="out out-derive" title="f&#x27;coverage unavailable: {exc}&#x27;">deriva a una persona</span>
   </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_decide_text</code></h3>
-  <p class="tally">4 salidas · <span class="tally-derive">3 derivan</span></p>
+  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">lo que dijo da varias opciones: pide elegir</span>
+    <span class="out out-go" title="avanza el flujo">VERIFICANDO_COBERTURA</span>
+  </div>
+  <p class="say say-llm">El cierre, armado con la cobertura y la sede.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">lo que dijo no figura entre las coberturas</span>
+    <span class="out out-derive" title="insurer not found in coverage sheet">deriva a una persona</span>
+  </div>
   
-  <ol class="leaves"><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>self._llm is None or tenant_config is None</code></p>
-    <blockquote class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>llm or tenant config not available</code></div></dl>
-    <p class="src"><code>inbound.py:1550</code> · respuesta: derivación</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">no hay extracción guardada contra la cual validar</span>
+    <span class="out out-derive" title="no stored extraction to run gates">deriva a una persona</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>proposal.intent == &#x27;pedir_humano&#x27;</code></p>
-    <blockquote class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>llm intent pedir_humano</code></div></dl>
-    <p class="src"><code>inbound.py:1572</code> · respuesta: derivación</p>
+  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+</li></ul>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">3</div>
-  <div class="leaf-body">
-    <p class="guard guard-fallthrough">si no aplicó ninguna de las anteriores</p>
-    <blockquote class="say say-llm">La respuesta que escriba el modelo.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">CONSULTA_GENERAL</span></div></dl>
-    <p class="src"><code>inbound.py:1580</code> · respuesta: del LLM</p>
+</li><li class="step">
+  <div class="step-mark" aria-hidden="true">4</div>
+  <div class="step-body">
+    <h2>Compuertas previas a la escritura</h2>
+    <p class="lead">Las prácticas contra Nomen, la obra social contra ObraSoc, el médico contra NumMedico. Con DRY_RUN=true son informativas y no derivan.</p>
+    <p class="tally">3 salidas · <strong>2 derivan</strong></p>
+    <ul class="branches"><li class="branch">
+  <div class="branch-head">
+    <span class="cond">las tablas de LabWin no responden</span>
+    <span class="out out-derive" title="gate tables unavailable">deriva a una persona</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">4</div>
-  <div class="leaf-body">
-    <p class="guard"><code>except Exception</code></p>
-    <blockquote class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>f&#x27;decide failed: {exc}&#x27;</code></div></dl>
-    <p class="src"><code>inbound.py:1586</code> · respuesta: derivación</p>
+  <p class="say">Se me complicó validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">una compuerta encontró algo crítico</span>
+    <span class="out out-derive" title="f&#x27;critical gate finding: {report.findings}&#x27;">deriva a una persona</span>
   </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_settle_coverage_with_stored_order</code></h3>
-  <p class="tally">1 salidas · <span class="tally-derive">1 derivan</span></p>
-  <div class="onward"><p class="k">delega en</p><ul><li><code>_settle_coverage</code> <span class="when">cuando siempre</span></li></ul></div>
-  <ol class="leaves"><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>extraction is None</code></p>
-    <blockquote class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>no stored extraction to run gates</code></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: None, &#x27;pending_insurer_candidates&#x27;: []}</code></div></dl>
-    <p class="src"><code>inbound.py:1152</code> · respuesta: derivación</p>
+  <p class="say">Revisé la orden y hay algo que no me cierra para el alta automático. Se lo paso a una persona del laboratorio para que lo verifique y te contacta.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">valida todo: sigue la cadena</span>
+    <span class="out out-back" title="vuelve a la charla general">target_state</span>
   </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_after_dni</code></h3>
-  <p class="tally">2 salidas</p>
   
-  <ol class="leaves"><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>self._write_order is not None</code></p>
-    <blockquote class="say">Dale, ya tengo todo. ¿Confirmo el alta?</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">CONFIRMANDO_ALTA</span></div><div><span class="k">context</span> <code>{**context_updates, &#x27;pending_question&#x27;: &#x27;confirmar&#x27;}</code></div></dl>
-    <p class="src"><code>inbound.py:1497</code> · respuesta: texto fijo</p>
+</li></ul>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard guard-fallthrough">si no aplicó ninguna de las anteriores</p>
-    <ul class="fragments"><li>(sede pendiente)</li><li>f&#x27;\n\n{coverage[&#x27;conditions_text&#x27;]}&#x27;</li><li>f&#x27;\n\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios.&#x27;</li><li>
-
-Acercate cuando puedas para hacerte los estudios.</li><li>f&#x27;{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*.&#x27;</li><li>f&#x27;{ORDER_PREPARED_PREFIX} en *{sede_name}*.&#x27;</li><li>f&#x27;Te confirmo la cobertura: *{coverage[&#x27;name&#x27;]}*.&#x27;</li><li>Requiere autorización previa.</li><li>f&#x27;Vigencia de la orden: {coverage[&#x27;order_validity_days&#x27;]} días.&#x27;</li></ul>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">CONSULTA_GENERAL</span></div><div><span class="k">context</span> <code>context_updates</code></div></dl>
-    <p class="src"><code>inbound.py:1502</code> · respuesta: compuesto</p>
+</li><li class="step">
+  <div class="step-mark" aria-hidden="true">5</div>
+  <div class="step-body">
+    <h2>La cadena pregunta lo que falta</h2>
+    <p class="lead">Un paso por mensaje: sede, después DNI, después la confirmación.</p>
+    <p class="tally">4 salidas</p>
+    <ul class="branches"><li class="branch">
+  <div class="branch-head">
+    <span class="cond">falta la sede: la pregunta</span>
+    <span class="out out-go" title="avanza el flujo">ELIGIENDO_SEDE</span>
   </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_advance_flow</code></h3>
-  <p class="tally">2 salidas</p>
-  <div class="onward"><p class="k">delega en</p><ul><li><code>_after_dni</code> <span class="when">cuando siempre</span></li></ul></div>
-  <ol class="leaves"><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>sede_id is None</code></p>
-    <blockquote class="say">¿En qué sede te atendés? {sedes}.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">ELIGIENDO_SEDE</span></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: &#x27;sede&#x27;}</code></div></dl>
-    <p class="src"><code>inbound.py:1460</code> · respuesta: plantilla</p>
+  <p class="say">¿En qué sede te atendés? {sedes}.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">falta el DNI: lo pide</span>
+    <span class="out out-go" title="avanza el flujo">PIDIENDO_DATOS</span>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>dni is None</code></p>
-    <blockquote class="say">¿Me pasás tu DNI para verificar tus datos?</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">PIDIENDO_DATOS</span></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: &#x27;dni&#x27;, &#x27;order_sede_id&#x27;: sede_id}</code></div></dl>
-    <p class="src"><code>inbound.py:1467</code> · respuesta: texto fijo</p>
+  <p class="say">¿Me pasás tu DNI para verificar tus datos?</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">está todo: pide la confirmación</span>
+    <span class="out out-go" title="avanza el flujo">CONFIRMANDO_ALTA</span>
   </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_settle_coverage</code></h3>
-  <p class="tally">3 salidas · <span class="tally-derive">2 derivan</span></p>
-  <div class="onward"><p class="k">delega en</p><ul><li><code>_advance_flow</code> <span class="when">cuando siempre</span></li></ul></div>
-  <ol class="leaves"><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>except GatesUnavailable</code></p><p class="guard"><code>not self._gates_report_only</code></p>
-    <blockquote class="say">Se me complicó validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>gate tables unavailable</code></div><div><span class="k">context</span> <code>persistence</code></div></dl>
-    <p class="src"><code>inbound.py:1196</code> · respuesta: texto fijo</p>
+  <p class="say">Dale, ya tengo todo. ¿Confirmo el alta?</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">está todo pero la escritura no está cableada: cierra sin escribir</span>
+    <span class="out out-back" title="vuelve a la charla general">CONSULTA_GENERAL</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>report is not None and report.critical</code></p><p class="guard"><code>not self._gates_report_only</code></p>
-    <blockquote class="say">Revisé la orden y hay algo que no me cierra para el alta automático. Se lo paso a una persona del laboratorio para que lo verifique y te contacta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>f&#x27;critical gate finding: {report.findings}&#x27;</code></div><div><span class="k">context</span> <code>persistence</code></div></dl>
-    <p class="src"><code>inbound.py:1211</code> · respuesta: texto fijo</p>
+  <p class="say say-llm">El cierre, armado con la cobertura y la sede.</p>
+</li></ul>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">3</div>
-  <div class="leaf-body">
-    <p class="guard guard-fallthrough">si no aplicó ninguna de las anteriores</p>
-    
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">target_state</span></div><div><span class="k">motivo</span> <code>decision.reason</code></div><div><span class="k">context</span> <code>combined</code></div></dl>
-    <p class="src"><code>inbound.py:1222</code> · respuesta: heredado</p>
+</li><li class="step">
+  <div class="step-mark" aria-hidden="true">6</div>
+  <div class="step-body">
+    <h2>Se elige la sede</h2>
+    <p class="lead">Estado ELIGIENDO_SEDE.</p>
+    <p class="tally">2 salidas · <strong>1 derivan</strong></p>
+    <ul class="branches"><li class="branch">
+  <div class="branch-head">
+    <span class="cond">no se reconoce la sede: repregunta</span>
+    <span class="out out-go" title="avanza el flujo">ELIGIENDO_SEDE</span>
   </div>
-</li></ol>
-</section>
-</section><section id="extraccion">
-  <h2>Vuelve el resultado de leer la foto</h2>
-  <p class="trigger"><code>worker del outbox → process_order_extraction()</code></p>
-  <p>El paciente ya recibió el acuse cuando mandó la foto. Esta rama corre segundos después, fuera de la transacción, y aplica su resultado de forma atómica.</p>
-  <section class="fn">
-  <h3><code>process_order_extraction</code></h3>
-  <p class="tally">1 salidas · <span class="tally-derive">1 derivan</span></p>
-  <div class="onward"><p class="k">delega en</p><ul><li><code>_route_extraction</code> <span class="when">cuando siempre</span></li></ul></div>
-  <ol class="leaves"><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>except Exception</code></p>
-    <blockquote class="say">Se me complicó procesar la foto. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>f&#x27;order pipeline failed: {exc}&#x27;</code></div></dl>
-    <p class="src"><code>inbound.py:858</code> · respuesta: texto fijo</p>
+  <p class="say">No me quedó claro la sede. {sedes}.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">sigue sin reconocerse, segundo intento</span>
+    <span class="out out-derive" title="sede not resolved after 2 attempts">deriva a una persona</span>
   </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_route_extraction</code></h3>
-  <p class="tally">5 salidas · <span class="tally-derive">2 derivan</span></p>
-  <div class="onward"><p class="k">delega en</p><ul><li><code>_settle_coverage</code> <span class="when">cuando match is not None and match.entry is not None</span></li></ul></div>
-  <ol class="leaves"><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>unreadable</code></p><p class="guard"><code>attempts &lt; MAX_ATTEMPTS</code></p>
-    <blockquote class="say">No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? De frente y con buena luz.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">CONSULTA_GENERAL</span></div><div><span class="k">context</span> <code>{&#x27;order_photo_attempts&#x27;: attempts}</code></div></dl>
-    <p class="src"><code>inbound.py:1093</code> · respuesta: texto fijo</p>
+  <p class="say">No me quedó claro en qué sede te atendés. Te derivo con una persona del laboratorio para que te ayude.</p>
+</li></ul>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>unreadable</code></p>
-    <blockquote class="say">Sigue sin leerse bien. No pasa nada: te derivo con una persona del laboratorio para que te ayude con el alta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>order photo unreadable after 2 attempts</code></div><div><span class="k">context</span> <code>{&#x27;order_photo_attempts&#x27;: 0}</code></div></dl>
-    <p class="src"><code>inbound.py:1098</code> · respuesta: texto fijo</p>
+</li><li class="step">
+  <div class="step-mark" aria-hidden="true">7</div>
+  <div class="step-body">
+    <h2>Se pide el DNI</h2>
+    <p class="lead">Estado PIDIENDO_DATOS.</p>
+    <p class="tally">2 salidas · <strong>1 derivan</strong></p>
+    <ul class="branches"><li class="branch">
+  <div class="branch-head">
+    <span class="cond">no aparece un DNI en el texto: repregunta</span>
+    <span class="out out-go" title="avanza el flujo">PIDIENDO_DATOS</span>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">3</div>
-  <div class="leaf-body">
-    <p class="guard"><code>not insurer</code></p>
-    <blockquote class="say">En la orden no me figura obra social. ¿Tenés obra social o prepaga? Si sos particular, también lo resolvemos.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">VERIFICANDO_COBERTURA</span></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: &#x27;obra_social&#x27;, &#x27;order_document_number&#x27;: dni, &#x27;order_photo_attempts&#x27;: 0}</code></div></dl>
-    <p class="src"><code>inbound.py:1108</code> · respuesta: texto fijo</p>
+  <p class="say">No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">sigue sin aparecer, segundo intento</span>
+    <span class="out out-derive" title="dni not resolved after 2 attempts">deriva a una persona</span>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">4</div>
-  <div class="leaf-body">
-    <p class="guard"><code>match is not None and match.candidates</code></p>
-    <ul class="fragments"><li>f&#x27;No me quedó claro cuál es tu obra social en la orden (dice {insurer_as_written!r}). ¿Cuál es?&#x27;</li><li>f&#x27;• {entry.name}&#x27;</li><li>Respondeme con el nombre tal como figura en tu credencial.</li></ul>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">VERIFICANDO_COBERTURA</span></div><div><span class="k">context</span> <code>{&#x27;pending_insurer_candidates&#x27;: [e.name for e in match.candidates], &#x27;order_document_number&#x27;: dni, &#x27;order_photo_attempts&#x27;: 0}</code></div></dl>
-    <p class="src"><code>inbound.py:1122</code> · respuesta: compuesto</p>
+  <p class="say">Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio para que te ayude.</p>
+</li></ul>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">5</div>
-  <div class="leaf-body">
-    <p class="guard guard-fallthrough">si no aplicó ninguna de las anteriores</p>
-    
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>insurer not found in coverage sheet</code></div><div><span class="k">context</span> <code>{&#x27;order_photo_attempts&#x27;: 0}</code></div></dl>
-    <p class="src"><code>inbound.py:1131</code> · respuesta: f-string</p>
+</li><li class="step">
+  <div class="step-mark" aria-hidden="true">8</div>
+  <div class="step-body">
+    <h2>Se confirma el alta</h2>
+    <p class="lead">Estado CONFIRMANDO_ALTA. Es la última compuerta antes de escribir.</p>
+    <p class="tally">5 salidas · <strong>3 derivan</strong></p>
+    <ul class="branches"><li class="branch">
+  <div class="branch-head">
+    <span class="cond">dice que sí, pero falta la orden o la sede</span>
+    <span class="out out-derive" title="no stored order to write">deriva a una persona</span>
   </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_settle_coverage</code></h3>
-  <p class="tally">3 salidas · <span class="tally-derive">2 derivan</span></p>
-  <div class="onward"><p class="k">delega en</p><ul><li><code>_advance_flow</code> <span class="when">cuando siempre</span></li></ul></div>
-  <ol class="leaves"><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>except GatesUnavailable</code></p><p class="guard"><code>not self._gates_report_only</code></p>
-    <blockquote class="say">Se me complicó validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>gate tables unavailable</code></div><div><span class="k">context</span> <code>persistence</code></div></dl>
-    <p class="src"><code>inbound.py:1196</code> · respuesta: texto fijo</p>
+  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">confirma: se encola la escritura</span>
+    <span class="out out-go" title="avanza el flujo">CARGANDO_LABWIN</span>
   </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>report is not None and report.critical</code></p><p class="guard"><code>not self._gates_report_only</code></p>
-    <blockquote class="say">Revisé la orden y hay algo que no me cierra para el alta automático. Se lo paso a una persona del laboratorio para que lo verifique y te contacta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>f&#x27;critical gate finding: {report.findings}&#x27;</code></div><div><span class="k">context</span> <code>persistence</code></div></dl>
-    <p class="src"><code>inbound.py:1211</code> · respuesta: texto fijo</p>
+  <p class="say">Dale, te lo estoy cargando. Ya te confirmo.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">dice que no</span>
+    <span class="out out-derive" title="patient declined write confirmation">deriva a una persona</span>
   </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">3</div>
-  <div class="leaf-body">
-    <p class="guard guard-fallthrough">si no aplicó ninguna de las anteriores</p>
-    
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">target_state</span></div><div><span class="k">motivo</span> <code>decision.reason</code></div><div><span class="k">context</span> <code>combined</code></div></dl>
-    <p class="src"><code>inbound.py:1222</code> · respuesta: heredado</p>
+  <p class="say">No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">no se entiende si es sí o no: repregunta</span>
+    <span class="out out-go" title="avanza el flujo">CONFIRMANDO_ALTA</span>
+  </div>
+  <p class="say">¿Confirmo el alta? Solo decime sí o no.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">sigue sin entenderse, segundo intento</span>
+    <span class="out out-derive" title="write confirmation unclear after 2 attempts">deriva a una persona</span>
+  </div>
+  <p class="say">No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.</p>
+</li></ul>
+  </div>
+</li><li class="step">
+  <div class="step-mark" aria-hidden="true">9</div>
+  <div class="step-body">
+    <h2>Se escribe en LabWin</h2>
+    <p class="lead">Corre en el worker. Del otro lado hay una escritura real.</p>
+    <p class="tally">6 salidas · <strong>4 derivan</strong></p>
+    <ul class="branches"><li class="branch">
+  <div class="branch-head">
+    <span class="cond">no se encuentra la orden, la conversación o la sede</span>
+    <span class="out out-derive" title="order, conversation or sede not found for write">deriva a una persona</span>
+  </div>
+  <p class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">la extracción guardada no es válida</span>
+    <span class="out out-derive" title="f&#x27;stored extraction invalid: {exc}&#x27;">deriva a una persona</span>
+  </div>
+  <p class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">DRY_RUN: no escribe, y el cierre no lo dice al revés</span>
+    <span class="out out-go" title="avanza el flujo">CONFIRMADA</span>
+  </div>
+  <p class="say say-llm">El cierre, armado con la cobertura y la sede.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">LabWin rechazó la escritura</span>
+    <span class="out out-derive" title="f&#x27;labwin create order failed: {exc}&#x27;">deriva a una persona</span>
+  </div>
+  <p class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">error inesperado al escribir</span>
+    <span class="out out-derive" title="f&#x27;labwin create order failed: {exc}&#x27;">deriva a una persona</span>
+  </div>
+  <p class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">la orden queda creada</span>
+    <span class="out out-go" title="avanza el flujo">CONFIRMADA</span>
+  </div>
+  <p class="say say-llm">El cierre, armado con la cobertura y la sede.</p>
+</li></ul>
   </div>
 </li></ol>
-</section><section class="fn">
-  <h3><code>_advance_flow</code></h3>
-  <p class="tally">2 salidas</p>
-  <div class="onward"><p class="k">delega en</p><ul><li><code>_after_dni</code> <span class="when">cuando siempre</span></li></ul></div>
-  <ol class="leaves"><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>sede_id is None</code></p>
-    <blockquote class="say">¿En qué sede te atendés? {sedes}.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">ELIGIENDO_SEDE</span></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: &#x27;sede&#x27;}</code></div></dl>
-    <p class="src"><code>inbound.py:1460</code> · respuesta: plantilla</p>
-  </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>dni is None</code></p>
-    <blockquote class="say">¿Me pasás tu DNI para verificar tus datos?</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">PIDIENDO_DATOS</span></div><div><span class="k">context</span> <code>{&#x27;pending_question&#x27;: &#x27;dni&#x27;, &#x27;order_sede_id&#x27;: sede_id}</code></div></dl>
-    <p class="src"><code>inbound.py:1467</code> · respuesta: texto fijo</p>
-  </div>
-</li></ol>
-</section><section class="fn">
-  <h3><code>_after_dni</code></h3>
-  <p class="tally">2 salidas</p>
   
-  <ol class="leaves"><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>self._write_order is not None</code></p>
-    <blockquote class="say">Dale, ya tengo todo. ¿Confirmo el alta?</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">CONFIRMANDO_ALTA</span></div><div><span class="k">context</span> <code>{**context_updates, &#x27;pending_question&#x27;: &#x27;confirmar&#x27;}</code></div></dl>
-    <p class="src"><code>inbound.py:1497</code> · respuesta: texto fijo</p>
-  </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard guard-fallthrough">si no aplicó ninguna de las anteriores</p>
-    <ul class="fragments"><li>(sede pendiente)</li><li>f&#x27;\n\n{coverage[&#x27;conditions_text&#x27;]}&#x27;</li><li>f&#x27;\n\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios.&#x27;</li><li>
-
-Acercate cuando puedas para hacerte los estudios.</li><li>f&#x27;{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*.&#x27;</li><li>f&#x27;{ORDER_PREPARED_PREFIX} en *{sede_name}*.&#x27;</li><li>f&#x27;Te confirmo la cobertura: *{coverage[&#x27;name&#x27;]}*.&#x27;</li><li>Requiere autorización previa.</li><li>f&#x27;Vigencia de la orden: {coverage[&#x27;order_validity_days&#x27;]} días.&#x27;</li></ul>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">CONSULTA_GENERAL</span></div><div><span class="k">context</span> <code>context_updates</code></div></dl>
-    <p class="src"><code>inbound.py:1502</code> · respuesta: compuesto</p>
-  </div>
-</li></ol>
-</section>
-</section><section id="alta">
-  <h2>Vuelve el resultado del alta en LabWin</h2>
-  <p class="trigger"><code>worker del outbox → process_labwin_create()</code></p>
-  <p>Cuatro de sus seis salidas derivan a una persona: es el tramo donde fallar es más caro, porque del otro lado hay una escritura real.</p>
-  <section class="fn">
-  <h3><code>process_labwin_create</code></h3>
-  <p class="tally">6 salidas · <span class="tally-derive">4 derivan</span></p>
-  
-  <ol class="leaves"><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">1</div>
-  <div class="leaf-body">
-    <p class="guard"><code>order is None or conversation is None or sede is None or (not order.extraction)</code></p>
-    <blockquote class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>order, conversation or sede not found for write</code></div></dl>
-    <p class="src"><code>inbound.py:911</code> · respuesta: texto fijo</p>
-  </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">2</div>
-  <div class="leaf-body">
-    <p class="guard"><code>except Exception</code></p>
-    <blockquote class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>f&#x27;stored extraction invalid: {exc}&#x27;</code></div></dl>
-    <p class="src"><code>inbound.py:924</code> · respuesta: texto fijo</p>
-  </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">3</div>
-  <div class="leaf-body">
-    <p class="guard"><code>dry_run</code></p>
-    <ul class="fragments"><li>(sede pendiente)</li><li>f&#x27;\n\n{coverage[&#x27;conditions_text&#x27;]}&#x27;</li><li>f&#x27;\n\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios.&#x27;</li><li>
-
-Acercate cuando puedas para hacerte los estudios.</li><li>f&#x27;{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*.&#x27;</li><li>f&#x27;{ORDER_PREPARED_PREFIX} en *{sede_name}*.&#x27;</li><li>f&#x27;Te confirmo la cobertura: *{coverage[&#x27;name&#x27;]}*.&#x27;</li><li>Requiere autorización previa.</li><li>f&#x27;Vigencia de la orden: {coverage[&#x27;order_validity_days&#x27;]} días.&#x27;</li></ul>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">CONFIRMADA</span></div></dl>
-    <p class="src"><code>inbound.py:955</code> · respuesta: compuesto</p>
-  </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">4</div>
-  <div class="leaf-body">
-    <p class="guard"><code>except LabWinError</code></p>
-    <blockquote class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>f&#x27;labwin create order failed: {exc}&#x27;</code></div></dl>
-    <p class="src"><code>inbound.py:993</code> · respuesta: texto fijo</p>
-  </div>
-</li><li class="leaf leaf-derive">
-  <div class="leaf-order" aria-hidden="true">5</div>
-  <div class="leaf-body">
-    <p class="guard"><code>except Exception</code></p>
-    <blockquote class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</blockquote>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-derive">DERIVADO_HUMANO</span></div><div><span class="k">motivo</span> <code>f&#x27;labwin create order failed: {exc}&#x27;</code></div></dl>
-    <p class="src"><code>inbound.py:1018</code> · respuesta: texto fijo</p>
-  </div>
-</li><li class="leaf">
-  <div class="leaf-order" aria-hidden="true">6</div>
-  <div class="leaf-body">
-    <p class="guard guard-fallthrough">si no aplicó ninguna de las anteriores</p>
-    <ul class="fragments"><li>(sede pendiente)</li><li>f&#x27;\n\n{coverage[&#x27;conditions_text&#x27;]}&#x27;</li><li>f&#x27;\n\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios.&#x27;</li><li>
-
-Acercate cuando puedas para hacerte los estudios.</li><li>f&#x27;{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*.&#x27;</li><li>f&#x27;{ORDER_PREPARED_PREFIX} en *{sede_name}*.&#x27;</li><li>f&#x27;Te confirmo la cobertura: *{coverage[&#x27;name&#x27;]}*.&#x27;</li><li>Requiere autorización previa.</li><li>f&#x27;Vigencia de la orden: {coverage[&#x27;order_validity_days&#x27;]} días.&#x27;</li></ul>
-    <dl class="meta"><div><span class="k">a dónde va</span> <span class="chip chip-move">CONFIRMADA</span></div></dl>
-    <p class="src"><code>inbound.py:1043</code> · respuesta: compuesto</p>
-  </div>
-</li></ol>
-</section>
-</section>
-  <section id="capas">
-  <h2>Lo que decide fuera del router</h2>
-  <p>Estas capas no mueven de estado, pero eligen el resultado que el router después
-  aplica. Están acá porque son parte del árbol aunque no figuren en la FSM.</p>
-
-  <section class="fn">
-    <h3>Cobertura: cómo se resuelve la obra social</h3>
-    <p>Cadena determinística y ordenada. Se corta en el primer paso que resuelve.</p>
-    <ol class="chain">
-      <li><strong>Exacta</strong> sobre nombre o sigla. Si la sigla la comparten varias
-      filas, no adivina: las ofrece como candidatas.</li>
-      <li><strong>Prefijo</strong>, para nombres cortos. Consultas de menos de 3
-      caracteres nunca entran acá.</li>
-      <li><strong>Fuzzy</strong> con <code>difflib</code>, corte
-      <code>0.75</code>, hasta
-      <code>3</code> candidatas.</li>
-    </ol>
-    <p class="aside">Sin coincidencia no se inventa cobertura: deriva.</p>
-  </section>
-
-  <section class="fn">
-    <h3>Compuertas previas a la escritura</h3>
-    <p>Un hallazgo <code>critical</code> manda la orden a una persona. Con
-    <code>DRY_RUN=true</code> son informativas: se registran en
-    <code>orders.validated_data</code> pero no derivan.</p>
-    <div class="scroll">
-      <table>
-        <thead><tr><th scope="col">campo</th><th scope="col">nivel</th>
-        <th scope="col">detalle</th><th scope="col">dónde</th></tr></thead>
-        <tbody><tr><td><code>practice</code></td><td><span class="tag tag-critical">critical</span></td><td><code>f&#x27;practice {practice.name!r} not found in Nomen&#x27;</code></td><td class="num"><code>gates.py:165</code></td></tr><tr><td><code>insurer</code></td><td><span class="tag tag-critical">critical</span></td><td><code>f&#x27;{coverage_entry.name} has no labwin_code&#x27;</code></td><td class="num"><code>gates.py:176</code></td></tr><tr><td><code>photo_order</code></td><td><span class="tag tag-critical">critical</span></td><td><code>f&#x27;{coverage_entry.name} does not accept photo orders&#x27;</code></td><td class="num"><code>gates.py:201</code></td></tr><tr><td><code>doctor</code></td><td><span class="tag tag-warn">warn</span></td><td><code>f&#x27;doctor {extraction.doctor_name!r} not found in Medicos&#x27;</code></td><td class="num"><code>gates.py:211</code></td></tr><tr><td><code>insurer</code></td><td><span class="tag tag-critical">critical</span></td><td><code>f&#x27;labwin_code {coverage_entry.labwin_code} not found in ObraSoc&#x27;</code></td><td class="num"><code>gates.py:185</code></td></tr><tr><td><code>doctor</code></td><td><span class="tag tag-warn">warn</span></td><td><code>f&#x27;doctor {extraction.doctor_name!r} matches several Medicos rows&#x27;</code></td><td class="num"><code>gates.py:219</code></td></tr></tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="fn">
-    <h3>Detección de intención de orden</h3>
-    <p>Frases curadas, no el modelo: un falso positivo secuestra una charla normal.</p>
-    <ul class="wrap"><li><code>cargar la orden</code></li><li><code>cargar orden</code></li><li><code>cargar una orden</code></li><li><code>mandar la orden</code></li><li><code>mandar una orden</code></li><li><code>mando la orden</code></li><li><code>mando una orden</code></li><li><code>me dieron el pedido</code></li><li><code>me dieron la orden</code></li><li><code>me dieron orden</code></li><li><code>me dieron un pedido</code></li><li><code>me dieron una orden</code></li><li><code>orden medica</code></li><li><code>pedido medico</code></li><li><code>subir la orden</code></li><li><code>subir una orden</code></li><li><code>tengo el pedido</code></li><li><code>tengo la orden</code></li><li><code>tengo orden</code></li><li><code>tengo un pedido</code></li><li><code>tengo una orden</code></li></ul>
-  </section>
-
-  <section class="fn">
-    <h3>Refusal ante inyección de prompt</h3>
-    <p>Corre antes del LLM y nunca escala (ADR&nbsp;0008).</p>
-    <ul class="wrap"><li><code>instruction_override</code> <span class="when">11 patrones</span></li><li><code>data_exfiltration</code> <span class="when">14 patrones</span></li><li><code>output_coercion</code> <span class="when">5 patrones</span></li></ul>
-  </section>
-
-  <section class="fn">
-    <h3>Vocabulario y reintentos</h3>
-    <p><strong>2 intentos</strong> antes de derivar, en foto
-    ilegible, DNI y sede.</p>
-    <p class="pair"><span class="k">sí</span> <code>adelante</code>, <code>buenisimo</code>, <code>confirmado</code>, <code>confirmo</code>, <code>dale</code>, <code>dale que si</code>, <code>de acuerdo</code>, <code>genial</code>, <code>listo</code>, <code>ok</code>, <code>okey</code>, <code>perfecto</code>, <code>si</code>, <code>sí</code></p>
-    <p class="pair"><span class="k">no</span> <code>dejalo</code>, <code>no</code>, <code>no dale</code>, <code>no gracias</code>, <code>no me interesa</code>, <code>no quiero</code>, <code>no, gracias</code>, <code>no, no</code>, <code>parate</code></p>
-  </section>
-</section>
-  <section id="derivaciones">
-  <h2>Por dónde se cae un paciente</h2>
-  <p>Las 24 salidas que terminan en <code>DERIVADO_HUMANO</code>,
-  con el motivo que queda en el log. Ojo: hoy ese motivo <strong>solo se loguea</strong> —
-  no se persiste, así que en el panel el operador no ve por qué llegó el caso.</p>
-  <div class="scroll">
-    <table>
-      <thead><tr><th scope="col">motivo</th><th scope="col">función</th>
-      <th scope="col">dónde</th></tr></thead>
-      <tbody><tr><td><code>f&#x27;unexpected state {state}&#x27;</code></td><td><code>_decide</code></td><td class="num"><code>inbound.py:818</code></td></tr><tr><td><code>f&#x27;order pipeline failed: {exc}&#x27;</code></td><td><code>process_order_extraction</code></td><td class="num"><code>inbound.py:858</code></td></tr><tr><td><code>order, conversation or sede not found for write</code></td><td><code>process_labwin_create</code></td><td class="num"><code>inbound.py:911</code></td></tr><tr><td><code>f&#x27;stored extraction invalid: {exc}&#x27;</code></td><td><code>process_labwin_create</code></td><td class="num"><code>inbound.py:924</code></td></tr><tr><td><code>f&#x27;labwin create order failed: {exc}&#x27;</code></td><td><code>process_labwin_create</code></td><td class="num"><code>inbound.py:993</code></td></tr><tr><td><code>f&#x27;labwin create order failed: {exc}&#x27;</code></td><td><code>process_labwin_create</code></td><td class="num"><code>inbound.py:1018</code></td></tr><tr><td><code>order photo unreadable after 2 attempts</code></td><td><code>_route_extraction</code></td><td class="num"><code>inbound.py:1098</code></td></tr><tr><td><code>insurer not found in coverage sheet</code></td><td><code>_route_extraction</code></td><td class="num"><code>inbound.py:1131</code></td></tr><tr><td><code>no stored extraction to run gates</code></td><td><code>_settle_coverage_with_stored_order</code></td><td class="num"><code>inbound.py:1152</code></td></tr><tr><td><code>gate tables unavailable</code></td><td><code>_settle_coverage</code></td><td class="num"><code>inbound.py:1196</code></td></tr><tr><td><code>f&#x27;critical gate finding: {report.findings}&#x27;</code></td><td><code>_settle_coverage</code></td><td class="num"><code>inbound.py:1211</code></td></tr><tr><td><code>f&#x27;coverage unavailable during disambiguation: {exc}&#x27;</code></td><td><code>_decide_verifying_text</code></td><td class="num"><code>inbound.py:1290</code></td></tr><tr><td><code>candidate not resolved by patient reply</code></td><td><code>_decide_verifying_text</code></td><td class="num"><code>inbound.py:1301</code></td></tr><tr><td><code>patient is particular</code></td><td><code>_decide_verifying_text</code></td><td class="num"><code>inbound.py:1309</code></td></tr><tr><td><code>f&#x27;coverage unavailable: {exc}&#x27;</code></td><td><code>_decide_verifying_text</code></td><td class="num"><code>inbound.py:1318</code></td></tr><tr><td><code>insurer not found in coverage sheet</code></td><td><code>_decide_verifying_text</code></td><td class="num"><code>inbound.py:1332</code></td></tr><tr><td><code>dni not resolved after 2 attempts</code></td><td><code>_decide_datos_text</code></td><td class="num"><code>inbound.py:1356</code></td></tr><tr><td><code>sede not resolved after 2 attempts</code></td><td><code>_decide_sede_text</code></td><td class="num"><code>inbound.py:1381</code></td></tr><tr><td><code>no stored order to write</code></td><td><code>_decide_confirmation_text</code></td><td class="num"><code>inbound.py:1402</code></td></tr><tr><td><code>patient declined write confirmation</code></td><td><code>_decide_confirmation_text</code></td><td class="num"><code>inbound.py:1425</code></td></tr><tr><td><code>write confirmation unclear after 2 attempts</code></td><td><code>_decide_confirmation_text</code></td><td class="num"><code>inbound.py:1439</code></td></tr><tr><td><code>llm or tenant config not available</code></td><td><code>_decide_text</code></td><td class="num"><code>inbound.py:1550</code></td></tr><tr><td><code>llm intent pedir_humano</code></td><td><code>_decide_text</code></td><td class="num"><code>inbound.py:1572</code></td></tr><tr><td><code>f&#x27;decide failed: {exc}&#x27;</code></td><td><code>_decide_text</code></td><td class="num"><code>inbound.py:1586</code></td></tr></tbody>
-    </table>
-  </div>
-</section>
-  <section id="textos">
-  <h2>Todo lo que puede leer un paciente</h2>
-  <p>Los literales, juntos. Es la superficie de producto del agente y hoy vive repartida
-  en cuatro archivos.</p>
-  <section class="fn"><h3><code>app/services/handoff.py</code></h3><div class="text-item"><code>DERIVATION_REPLY</code><blockquote class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</blockquote></div></section><section class="fn"><h3><code>app/services/inbound.py</code></h3><div class="text-item"><code>CANDIDATE_UNRESOLVED_REPLY</code><blockquote class="say">No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona para que lo confirme y te vuelve a contactar.</blockquote></div><div class="text-item"><code>IMAGE_REPLY</code><blockquote class="say">Gracias por la imagen. No la pude procesar en este momento. Si tenés una consulta, escribime por acá.</blockquote></div><div class="text-item"><code>ORDER_ACK_REPLY</code><blockquote class="say">Dale, recibí la foto. Te estoy revisando la orden, un toque.</blockquote></div><div class="text-item"><code>ORDER_ASK_DNI</code><blockquote class="say">¿Me pasás tu DNI para verificar tus datos?</blockquote></div><div class="text-item"><code>ORDER_ASK_SEDE</code><blockquote class="say">¿En qué sede te atendés? {sedes}.</blockquote></div><div class="text-item"><code>ORDER_CONFIRM_ASK</code><blockquote class="say">Dale, ya tengo todo. ¿Confirmo el alta?</blockquote></div><div class="text-item"><code>ORDER_CONFIRM_DECLINED</code><blockquote class="say">No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.</blockquote></div><div class="text-item"><code>ORDER_CONFIRM_INVALID</code><blockquote class="say">¿Confirmo el alta? Solo decime sí o no.</blockquote></div><div class="text-item"><code>ORDER_DNI_GIVE_UP</code><blockquote class="say">Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio para que te ayude.</blockquote></div><div class="text-item"><code>ORDER_DNI_INVALID</code><blockquote class="say">No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?</blockquote></div><div class="text-item"><code>ORDER_EXTRACTING_REPLY</code><blockquote class="say">Ahí la estoy leyendo. Dame un momento y te confirmo.</blockquote></div><div class="text-item"><code>ORDER_GATES_FAILED_REPLY</code><blockquote class="say">Revisé la orden y hay algo que no me cierra para el alta automático. Se lo paso a una persona del laboratorio para que lo verifique y te contacta.</blockquote></div><div class="text-item"><code>ORDER_GATES_UNAVAILABLE_REPLY</code><blockquote class="say">Se me complicó validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</blockquote></div><div class="text-item"><code>ORDER_INVITE_REPLY</code><blockquote class="say">Buen día, sí. Mandame una foto de la orden y te confirmo la cobertura. Que se vea bien, con la letra clara y sin sombras.</blockquote></div><div class="text-item"><code>ORDER_NO_INSURER_ASK</code><blockquote class="say">En la orden no me figura obra social. ¿Tenés obra social o prepaga? Si sos particular, también lo resolvemos.</blockquote></div><div class="text-item"><code>ORDER_PARTICULAR_REPLY</code><blockquote class="say">Dale. Te va a contactar una persona del laboratorio para pasarte los valores y coordinar el alta.</blockquote></div><div class="text-item"><code>ORDER_PIPELINE_FAILURE_REPLY</code><blockquote class="say">Se me complicó procesar la foto. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</blockquote></div><div class="text-item"><code>ORDER_PREPARED_PREFIX</code><blockquote class="say">Listo, ya tengo todo para tu orden</blockquote></div><div class="text-item"><code>ORDER_REGISTERED_PREFIX</code><blockquote class="say">Listo. Tu orden quedó registrada</blockquote></div><div class="text-item"><code>ORDER_RESEND_REPLY</code><blockquote class="say">No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? De frente y con buena luz.</blockquote></div><div class="text-item"><code>ORDER_SEDE_GIVE_UP</code><blockquote class="say">No me quedó claro en qué sede te atendés. Te derivo con una persona del laboratorio para que te ayude.</blockquote></div><div class="text-item"><code>ORDER_SEDE_INVALID</code><blockquote class="say">No me quedó claro la sede. {sedes}.</blockquote></div><div class="text-item"><code>ORDER_UNREADABLE_REPLY</code><blockquote class="say">Sigue sin leerse bien. No pasa nada: te derivo con una persona del laboratorio para que te ayude con el alta.</blockquote></div><div class="text-item"><code>ORDER_WRITE_FAILED_REPLY</code><blockquote class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</blockquote></div><div class="text-item"><code>ORDER_WRITE_START_REPLY</code><blockquote class="say">Dale, te lo estoy cargando. Ya te confirmo.</blockquote></div><div class="text-item"><code>OUTBOX_TYPE_LABWIN_CREATE</code><blockquote class="say">labwin_create_order</blockquote></div><div class="text-item"><code>OUTBOX_TYPE_ORDER_EXTRACT</code><blockquote class="say">order_extract</blockquote></div><div class="text-item"><code>SECURITY_REPLY</code><blockquote class="say">Solo puedo ayudarte con consultas sobre horarios, sedes, obras sociales y órdenes de análisis del laboratorio. ¿En qué te ayudo?</blockquote></div><div class="text-item"><code>UNSUPPORTED_REPLY</code><blockquote class="say">Por ahora solo leo mensajes de texto. Contame por escrito en qué te puedo ayudar y te respondo enseguida.</blockquote></div></section><section class="fn"><h3><code>app/services/reset.py</code></h3><div class="text-item"><code>RESET_REPLY</code><blockquote class="say">Listo, borré el contexto de esta conversación. Arrancamos de cero.</blockquote></div></section><section class="fn"><h3><code>app/services/security.py</code></h3><div class="text-item"><code>SECURITY_REPLY</code><blockquote class="say">Solo puedo ayudarte con consultas sobre horarios, sedes, obras sociales y órdenes de análisis del laboratorio. ¿En qué te ayudo?</blockquote></div></section>
-</section>
   <footer>
-    <p>Esta página es un espejo del código en <code>143ec1c</code>, no una decisión sobre
-    él. Si algo acá no coincide con lo que hace el agente, el bug está en el exportador y
-    hay que arreglarlo ahí.</p>
+    <p>Esta página es un espejo del código en <code>ea5de77</code>. Si algo acá no coincide
+    con lo que hace el agente, el bug está en el exportador y se arregla ahí. El detalle
+    completo de cada salida —guarda en Python, línea, efectos sobre el contexto— vive en
+    <code>docs/flow/flow.json</code>.</p>
   </footer>
 </div>

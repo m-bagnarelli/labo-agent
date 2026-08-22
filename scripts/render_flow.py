@@ -1,10 +1,19 @@
-"""Render docs/flow/flow.json as the flow map page.
+"""Render docs/flow/flow.json as the agent's flow tree.
 
-Reads only the exported JSON — never the source — so what the page shows and
-what the exporter found cannot drift. Run `python -m scripts.export_flow`
-first, then this.
+Reads only the exported JSON — never the source — so the page and what the
+exporter found cannot drift. Run `python -m scripts.export_flow` first.
 
     python -m scripts.render_flow
+
+Two things here are written by hand, and both fail loudly rather than quietly:
+
+- `STEPS` groups the decision functions into the steps of the flow. Every leaf
+  must land in exactly one step; any that does not is rendered in a visible
+  "sin ubicar" block instead of disappearing.
+- `LABELS` glosses each branch in Spanish, keyed by (function, position) and
+  validated against the guard that was there when it was written. A branch
+  whose guard changed shows the raw guard and a stale marker, because the gloss
+  may now be describing something else.
 """
 
 import html
@@ -17,52 +26,278 @@ REPO = Path(__file__).resolve().parent.parent
 INPUT_PATH = REPO / "docs" / "flow" / "flow.json"
 OUTPUT_PATH = REPO / "docs" / "flow" / "index.html"
 
-# The three ways a turn can begin. Everything else in the tree is reached from
-# one of these by delegation, which the exporter records, so the grouping below
-# is the entry points only — the tree under each is derived.
-ENTRY_POINTS = (
+# The flow, in the order it happens. Each step owns the decision functions
+# whose branches belong to it.
+STEPS: tuple[dict[str, Any], ...] = (
     {
-        "id": "mensaje",
-        "root": "_decide",
-        "title": "Llega un mensaje del paciente",
-        "trigger": "webhook de Meta → InboundService.handle()",
-        "note": (
-            "Antes de esto, handle() ya resolvió tres cosas sin consultar el árbol: "
-            "descartó el mensaje si el wa_message_id ya estaba (dedupe), interceptó "
-            "/reset, y cortó en silencio si la conversación está en manos de un "
-            "operador."
-        ),
+        "title": "El paciente escribe",
+        "lead": "Cualquier mensaje de texto, antes de que haya una orden en juego.",
+        "functions": ("_decide", "_decide_text"),
     },
     {
-        "id": "extraccion",
-        "root": "process_order_extraction",
-        "title": "Vuelve el resultado de leer la foto",
-        "trigger": "worker del outbox → process_order_extraction()",
-        "note": (
-            "El paciente ya recibió el acuse cuando mandó la foto. Esta rama corre "
-            "segundos después, fuera de la transacción, y aplica su resultado de "
-            "forma atómica."
-        ),
+        "title": "Se lee la foto",
+        "lead": "Corre en el worker, segundos después del acuse. Sonnet interpreta la orden.",
+        "functions": ("process_order_extraction", "_route_extraction"),
     },
     {
-        "id": "alta",
-        "root": "process_labwin_create",
-        "title": "Vuelve el resultado del alta en LabWin",
-        "trigger": "worker del outbox → process_labwin_create()",
-        "note": (
-            "Cuatro de sus seis salidas derivan a una persona: es el tramo donde "
-            "fallar es más caro, porque del otro lado hay una escritura real."
-        ),
+        "title": "Se resuelve la obra social",
+        "lead": "Cuando la orden no la trae, o trae una que da varias opciones.",
+        "functions": ("_decide_verifying_text", "_settle_coverage_with_stored_order"),
+    },
+    {
+        "title": "Compuertas previas a la escritura",
+        "lead": "Las prácticas contra Nomen, la obra social contra ObraSoc, el médico contra "
+        "NumMedico. Con DRY_RUN=true son informativas y no derivan.",
+        "functions": ("_settle_coverage",),
+    },
+    {
+        "title": "La cadena pregunta lo que falta",
+        "lead": "Un paso por mensaje: sede, después DNI, después la confirmación.",
+        "functions": ("_advance_flow", "_after_dni"),
+    },
+    {
+        "title": "Se elige la sede",
+        "lead": "Estado ELIGIENDO_SEDE.",
+        "functions": ("_decide_sede_text",),
+    },
+    {
+        "title": "Se pide el DNI",
+        "lead": "Estado PIDIENDO_DATOS.",
+        "functions": ("_decide_datos_text",),
+    },
+    {
+        "title": "Se confirma el alta",
+        "lead": "Estado CONFIRMANDO_ALTA. Es la última compuerta antes de escribir.",
+        "functions": ("_decide_confirmation_text",),
+    },
+    {
+        "title": "Se escribe en LabWin",
+        "lead": "Corre en el worker. Del otro lado hay una escritura real.",
+        "functions": ("process_labwin_create",),
     },
 )
 
-# The order in which the flow actually asks things. Each step is
-# (question, state). One step, one state, one question — which is the point of
-# the drawing: before the split two of these shared CONFIRMACION_PACIENTE and
-# only context["pending_question"] told them apart.
-#
-# The remaining surprise is the order itself: sede is asked before the DNI, so
-# ELIGIENDO_SEDE precedes PIDIENDO_DATOS.
+# (function, position within that function) -> (guard when written, gloss).
+LABELS: dict[tuple[str, int], tuple[str, str]] = {
+    ("_decide", 0): (
+        "message.type == 'image' && message.media_id and self._extraction is not None",
+        "manda una foto",
+    ),
+    ("_decide", 1): ("message.type == 'image'", "manda una foto pero no hay bucket configurado"),
+    ("_decide", 2): (
+        "message.type != 'text' or not message.text",
+        "manda un audio, un video o algo que no es texto",
+    ),
+    ("_decide", 3): ("injected", "el texto parece un intento de manipular al agente"),
+    ("_decide", 4): (
+        "state == ConversationState.EXTRAYENDO",
+        "escribe mientras se está leyendo su foto",
+    ),
+    ("_decide", 5): (
+        "state == ConversationState.CARGANDO_LABWIN",
+        "escribe mientras se está cargando el alta",
+    ),
+    ("_decide", 6): (
+        "state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL) and "
+        "detect_order_intent(message.text)",
+        "anuncia que tiene una orden",
+    ),
+    ("_decide", 7): ("state not in LLM_STATES", "estado sin cablear (solo los de pago, F4)"),
+    ("_decide_text", 0): (
+        "self._llm is None or tenant_config is None",
+        "el modelo no está configurado",
+    ),
+    ("_decide_text", 1): (
+        "proposal.intent == 'pedir_humano'",
+        "el modelo dice que corresponde una persona",
+    ),
+    ("_decide_text", 2): ("", "el modelo contesta la consulta"),
+    ("_decide_text", 3): ("except Exception", "falló la llamada al modelo"),
+    ("process_order_extraction", 0): ("except Exception", "falló el pipeline de lectura"),
+    ("_route_extraction", 0): (
+        "unreadable && attempts < MAX_ATTEMPTS",
+        "no se llega a leer: pide otra foto",
+    ),
+    ("_route_extraction", 1): ("unreadable", "sigue sin leerse, segundo intento"),
+    ("_route_extraction", 2): ("not insurer", "la orden no menciona obra social: la pregunta"),
+    ("_route_extraction", 3): (
+        "match is not None and match.candidates",
+        "la sigla da varias opciones: pide elegir",
+    ),
+    ("_route_extraction", 4): ("", "la obra social no figura en la planilla"),
+    ("_decide_verifying_text", 0): (
+        "candidates && except Exception",
+        "está eligiendo entre opciones y se cayó la planilla",
+    ),
+    ("_decide_verifying_text", 1): (
+        "candidates",
+        "su respuesta no coincide con ninguna de las opciones que le mostramos",
+    ),
+    ("_decide_verifying_text", 2): ("_is_particular_reply(text)", "dice que es particular"),
+    ("_decide_verifying_text", 3): ("except Exception", "se cayó la planilla de coberturas"),
+    ("_decide_verifying_text", 4): (
+        "match is not None and match.candidates",
+        "lo que dijo da varias opciones: pide elegir",
+    ),
+    ("_decide_verifying_text", 5): ("", "lo que dijo no figura entre las coberturas"),
+    ("_settle_coverage_with_stored_order", 0): (
+        "extraction is None",
+        "no hay extracción guardada contra la cual validar",
+    ),
+    ("_settle_coverage", 0): (
+        "except GatesUnavailable && not self._gates_report_only",
+        "las tablas de LabWin no responden",
+    ),
+    ("_settle_coverage", 1): (
+        "report is not None and report.critical && not self._gates_report_only",
+        "una compuerta encontró algo crítico",
+    ),
+    ("_settle_coverage", 2): ("", "valida todo: sigue la cadena"),
+    ("_advance_flow", 0): ("sede_id is None", "falta la sede: la pregunta"),
+    ("_advance_flow", 1): ("dni is None", "falta el DNI: lo pide"),
+    ("_after_dni", 0): ("self._write_order is not None", "está todo: pide la confirmación"),
+    ("_after_dni", 1): ("", "está todo pero la escritura no está cableada: cierra sin escribir"),
+    ("_decide_sede_text", 0): (
+        "sede is None && attempts < MAX_ATTEMPTS",
+        "no se reconoce la sede: repregunta",
+    ),
+    ("_decide_sede_text", 1): ("sede is None", "sigue sin reconocerse, segundo intento"),
+    ("_decide_datos_text", 0): (
+        "dni is None && attempts < MAX_ATTEMPTS",
+        "no aparece un DNI en el texto: repregunta",
+    ),
+    ("_decide_datos_text", 1): ("dni is None", "sigue sin aparecer, segundo intento"),
+    ("_decide_confirmation_text", 0): (
+        "q in _CONFIRM_YES && order_id is None or sede_id is None",
+        "dice que sí, pero falta la orden o la sede",
+    ),
+    ("_decide_confirmation_text", 1): ("q in _CONFIRM_YES", "confirma: se encola la escritura"),
+    ("_decide_confirmation_text", 2): ("q in _CONFIRM_NO", "dice que no"),
+    ("_decide_confirmation_text", 3): (
+        "attempts < MAX_ATTEMPTS",
+        "no se entiende si es sí o no: repregunta",
+    ),
+    ("_decide_confirmation_text", 4): ("", "sigue sin entenderse, segundo intento"),
+    ("process_labwin_create", 0): (
+        "order is None or conversation is None or sede is None or (not order.extraction)",
+        "no se encuentra la orden, la conversación o la sede",
+    ),
+    ("process_labwin_create", 1): ("except Exception", "la extracción guardada no es válida"),
+    ("process_labwin_create", 2): (
+        "dry_run",
+        "DRY_RUN: no escribe, y el cierre no lo dice al revés",
+    ),
+    ("process_labwin_create", 3): ("except LabWinError", "LabWin rechazó la escritura"),
+    ("process_labwin_create", 4): ("except Exception", "error inesperado al escribir"),
+    ("process_labwin_create", 5): ("", "la orden queda creada"),
+}
+
+# What each outcome means for the patient, which is what the colour encodes.
+ADVANCES = {
+    "EXTRAYENDO",
+    "VERIFICANDO_COBERTURA",
+    "ELIGIENDO_SEDE",
+    "PIDIENDO_DATOS",
+    "CONFIRMANDO_ALTA",
+    "CARGANDO_LABWIN",
+    "CONFIRMADA",
+    "ESPERANDO_ORDEN",
+}
+
+
+def e(value: Any) -> str:
+    return html.escape(str(value), quote=True)
+
+
+# -- the tree -----------------------------------------------------------------
+
+
+def _outcome(leaf: dict) -> tuple[str, str, str]:
+    """(css class, label, tooltip) for where a branch leaves the patient."""
+    if leaf["derive"]:
+        return "out out-derive", "deriva a una persona", leaf["reason"] or ""
+    target = leaf["target_state"]
+    if target and target in ADVANCES:
+        return "out out-go", target, "avanza el flujo"
+    if target:
+        return "out out-back", target, "vuelve a la charla general"
+    return "out out-stay", "sigue esperando", "no cambia de estado"
+
+
+def _branch(leaf: dict, key: tuple[str, int]) -> str:
+    known = LABELS.get(key)
+    guard_now = " && ".join(leaf["guards"])
+    stale = ""
+    if known is None:
+        label = guard_now or "si no aplicó ninguna de las anteriores"
+        stale = '<span class="flag">sin glosa</span>'
+    else:
+        guard_then, label = known
+        if guard_then != guard_now:
+            stale = f'<span class="flag">la condición cambió: <code>{e(guard_now)}</code></span>'
+
+    css, out_label, tip = _outcome(leaf)
+    say = ""
+    if leaf["reply"]:
+        text = leaf["reply"]
+        if len(text) > 190:
+            text = text[:190].rstrip() + "…"
+        say = f'<p class="say">{e(text)}</p>'
+    elif leaf["reply_kind"] == "runtime":
+        say = '<p class="say say-llm">Lo que escriba el modelo.</p>'
+    elif leaf["reply_kind"] == "composed":
+        say = '<p class="say say-llm">El cierre, armado con la cobertura y la sede.</p>'
+
+    return f"""<li class="branch">
+  <div class="branch-head">
+    <span class="cond">{e(label)}</span>{stale}
+    <span class="{css}" title="{e(tip)}">{e(out_label)}</span>
+  </div>
+  {say}
+</li>"""
+
+
+def _step(index: int, step: dict, by_function: dict[str, list[dict]]) -> str:
+    branches = []
+    for name in step["functions"]:
+        for position, leaf in enumerate(by_function.get(name, [])):
+            branches.append(_branch(leaf, (name, position)))
+    derive_count = sum(
+        1 for name in step["functions"] for leaf in by_function.get(name, []) if leaf["derive"]
+    )
+    total = len(branches)
+    tally = f"{total} salidas"
+    if derive_count:
+        tally += f" · <strong>{derive_count} derivan</strong>"
+    return f"""<li class="step">
+  <div class="step-mark" aria-hidden="true">{index}</div>
+  <div class="step-body">
+    <h2>{e(step["title"])}</h2>
+    <p class="lead">{e(step["lead"])}</p>
+    <p class="tally">{tally}</p>
+    <ul class="branches">{"".join(branches)}</ul>
+  </div>
+</li>"""
+
+
+def _unplaced(doc: dict, by_function: dict[str, list[dict]]) -> str:
+    claimed = {name for step in STEPS for name in step["functions"]}
+    missing = sorted(set(by_function) - claimed)
+    if not missing:
+        return ""
+    rows = "".join(
+        f"<li><code>{e(name)}</code> — {len(by_function[name])} salidas</li>" for name in missing
+    )
+    return f"""<section class="unplaced">
+  <h2>Sin ubicar en el árbol</h2>
+  <p>Estas funciones deciden cosas y ningún paso de arriba las reclama. Es un hueco de esta
+  página, no del agente: hay que agregarlas a <code>STEPS</code>.</p>
+  <ul>{rows}</ul>
+</section>"""
+
+
+# -- the journey figure -------------------------------------------------------
+
 JOURNEY = (
     ("Llega la foto", "EXTRAYENDO"),
     ("¿Cuál es tu obra social?", "VERIFICANDO_COBERTURA"),
@@ -73,124 +308,15 @@ JOURNEY = (
     ("Orden registrada", "CONFIRMADA"),
 )
 
-REPLY_KINDS = {
-    "constant": ("texto fijo", "El literal exacto que sale, tal cual está en el código."),
-    "template": ("plantilla", "Un literal con huecos que se completan al enviar."),
-    "inline": ("f-string", "Se arma en la misma rama."),
-    "composed": ("compuesto", "Lo arma una función auxiliar a partir de varios fragmentos."),
-    "passthrough": ("heredado", "Reusa la respuesta de otra decisión."),
-    "handoff": ("derivación", "El texto fijo de handoff.py."),
-    "runtime": ("del LLM", "Lo escribe el modelo."),
-    "unknown": ("sin clasificar", "El exportador no reconoció la forma. Es un hueco."),
-}
-
-
-def e(value: Any) -> str:
-    return html.escape(str(value), quote=True)
-
-
-# -- pieces -------------------------------------------------------------------
-
-
-def _state_chip(name: str | None, *, derive: bool = False) -> str:
-    if derive:
-        return '<span class="chip chip-derive">DERIVADO_HUMANO</span>'
-    if not name:
-        return '<span class="chip chip-stay">sigue igual</span>'
-    return f'<span class="chip chip-move">{e(name)}</span>'
-
-
-def _guards(guards: list[str]) -> str:
-    if not guards:
-        return '<p class="guard guard-fallthrough">si no aplicó ninguna de las anteriores</p>'
-    return "".join(f'<p class="guard"><code>{e(g)}</code></p>' for g in guards)
-
-
-def _leaf(leaf: dict, index: int) -> str:
-    kind_label, _ = REPLY_KINDS.get(leaf["reply_kind"], ("?", ""))
-    classes = "leaf leaf-derive" if leaf["derive"] else "leaf"
-
-    reply = ""
-    if leaf["reply"]:
-        reply = f'<blockquote class="say">{e(leaf["reply"])}</blockquote>'
-    elif leaf["reply_kind"] == "runtime":
-        reply = '<blockquote class="say say-llm">La respuesta que escriba el modelo.</blockquote>'
-    if leaf["reply_parts"]:
-        parts = "".join(f"<li>{e(p)}</li>" for p in leaf["reply_parts"])
-        reply += f'<ul class="fragments">{parts}</ul>'
-
-    meta = [
-        f'<span class="k">a dónde va</span> {_state_chip(leaf["target_state"], derive=leaf["derive"])}'
-    ]
-    if leaf["reason"]:
-        meta.append(f'<span class="k">motivo</span> <code>{e(leaf["reason"])}</code>')
-    if leaf["context_updates"]:
-        meta.append(f'<span class="k">context</span> <code>{e(leaf["context_updates"])}</code>')
-    for item in leaf["outbox_items"]:
-        meta.append(f'<span class="k">encola</span> <code>{e(item)}</code>')
-
-    return f"""<li class="{classes}">
-  <div class="leaf-order" aria-hidden="true">{index}</div>
-  <div class="leaf-body">
-    {_guards(leaf["guards"])}
-    {reply}
-    <dl class="meta">{"".join(f"<div>{m}</div>" for m in meta)}</dl>
-    <p class="src"><code>inbound.py:{leaf["line"]}</code> · respuesta: {e(kind_label)}</p>
-  </div>
-</li>"""
-
-
-def _function_block(name: str, leaves: list[dict], delegations: list[dict]) -> str:
-    derive_count = sum(1 for leaf in leaves if leaf["derive"])
-    tally = f"{len(leaves)} salidas"
-    if derive_count:
-        tally += f' · <span class="tally-derive">{derive_count} derivan</span>'
-
-    onward = ""
-    outgoing = [d for d in delegations if d["function"] == name]
-    if outgoing:
-        seen: dict[str, list[str]] = defaultdict(list)
-        for d in outgoing:
-            seen[d["to"]].append(" y ".join(d["guards"]) or "siempre")
-        links = "".join(
-            f'<li><code>{e(target)}</code> <span class="when">cuando {e(whens[0])}</span></li>'
-            for target, whens in seen.items()
-        )
-        onward = f'<div class="onward"><p class="k">delega en</p><ul>{links}</ul></div>'
-
-    items = "".join(_leaf(leaf, i) for i, leaf in enumerate(leaves, start=1))
-    return f"""<section class="fn">
-  <h3><code>{e(name)}</code></h3>
-  <p class="tally">{tally}</p>
-  {onward}
-  <ol class="leaves">{items}</ol>
-</section>"""
-
-
-def _reachable(root: str, delegations: list[dict], have: set[str]) -> list[str]:
-    """Functions reachable from an entry point, in discovery order."""
-    order: list[str] = []
-    stack = [root]
-    while stack:
-        current = stack.pop(0)
-        if current in order or current not in have:
-            continue
-        order.append(current)
-        stack.extend(d["to"] for d in delegations if d["function"] == current)
-    return order
-
-
-# -- the journey figure -------------------------------------------------------
-
 
 def _journey_svg() -> str:
-    box_w, gap, box_h, top = 150, 30, 70, 100
-    order = {"ELIGIENDO_SEDE": 0, "PIDIENDO_DATOS": 1}
+    box_w, gap, box_h, top = 150, 30, 70, 92
+    highlight = {"ELIGIENDO_SEDE", "PIDIENDO_DATOS"}
 
-    boxes, arrows = [], []
+    boxes, arrows, marks = [], [], []
     for i, (question, state) in enumerate(JOURNEY):
         x = 15 + i * (box_w + gap)
-        emphasis = ' class="hl"' if state in order else ""
+        emphasis = ' class="hl"' if state in highlight else ""
         boxes.append(
             f"<g{emphasis}>"
             f'<rect x="{x}" y="{top}" width="{box_w}" height="{box_h}" rx="3"/>'
@@ -203,20 +329,19 @@ def _journey_svg() -> str:
                 f'<line x1="{x - gap + 4}" y1="{top + box_h / 2}" x2="{x - 6}" '
                 f'y2="{top + box_h / 2}" marker-end="url(#tip)"/>'
             )
+        if state in highlight:
+            marks.append(x + box_w / 2)
 
-    positions = [
-        15 + i * (box_w + gap) + box_w / 2 for i, (_, state) in enumerate(JOURNEY) if state in order
-    ]
-    a, b = positions[0], positions[1]
+    a, b = marks[0], marks[1]
     tie = (
-        f'<path class="tie" d="M{a} {top + box_h + 6} V{top + box_h + 26} H{b} '
+        f'<path class="tie" d="M{a} {top + box_h + 6} V{top + box_h + 24} H{b} '
         f'V{top + box_h + 6}"/>'
-        f'<text class="tie-label" x="{(a + b) / 2}" y="{top + box_h + 46}">'
+        f'<text class="tie-label" x="{(a + b) / 2}" y="{top + box_h + 44}">'
         "la sede se pregunta antes que el DNI, al revés de lo que sugieren los nombres</text>"
     )
 
     return f"""<figure class="fig">
-<svg viewBox="0 0 1260 240" role="img" preserveAspectRatio="xMidYMid meet"
+<svg viewBox="0 0 1260 225" role="img" preserveAspectRatio="xMidYMid meet"
      aria-label="El recorrido de una orden: siete pasos, cada uno en su propio estado.
      La sede se pregunta en el tercer paso y el DNI en el cuarto, aunque el estado
      PIDIENDO_DATOS suene previo a ELIGIENDO_SEDE.">
@@ -226,230 +351,15 @@ def _journey_svg() -> str:
       <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
     </marker>
   </defs>
-  <text class="cap" x="15" y="30">Orden real de las preguntas</text>
-  <text class="cap2" x="15" y="52">Un paso, un estado, una pregunta.</text>
+  <text class="cap" x="15" y="28">Si todo sale bien</text>
+  <text class="cap2" x="15" y="50">Un paso, un estado, una pregunta.</text>
   {"".join(boxes)}
   {"".join(arrows)}
   {tie}
 </svg>
-<figcaption>Cada paso vive en su propio estado, así que el flujo se lee de la FSM sin
-mirar el <code>context</code>. Lo que queda por saber de memoria es el orden: se pregunta
-la sede <em>antes</em> que el DNI, aunque <code>PIDIENDO_DATOS</code> suene previo a
-<code>ELIGIENDO_SEDE</code>.</figcaption>
+<figcaption>El camino sin tropiezos. Todo lo que puede desviarlo está en el árbol de
+abajo.</figcaption>
 </figure>"""
-
-
-# -- sections -----------------------------------------------------------------
-
-
-def _summary(doc: dict) -> str:
-    c = doc["counts"]
-    pct = round(100 * c["derivations"] / c["leaves"])
-    cards = [
-        ("estados", c["states"], "de los cuales 2 son de F4 y no están cableados"),
-        ("aristas en la FSM", c["fsm_edges"], "transiciones que la tabla declara válidas"),
-        ("rutas del router", c["routes"], "cada una con su motivo declarado"),
-        ("salidas del árbol", c["leaves"], "cada punto donde el código decide qué contestar"),
-    ]
-    tiles = "".join(
-        f'<div class="tile"><span class="n">{v}</span>'
-        f'<span class="l">{e(label)}</span><span class="d">{e(desc)}</span></div>'
-        for label, v, desc in cards
-    )
-    warning = ""
-    if c["unknown_replies"]:
-        warning = (
-            f'<p class="warn">{c["unknown_replies"]} respuestas quedaron sin clasificar: '
-            "son huecos del exportador, no del agente.</p>"
-        )
-    return f"""<section id="resumen">
-  <h2>Resumen</h2>
-  <div class="headline">
-    <p class="big">{c["derivations"]} de {c["leaves"]}</p>
-    <p>salidas del árbol terminan derivando a una persona — el <strong>{pct}%</strong>.
-    Es la primera cosa a mirar: la red de seguridad está haciendo de camino principal en
-    varios tramos.</p>
-  </div>
-  <div class="tiles">{tiles}</div>
-  {warning}
-</section>"""
-
-
-def _states_section(doc: dict) -> str:
-    rows = []
-    for state in doc["states"]:
-        tags = []
-        if state["unwired"]:
-            tags.append('<span class="tag">sin cablear (F4)</span>')
-        if state["human"]:
-            tags.append('<span class="tag tag-human">en manos de una persona</span>')
-        if state["llm"]:
-            tags.append('<span class="tag tag-llm">el LLM contesta acá</span>')
-        targets = " ".join(f'<span class="chip chip-move">{e(t)}</span>' for t in state["targets"])
-        rows.append(
-            f'<tr><th scope="row"><code>{e(state["name"])}</code>'
-            f'<div class="tags">{"".join(tags)}</div></th>'
-            f"<td>{targets or '—'}</td></tr>"
-        )
-    return f"""<section id="estados">
-  <h2>Estados y transiciones</h2>
-  <p>La tabla de <code>VALID_TRANSITIONS</code>, tal como está hoy. Desde la auditoría
-  (ADR&nbsp;0017) una arista que no figure acá <strong>deriva</strong> en vez de saltearse en
-  silencio, y la app no arranca si el router emite algo que esta tabla no declara.</p>
-  <p class="aside">Además de lo listado, <code>DERIVADO_HUMANO</code> y
-  <code>CONTROLADO_POR_HUMANO</code> son alcanzables desde cualquier estado — son
-  transversales y por eso no aparecen en cada fila.</p>
-  <div class="scroll">
-    <table>
-      <thead><tr><th scope="col">estado</th><th scope="col">puede pasar a</th></tr></thead>
-      <tbody>{"".join(rows)}</tbody>
-    </table>
-  </div>
-</section>"""
-
-
-def _entry_points(doc: dict) -> str:
-    by_function: dict[str, list[dict]] = defaultdict(list)
-    for leaf in doc["leaves"]:
-        by_function[leaf["function"]].append(leaf)
-    for leaves in by_function.values():
-        leaves.sort(key=lambda leaf: leaf["order"])
-
-    blocks = []
-    for entry in ENTRY_POINTS:
-        names = _reachable(entry["root"], doc["delegations"], set(by_function))
-        functions = "".join(
-            _function_block(name, by_function[name], doc["delegations"]) for name in names
-        )
-        blocks.append(
-            f"""<section id="{e(entry["id"])}">
-  <h2>{e(entry["title"])}</h2>
-  <p class="trigger"><code>{e(entry["trigger"])}</code></p>
-  <p>{e(entry["note"])}</p>
-  {functions}
-</section>"""
-        )
-    return "".join(blocks)
-
-
-def _layers(doc: dict) -> str:
-    layers = doc["layers"]
-    coverage = layers["coverage"]
-    gates = layers["gates"]
-    vocabulary = layers["vocabulary"]
-
-    findings = "".join(
-        f"<tr><td><code>{e(f.get('item'))}</code></td>"
-        f'<td><span class="tag tag-{e(f.get("level"))}">{e(f.get("level"))}</span></td>'
-        f"<td><code>{e(f.get('detail'))}</code></td>"
-        f'<td class="num"><code>gates.py:{f["line"]}</code></td></tr>'
-        for f in gates["findings"]
-    )
-    phrases = "".join(f"<li><code>{e(p)}</code></li>" for p in layers["order_intent"]["phrases"])
-    categories = "".join(
-        f'<li><code>{e(name)}</code> <span class="when">{len(patterns)} patrones</span></li>'
-        for name, patterns in layers["injection"]["categories"].items()
-    )
-    yes = ", ".join(f"<code>{e(v)}</code>" for v in vocabulary["confirm_yes"])
-    no = ", ".join(f"<code>{e(v)}</code>" for v in vocabulary["confirm_no"])
-
-    return f"""<section id="capas">
-  <h2>Lo que decide fuera del router</h2>
-  <p>Estas capas no mueven de estado, pero eligen el resultado que el router después
-  aplica. Están acá porque son parte del árbol aunque no figuren en la FSM.</p>
-
-  <section class="fn">
-    <h3>Cobertura: cómo se resuelve la obra social</h3>
-    <p>Cadena determinística y ordenada. Se corta en el primer paso que resuelve.</p>
-    <ol class="chain">
-      <li><strong>Exacta</strong> sobre nombre o sigla. Si la sigla la comparten varias
-      filas, no adivina: las ofrece como candidatas.</li>
-      <li><strong>Prefijo</strong>, para nombres cortos. Consultas de menos de 3
-      caracteres nunca entran acá.</li>
-      <li><strong>Fuzzy</strong> con <code>difflib</code>, corte
-      <code>{coverage["fuzzy_cutoff"]}</code>, hasta
-      <code>{coverage["max_candidates"]}</code> candidatas.</li>
-    </ol>
-    <p class="aside">Sin coincidencia no se inventa cobertura: deriva.</p>
-  </section>
-
-  <section class="fn">
-    <h3>Compuertas previas a la escritura</h3>
-    <p>Un hallazgo <code>critical</code> manda la orden a una persona. Con
-    <code>DRY_RUN=true</code> son informativas: se registran en
-    <code>orders.validated_data</code> pero no derivan.</p>
-    <div class="scroll">
-      <table>
-        <thead><tr><th scope="col">campo</th><th scope="col">nivel</th>
-        <th scope="col">detalle</th><th scope="col">dónde</th></tr></thead>
-        <tbody>{findings}</tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="fn">
-    <h3>Detección de intención de orden</h3>
-    <p>Frases curadas, no el modelo: un falso positivo secuestra una charla normal.</p>
-    <ul class="wrap">{phrases}</ul>
-  </section>
-
-  <section class="fn">
-    <h3>Refusal ante inyección de prompt</h3>
-    <p>Corre antes del LLM y nunca escala (ADR&nbsp;0008).</p>
-    <ul class="wrap">{categories}</ul>
-  </section>
-
-  <section class="fn">
-    <h3>Vocabulario y reintentos</h3>
-    <p><strong>{vocabulary["max_attempts"]} intentos</strong> antes de derivar, en foto
-    ilegible, DNI y sede.</p>
-    <p class="pair"><span class="k">sí</span> {yes}</p>
-    <p class="pair"><span class="k">no</span> {no}</p>
-  </section>
-</section>"""
-
-
-def _derivations(doc: dict) -> str:
-    rows = "".join(
-        f"<tr><td><code>{e(leaf['reason'])}</code></td>"
-        f"<td><code>{e(leaf['function'])}</code></td>"
-        f'<td class="num"><code>inbound.py:{leaf["line"]}</code></td></tr>'
-        for leaf in doc["leaves"]
-        if leaf["derive"]
-    )
-    return f"""<section id="derivaciones">
-  <h2>Por dónde se cae un paciente</h2>
-  <p>Las {doc["counts"]["derivations"]} salidas que terminan en <code>DERIVADO_HUMANO</code>,
-  con el motivo que queda en el log. Ojo: hoy ese motivo <strong>solo se loguea</strong> —
-  no se persiste, así que en el panel el operador no ve por qué llegó el caso.</p>
-  <div class="scroll">
-    <table>
-      <thead><tr><th scope="col">motivo</th><th scope="col">función</th>
-      <th scope="col">dónde</th></tr></thead>
-      <tbody>{rows}</tbody>
-    </table>
-  </div>
-</section>"""
-
-
-def _texts(doc: dict) -> str:
-    groups: dict[str, list[dict]] = defaultdict(list)
-    for text in doc["patient_texts"]:
-        groups[text["file"]].append(text)
-    blocks = []
-    for path, texts in groups.items():
-        items = "".join(
-            f'<div class="text-item"><code>{e(t["name"])}</code>'
-            f'<blockquote class="say">{e(t["text"])}</blockquote></div>'
-            for t in texts
-        )
-        blocks.append(f'<section class="fn"><h3><code>{e(path)}</code></h3>{items}</section>')
-    return f"""<section id="textos">
-  <h2>Todo lo que puede leer un paciente</h2>
-  <p>Los literales, juntos. Es la superficie de producto del agente y hoy vive repartida
-  en cuatro archivos.</p>
-  {"".join(blocks)}
-</section>"""
 
 
 # -- page ---------------------------------------------------------------------
@@ -461,7 +371,7 @@ CSS = """
   --line:#cfdad8; --line-soft:#dfe7e5;
   --accent:#0a6159; --accent-soft:#d7e8e5;
   --derive:#9d4420; --derive-soft:#f4e2d8;
-  --warn:#8a6414;
+  --warn:#8a6414; --warn-soft:#f6ecd4;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
@@ -470,7 +380,7 @@ CSS = """
     --line:#27383a; --line-soft:#1e2c2e;
     --accent:#4fb3a5; --accent-soft:#12302d;
     --derive:#e08c60; --derive-soft:#341f14;
-    --warn:#d3ab5a;
+    --warn:#d3ab5a; --warn-soft:#2b2413;
   }
 }
 :root[data-theme="dark"]{
@@ -479,194 +389,134 @@ CSS = """
   --line:#27383a; --line-soft:#1e2c2e;
   --accent:#4fb3a5; --accent-soft:#12302d;
   --derive:#e08c60; --derive-soft:#341f14;
-  --warn:#d3ab5a;
+  --warn:#d3ab5a; --warn-soft:#2b2413;
 }
 
 *{box-sizing:border-box}
-body{
-  margin:0; background:var(--ground); color:var(--ink);
-  font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif;
-  font-size:16px; line-height:1.6;
-}
-code,.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
-h1,h2,h3{font-family:"IBM Plex Sans Condensed","IBM Plex Sans",sans-serif;
-  font-weight:600; text-wrap:balance; line-height:1.2; margin:0}
-a{color:var(--accent)}
+body{margin:0; background:var(--ground); color:var(--ink);
+  font-family:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif; font-size:16px; line-height:1.55}
+code{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace; font-size:.88em}
+h1,h2{font-family:"IBM Plex Sans Condensed","IBM Plex Sans",sans-serif; font-weight:600;
+  text-wrap:balance; line-height:1.2; margin:0}
 :focus-visible{outline:2px solid var(--accent); outline-offset:2px}
 
-.wrapper{max-width:1180px; margin:0 auto; padding:0 24px 96px}
-header.top{padding:56px 0 32px; border-bottom:1px solid var(--line)}
-header.top h1{font-size:clamp(28px,4vw,42px); letter-spacing:-.01em}
-header.top .sub{color:var(--muted); max-width:66ch; margin:12px 0 0}
-header.top .stamp{margin:20px 0 0; font-size:13px; color:var(--muted)}
+.wrapper{max-width:960px; margin:0 auto; padding:0 22px 90px}
+header.top{padding:52px 0 28px}
+header.top h1{font-size:clamp(27px,4vw,40px); letter-spacing:-.01em}
+header.top .sub{color:var(--ink-soft); max-width:62ch; margin:12px 0 0}
+header.top .stamp{margin:18px 0 0; font-size:13px; color:var(--muted)}
 
-nav.toc{position:sticky; top:0; z-index:5; background:var(--ground);
-  border-bottom:1px solid var(--line); padding:10px 0; margin-bottom:8px}
-nav.toc ul{display:flex; flex-wrap:wrap; gap:6px 18px; list-style:none; margin:0; padding:0}
-nav.toc a{font-size:13px; text-decoration:none; color:var(--ink-soft);
-  text-transform:uppercase; letter-spacing:.06em}
-nav.toc a:hover{color:var(--accent)}
-
-section[id]{padding-top:44px; scroll-margin-top:60px}
-section[id] > h2{font-size:26px; padding-bottom:10px; border-bottom:2px solid var(--ink);
-  margin-bottom:18px}
-section p{max-width:70ch}
-.aside{color:var(--muted); font-size:14.5px}
-.trigger{margin:0 0 4px}
-.trigger code{background:var(--sunk); padding:3px 8px; border-radius:3px; font-size:13.5px}
-
-.headline{display:flex; gap:24px; align-items:baseline; flex-wrap:wrap;
+.headline{display:flex; gap:20px; align-items:baseline; flex-wrap:wrap;
   background:var(--derive-soft); border-left:3px solid var(--derive);
-  padding:20px 24px; margin-bottom:24px}
-.headline .big{font-family:"IBM Plex Sans Condensed",sans-serif; font-size:44px;
-  font-weight:600; color:var(--derive); margin:0; white-space:nowrap;
-  font-variant-numeric:tabular-nums}
-.headline p{margin:0}
+  padding:16px 20px; margin:26px 0 0}
+.headline .big{font-family:"IBM Plex Sans Condensed",sans-serif; font-size:38px; font-weight:600;
+  color:var(--derive); margin:0; white-space:nowrap; font-variant-numeric:tabular-nums}
+.headline p{margin:0; max-width:56ch}
 
-.tiles{display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:1px;
-  background:var(--line); border:1px solid var(--line)}
-.tile{background:var(--surface); padding:16px 18px; display:flex; flex-direction:column; gap:2px}
-.tile .n{font-family:"IBM Plex Sans Condensed",sans-serif; font-size:30px; font-weight:600;
-  font-variant-numeric:tabular-nums; line-height:1.1}
-.tile .l{font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink-soft)}
-.tile .d{font-size:13px; color:var(--muted); line-height:1.4}
-.warn{color:var(--warn); font-weight:500}
-
-.fig{margin:28px 0; padding:0}
+.fig{margin:30px 0 6px; padding:0}
 .fig svg{width:100%; height:auto; color:var(--ink); display:block}
 .fig rect{fill:var(--surface); stroke:var(--line); stroke-width:1.5}
 .fig .hl rect{fill:var(--accent-soft); stroke:var(--accent); stroke-width:2}
 .fig line{stroke:currentColor; stroke-width:1.5}
 .fig text{fill:currentColor}
-.fig .q{font-size:13px; text-anchor:middle; font-family:"IBM Plex Sans",sans-serif}
+.fig .q{font-size:13px; text-anchor:middle}
 .fig .st{font-size:10.5px; text-anchor:middle; fill:var(--muted);
-  font-family:"IBM Plex Mono",monospace}
-.fig .pq{font-size:9.5px; text-anchor:middle; fill:var(--accent);
   font-family:"IBM Plex Mono",monospace}
 .fig .cap{font-size:16px; font-weight:600; font-family:"IBM Plex Sans Condensed",sans-serif}
 .fig .cap2{font-size:12.5px; fill:var(--muted)}
 .fig .tie{fill:none; stroke:var(--accent); stroke-width:1.5; stroke-dasharray:4 3}
 .fig .tie-label{font-size:12px; text-anchor:middle; fill:var(--accent)}
-.fig figcaption{font-size:14px; color:var(--muted); max-width:76ch; margin-top:10px}
+.fig figcaption{font-size:14px; color:var(--muted); max-width:70ch; margin-top:8px}
 
-.fn{background:var(--surface); border:1px solid var(--line); padding:20px 22px; margin:18px 0}
-.fn h3{font-size:18px; margin-bottom:6px}
-.fn h3 code{font-size:16px}
-.tally{font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em;
-  margin:0 0 14px}
-.tally-derive{color:var(--derive)}
-.onward{background:var(--sunk); padding:12px 16px; margin-bottom:16px}
-.onward ul{margin:4px 0 0; padding-left:18px}
-.onward li{font-size:14px}
-.when{color:var(--muted); font-size:13px}
+ol.tree{list-style:none; margin:34px 0 0; padding:0}
+.step{display:grid; grid-template-columns:36px 1fr; gap:16px; position:relative;
+  padding-bottom:30px}
+.step:not(:last-child)::before{content:""; position:absolute; left:17px; top:36px; bottom:0;
+  width:2px; background:var(--line)}
+.step-mark{width:36px; height:36px; border-radius:50%; background:var(--accent);
+  color:var(--ground); display:grid; place-items:center; font-weight:600; font-size:15px;
+  font-family:"IBM Plex Mono",monospace; position:relative; z-index:1}
+.step-body{min-width:0; padding-top:4px}
+.step-body h2{font-size:21px}
+.lead{margin:5px 0 0; color:var(--ink-soft); font-size:14.5px; max-width:64ch}
+.tally{margin:8px 0 10px; font-size:12px; text-transform:uppercase; letter-spacing:.06em;
+  color:var(--muted)}
+.tally strong{color:var(--derive); font-weight:600}
 
-ol.leaves{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px}
-.leaf{display:grid; grid-template-columns:34px 1fr; gap:12px;
-  border-left:2px solid var(--line); padding:10px 0 10px 12px}
-.leaf-derive{border-left-color:var(--derive)}
-.leaf-order{font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--muted);
-  background:var(--sunk); width:26px; height:26px; display:grid; place-items:center;
-  border-radius:50%; font-variant-numeric:tabular-nums}
-.leaf-derive .leaf-order{background:var(--derive-soft); color:var(--derive)}
-.leaf-body{min-width:0}
-.guard{margin:0 0 6px; font-size:14px}
-.guard code{background:var(--sunk); padding:2px 6px; word-break:break-word}
-.guard-fallthrough{color:var(--muted); font-style:italic}
-.say{margin:8px 0; padding:9px 14px; background:var(--sunk);
-  border-left:2px solid var(--accent); font-size:14.5px; white-space:pre-wrap}
-.say-llm{font-style:italic; color:var(--muted); border-left-color:var(--line)}
-.fragments{margin:6px 0 0; padding-left:20px; font-size:13.5px; color:var(--ink-soft)}
-.fragments li{margin-bottom:3px}
-.meta{margin:8px 0 4px; display:flex; flex-direction:column; gap:4px; font-size:13.5px}
-.meta > div{display:flex; gap:8px; align-items:baseline; flex-wrap:wrap}
-.k{font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted);
-  min-width:82px}
-.pair{display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; margin:4px 0}
-.src{margin:6px 0 0; font-size:12.5px; color:var(--muted)}
+ul.branches{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px}
+.branch{position:relative; padding:9px 0 9px 20px; border-top:1px solid var(--line-soft)}
+.branch::before{content:""; position:absolute; left:0; top:19px; width:12px; height:2px;
+  background:var(--line)}
+.branch-head{display:flex; gap:10px; align-items:baseline; flex-wrap:wrap}
+.cond{flex:1 1 260px; min-width:0; font-size:15px}
+.out{font-size:12.5px; padding:2px 10px; border-radius:2px; white-space:nowrap;
+  font-family:"IBM Plex Mono",monospace}
+.out-go{background:var(--accent-soft); color:var(--accent)}
+.out-derive{background:var(--derive-soft); color:var(--derive)}
+.out-back{background:var(--sunk); color:var(--ink-soft)}
+.out-stay{background:var(--sunk); color:var(--muted)}
+.say{margin:6px 0 0; padding:7px 12px; background:var(--sunk); border-left:2px solid var(--line);
+  font-size:14px; color:var(--ink-soft); max-width:66ch; white-space:pre-wrap}
+.say-llm{font-style:italic; color:var(--muted)}
+.flag{font-size:11.5px; padding:1px 8px; background:var(--warn-soft); color:var(--warn);
+  border-radius:2px}
 
-.chip{display:inline-block; padding:2px 9px; font-size:12.5px; border-radius:2px;
-  font-family:"IBM Plex Mono",monospace; white-space:nowrap}
-.chip-move{background:var(--accent-soft); color:var(--accent)}
-.chip-derive{background:var(--derive-soft); color:var(--derive)}
-.chip-stay{background:var(--sunk); color:var(--muted)}
-.tags{display:flex; flex-wrap:wrap; gap:4px; margin-top:4px}
-.tag{font-size:11px; padding:1px 7px; background:var(--sunk); color:var(--muted);
-  border-radius:2px; text-transform:uppercase; letter-spacing:.04em}
-.tag-human{background:var(--derive-soft); color:var(--derive)}
-.tag-llm{background:var(--accent-soft); color:var(--accent)}
-.tag-critical{background:var(--derive-soft); color:var(--derive)}
-.tag-warn{background:var(--sunk); color:var(--warn)}
+.unplaced{margin-top:30px; padding:18px 20px; background:var(--warn-soft);
+  border-left:3px solid var(--warn)}
+.unplaced h2{font-size:18px}
+.unplaced ul{margin:8px 0 0; padding-left:20px}
 
-.scroll{overflow-x:auto; border:1px solid var(--line); background:var(--surface)}
-table{border-collapse:collapse; width:100%; font-size:14px}
-th,td{text-align:left; padding:9px 14px; border-bottom:1px solid var(--line-soft);
-  vertical-align:top}
-thead th{font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted);
-  background:var(--sunk); border-bottom:1px solid var(--line); white-space:nowrap}
-tbody tr:last-child td, tbody tr:last-child th{border-bottom:none}
-td.num{white-space:nowrap; font-variant-numeric:tabular-nums}
-tbody th{font-weight:500}
-
-ol.chain{padding-left:20px; max-width:70ch}
-ol.chain li{margin-bottom:6px}
-ul.wrap{list-style:none; display:flex; flex-wrap:wrap; gap:6px; padding:0; margin:10px 0 0}
-ul.wrap li{background:var(--sunk); padding:3px 9px; font-size:13px}
-.text-item{padding:10px 0; border-bottom:1px solid var(--line-soft)}
-.text-item:last-child{border-bottom:none}
-.text-item > code{font-size:12.5px; color:var(--muted)}
-
-footer{margin-top:56px; padding-top:20px; border-top:1px solid var(--line);
+footer{margin-top:46px; padding-top:18px; border-top:1px solid var(--line);
   font-size:13.5px; color:var(--muted)}
+footer p{max-width:70ch}
 @media (prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important}}
-@media (max-width:640px){
-  .leaf{grid-template-columns:1fr}
-  .leaf-order{display:none}
-  .headline{flex-direction:column; gap:8px}
+@media (max-width:620px){
+  .step{grid-template-columns:26px 1fr; gap:12px}
+  .step:not(:last-child)::before{left:12px; top:28px}
+  .step-mark{width:26px; height:26px; font-size:13px}
+  .headline{flex-direction:column; gap:6px}
 }
 """
 
 
 def render(doc: dict) -> str:
-    nav = [
-        ("resumen", "Resumen"),
-        ("estados", "Estados"),
-        ("mensaje", "Mensaje entrante"),
-        ("extraccion", "Resultado de la foto"),
-        ("alta", "Resultado del alta"),
-        ("capas", "Capas de decisión"),
-        ("derivaciones", "Derivaciones"),
-        ("textos", "Textos"),
-    ]
-    links = "".join(f'<li><a href="#{i}">{e(label)}</a></li>' for i, label in nav)
+    by_function: dict[str, list[dict]] = defaultdict(list)
+    for leaf in doc["leaves"]:
+        by_function[leaf["function"]].append(leaf)
+    for leaves in by_function.values():
+        leaves.sort(key=lambda leaf: leaf["order"])
+
+    steps = "".join(_step(i, step, by_function) for i, step in enumerate(STEPS, start=1))
+    counts = doc["counts"]
+    percent = round(100 * counts["derivations"] / counts["leaves"])
     sha = doc["generated_from"]["sha"]
 
     return f"""<title>Árbol de decisiones del agente</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Sans:wght@400;500&display=swap">
 <style>{CSS}</style>
 <div class="wrapper">
   <header class="top">
     <h1>Árbol de decisiones del agente</h1>
-    <p class="sub">Todo lo que el agente puede decidir, leído del código. La FSM, el router
-    y las {doc["counts"]["leaves"]} salidas de las funciones de decisión, cada una anclada a
-    su línea.</p>
-    <p class="stamp">Generado desde <code>{e(sha)}</code> por
-    <code>scripts/export_flow.py</code> + <code>scripts/render_flow.py</code>.
-    No se edita a mano: se regenera.</p>
+    <p class="sub">Todo lo que el agente puede decidir con un paciente, paso por paso.
+    Generado desde el código, no dibujado a mano.</p>
+    <p class="stamp">Commit <code>{e(sha)}</code> · se regenera con
+    <code>export_flow</code> + <code>render_flow</code>.</p>
+    <div class="headline">
+      <p class="big">{counts["derivations"]} de {counts["leaves"]}</p>
+      <p>salidas terminan derivando a una persona — el {percent}%. En el árbol son las
+      marcadas en naranja.</p>
+    </div>
   </header>
-  <nav class="toc" aria-label="Secciones"><ul>{links}</ul></nav>
-  {_summary(doc)}
   {_journey_svg()}
-  {_states_section(doc)}
-  {_entry_points(doc)}
-  {_layers(doc)}
-  {_derivations(doc)}
-  {_texts(doc)}
+  <ol class="tree">{steps}</ol>
+  {_unplaced(doc, by_function)}
   <footer>
-    <p>Esta página es un espejo del código en <code>{e(sha)}</code>, no una decisión sobre
-    él. Si algo acá no coincide con lo que hace el agente, el bug está en el exportador y
-    hay que arreglarlo ahí.</p>
+    <p>Esta página es un espejo del código en <code>{e(sha)}</code>. Si algo acá no coincide
+    con lo que hace el agente, el bug está en el exportador y se arregla ahí. El detalle
+    completo de cada salida —guarda en Python, línea, efectos sobre el contexto— vive en
+    <code>docs/flow/flow.json</code>.</p>
   </footer>
 </div>"""
 
@@ -674,8 +524,7 @@ def render(doc: dict) -> str:
 def main() -> None:
     doc = json.loads(INPUT_PATH.read_text(encoding="utf-8"))
     OUTPUT_PATH.write_text(render(doc), encoding="utf-8")
-    size = OUTPUT_PATH.stat().st_size
-    print(f"wrote {OUTPUT_PATH.relative_to(REPO)} ({size / 1024:.0f} KB)")
+    print(f"wrote {OUTPUT_PATH.relative_to(REPO)} ({OUTPUT_PATH.stat().st_size / 1024:.0f} KB)")
 
 
 if __name__ == "__main__":
