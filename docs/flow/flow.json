@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "sha": "acb9d45"
+    "sha": "d21dfbe"
   },
   "states": [
     {
@@ -1104,8 +1104,16 @@
   ],
   "delegations": [
     {
+      "function": "handle",
+      "to": "_decide",
+      "kind": "assign",
+      "line": 547,
+      "guards": []
+    },
+    {
       "function": "_decide",
       "to": "_decide_verifying_text",
+      "kind": "return",
       "line": 763,
       "guards": [
         "state == ConversationState.VERIFICANDO_COBERTURA"
@@ -1114,6 +1122,7 @@
     {
       "function": "_decide",
       "to": "_decide_datos_text",
+      "kind": "return",
       "line": 767,
       "guards": [
         "state == ConversationState.PIDIENDO_DATOS"
@@ -1122,6 +1131,7 @@
     {
       "function": "_decide",
       "to": "_decide_confirmacion_text",
+      "kind": "return",
       "line": 771,
       "guards": [
         "state == ConversationState.CONFIRMACION_PACIENTE"
@@ -1130,6 +1140,7 @@
     {
       "function": "_decide",
       "to": "_decide_text",
+      "kind": "return",
       "line": 787,
       "guards": [
         "state == ConversationState.ESPERANDO_ORDEN"
@@ -1138,12 +1149,21 @@
     {
       "function": "_decide",
       "to": "_decide_text",
+      "kind": "return",
       "line": 802,
+      "guards": []
+    },
+    {
+      "function": "process_order_extraction",
+      "to": "_route_extraction",
+      "kind": "assign",
+      "line": 836,
       "guards": []
     },
     {
       "function": "_route_extraction",
       "to": "_settle_coverage",
+      "kind": "return",
       "line": 1101,
       "guards": [
         "match is not None and match.entry is not None"
@@ -1152,12 +1172,21 @@
     {
       "function": "_settle_coverage_with_stored_order",
       "to": "_settle_coverage",
+      "kind": "return",
       "line": 1141,
+      "guards": []
+    },
+    {
+      "function": "_settle_coverage",
+      "to": "_advance_flow",
+      "kind": "assign",
+      "line": 1202,
       "guards": []
     },
     {
       "function": "_decide_verifying_text",
       "to": "_settle_coverage_with_stored_order",
+      "kind": "return",
       "line": 1281,
       "guards": [
         "candidates",
@@ -1167,6 +1196,7 @@
     {
       "function": "_decide_verifying_text",
       "to": "_settle_coverage_with_stored_order",
+      "kind": "return",
       "line": 1304,
       "guards": [
         "match is not None and match.entry is not None"
@@ -1175,12 +1205,14 @@
     {
       "function": "_decide_datos_text",
       "to": "_after_dni",
+      "kind": "return",
       "line": 1345,
       "guards": []
     },
     {
       "function": "_decide_confirmacion_text",
       "to": "_decide_confirmation_text",
+      "kind": "return",
       "line": 1353,
       "guards": [
         "context.get('pending_question') == 'confirmar'"
@@ -1189,12 +1221,14 @@
     {
       "function": "_decide_confirmacion_text",
       "to": "_advance_flow",
+      "kind": "return",
       "line": 1370,
       "guards": []
     },
     {
       "function": "_advance_flow",
       "to": "_after_dni",
+      "kind": "return",
       "line": 1454,
       "guards": []
     }

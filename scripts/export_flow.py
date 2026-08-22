@@ -73,16 +73,28 @@ def _decision_calls(node: ast.AST) -> list[ast.Call]:
     ]
 
 
-def _returned_method(node: ast.AST) -> str | None:
-    """The `self.<method>` a return statement delegates to, if any.
+def _delegated_method(node: ast.AST) -> tuple[str, str] | None:
+    """The `self.<method>` a statement hands the decision to, and how.
 
     These are the internal edges of the tree: `_decide` does not decide the
     coverage branch itself, it hands off to `_decide_verifying_text`. Without
     them the leaves read as thirteen unrelated lists.
+
+    Both shapes count. `return await self._x(...)` is the common one, but
+    `decision = await self._route_extraction(...)` delegates just as much —
+    reading only returns loses the edge from the extraction pipeline into the
+    routing that gives it meaning.
     """
-    if not isinstance(node, ast.Return) or node.value is None:
+    if isinstance(node, ast.Return):
+        value, kind = node.value, "return"
+    elif isinstance(node, ast.Assign):
+        value, kind = node.value, "assign"
+    elif isinstance(node, ast.AnnAssign):
+        value, kind = node.value, "assign"
+    else:
         return None
-    value = node.value
+    if value is None:
+        return None
     if isinstance(value, ast.Await):
         value = value.value
     if (
@@ -91,7 +103,7 @@ def _returned_method(node: ast.AST) -> str | None:
         and isinstance(value.func.value, ast.Name)
         and value.func.value.id == "self"
     ):
-        return value.func.attr
+        return value.func.attr, kind
     return None
 
 
@@ -140,12 +152,14 @@ class _LeafCollector:
                     self._walk(handler.body, function, [*guards, label])
                 continue
 
-            delegate = _returned_method(statement)
+            delegate = _delegated_method(statement)
             if delegate is not None:
+                target, kind = delegate
                 self.delegations.append(
                     {
                         "function": function,
-                        "to": delegate,
+                        "to": target,
+                        "kind": kind,
                         "line": statement.lineno,
                         "guards": list(guards),
                     }
