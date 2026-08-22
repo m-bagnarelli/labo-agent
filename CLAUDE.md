@@ -1,6 +1,6 @@
 # labo-agent — Agente WhatsApp para laboratorios LabWin
 
-Agente conversacional por WhatsApp para laboratorios de análisis clínicos que usan LabWin (Biodata). Primer tenant: Laboratorio Galizia (Argentina, 3 sedes, una base LabWin por sede). El agente interpreta órdenes médicas por foto, verifica cobertura, junta datos y da de alta la orden vía la API REST de LabWin. Diseño multi-tenant desde el día uno.
+Agente conversacional por WhatsApp para laboratorios de análisis clínicos que usan LabWin (Biodata). Primer tenant: LAB DEMO (Argentina, 3 sedes, una base LabWin por sede). El agente interpreta órdenes médicas por foto, verifica cobertura, junta datos y da de alta la orden vía la API REST de LabWin. Diseño multi-tenant desde el día uno.
 
 Este archivo es el índice operativo. El detalle vive en `docs/` (ver mapa abajo); no dupliques contenido acá.
 

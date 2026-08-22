@@ -1,6 +1,6 @@
 # labo-agent
 
-WhatsApp conversational agent for LabWin-based clinical laboratories (first tenant: Laboratorio Galizia). [CLAUDE.md](CLAUDE.md) is the project index; design details live in [docs/](docs/).
+WhatsApp conversational agent for LabWin-based clinical laboratories (first tenant: LAB DEMO). [CLAUDE.md](CLAUDE.md) is the project index; design details live in [docs/](docs/).
 
 Phase F0 (foundations) is complete: a WhatsApp message arrives, is persisted exactly once even when Meta retries, and a fixed reply goes out through the outbox. Verified against live Meta traffic — see [docs/phases/F0.md](docs/phases/F0.md).
 
