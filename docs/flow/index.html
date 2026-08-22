@@ -120,11 +120,11 @@ footer p{max-width:70ch}
     <h1>Árbol de decisiones del agente</h1>
     <p class="sub">Todo lo que el agente puede decidir con un paciente, paso por paso.
     Generado desde el código, no dibujado a mano.</p>
-    <p class="stamp">Commit <code>ea5de77</code> · se regenera con
+    <p class="stamp">Commit <code>ca9c4ef</code> · se regenera con
     <code>export_flow</code> + <code>render_flow</code>.</p>
     <div class="headline">
-      <p class="big">24 de 47</p>
-      <p>salidas terminan derivando a una persona — el 51%. En el árbol son las
+      <p class="big">24 de 48</p>
+      <p>salidas terminan derivando a una persona — el 50%. En el árbol son las
       marcadas en naranja.</p>
     </div>
   </header>
@@ -277,7 +277,7 @@ abajo.</figcaption>
   <div class="step-body">
     <h2>Se resuelve la obra social</h2>
     <p class="lead">Cuando la orden no la trae, o trae una que da varias opciones.</p>
-    <p class="tally">7 salidas · <strong>6 derivan</strong></p>
+    <p class="tally">8 salidas · <strong>6 derivan</strong></p>
     <ul class="branches"><li class="branch">
   <div class="branch-head">
     <span class="cond">está eligiendo entre opciones y se cayó la planilla</span>
@@ -286,8 +286,14 @@ abajo.</figcaption>
   <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
 </li><li class="branch">
   <div class="branch-head">
-    <span class="cond">su respuesta no coincide con ninguna de las opciones que le mostramos</span>
-    <span class="out out-derive" title="candidate not resolved by patient reply">deriva a una persona</span>
+    <span class="cond">no se reconoce cuál eligió: vuelve a mostrarle las opciones</span>
+    <span class="out out-go" title="avanza el flujo">VERIFICANDO_COBERTURA</span>
+  </div>
+  <p class="say say-llm">El cierre, armado con la cobertura y la sede.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">sigue sin reconocerse cuál eligió, tercer intento</span>
+    <span class="out out-derive" title="candidate not resolved after 3 attempts">deriva a una persona</span>
   </div>
   <p class="say">No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona para que lo confirme y te vuelve a contactar.</p>
 </li><li class="branch">
@@ -394,7 +400,7 @@ abajo.</figcaption>
   <p class="say">No me quedó claro la sede. {sedes}.</p>
 </li><li class="branch">
   <div class="branch-head">
-    <span class="cond">sigue sin reconocerse, segundo intento</span>
+    <span class="cond">sigue sin reconocerse, tercer intento</span>
     <span class="out out-derive" title="sede not resolved after 2 attempts">deriva a una persona</span>
   </div>
   <p class="say">No me quedó claro en qué sede te atendés. Te derivo con una persona del laboratorio para que te ayude.</p>
@@ -414,7 +420,7 @@ abajo.</figcaption>
   <p class="say">No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?</p>
 </li><li class="branch">
   <div class="branch-head">
-    <span class="cond">sigue sin aparecer, segundo intento</span>
+    <span class="cond">sigue sin aparecer, tercer intento</span>
     <span class="out out-derive" title="dni not resolved after 2 attempts">deriva a una persona</span>
   </div>
   <p class="say">Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio para que te ayude.</p>
@@ -452,7 +458,7 @@ abajo.</figcaption>
   <p class="say">¿Confirmo el alta? Solo decime sí o no.</p>
 </li><li class="branch">
   <div class="branch-head">
-    <span class="cond">sigue sin entenderse, segundo intento</span>
+    <span class="cond">sigue sin entenderse, tercer intento</span>
     <span class="out out-derive" title="write confirmation unclear after 2 attempts">deriva a una persona</span>
   </div>
   <p class="say">No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.</p>
@@ -505,7 +511,7 @@ abajo.</figcaption>
 </li></ol>
   
   <footer>
-    <p>Esta página es un espejo del código en <code>ea5de77</code>. Si algo acá no coincide
+    <p>Esta página es un espejo del código en <code>ca9c4ef</code>. Si algo acá no coincide
     con lo que hace el agente, el bug está en el exportador y se arregla ahí. El detalle
     completo de cada salida —guarda en Python, línea, efectos sobre el contexto— vive en
     <code>docs/flow/flow.json</code>.</p>

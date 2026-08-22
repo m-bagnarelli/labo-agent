@@ -68,7 +68,7 @@ from app.repositories.outbox import (
     OutboxRepository,
 )
 from app.repositories.tenants import TenantRepository
-from app.services.coverage import InsurerMatch, match_insurer
+from app.services.coverage import InsurerMatch, match_candidate, match_insurer
 from app.services.gates import GatesReport, GatesUnavailable, run_gates
 from app.services.handoff import derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
@@ -224,9 +224,21 @@ def assert_router_edges_are_declared() -> None:
         raise RuntimeError(f"router emits transitions the FSM does not declare: {detail}")
 
 
-# How many unreadable / not-an-order photos, bad DNI answers or ambiguous sede
-# answers before handing off to a human.
-MAX_ATTEMPTS = 2
+# How many tries a patient gets at each question before the conversation goes
+# to a person. One number for all of them used to mean two *total* failures —
+# one mistake, one re-ask, out — which was the flow giving up faster than any
+# human would (Mariano, 2026-08-22).
+#
+# Per step rather than one constant so a step can be tuned without touching the
+# branches. The photo keeps two: a third unreadable photo rarely reads better,
+# and each retry costs a vision call and asks the patient to shoot again.
+MAX_ATTEMPTS: dict[str, int] = {
+    "foto": 2,
+    "obra_social": 3,
+    "sede": 3,
+    "dni": 3,
+    "confirmar": 3,
+}
 
 # Patient-facing copy is rioplatense Spanish, in the sober tone of an
 # Argentine laboratory admin — natural and professional, no emojis.
@@ -1089,7 +1101,7 @@ class InboundService:
         )
         if unreadable:
             attempts = int(context.get("order_photo_attempts", 0)) + 1
-            if attempts < MAX_ATTEMPTS:
+            if attempts < MAX_ATTEMPTS["foto"]:
                 return _Decision(
                     reply_body=ORDER_RESEND_REPLY,
                     target_state=ConversationState.CONSULTA_GENERAL,
@@ -1126,6 +1138,7 @@ class InboundService:
                     "pending_insurer_candidates": [e.name for e in match.candidates],
                     "order_document_number": dni,
                     "order_photo_attempts": 0,
+                    "candidate_attempts": 0,
                 },
             )
         return _Decision(
@@ -1292,17 +1305,34 @@ class InboundService:
                     derive=True,
                     reason=f"coverage unavailable during disambiguation: {exc}",
                 )
-            candidate_entries = [e for e in entries if e.name in candidates]
-            match = match_insurer(candidate_entries, text)
-            if match is not None and match.entry is not None:
+            # Keep the order we showed them: "la primera" only means anything
+            # against the list as it was printed.
+            by_name = {e.name: e for e in entries}
+            candidate_entries = [by_name[name] for name in candidates if name in by_name]
+            entry = match_candidate(candidate_entries, text)
+            if entry is not None:
                 return await self._settle_coverage_with_stored_order(
-                    tenant_slug, conversation_id, context, match.entry
+                    tenant_slug, conversation_id, context, entry
+                )
+            attempts = int(context.get("candidate_attempts", 0)) + 1
+            if attempts < MAX_ATTEMPTS["obra_social"]:
+                # Until 2026-08-22 this branch derived on the first miss — the
+                # only step in the flow with no second chance, and the one where
+                # the patient is picking from a list we wrote.
+                return _Decision(
+                    reply_body=_candidate_question(text, candidate_entries),
+                    target_state=ConversationState.VERIFICANDO_COBERTURA,
+                    context_updates={"candidate_attempts": attempts},
                 )
             return _Decision(
                 reply_body=CANDIDATE_UNRESOLVED_REPLY,
                 derive=True,
-                reason="candidate not resolved by patient reply",
-                context_updates={"pending_insurer_candidates": [], "pending_question": None},
+                reason="candidate not resolved after 3 attempts",
+                context_updates={
+                    "pending_insurer_candidates": [],
+                    "pending_question": None,
+                    "candidate_attempts": 0,
+                },
             )
 
         if _is_particular_reply(text):
@@ -1327,6 +1357,7 @@ class InboundService:
                 target_state=ConversationState.VERIFICANDO_COBERTURA,
                 context_updates={
                     "pending_insurer_candidates": [e.name for e in match.candidates],
+                    "candidate_attempts": 0,
                 },
             )
         return _Decision(
@@ -1347,7 +1378,7 @@ class InboundService:
         dni = _extract_dni(text)
         if dni is None:
             attempts = int(context.get("dni_attempts", 0)) + 1
-            if attempts < MAX_ATTEMPTS:
+            if attempts < MAX_ATTEMPTS["dni"]:
                 return _Decision(
                     reply_body=ORDER_DNI_INVALID,
                     target_state=ConversationState.PIDIENDO_DATOS,
@@ -1372,7 +1403,7 @@ class InboundService:
         sede = _match_sede(text, self._tenant_sedes(tenant_slug))
         if sede is None:
             attempts = int(context.get("sede_attempts", 0)) + 1
-            if attempts < MAX_ATTEMPTS:
+            if attempts < MAX_ATTEMPTS["sede"]:
                 return _Decision(
                     reply_body=ORDER_SEDE_INVALID.format(sedes=self._sedes_names(tenant_slug)),
                     target_state=ConversationState.ELIGIENDO_SEDE,
@@ -1430,7 +1461,7 @@ class InboundService:
             )
         # Unclear answer: ask once more, then give up and derive.
         attempts = int(context.get("confirm_attempts", 0)) + 1
-        if attempts < MAX_ATTEMPTS:
+        if attempts < MAX_ATTEMPTS["confirmar"]:
             return _Decision(
                 reply_body=ORDER_CONFIRM_INVALID,
                 target_state=ConversationState.CONFIRMANDO_ALTA,
@@ -1491,6 +1522,8 @@ class InboundService:
             "pending_insurer_candidates": [],
             "order_photo_attempts": 0,
             "dni_attempts": 0,
+            "sede_attempts": 0,
+            "candidate_attempts": 0,
         }
         if self._write_order is not None:
             # F3.3: everything gathered — confirm the write before charging it.

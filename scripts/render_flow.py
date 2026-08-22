@@ -115,7 +115,7 @@ LABELS: dict[tuple[str, int], tuple[str, str]] = {
     ("_decide_text", 3): ("except Exception", "falló la llamada al modelo"),
     ("process_order_extraction", 0): ("except Exception", "falló el pipeline de lectura"),
     ("_route_extraction", 0): (
-        "unreadable && attempts < MAX_ATTEMPTS",
+        "unreadable && attempts < MAX_ATTEMPTS['foto']",
         "no se llega a leer: pide otra foto",
     ),
     ("_route_extraction", 1): ("unreadable", "sigue sin leerse, segundo intento"),
@@ -130,16 +130,20 @@ LABELS: dict[tuple[str, int], tuple[str, str]] = {
         "está eligiendo entre opciones y se cayó la planilla",
     ),
     ("_decide_verifying_text", 1): (
-        "candidates",
-        "su respuesta no coincide con ninguna de las opciones que le mostramos",
+        "candidates && attempts < MAX_ATTEMPTS['obra_social']",
+        "no se reconoce cuál eligió: vuelve a mostrarle las opciones",
     ),
-    ("_decide_verifying_text", 2): ("_is_particular_reply(text)", "dice que es particular"),
-    ("_decide_verifying_text", 3): ("except Exception", "se cayó la planilla de coberturas"),
-    ("_decide_verifying_text", 4): (
+    ("_decide_verifying_text", 2): (
+        "candidates",
+        "sigue sin reconocerse cuál eligió, tercer intento",
+    ),
+    ("_decide_verifying_text", 3): ("_is_particular_reply(text)", "dice que es particular"),
+    ("_decide_verifying_text", 4): ("except Exception", "se cayó la planilla de coberturas"),
+    ("_decide_verifying_text", 5): (
         "match is not None and match.candidates",
         "lo que dijo da varias opciones: pide elegir",
     ),
-    ("_decide_verifying_text", 5): ("", "lo que dijo no figura entre las coberturas"),
+    ("_decide_verifying_text", 6): ("", "lo que dijo no figura entre las coberturas"),
     ("_settle_coverage_with_stored_order", 0): (
         "extraction is None",
         "no hay extracción guardada contra la cual validar",
@@ -158,15 +162,15 @@ LABELS: dict[tuple[str, int], tuple[str, str]] = {
     ("_after_dni", 0): ("self._write_order is not None", "está todo: pide la confirmación"),
     ("_after_dni", 1): ("", "está todo pero la escritura no está cableada: cierra sin escribir"),
     ("_decide_sede_text", 0): (
-        "sede is None && attempts < MAX_ATTEMPTS",
+        "sede is None && attempts < MAX_ATTEMPTS['sede']",
         "no se reconoce la sede: repregunta",
     ),
-    ("_decide_sede_text", 1): ("sede is None", "sigue sin reconocerse, segundo intento"),
+    ("_decide_sede_text", 1): ("sede is None", "sigue sin reconocerse, tercer intento"),
     ("_decide_datos_text", 0): (
-        "dni is None && attempts < MAX_ATTEMPTS",
+        "dni is None && attempts < MAX_ATTEMPTS['dni']",
         "no aparece un DNI en el texto: repregunta",
     ),
-    ("_decide_datos_text", 1): ("dni is None", "sigue sin aparecer, segundo intento"),
+    ("_decide_datos_text", 1): ("dni is None", "sigue sin aparecer, tercer intento"),
     ("_decide_confirmation_text", 0): (
         "q in _CONFIRM_YES && order_id is None or sede_id is None",
         "dice que sí, pero falta la orden o la sede",
@@ -174,10 +178,10 @@ LABELS: dict[tuple[str, int], tuple[str, str]] = {
     ("_decide_confirmation_text", 1): ("q in _CONFIRM_YES", "confirma: se encola la escritura"),
     ("_decide_confirmation_text", 2): ("q in _CONFIRM_NO", "dice que no"),
     ("_decide_confirmation_text", 3): (
-        "attempts < MAX_ATTEMPTS",
+        "attempts < MAX_ATTEMPTS['confirmar']",
         "no se entiende si es sí o no: repregunta",
     ),
-    ("_decide_confirmation_text", 4): ("", "sigue sin entenderse, segundo intento"),
+    ("_decide_confirmation_text", 4): ("", "sigue sin entenderse, tercer intento"),
     ("process_labwin_create", 0): (
         "order is None or conversation is None or sede is None or (not order.extraction)",
         "no se encuentra la orden, la conversación o la sede",
