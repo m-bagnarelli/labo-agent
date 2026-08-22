@@ -130,8 +130,12 @@ LABELS: dict[tuple[str, int], tuple[str, str]] = {
         "proposal.intent == 'pedir_humano'",
         "el modelo dice que corresponde una persona",
     ),
-    ("_decide_text", 2): ("", "el modelo contesta la consulta"),
-    ("_decide_text", 3): ("except Exception", "falló la llamada al modelo"),
+    ("_decide_text", 2): (
+        "proposal.intent == 'fuera_de_alcance'",
+        "el tema no es del laboratorio: declina y sigue esperando, sin derivar",
+    ),
+    ("_decide_text", 3): ("", "el modelo contesta la consulta"),
+    ("_decide_text", 4): ("except Exception", "falló la llamada al modelo"),
     ("_answer_deviation", 0): (
         "",
         "era una pregunta: la contesta y vuelve a preguntar lo que faltaba, sin gastar intento",

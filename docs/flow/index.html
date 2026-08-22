@@ -120,11 +120,11 @@ footer p{max-width:70ch}
     <h1>Árbol de decisiones del agente</h1>
     <p class="sub">Todo lo que el agente puede decidir con un paciente, paso por paso.
     Generado desde el código, no dibujado a mano.</p>
-    <p class="stamp">Commit <code>3cb095c</code> · se regenera con
+    <p class="stamp">Commit <code>5759115</code> · se regenera con
     <code>export_flow</code> + <code>render_flow</code>.</p>
     <div class="headline">
-      <p class="big">25 de 52</p>
-      <p>salidas terminan derivando a una persona — el 48%. En el árbol son las
+      <p class="big">25 de 53</p>
+      <p>salidas terminan derivando a una persona — el 47%. En el árbol son las
       marcadas en naranja.</p>
     </div>
   </header>
@@ -153,7 +153,7 @@ abajo.</figcaption>
   <div class="step-body">
     <h2>El paciente escribe</h2>
     <p class="lead">Cualquier mensaje de texto, antes de que haya una orden en juego.</p>
-    <p class="tally">13 salidas · <strong>5 derivan</strong></p>
+    <p class="tally">14 salidas · <strong>5 derivan</strong></p>
     <ul class="branches"><li class="branch">
   <div class="branch-head">
     <span class="cond">algo rompió al decidir: deriva en vez de dejar al paciente sin respuesta</span>
@@ -220,6 +220,12 @@ abajo.</figcaption>
     <span class="out out-derive" title="llm intent pedir_humano">deriva a una persona</span>
   </div>
   <p class="say">Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">el tema no es del laboratorio: declina y sigue esperando, sin derivar</span>
+    <span class="out out-back" title="vuelve a la charla general">CONSULTA_GENERAL</span>
+  </div>
+  
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">el modelo contesta la consulta</span>
@@ -551,7 +557,7 @@ abajo.</figcaption>
 </li></ol>
   
   <footer>
-    <p>Esta página es un espejo del código en <code>3cb095c</code>. Si algo acá no coincide
+    <p>Esta página es un espejo del código en <code>5759115</code>. Si algo acá no coincide
     con lo que hace el agente, el bug está en el exportador y se arregla ahí. El detalle
     completo de cada salida —guarda en Python, línea, efectos sobre el contexto— vive en
     <code>docs/flow/flow.json</code>.</p>

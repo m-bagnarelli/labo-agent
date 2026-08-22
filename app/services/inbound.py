@@ -323,6 +323,10 @@ ORDER_GATES_UNAVAILABLE_REPLY = (
 # after interpreting it. No data, no study list.
 ORDER_CONFIRM_ASK = "Ya tengo todos los datos. ¿Confirmás que registre la orden?"
 ORDER_CONFIRM_INVALID = "Necesito que me confirmes con un sí o un no: ¿registro la orden?"
+OUT_OF_SCOPE_REPLY = (
+    "Con eso no te puedo ayudar. Sí puedo responderte sobre horarios, sedes, obras "
+    "sociales y órdenes de análisis. ¿Te sirve algo de eso?"
+)
 ORDER_CORRECT_ASK = "Por supuesto. ¿Qué necesitás corregir: la sede o el DNI?"
 ORDER_CORRECT_INVALID = "No me quedó claro. ¿Qué necesitás corregir: la sede o el DNI?"
 ORDER_CORRECT_GIVE_UP = (
@@ -1821,6 +1825,17 @@ class InboundService:
             # The LLM proposes; from here on deterministic code disposes.
             if proposal.intent == "pedir_humano":
                 return _Decision(reply_body=None, derive=True, reason="llm intent pedir_humano")
+            if proposal.intent == "fuera_de_alcance":
+                # Off topic is not a reason to fetch a person. Until 2026-08-22
+                # both collapsed into pedir_humano, so "¿cuántos grados hace?"
+                # sent the conversation to DERIVADO_HUMANO — and from there the
+                # patient's next, perfectly valid question was met with silence.
+                # Decline, stay put, keep waiting.
+                log.info("inbound.out_of_scope", conversation_id=str(conversation_id))
+                return _Decision(
+                    reply_body=proposal.reply_text or OUT_OF_SCOPE_REPLY,
+                    target_state=ConversationState.CONSULTA_GENERAL,
+                )
 
             body = proposal.reply_text
             if proposal.insurer_mention and self._knowledge is not None:

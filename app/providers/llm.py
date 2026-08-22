@@ -67,9 +67,12 @@ class LLMReply(BaseModel):
     """Structured proposal from the model. Field descriptions reach the model
     through the output schema, complementing the system prompt."""
 
-    intent: Literal["consulta_general", "pedir_humano"] = Field(
-        description="consulta_general si el asistente puede responder; pedir_humano si "
-        "corresponde derivar a una persona del laboratorio."
+    intent: Literal["consulta_general", "fuera_de_alcance", "pedir_humano"] = Field(
+        description="consulta_general si el asistente puede responder; fuera_de_alcance si el "
+        "tema no tiene nada que ver con el laboratorio (clima, deportes, consejo médico) y "
+        "corresponde declinar amablemente sin molestar a nadie; pedir_humano solo si el "
+        "paciente pide una persona, está molesto, o es un asunto del laboratorio que el "
+        "asistente no puede resolver."
     )
     insurer_mention: str | None = Field(
         default=None,
