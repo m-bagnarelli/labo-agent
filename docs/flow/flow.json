@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "sha": "ca9c4ef"
+    "sha": "43ed981"
   },
   "states": [
     {
@@ -97,7 +97,21 @@
       "targets": [
         "CARGANDO_LABWIN",
         "CONSULTA_GENERAL",
+        "CORRIGIENDO_DATOS",
         "EXTRAYENDO"
+      ],
+      "cross_cutting": false,
+      "human": false,
+      "llm": false,
+      "unwired": false
+    },
+    {
+      "name": "CORRIGIENDO_DATOS",
+      "targets": [
+        "CONSULTA_GENERAL",
+        "ELIGIENDO_SEDE",
+        "EXTRAYENDO",
+        "PIDIENDO_DATOS"
       ],
       "cross_cutting": false,
       "human": false,
@@ -167,6 +181,7 @@
         "CONFIRMANDO_ALTA",
         "CONSULTA_GENERAL",
         "CONTROLADO_POR_HUMANO",
+        "CORRIGIENDO_DATOS",
         "DERIVADO_HUMANO",
         "ELIGIENDO_SEDE",
         "ESPERANDO_ORDEN",
@@ -191,6 +206,7 @@
         "CONFIRMADA",
         "CONFIRMANDO_ALTA",
         "CONSULTA_GENERAL",
+        "CORRIGIENDO_DATOS",
         "ELIGIENDO_SEDE",
         "ESPERANDO_ORDEN",
         "EXTRAYENDO",
@@ -274,14 +290,27 @@
       ]
     },
     {
-      "label": "write confirmation: yes charges the write, unclear re-asks",
+      "label": "write confirmation: yes charges the write, no offers a correction",
       "sources": [
         "CONFIRMANDO_ALTA"
       ],
       "targets": [
         "CARGANDO_LABWIN",
         "CONFIRMANDO_ALTA",
-        "CONSULTA_GENERAL"
+        "CONSULTA_GENERAL",
+        "CORRIGIENDO_DATOS"
+      ]
+    },
+    {
+      "label": "correction pick sends the flow back to the field named",
+      "sources": [
+        "CORRIGIENDO_DATOS"
+      ],
+      "targets": [
+        "CONSULTA_GENERAL",
+        "CORRIGIENDO_DATOS",
+        "ELIGIENDO_SEDE",
+        "PIDIENDO_DATOS"
       ]
     },
     {
@@ -298,7 +327,7 @@
     {
       "order": 1,
       "function": "_decide",
-      "line": 762,
+      "line": 807,
       "guards": [
         "message.type == 'image'",
         "message.media_id and self._extraction is not None"
@@ -318,7 +347,7 @@
     {
       "order": 2,
       "function": "_decide",
-      "line": 780,
+      "line": 825,
       "guards": [
         "message.type == 'image'"
       ],
@@ -335,7 +364,7 @@
     {
       "order": 3,
       "function": "_decide",
-      "line": 782,
+      "line": 827,
       "guards": [
         "message.type != 'text' or not message.text"
       ],
@@ -352,7 +381,7 @@
     {
       "order": 4,
       "function": "_decide",
-      "line": 788,
+      "line": 833,
       "guards": [
         "injected"
       ],
@@ -369,7 +398,7 @@
     {
       "order": 5,
       "function": "_decide",
-      "line": 807,
+      "line": 856,
       "guards": [
         "state == ConversationState.EXTRAYENDO"
       ],
@@ -386,7 +415,7 @@
     {
       "order": 6,
       "function": "_decide",
-      "line": 811,
+      "line": 860,
       "guards": [
         "state == ConversationState.CARGANDO_LABWIN"
       ],
@@ -403,7 +432,7 @@
     {
       "order": 7,
       "function": "_decide",
-      "line": 823,
+      "line": 872,
       "guards": [
         "state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL) and detect_order_intent(message.text)"
       ],
@@ -420,7 +449,7 @@
     {
       "order": 8,
       "function": "_decide",
-      "line": 830,
+      "line": 879,
       "guards": [
         "state not in LLM_STATES"
       ],
@@ -437,7 +466,7 @@
     {
       "order": 9,
       "function": "process_order_extraction",
-      "line": 870,
+      "line": 919,
       "guards": [
         "except Exception"
       ],
@@ -454,7 +483,7 @@
     {
       "order": 10,
       "function": "process_labwin_create",
-      "line": 923,
+      "line": 972,
       "guards": [
         "order is None or conversation is None or sede is None or (not order.extraction)"
       ],
@@ -471,7 +500,7 @@
     {
       "order": 11,
       "function": "process_labwin_create",
-      "line": 936,
+      "line": 985,
       "guards": [
         "except Exception"
       ],
@@ -488,7 +517,7 @@
     {
       "order": 12,
       "function": "process_labwin_create",
-      "line": 967,
+      "line": 1016,
       "guards": [
         "dry_run"
       ],
@@ -515,7 +544,7 @@
     {
       "order": 13,
       "function": "process_labwin_create",
-      "line": 1005,
+      "line": 1054,
       "guards": [
         "except LabWinError"
       ],
@@ -532,7 +561,7 @@
     {
       "order": 14,
       "function": "process_labwin_create",
-      "line": 1030,
+      "line": 1079,
       "guards": [
         "except Exception"
       ],
@@ -549,7 +578,7 @@
     {
       "order": 15,
       "function": "process_labwin_create",
-      "line": 1055,
+      "line": 1104,
       "guards": [],
       "reply": null,
       "reply_source": "_closing_text(context, self._sede(tenant_slug, sede_id), numero=numero)",
@@ -574,7 +603,7 @@
     {
       "order": 16,
       "function": "_route_extraction",
-      "line": 1105,
+      "line": 1154,
       "guards": [
         "unreadable",
         "attempts < MAX_ATTEMPTS['foto']"
@@ -592,7 +621,7 @@
     {
       "order": 17,
       "function": "_route_extraction",
-      "line": 1110,
+      "line": 1159,
       "guards": [
         "unreadable"
       ],
@@ -609,7 +638,7 @@
     {
       "order": 18,
       "function": "_route_extraction",
-      "line": 1120,
+      "line": 1169,
       "guards": [
         "not insurer"
       ],
@@ -626,7 +655,7 @@
     {
       "order": 19,
       "function": "_route_extraction",
-      "line": 1134,
+      "line": 1183,
       "guards": [
         "match is not None and match.candidates"
       ],
@@ -647,7 +676,7 @@
     {
       "order": 20,
       "function": "_route_extraction",
-      "line": 1144,
+      "line": 1193,
       "guards": [],
       "reply": null,
       "reply_source": "f'La orden menciona {insurer!r}, pero no la tengo registrada entre las coberturas con las que trabajamos. Se lo paso a una persona para que lo verifique y te contacta.'",
@@ -662,7 +691,7 @@
     {
       "order": 21,
       "function": "_settle_coverage_with_stored_order",
-      "line": 1165,
+      "line": 1214,
       "guards": [
         "extraction is None"
       ],
@@ -679,7 +708,7 @@
     {
       "order": 22,
       "function": "_settle_coverage",
-      "line": 1209,
+      "line": 1258,
       "guards": [
         "except GatesUnavailable",
         "not self._gates_report_only"
@@ -697,7 +726,7 @@
     {
       "order": 23,
       "function": "_settle_coverage",
-      "line": 1224,
+      "line": 1273,
       "guards": [
         "report is not None and report.critical",
         "not self._gates_report_only"
@@ -715,7 +744,7 @@
     {
       "order": 24,
       "function": "_settle_coverage",
-      "line": 1235,
+      "line": 1284,
       "guards": [],
       "reply": null,
       "reply_source": "decision.reply_body",
@@ -730,7 +759,7 @@
     {
       "order": 25,
       "function": "_decide_verifying_text",
-      "line": 1303,
+      "line": 1352,
       "guards": [
         "candidates",
         "except Exception"
@@ -748,7 +777,7 @@
     {
       "order": 26,
       "function": "_decide_verifying_text",
-      "line": 1322,
+      "line": 1382,
       "guards": [
         "candidates",
         "attempts < MAX_ATTEMPTS['obra_social']"
@@ -770,7 +799,7 @@
     {
       "order": 27,
       "function": "_decide_verifying_text",
-      "line": 1327,
+      "line": 1387,
       "guards": [
         "candidates"
       ],
@@ -787,7 +816,7 @@
     {
       "order": 28,
       "function": "_decide_verifying_text",
-      "line": 1339,
+      "line": 1399,
       "guards": [
         "_is_particular_reply(text)"
       ],
@@ -804,7 +833,7 @@
     {
       "order": 29,
       "function": "_decide_verifying_text",
-      "line": 1348,
+      "line": 1408,
       "guards": [
         "except Exception"
       ],
@@ -821,7 +850,7 @@
     {
       "order": 30,
       "function": "_decide_verifying_text",
-      "line": 1355,
+      "line": 1415,
       "guards": [
         "match is not None and match.candidates"
       ],
@@ -842,7 +871,7 @@
     {
       "order": 31,
       "function": "_decide_verifying_text",
-      "line": 1363,
+      "line": 1423,
       "guards": [],
       "reply": null,
       "reply_source": "f'{text!r} no me figura entre las coberturas con las que trabajamos. Se lo paso a una persona para que lo verifique y te contacta.'",
@@ -857,7 +886,7 @@
     {
       "order": 32,
       "function": "_decide_datos_text",
-      "line": 1382,
+      "line": 1453,
       "guards": [
         "dni is None",
         "attempts < MAX_ATTEMPTS['dni']"
@@ -875,7 +904,7 @@
     {
       "order": 33,
       "function": "_decide_datos_text",
-      "line": 1387,
+      "line": 1458,
       "guards": [
         "dni is None"
       ],
@@ -892,7 +921,7 @@
     {
       "order": 34,
       "function": "_decide_sede_text",
-      "line": 1407,
+      "line": 1490,
       "guards": [
         "sede is None",
         "attempts < MAX_ATTEMPTS['sede']"
@@ -910,7 +939,7 @@
     {
       "order": 35,
       "function": "_decide_sede_text",
-      "line": 1412,
+      "line": 1495,
       "guards": [
         "sede is None"
       ],
@@ -927,7 +956,7 @@
     {
       "order": 36,
       "function": "_decide_confirmation_text",
-      "line": 1433,
+      "line": 1522,
       "guards": [
         "q in _CONFIRM_YES",
         "order_id is None or sede_id is None"
@@ -945,7 +974,7 @@
     {
       "order": 37,
       "function": "_decide_confirmation_text",
-      "line": 1439,
+      "line": 1528,
       "guards": [
         "q in _CONFIRM_YES"
       ],
@@ -964,24 +993,24 @@
     {
       "order": 38,
       "function": "_decide_confirmation_text",
-      "line": 1456,
+      "line": 1545,
       "guards": [
         "q in _CONFIRM_NO"
       ],
-      "reply": "No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.",
-      "reply_source": "ORDER_CONFIRM_DECLINED",
+      "reply": "Dale. ¿Qué querrías cambiar: la sede o el DNI?",
+      "reply_source": "ORDER_CORRECT_ASK",
       "reply_parts": [],
       "reply_kind": "constant",
-      "target_state": null,
-      "derive": true,
-      "reason": "patient declined write confirmation",
-      "context_updates": "{'pending_question': None}",
+      "target_state": "CORRIGIENDO_DATOS",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'confirm_attempts': 0, 'correct_attempts': 0}",
       "outbox_items": []
     },
     {
       "order": 39,
       "function": "_decide_confirmation_text",
-      "line": 1465,
+      "line": 1564,
       "guards": [
         "attempts < MAX_ATTEMPTS['confirmar']"
       ],
@@ -998,7 +1027,7 @@
     {
       "order": 40,
       "function": "_decide_confirmation_text",
-      "line": 1470,
+      "line": 1569,
       "guards": [],
       "reply": "No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.",
       "reply_source": "ORDER_CONFIRM_DECLINED",
@@ -1006,14 +1035,64 @@
       "reply_kind": "constant",
       "target_state": null,
       "derive": true,
-      "reason": "write confirmation unclear after 2 attempts",
+      "reason": "write confirmation unclear after 3 attempts",
       "context_updates": "{'pending_question': None, 'confirm_attempts': 0}",
       "outbox_items": []
     },
     {
       "order": 41,
+      "function": "_answer_deviation",
+      "line": 1618,
+      "guards": [],
+      "reply": null,
+      "reply_source": "f'{verdict.reply_text.strip()}\\n\\n{reask}'",
+      "reply_parts": [],
+      "reply_kind": "inline",
+      "target_state": null,
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'deviation_count': asked + 1}",
+      "outbox_items": []
+    },
+    {
+      "order": 42,
+      "function": "_decide_correccion_text",
+      "line": 1653,
+      "guards": [
+        "field is None",
+        "attempts < MAX_ATTEMPTS['corregir']"
+      ],
+      "reply": "No te seguí. ¿Qué querrías cambiar: la sede o el DNI?",
+      "reply_source": "ORDER_CORRECT_INVALID",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": "CORRIGIENDO_DATOS",
+      "derive": false,
+      "reason": null,
+      "context_updates": "{'correct_attempts': attempts}",
+      "outbox_items": []
+    },
+    {
+      "order": 43,
+      "function": "_decide_correccion_text",
+      "line": 1658,
+      "guards": [
+        "field is None"
+      ],
+      "reply": "No me quedó claro qué querés cambiar. Te derivo con una persona del laboratorio para que te ayude.",
+      "reply_source": "ORDER_CORRECT_GIVE_UP",
+      "reply_parts": [],
+      "reply_kind": "constant",
+      "target_state": null,
+      "derive": true,
+      "reason": "correction field not resolved after 3 attempts",
+      "context_updates": "{'correct_attempts': 0, 'pending_question': None}",
+      "outbox_items": []
+    },
+    {
+      "order": 44,
       "function": "_advance_flow",
-      "line": 1491,
+      "line": 1691,
       "guards": [
         "sede_id is None"
       ],
@@ -1024,13 +1103,13 @@
       "target_state": "ELIGIENDO_SEDE",
       "derive": false,
       "reason": null,
-      "context_updates": "{'pending_question': 'sede'}",
+      "context_updates": "{'pending_question': 'sede', 'deviation_count': 0}",
       "outbox_items": []
     },
     {
-      "order": 42,
+      "order": 45,
       "function": "_advance_flow",
-      "line": 1498,
+      "line": 1698,
       "guards": [
         "dni is None"
       ],
@@ -1041,13 +1120,13 @@
       "target_state": "PIDIENDO_DATOS",
       "derive": false,
       "reason": null,
-      "context_updates": "{'pending_question': 'dni', 'order_sede_id': sede_id}",
+      "context_updates": "{'pending_question': 'dni', 'order_sede_id': sede_id, 'deviation_count': 0}",
       "outbox_items": []
     },
     {
-      "order": 43,
+      "order": 46,
       "function": "_after_dni",
-      "line": 1530,
+      "line": 1735,
       "guards": [
         "self._write_order is not None"
       ],
@@ -1062,9 +1141,9 @@
       "outbox_items": []
     },
     {
-      "order": 44,
+      "order": 47,
       "function": "_after_dni",
-      "line": 1535,
+      "line": 1740,
       "guards": [],
       "reply": null,
       "reply_source": "_closing_text(context, sede)",
@@ -1087,9 +1166,9 @@
       "outbox_items": []
     },
     {
-      "order": 45,
+      "order": 48,
       "function": "_decide_text",
-      "line": 1583,
+      "line": 1788,
       "guards": [
         "self._llm is None or tenant_config is None"
       ],
@@ -1104,9 +1183,9 @@
       "outbox_items": []
     },
     {
-      "order": 46,
+      "order": 49,
       "function": "_decide_text",
-      "line": 1605,
+      "line": 1810,
       "guards": [
         "proposal.intent == 'pedir_humano'"
       ],
@@ -1121,9 +1200,9 @@
       "outbox_items": []
     },
     {
-      "order": 47,
+      "order": 50,
       "function": "_decide_text",
-      "line": 1613,
+      "line": 1818,
       "guards": [],
       "reply": null,
       "reply_source": "body",
@@ -1136,9 +1215,9 @@
       "outbox_items": []
     },
     {
-      "order": 48,
+      "order": 51,
       "function": "_decide_text",
-      "line": 1619,
+      "line": 1824,
       "guards": [
         "except Exception"
       ],
@@ -1158,14 +1237,14 @@
       "function": "handle",
       "to": "_decide",
       "kind": "assign",
-      "line": 574,
+      "line": 619,
       "guards": []
     },
     {
       "function": "_decide",
       "to": "_decide_verifying_text",
       "kind": "return",
-      "line": 790,
+      "line": 835,
       "guards": [
         "state == ConversationState.VERIFICANDO_COBERTURA"
       ]
@@ -1174,7 +1253,7 @@
       "function": "_decide",
       "to": "_decide_datos_text",
       "kind": "return",
-      "line": 794,
+      "line": 839,
       "guards": [
         "state == ConversationState.PIDIENDO_DATOS"
       ]
@@ -1183,7 +1262,7 @@
       "function": "_decide",
       "to": "_decide_sede_text",
       "kind": "return",
-      "line": 798,
+      "line": 843,
       "guards": [
         "state == ConversationState.ELIGIENDO_SEDE"
       ]
@@ -1192,16 +1271,25 @@
       "function": "_decide",
       "to": "_decide_confirmation_text",
       "kind": "return",
-      "line": 800,
+      "line": 845,
       "guards": [
         "state == ConversationState.CONFIRMANDO_ALTA"
       ]
     },
     {
       "function": "_decide",
+      "to": "_decide_correccion_text",
+      "kind": "return",
+      "line": 849,
+      "guards": [
+        "state == ConversationState.CORRIGIENDO_DATOS"
+      ]
+    },
+    {
+      "function": "_decide",
       "to": "_decide_text",
       "kind": "return",
-      "line": 816,
+      "line": 865,
       "guards": [
         "state == ConversationState.ESPERANDO_ORDEN"
       ]
@@ -1210,21 +1298,21 @@
       "function": "_decide",
       "to": "_decide_text",
       "kind": "return",
-      "line": 831,
+      "line": 880,
       "guards": []
     },
     {
       "function": "process_order_extraction",
       "to": "_route_extraction",
       "kind": "assign",
-      "line": 865,
+      "line": 914,
       "guards": []
     },
     {
       "function": "_route_extraction",
       "to": "_settle_coverage",
       "kind": "return",
-      "line": 1130,
+      "line": 1179,
       "guards": [
         "match is not None and match.entry is not None"
       ]
@@ -1233,21 +1321,21 @@
       "function": "_settle_coverage_with_stored_order",
       "to": "_settle_coverage",
       "kind": "return",
-      "line": 1171,
+      "line": 1220,
       "guards": []
     },
     {
       "function": "_settle_coverage",
       "to": "_advance_flow",
       "kind": "assign",
-      "line": 1232,
+      "line": 1281,
       "guards": []
     },
     {
       "function": "_decide_verifying_text",
       "to": "_settle_coverage_with_stored_order",
       "kind": "return",
-      "line": 1314,
+      "line": 1363,
       "guards": [
         "candidates",
         "entry is not None"
@@ -1255,32 +1343,82 @@
     },
     {
       "function": "_decide_verifying_text",
+      "to": "_answer_deviation",
+      "kind": "assign",
+      "line": 1366,
+      "guards": [
+        "candidates"
+      ]
+    },
+    {
+      "function": "_decide_verifying_text",
       "to": "_settle_coverage_with_stored_order",
       "kind": "return",
-      "line": 1351,
+      "line": 1411,
       "guards": [
         "match is not None and match.entry is not None"
       ]
     },
     {
       "function": "_decide_datos_text",
+      "to": "_answer_deviation",
+      "kind": "assign",
+      "line": 1440,
+      "guards": [
+        "dni is None"
+      ]
+    },
+    {
+      "function": "_decide_datos_text",
       "to": "_after_dni",
       "kind": "return",
-      "line": 1393,
+      "line": 1464,
       "guards": []
+    },
+    {
+      "function": "_decide_sede_text",
+      "to": "_answer_deviation",
+      "kind": "assign",
+      "line": 1477,
+      "guards": [
+        "sede is None"
+      ]
     },
     {
       "function": "_decide_sede_text",
       "to": "_advance_flow",
       "kind": "return",
-      "line": 1419,
+      "line": 1502,
+      "guards": []
+    },
+    {
+      "function": "_decide_confirmation_text",
+      "to": "_answer_deviation",
+      "kind": "assign",
+      "line": 1550,
+      "guards": []
+    },
+    {
+      "function": "_decide_correccion_text",
+      "to": "_answer_deviation",
+      "kind": "assign",
+      "line": 1640,
+      "guards": [
+        "field is None"
+      ]
+    },
+    {
+      "function": "_decide_correccion_text",
+      "to": "_advance_flow",
+      "kind": "assign",
+      "line": 1667,
       "guards": []
     },
     {
       "function": "_advance_flow",
       "to": "_after_dni",
       "kind": "return",
-      "line": 1503,
+      "line": 1707,
       "guards": []
     }
   ],
@@ -1404,7 +1542,8 @@
         "obra_social": 3,
         "sede": 3,
         "dni": 3,
-        "confirmar": 3
+        "confirmar": 3,
+        "corregir": 3
       },
       "confirm_yes": [
         "adelante",
@@ -1496,6 +1635,21 @@
       "name": "ORDER_CONFIRM_INVALID",
       "file": "app/services/inbound.py",
       "text": "¿Confirmo el alta? Solo decime sí o no."
+    },
+    {
+      "name": "ORDER_CORRECT_ASK",
+      "file": "app/services/inbound.py",
+      "text": "Dale. ¿Qué querrías cambiar: la sede o el DNI?"
+    },
+    {
+      "name": "ORDER_CORRECT_GIVE_UP",
+      "file": "app/services/inbound.py",
+      "text": "No me quedó claro qué querés cambiar. Te derivo con una persona del laboratorio para que te ayude."
+    },
+    {
+      "name": "ORDER_CORRECT_INVALID",
+      "file": "app/services/inbound.py",
+      "text": "No te seguí. ¿Qué querrías cambiar: la sede o el DNI?"
     },
     {
       "name": "ORDER_DNI_GIVE_UP",
@@ -1614,12 +1768,12 @@
     }
   ],
   "counts": {
-    "states": 14,
-    "fsm_edges": 53,
-    "routes": 9,
-    "leaves": 48,
+    "states": 15,
+    "fsm_edges": 59,
+    "routes": 10,
+    "leaves": 51,
     "derivations": 24,
-    "with_target_state": 19,
+    "with_target_state": 21,
     "unknown_replies": 0
   }
 }

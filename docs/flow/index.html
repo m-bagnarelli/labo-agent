@@ -120,11 +120,11 @@ footer p{max-width:70ch}
     <h1>Árbol de decisiones del agente</h1>
     <p class="sub">Todo lo que el agente puede decidir con un paciente, paso por paso.
     Generado desde el código, no dibujado a mano.</p>
-    <p class="stamp">Commit <code>ca9c4ef</code> · se regenera con
+    <p class="stamp">Commit <code>43ed981</code> · se regenera con
     <code>export_flow</code> + <code>render_flow</code>.</p>
     <div class="headline">
-      <p class="big">24 de 48</p>
-      <p>salidas terminan derivando a una persona — el 50%. En el árbol son las
+      <p class="big">24 de 51</p>
+      <p>salidas terminan derivando a una persona — el 47%. En el árbol son las
       marcadas en naranja.</p>
     </div>
   </header>
@@ -231,6 +231,20 @@ abajo.</figcaption>
 </li><li class="step">
   <div class="step-mark" aria-hidden="true">2</div>
   <div class="step-body">
+    <h2>El paciente pregunta algo en el medio</h2>
+    <p class="lead">Vale en los cinco pasos de recolección. Antes, cualquier texto que no fuera la respuesta esperada gastaba un intento: dos preguntas razonables y el flujo derivaba sin contestar ninguna. El modelo clasifica y contesta; el código vuelve a preguntar lo que faltaba, textual, y no gasta intento. Tope de 3 por paso.</p>
+    <p class="tally">1 salidas</p>
+    <ul class="branches"><li class="branch">
+  <div class="branch-head">
+    <span class="cond">era una pregunta: la contesta y vuelve a preguntar lo que faltaba, sin gastar intento</span>
+    <span class="out out-stay" title="no cambia de estado">sigue esperando</span>
+  </div>
+  
+</li></ul>
+  </div>
+</li><li class="step">
+  <div class="step-mark" aria-hidden="true">3</div>
+  <div class="step-body">
     <h2>Se lee la foto</h2>
     <p class="lead">Corre en el worker, segundos después del acuse. Sonnet interpreta la orden.</p>
     <p class="tally">6 salidas · <strong>3 derivan</strong></p>
@@ -273,7 +287,7 @@ abajo.</figcaption>
 </li></ul>
   </div>
 </li><li class="step">
-  <div class="step-mark" aria-hidden="true">3</div>
+  <div class="step-mark" aria-hidden="true">4</div>
   <div class="step-body">
     <h2>Se resuelve la obra social</h2>
     <p class="lead">Cuando la orden no la trae, o trae una que da varias opciones.</p>
@@ -329,7 +343,7 @@ abajo.</figcaption>
 </li></ul>
   </div>
 </li><li class="step">
-  <div class="step-mark" aria-hidden="true">4</div>
+  <div class="step-mark" aria-hidden="true">5</div>
   <div class="step-body">
     <h2>Compuertas previas a la escritura</h2>
     <p class="lead">Las prácticas contra Nomen, la obra social contra ObraSoc, el médico contra NumMedico. Con DRY_RUN=true son informativas y no derivan.</p>
@@ -355,7 +369,7 @@ abajo.</figcaption>
 </li></ul>
   </div>
 </li><li class="step">
-  <div class="step-mark" aria-hidden="true">5</div>
+  <div class="step-mark" aria-hidden="true">6</div>
   <div class="step-body">
     <h2>La cadena pregunta lo que falta</h2>
     <p class="lead">Un paso por mensaje: sede, después DNI, después la confirmación.</p>
@@ -387,7 +401,7 @@ abajo.</figcaption>
 </li></ul>
   </div>
 </li><li class="step">
-  <div class="step-mark" aria-hidden="true">6</div>
+  <div class="step-mark" aria-hidden="true">7</div>
   <div class="step-body">
     <h2>Se elige la sede</h2>
     <p class="lead">Estado ELIGIENDO_SEDE.</p>
@@ -407,7 +421,7 @@ abajo.</figcaption>
 </li></ul>
   </div>
 </li><li class="step">
-  <div class="step-mark" aria-hidden="true">7</div>
+  <div class="step-mark" aria-hidden="true">8</div>
   <div class="step-body">
     <h2>Se pide el DNI</h2>
     <p class="lead">Estado PIDIENDO_DATOS.</p>
@@ -427,11 +441,11 @@ abajo.</figcaption>
 </li></ul>
   </div>
 </li><li class="step">
-  <div class="step-mark" aria-hidden="true">8</div>
+  <div class="step-mark" aria-hidden="true">9</div>
   <div class="step-body">
     <h2>Se confirma el alta</h2>
     <p class="lead">Estado CONFIRMANDO_ALTA. Es la última compuerta antes de escribir.</p>
-    <p class="tally">5 salidas · <strong>3 derivan</strong></p>
+    <p class="tally">5 salidas · <strong>2 derivan</strong></p>
     <ul class="branches"><li class="branch">
   <div class="branch-head">
     <span class="cond">dice que sí, pero falta la orden o la sede</span>
@@ -446,10 +460,10 @@ abajo.</figcaption>
   <p class="say">Dale, te lo estoy cargando. Ya te confirmo.</p>
 </li><li class="branch">
   <div class="branch-head">
-    <span class="cond">dice que no</span>
-    <span class="out out-derive" title="patient declined write confirmation">deriva a una persona</span>
+    <span class="cond">dice que no: le pregunta qué quiere cambiar, ya no deriva</span>
+    <span class="out out-back" title="vuelve a la charla general">CORRIGIENDO_DATOS</span>
   </div>
-  <p class="say">No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.</p>
+  <p class="say">Dale. ¿Qué querrías cambiar: la sede o el DNI?</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">no se entiende si es sí o no: repregunta</span>
@@ -459,13 +473,33 @@ abajo.</figcaption>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">sigue sin entenderse, tercer intento</span>
-    <span class="out out-derive" title="write confirmation unclear after 2 attempts">deriva a una persona</span>
+    <span class="out out-derive" title="write confirmation unclear after 3 attempts">deriva a una persona</span>
   </div>
   <p class="say">No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.</p>
 </li></ul>
   </div>
 </li><li class="step">
-  <div class="step-mark" aria-hidden="true">9</div>
+  <div class="step-mark" aria-hidden="true">10</div>
+  <div class="step-body">
+    <h2>Corrige un dato</h2>
+    <p class="lead">Estado CORRIGIENDO_DATOS. Decir que no a la confirmación ya no deriva: se le ofrecen los dos datos que él nos dio. La obra social queda afuera a propósito — cambiarla rehace la cobertura y las compuertas.</p>
+    <p class="tally">2 salidas · <strong>1 derivan</strong></p>
+    <ul class="branches"><li class="branch">
+  <div class="branch-head">
+    <span class="cond">no dijo cuál de los dos quiere cambiar: repregunta</span>
+    <span class="out out-back" title="vuelve a la charla general">CORRIGIENDO_DATOS</span>
+  </div>
+  <p class="say">No te seguí. ¿Qué querrías cambiar: la sede o el DNI?</p>
+</li><li class="branch">
+  <div class="branch-head">
+    <span class="cond">sigue sin quedar claro qué quiere cambiar, tercer intento</span>
+    <span class="out out-derive" title="correction field not resolved after 3 attempts">deriva a una persona</span>
+  </div>
+  <p class="say">No me quedó claro qué querés cambiar. Te derivo con una persona del laboratorio para que te ayude.</p>
+</li></ul>
+  </div>
+</li><li class="step">
+  <div class="step-mark" aria-hidden="true">11</div>
   <div class="step-body">
     <h2>Se escribe en LabWin</h2>
     <p class="lead">Corre en el worker. Del otro lado hay una escritura real.</p>
@@ -511,7 +545,7 @@ abajo.</figcaption>
 </li></ol>
   
   <footer>
-    <p>Esta página es un espejo del código en <code>ca9c4ef</code>. Si algo acá no coincide
+    <p>Esta página es un espejo del código en <code>43ed981</code>. Si algo acá no coincide
     con lo que hace el agente, el bug está en el exportador y se arregla ahí. El detalle
     completo de cada salida —guarda en Python, línea, efectos sobre el contexto— vive en
     <code>docs/flow/flow.json</code>.</p>

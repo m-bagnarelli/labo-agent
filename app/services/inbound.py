@@ -45,7 +45,7 @@ never rewritten.
 
 import re
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -56,6 +56,7 @@ from app.domain.tenant import Sede as SedeConfig
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, LabwinWrite, Order, OutboxItem
 from app.prompts.consulta_general import build_system_prompt
+from app.prompts.deviation import build_deviation_prompt
 from app.providers.knowledge import CoverageEntry, normalize
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.whatsapp import InboundMessage
@@ -176,12 +177,25 @@ ROUTER_ROUTES: tuple[tuple[str, frozenset, frozenset], ...] = (
         ),
     ),
     (
-        "write confirmation: yes charges the write, unclear re-asks",
+        "write confirmation: yes charges the write, no offers a correction",
         frozenset({ConversationState.CONFIRMANDO_ALTA}),
         frozenset(
             {
                 ConversationState.CONFIRMANDO_ALTA,
                 ConversationState.CARGANDO_LABWIN,
+                ConversationState.CORRIGIENDO_DATOS,
+                ConversationState.CONSULTA_GENERAL,
+            }
+        ),
+    ),
+    (
+        "correction pick sends the flow back to the field named",
+        frozenset({ConversationState.CORRIGIENDO_DATOS}),
+        frozenset(
+            {
+                ConversationState.CORRIGIENDO_DATOS,
+                ConversationState.ELIGIENDO_SEDE,
+                ConversationState.PIDIENDO_DATOS,
                 ConversationState.CONSULTA_GENERAL,
             }
         ),
@@ -238,7 +252,14 @@ MAX_ATTEMPTS: dict[str, int] = {
     "sede": 3,
     "dni": 3,
     "confirmar": 3,
+    "corregir": 3,
 }
+
+# How many questions the patient may ask mid-step before the flow stops
+# answering them for free. Without a ceiling, text the classifier keeps calling
+# a question would loop forever: every turn answers and re-asks, no attempt is
+# ever spent, and nothing ends the conversation.
+MAX_DEVIATIONS = 3
 
 # Patient-facing copy is rioplatense Spanish, in the sober tone of an
 # Argentine laboratory admin — natural and professional, no emojis.
@@ -303,6 +324,12 @@ ORDER_GATES_UNAVAILABLE_REPLY = (
 # after interpreting it. No data, no study list.
 ORDER_CONFIRM_ASK = "Dale, ya tengo todo. ¿Confirmo el alta?"
 ORDER_CONFIRM_INVALID = "¿Confirmo el alta? Solo decime sí o no."
+ORDER_CORRECT_ASK = "Dale. ¿Qué querrías cambiar: la sede o el DNI?"
+ORDER_CORRECT_INVALID = "No te seguí. ¿Qué querrías cambiar: la sede o el DNI?"
+ORDER_CORRECT_GIVE_UP = (
+    "No me quedó claro qué querés cambiar. Te derivo con una persona del laboratorio "
+    "para que te ayude."
+)
 ORDER_CONFIRM_DECLINED = (
     "No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta."
 )
@@ -436,6 +463,24 @@ def _match_sede(query: str, sedes: list[SedeConfig]) -> SedeConfig | None:
         if any(token in q for token in tokens):
             hits.append(sede)
     return hits[0] if len(hits) == 1 else None
+
+
+def _match_correction(text: str) -> str | None:
+    """Which field the patient named after declining the alta.
+
+    Only sede and dni are on offer, so this stays a keyword match rather than a
+    matcher of its own. Naming both, or neither, returns None and the question
+    is asked again — guessing here would send them to re-answer something that
+    was already right.
+    """
+    q = normalize(text)
+    wants_sede = any(word in q for word in ("sede", "sucursal", "lugar", "direccion"))
+    wants_dni = any(word in q for word in ("dni", "documento", "numero de documento"))
+    if wants_sede and not wants_dni:
+        return "sede"
+    if wants_dni and not wants_sede:
+        return "dni"
+    return None
 
 
 def _candidate_question(insurer_as_written: str, candidates) -> str:
@@ -798,6 +843,10 @@ class InboundService:
             return await self._decide_sede_text(message.text, context, tenant_slug, conversation_id)
         if state == ConversationState.CONFIRMANDO_ALTA:
             return await self._decide_confirmation_text(
+                message.text, context, tenant_slug, conversation_id
+            )
+        if state == ConversationState.CORRIGIENDO_DATOS:
+            return await self._decide_correccion_text(
                 message.text, context, tenant_slug, conversation_id
             )
         if state == ConversationState.EXTRAYENDO:
@@ -1314,6 +1363,17 @@ class InboundService:
                 return await self._settle_coverage_with_stored_order(
                     tenant_slug, conversation_id, context, entry
                 )
+            asked = await self._answer_deviation(
+                text,
+                context,
+                tenant_slug,
+                conversation_id,
+                pending="¿Cuál de estas es tu obra social?",
+                reask=_candidate_question(text, candidate_entries),
+                target_state=ConversationState.VERIFICANDO_COBERTURA,
+            )
+            if asked is not None:
+                return asked
             attempts = int(context.get("candidate_attempts", 0)) + 1
             if attempts < MAX_ATTEMPTS["obra_social"]:
                 # Until 2026-08-22 this branch derived on the first miss — the
@@ -1377,6 +1437,17 @@ class InboundService:
         sede_id = context.get("order_sede_id")
         dni = _extract_dni(text)
         if dni is None:
+            asked = await self._answer_deviation(
+                text,
+                context,
+                tenant_slug,
+                conversation_id,
+                pending="¿Me pasás tu DNI?",
+                reask=ORDER_ASK_DNI,
+                target_state=ConversationState.PIDIENDO_DATOS,
+            )
+            if asked is not None:
+                return asked
             attempts = int(context.get("dni_attempts", 0)) + 1
             if attempts < MAX_ATTEMPTS["dni"]:
                 return _Decision(
@@ -1402,6 +1473,18 @@ class InboundService:
         """
         sede = _match_sede(text, self._tenant_sedes(tenant_slug))
         if sede is None:
+            sedes = self._sedes_names(tenant_slug)
+            asked = await self._answer_deviation(
+                text,
+                context,
+                tenant_slug,
+                conversation_id,
+                pending="¿En qué sede te atendés?",
+                reask=ORDER_ASK_SEDE.format(sedes=sedes),
+                target_state=ConversationState.ELIGIENDO_SEDE,
+            )
+            if asked is not None:
+                return asked
             attempts = int(context.get("sede_attempts", 0)) + 1
             if attempts < MAX_ATTEMPTS["sede"]:
                 return _Decision(
@@ -1424,7 +1507,13 @@ class InboundService:
         """The F3.3 write confirmation. Per Mariano: the patient is not asked
         to correct anything, the order is not recited; just a yes/no. 'Yes'
         enqueues the durable `labwin_create_order` write (outcome arrives via
-        the worker); 'no' or unclear derives to a human."""
+        the worker).
+
+        'No' used to derive. It no longer does: a patient who declines the
+        confirmation is almost always trying to fix something, and sending them
+        to the queue answered a question they had not asked. They are offered
+        the two fields they gave us instead (Mariano, 2026-08-22).
+        """
         q = normalize(text)
         if q in _CONFIRM_YES:
             order_id = await self._latest_order_id(conversation_id)
@@ -1454,12 +1543,22 @@ class InboundService:
             )
         if q in _CONFIRM_NO:
             return _Decision(
-                reply_body=ORDER_CONFIRM_DECLINED,
-                derive=True,
-                reason="patient declined write confirmation",
-                context_updates={"pending_question": None},
+                reply_body=ORDER_CORRECT_ASK,
+                target_state=ConversationState.CORRIGIENDO_DATOS,
+                context_updates={"confirm_attempts": 0, "correct_attempts": 0},
             )
-        # Unclear answer: ask once more, then give up and derive.
+        asked = await self._answer_deviation(
+            text,
+            context,
+            tenant_slug,
+            conversation_id,
+            pending="¿Confirmo el alta?",
+            reask=ORDER_CONFIRM_ASK,
+            target_state=ConversationState.CONFIRMANDO_ALTA,
+        )
+        if asked is not None:
+            return asked
+        # Unclear answer: ask again, then give up and derive.
         attempts = int(context.get("confirm_attempts", 0)) + 1
         if attempts < MAX_ATTEMPTS["confirmar"]:
             return _Decision(
@@ -1470,8 +1569,109 @@ class InboundService:
         return _Decision(
             reply_body=ORDER_CONFIRM_DECLINED,
             derive=True,
-            reason="write confirmation unclear after 2 attempts",
+            reason="write confirmation unclear after 3 attempts",
             context_updates={"pending_question": None, "confirm_attempts": 0},
+        )
+
+    async def _answer_deviation(
+        self,
+        text: str,
+        context: dict,
+        tenant_slug: str,
+        conversation_id: uuid.UUID,
+        *,
+        pending: str,
+        reask: str,
+        target_state: ConversationState,
+    ) -> _Decision | None:
+        """The patient asked something instead of answering. Answer it, re-ask,
+        and do not spend an attempt. None means it was not a question, and the
+        caller counts the attempt exactly as it did before.
+
+        Every failure path returns None on purpose. This branch can only add
+        answers: if the classifier is missing, unavailable, unparsable or over
+        its ceiling, the flow behaves exactly as it did before it existed.
+        Deriving from here would make asking a question *worse* than it was.
+        """
+        if self._llm is None:
+            return None
+        tenant_config = self._tenants_by_slug.get(tenant_slug)
+        if tenant_config is None:
+            return None
+        asked = int(context.get("deviation_count", 0))
+        if asked >= MAX_DEVIATIONS:
+            return None
+        try:
+            verdict = await self._llm.classify_deviation(
+                build_deviation_prompt(tenant_config, pending),
+                text,
+                conversation_id=str(conversation_id),
+                tenant_id=tenant_slug,
+            )
+        except Exception as exc:  # noqa: BLE001 — never worse than not asking
+            log.warning("deviation.unavailable", error=str(exc))
+            return None
+        if verdict.kind != "pregunta" or not verdict.reply_text.strip():
+            return None
+        log.info("deviation.answered", pending=pending, asked=asked + 1)
+        # The answer is the model's; the pending question is ours, verbatim.
+        return _Decision(
+            reply_body=f"{verdict.reply_text.strip()}\n\n{reask}",
+            target_state=target_state,
+            context_updates={"deviation_count": asked + 1},
+        )
+
+    async def _decide_correccion_text(
+        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
+    ) -> _Decision:
+        """Which field the patient wants to fix, after declining the alta.
+
+        Only the two they gave us are on offer. Changing the obra social would
+        re-run the coverage match and the gates, so the order could still end up
+        derived after we made them choose — out of scope on purpose
+        (Mariano, 2026-08-22); naming it here derives, as before.
+
+        The field is cleared and `_advance_flow` is left to notice it is missing.
+        That way the correction re-enters the same chain everyone else walks,
+        and it climbs back to the confirmation on its own.
+        """
+        field = _match_correction(text)
+        if field is None:
+            asked = await self._answer_deviation(
+                text,
+                context,
+                tenant_slug,
+                conversation_id,
+                pending="¿Qué querrías cambiar: la sede o el DNI?",
+                reask=ORDER_CORRECT_ASK,
+                target_state=ConversationState.CORRIGIENDO_DATOS,
+            )
+            if asked is not None:
+                return asked
+            attempts = int(context.get("correct_attempts", 0)) + 1
+            if attempts < MAX_ATTEMPTS["corregir"]:
+                return _Decision(
+                    reply_body=ORDER_CORRECT_INVALID,
+                    target_state=ConversationState.CORRIGIENDO_DATOS,
+                    context_updates={"correct_attempts": attempts},
+                )
+            return _Decision(
+                reply_body=ORDER_CORRECT_GIVE_UP,
+                derive=True,
+                reason="correction field not resolved after 3 attempts",
+                context_updates={"correct_attempts": 0, "pending_question": None},
+            )
+
+        cleared = {"sede": "order_sede_id", "dni": "order_document_number"}[field]
+        merged = _merged(context, {cleared: None, "correct_attempts": 0})
+        decision = await self._advance_flow(tenant_slug, merged, conversation_id)
+        # `_advance_flow` reads the dict it is handed but only persists what it
+        # puts in context_updates, so the cleared field has to be carried out
+        # explicitly — otherwise the old value survives in the stored context
+        # and the next pass through the chain skips the question we just asked.
+        return replace(
+            decision,
+            context_updates={**decision.context_updates, cleared: None, "correct_attempts": 0},
         )
 
     async def _latest_order_id(self, conversation_id: uuid.UUID) -> uuid.UUID | None:
@@ -1491,14 +1691,18 @@ class InboundService:
             return _Decision(
                 reply_body=ORDER_ASK_SEDE.format(sedes=self._sedes_names(tenant_slug)),
                 target_state=ConversationState.ELIGIENDO_SEDE,
-                context_updates={"pending_question": "sede"},
+                context_updates={"pending_question": "sede", "deviation_count": 0},
             )
         dni = context.get("order_document_number")
         if dni is None:
             return _Decision(
                 reply_body=ORDER_ASK_DNI,
                 target_state=ConversationState.PIDIENDO_DATOS,
-                context_updates={"pending_question": "dni", "order_sede_id": sede_id},
+                context_updates={
+                    "pending_question": "dni",
+                    "order_sede_id": sede_id,
+                    "deviation_count": 0,
+                },
             )
         return await self._after_dni(tenant_slug, context, sede_id, dni, conversation_id)
 
@@ -1524,6 +1728,7 @@ class InboundService:
             "dni_attempts": 0,
             "sede_attempts": 0,
             "candidate_attempts": 0,
+            "deviation_count": 0,
         }
         if self._write_order is not None:
             # F3.3: everything gathered — confirm the write before charging it.

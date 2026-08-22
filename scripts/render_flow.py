@@ -35,6 +35,14 @@ STEPS: tuple[dict[str, Any], ...] = (
         "functions": ("_decide", "_decide_text"),
     },
     {
+        "title": "El paciente pregunta algo en el medio",
+        "lead": "Vale en los cinco pasos de recolección. Antes, cualquier texto que no fuera "
+        "la respuesta esperada gastaba un intento: dos preguntas razonables y el flujo "
+        "derivaba sin contestar ninguna. El modelo clasifica y contesta; el código vuelve a "
+        "preguntar lo que faltaba, textual, y no gasta intento. Tope de 3 por paso.",
+        "functions": ("_answer_deviation",),
+    },
+    {
         "title": "Se lee la foto",
         "lead": "Corre en el worker, segundos después del acuse. Sonnet interpreta la orden.",
         "functions": ("process_order_extraction", "_route_extraction"),
@@ -69,6 +77,13 @@ STEPS: tuple[dict[str, Any], ...] = (
         "title": "Se confirma el alta",
         "lead": "Estado CONFIRMANDO_ALTA. Es la última compuerta antes de escribir.",
         "functions": ("_decide_confirmation_text",),
+    },
+    {
+        "title": "Corrige un dato",
+        "lead": "Estado CORRIGIENDO_DATOS. Decir que no a la confirmación ya no deriva: "
+        "se le ofrecen los dos datos que él nos dio. La obra social queda afuera a propósito "
+        "— cambiarla rehace la cobertura y las compuertas.",
+        "functions": ("_decide_correccion_text",),
     },
     {
         "title": "Se escribe en LabWin",
@@ -113,6 +128,18 @@ LABELS: dict[tuple[str, int], tuple[str, str]] = {
     ),
     ("_decide_text", 2): ("", "el modelo contesta la consulta"),
     ("_decide_text", 3): ("except Exception", "falló la llamada al modelo"),
+    ("_answer_deviation", 0): (
+        "",
+        "era una pregunta: la contesta y vuelve a preguntar lo que faltaba, sin gastar intento",
+    ),
+    ("_decide_correccion_text", 0): (
+        "field is None && attempts < MAX_ATTEMPTS['corregir']",
+        "no dijo cuál de los dos quiere cambiar: repregunta",
+    ),
+    ("_decide_correccion_text", 1): (
+        "field is None",
+        "sigue sin quedar claro qué quiere cambiar, tercer intento",
+    ),
     ("process_order_extraction", 0): ("except Exception", "falló el pipeline de lectura"),
     ("_route_extraction", 0): (
         "unreadable && attempts < MAX_ATTEMPTS['foto']",
@@ -176,7 +203,10 @@ LABELS: dict[tuple[str, int], tuple[str, str]] = {
         "dice que sí, pero falta la orden o la sede",
     ),
     ("_decide_confirmation_text", 1): ("q in _CONFIRM_YES", "confirma: se encola la escritura"),
-    ("_decide_confirmation_text", 2): ("q in _CONFIRM_NO", "dice que no"),
+    ("_decide_confirmation_text", 2): (
+        "q in _CONFIRM_NO",
+        "dice que no: le pregunta qué quiere cambiar, ya no deriva",
+    ),
     ("_decide_confirmation_text", 3): (
         "attempts < MAX_ATTEMPTS['confirmar']",
         "no se entiende si es sí o no: repregunta",

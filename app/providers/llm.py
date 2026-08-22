@@ -81,6 +81,26 @@ class LLMReply(BaseModel):
     )
 
 
+class DeviationReply(BaseModel):
+    """Whether a message that failed the step's parser was a question.
+
+    The model classifies and, when it can, answers; the code decides what that
+    means for the flow and appends the re-ask verbatim. It is never asked
+    whether the flow should advance — that is not its call (CLAUDE.md §1).
+    """
+
+    kind: Literal["pregunta", "otro"] = Field(
+        description="pregunta si el paciente está preguntando algo que se puede responder "
+        "con los datos del laboratorio; otro si es un intento fallido de contestar lo que "
+        "se le pidió, un saludo, o cualquier cosa que no sea una consulta."
+    )
+    reply_text: str = Field(
+        description="Si kind es pregunta, la respuesta en una o dos oraciones, español "
+        "rioplatense, sin saludo y sin repetir la pregunta pendiente. Si kind es otro, "
+        "string vacío."
+    )
+
+
 def _strict_objects(node) -> None:
     """Set additionalProperties=False on every object schema in the tree.
     output_config.format requires it explicitly on *each* object — including
@@ -104,6 +124,7 @@ def _output_format(model: type[BaseModel]) -> dict:
 
 _REPLY_FORMAT = _output_format(LLMReply)
 _EXTRACTION_FORMAT = _output_format(OrderExtraction)
+_DEVIATION_FORMAT = _output_format(DeviationReply)
 
 
 def _replay_history(history: list[dict]) -> list[dict]:
@@ -192,6 +213,39 @@ class LLMProvider:
             if reply is not None:
                 return reply
         raise LLMError(f"model returned unparsable output after {self._max_attempts} attempt(s)")
+
+    async def classify_deviation(
+        self,
+        system: str,
+        user_message: str,
+        conversation_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> DeviationReply:
+        """Was this mid-step message a question? And if so, what is the answer?
+
+        No history is replayed: the judgement is about this one message against
+        the step being asked, and a long transcript only invites the model to
+        keep the conversation going instead of classifying. Raises LLMError on
+        failure — the caller must fall back to counting the attempt, never to
+        deriving, so this can only ever help.
+        """
+        messages = [{"role": "user", "content": user_message}]
+        for attempt in range(1, self._max_attempts + 1):
+            reply = await self._call_once(
+                system,
+                messages,
+                conversation_id,
+                tenant_id,
+                attempt,
+                name="classify-deviation",
+                output_format=_DEVIATION_FORMAT,
+                schema=DeviationReply,
+            )
+            if reply is not None:
+                return reply
+        raise LLMError(
+            f"deviation classifier returned unparsable output after {attempt} attempt(s)"
+        )
 
     async def extract_order(
         self,
@@ -320,12 +374,20 @@ class LLMProvider:
         conversation_id: str | None,
         tenant_id: str | None,
         attempt: int,
-    ) -> LLMReply | None:
+        *,
+        name: str = "answer-general-query",
+        output_format: dict | None = None,
+        schema: type[BaseModel] = LLMReply,
+    ) -> BaseModel | None:
         """One model call. Returns the parsed reply, or None when the output
         didn't validate (the caller decides whether to retry). Raises
-        LLMError for actual API failures."""
+        LLMError for actual API failures.
+
+        `name` and `schema` vary by call site so a second kind of turn (the
+        mid-step deviation classifier) reuses the tracing, retry and parse
+        handling instead of copying them."""
         generation = self._start_generation(
-            "answer-general-query",
+            name,
             self._model,
             self._max_tokens,
             {"system": system, "messages": messages},
@@ -339,12 +401,12 @@ class LLMProvider:
             max_tokens=self._max_tokens,
             system=system,
             messages=messages,
-            output_config={"format": _REPLY_FORMAT},
+            output_config={"format": output_format or _REPLY_FORMAT},
         )
 
         raw_text = next((block.text for block in response.content if block.type == "text"), "")
         try:
-            reply = LLMReply.model_validate_json(raw_text)
+            reply = schema.model_validate_json(raw_text)
         except Exception:  # noqa: BLE001 — any parse/validation failure means "retry", not a crash
             reply = None
         self._finish_generation(generation, response, reply, raw_text)

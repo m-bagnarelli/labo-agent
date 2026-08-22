@@ -27,6 +27,9 @@ class ConversationState(StrEnum):
     # thing that decides a branch.
     ELIGIENDO_SEDE = "ELIGIENDO_SEDE"
     CONFIRMANDO_ALTA = "CONFIRMANDO_ALTA"
+    # A patient who says no to the confirmation almost always wants to fix
+    # something, not to talk to a person. This is where they say what.
+    CORRIGIENDO_DATOS = "CORRIGIENDO_DATOS"
     CARGANDO_LABWIN = "CARGANDO_LABWIN"
     CONFIRMADA = "CONFIRMADA"
     # Reserved for F4 (payments) — defined so adding payments never touches this FSM.
@@ -121,8 +124,20 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
     ConversationState.CONFIRMANDO_ALTA: frozenset(
         {
             ConversationState.CARGANDO_LABWIN,
+            # "No" is a request to fix something, not to talk to a person.
+            ConversationState.CORRIGIENDO_DATOS,
             ConversationState.EXTRAYENDO,
             # F2 read-only closing: order prepared, back to general chat.
+            ConversationState.CONSULTA_GENERAL,
+        }
+    ),
+    ConversationState.CORRIGIENDO_DATOS: frozenset(
+        {
+            # Whichever field they name is cleared and the chain asks for it
+            # again, then walks back up to the confirmation on its own.
+            ConversationState.ELIGIENDO_SEDE,
+            ConversationState.PIDIENDO_DATOS,
+            ConversationState.EXTRAYENDO,
             ConversationState.CONSULTA_GENERAL,
         }
     ),
