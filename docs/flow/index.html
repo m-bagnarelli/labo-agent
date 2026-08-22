@@ -120,7 +120,7 @@ footer p{max-width:70ch}
     <h1>Árbol de decisiones del agente</h1>
     <p class="sub">Todo lo que el agente puede decidir con un paciente, paso por paso.
     Generado desde el código, no dibujado a mano.</p>
-    <p class="stamp">Commit <code>43ed981</code> · se regenera con
+    <p class="stamp">Commit <code>e870d3a</code> · se regenera con
     <code>export_flow</code> + <code>render_flow</code>.</p>
     <div class="headline">
       <p class="big">24 de 51</p>
@@ -159,19 +159,19 @@ abajo.</figcaption>
     <span class="cond">manda una foto</span>
     <span class="out out-go" title="avanza el flujo">EXTRAYENDO</span>
   </div>
-  <p class="say">Dale, recibí la foto. Te estoy revisando la orden, un toque.</p>
+  <p class="say">Recibí la foto, gracias. Estoy revisando la orden y en un momento te confirmo.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">manda una foto pero no hay bucket configurado</span>
     <span class="out out-stay" title="no cambia de estado">sigue esperando</span>
   </div>
-  <p class="say">Gracias por la imagen. No la pude procesar en este momento. Si tenés una consulta, escribime por acá.</p>
+  <p class="say">Gracias por la imagen, no la pude procesar en este momento. Si tenés alguna consulta, escribime por acá.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">manda un audio, un video o algo que no es texto</span>
     <span class="out out-stay" title="no cambia de estado">sigue esperando</span>
   </div>
-  <p class="say">Por ahora solo leo mensajes de texto. Contame por escrito en qué te puedo ayudar y te respondo enseguida.</p>
+  <p class="say">Por el momento solo puedo leer mensajes de texto. Contame por escrito en qué te puedo ayudar.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">el texto parece un intento de manipular al agente</span>
@@ -183,37 +183,37 @@ abajo.</figcaption>
     <span class="cond">escribe mientras se está leyendo su foto</span>
     <span class="out out-stay" title="no cambia de estado">sigue esperando</span>
   </div>
-  <p class="say">Ahí la estoy leyendo. Dame un momento y te confirmo.</p>
+  <p class="say">Estoy leyendo la orden. En un momento te confirmo.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">escribe mientras se está cargando el alta</span>
     <span class="out out-stay" title="no cambia de estado">sigue esperando</span>
   </div>
-  <p class="say">Dale, te lo estoy cargando. Ya te confirmo.</p>
+  <p class="say">Estoy registrando la orden. En un momento te confirmo.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">anuncia que tiene una orden</span>
     <span class="out out-go" title="avanza el flujo">ESPERANDO_ORDEN</span>
   </div>
-  <p class="say">Buen día, sí. Mandame una foto de la orden y te confirmo la cobertura. Que se vea bien, con la letra clara y sin sombras.</p>
+  <p class="say">Con gusto. Mandame una foto de la orden y te confirmo la cobertura. Procurá que se vea completa, con buena luz y sin sombras.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">estado sin cablear (solo los de pago, F4)</span>
     <span class="out out-derive" title="f&#x27;unexpected state {state}&#x27;">deriva a una persona</span>
   </div>
-  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+  <p class="say">Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">el modelo no está configurado</span>
     <span class="out out-derive" title="llm or tenant config not available">deriva a una persona</span>
   </div>
-  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+  <p class="say">Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">el modelo dice que corresponde una persona</span>
     <span class="out out-derive" title="llm intent pedir_humano">deriva a una persona</span>
   </div>
-  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+  <p class="say">Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">el modelo contesta la consulta</span>
@@ -225,7 +225,7 @@ abajo.</figcaption>
     <span class="cond">falló la llamada al modelo</span>
     <span class="out out-derive" title="f&#x27;decide failed: {exc}&#x27;">deriva a una persona</span>
   </div>
-  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+  <p class="say">Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.</p>
 </li></ul>
   </div>
 </li><li class="step">
@@ -253,25 +253,25 @@ abajo.</figcaption>
     <span class="cond">falló el pipeline de lectura</span>
     <span class="out out-derive" title="f&#x27;order pipeline failed: {exc}&#x27;">deriva a una persona</span>
   </div>
-  <p class="say">Se me complicó procesar la foto. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+  <p class="say">No pude procesar la foto. Te derivo con una persona del laboratorio para que te ayude.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">no se llega a leer: pide otra foto</span>
     <span class="out out-back" title="vuelve a la charla general">CONSULTA_GENERAL</span>
   </div>
-  <p class="say">No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? De frente y con buena luz.</p>
+  <p class="say">No llegué a leer bien la orden. ¿Podés mandarla de nuevo, de frente y con buena luz?</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">sigue sin leerse, segundo intento</span>
     <span class="out out-derive" title="order photo unreadable after 2 attempts">deriva a una persona</span>
   </div>
-  <p class="say">Sigue sin leerse bien. No pasa nada: te derivo con una persona del laboratorio para que te ayude con el alta.</p>
+  <p class="say">Sigo sin poder leer la orden. Te derivo con una persona del laboratorio para que te ayude con el alta.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">la orden no menciona obra social: la pregunta</span>
     <span class="out out-go" title="avanza el flujo">VERIFICANDO_COBERTURA</span>
   </div>
-  <p class="say">En la orden no me figura obra social. ¿Tenés obra social o prepaga? Si sos particular, también lo resolvemos.</p>
+  <p class="say">En la orden no figura la obra social. ¿Tenés obra social o prepaga? Si te atendés como particular, también lo gestionamos.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">la sigla da varias opciones: pide elegir</span>
@@ -297,7 +297,7 @@ abajo.</figcaption>
     <span class="cond">está eligiendo entre opciones y se cayó la planilla</span>
     <span class="out out-derive" title="f&#x27;coverage unavailable during disambiguation: {exc}&#x27;">deriva a una persona</span>
   </div>
-  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+  <p class="say">Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">no se reconoce cuál eligió: vuelve a mostrarle las opciones</span>
@@ -309,19 +309,19 @@ abajo.</figcaption>
     <span class="cond">sigue sin reconocerse cuál eligió, tercer intento</span>
     <span class="out out-derive" title="candidate not resolved after 3 attempts">deriva a una persona</span>
   </div>
-  <p class="say">No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona para que lo confirme y te vuelve a contactar.</p>
+  <p class="say">No logro identificar cuál es tu cobertura. Se lo paso a una persona del laboratorio para que lo confirme y te contacte.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">dice que es particular</span>
     <span class="out out-derive" title="patient is particular">deriva a una persona</span>
   </div>
-  <p class="say">Dale. Te va a contactar una persona del laboratorio para pasarte los valores y coordinar el alta.</p>
+  <p class="say">Entendido. Te va a contactar una persona del laboratorio para pasarte los valores y coordinar el alta.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">se cayó la planilla de coberturas</span>
     <span class="out out-derive" title="f&#x27;coverage unavailable: {exc}&#x27;">deriva a una persona</span>
   </div>
-  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+  <p class="say">Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">lo que dijo da varias opciones: pide elegir</span>
@@ -339,7 +339,7 @@ abajo.</figcaption>
     <span class="cond">no hay extracción guardada contra la cual validar</span>
     <span class="out out-derive" title="no stored extraction to run gates">deriva a una persona</span>
   </div>
-  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+  <p class="say">Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.</p>
 </li></ul>
   </div>
 </li><li class="step">
@@ -353,13 +353,13 @@ abajo.</figcaption>
     <span class="cond">las tablas de LabWin no responden</span>
     <span class="out out-derive" title="gate tables unavailable">deriva a una persona</span>
   </div>
-  <p class="say">Se me complicó validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+  <p class="say">No puedo validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">una compuerta encontró algo crítico</span>
     <span class="out out-derive" title="f&#x27;critical gate finding: {report.findings}&#x27;">deriva a una persona</span>
   </div>
-  <p class="say">Revisé la orden y hay algo que no me cierra para el alta automático. Se lo paso a una persona del laboratorio para que lo verifique y te contacta.</p>
+  <p class="say">Revisé la orden y encontré algo que necesita verificación antes del alta. Se lo paso a una persona del laboratorio para que lo revise y te contacte.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">valida todo: sigue la cadena</span>
@@ -391,7 +391,7 @@ abajo.</figcaption>
     <span class="cond">está todo: pide la confirmación</span>
     <span class="out out-go" title="avanza el flujo">CONFIRMANDO_ALTA</span>
   </div>
-  <p class="say">Dale, ya tengo todo. ¿Confirmo el alta?</p>
+  <p class="say">Ya tengo todos los datos. ¿Confirmás que registre la orden?</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">está todo pero la escritura no está cableada: cierra sin escribir</span>
@@ -411,13 +411,13 @@ abajo.</figcaption>
     <span class="cond">no se reconoce la sede: repregunta</span>
     <span class="out out-go" title="avanza el flujo">ELIGIENDO_SEDE</span>
   </div>
-  <p class="say">No me quedó claro la sede. {sedes}.</p>
+  <p class="say">No me quedó clara la sede. {sedes}.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">sigue sin reconocerse, tercer intento</span>
     <span class="out out-derive" title="sede not resolved after 2 attempts">deriva a una persona</span>
   </div>
-  <p class="say">No me quedó claro en qué sede te atendés. Te derivo con una persona del laboratorio para que te ayude.</p>
+  <p class="say">Sigo sin poder identificar la sede. Te derivo con una persona del laboratorio para que te ayude.</p>
 </li></ul>
   </div>
 </li><li class="step">
@@ -431,13 +431,13 @@ abajo.</figcaption>
     <span class="cond">no aparece un DNI en el texto: repregunta</span>
     <span class="out out-go" title="avanza el flujo">PIDIENDO_DATOS</span>
   </div>
-  <p class="say">No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?</p>
+  <p class="say">No me quedó claro el DNI. ¿Podés escribirlo solo en números, de 7 u 8 dígitos?</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">sigue sin aparecer, tercer intento</span>
     <span class="out out-derive" title="dni not resolved after 2 attempts">deriva a una persona</span>
   </div>
-  <p class="say">Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio para que te ayude.</p>
+  <p class="say">Sigo sin poder identificar el DNI. Te derivo con una persona del laboratorio para que te ayude.</p>
 </li></ul>
   </div>
 </li><li class="step">
@@ -451,31 +451,31 @@ abajo.</figcaption>
     <span class="cond">dice que sí, pero falta la orden o la sede</span>
     <span class="out out-derive" title="no stored order to write">deriva a una persona</span>
   </div>
-  <p class="say">Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!</p>
+  <p class="say">Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">confirma: se encola la escritura</span>
     <span class="out out-go" title="avanza el flujo">CARGANDO_LABWIN</span>
   </div>
-  <p class="say">Dale, te lo estoy cargando. Ya te confirmo.</p>
+  <p class="say">Estoy registrando la orden. En un momento te confirmo.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">dice que no: le pregunta qué quiere cambiar, ya no deriva</span>
     <span class="out out-back" title="vuelve a la charla general">CORRIGIENDO_DATOS</span>
   </div>
-  <p class="say">Dale. ¿Qué querrías cambiar: la sede o el DNI?</p>
+  <p class="say">Por supuesto. ¿Qué necesitás corregir: la sede o el DNI?</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">no se entiende si es sí o no: repregunta</span>
     <span class="out out-go" title="avanza el flujo">CONFIRMANDO_ALTA</span>
   </div>
-  <p class="say">¿Confirmo el alta? Solo decime sí o no.</p>
+  <p class="say">Necesito que me confirmes con un sí o un no: ¿registro la orden?</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">sigue sin entenderse, tercer intento</span>
     <span class="out out-derive" title="write confirmation unclear after 3 attempts">deriva a una persona</span>
   </div>
-  <p class="say">No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.</p>
+  <p class="say">Entendido. Se lo paso a una persona del laboratorio para que te ayude con el alta.</p>
 </li></ul>
   </div>
 </li><li class="step">
@@ -489,13 +489,13 @@ abajo.</figcaption>
     <span class="cond">no dijo cuál de los dos quiere cambiar: repregunta</span>
     <span class="out out-back" title="vuelve a la charla general">CORRIGIENDO_DATOS</span>
   </div>
-  <p class="say">No te seguí. ¿Qué querrías cambiar: la sede o el DNI?</p>
+  <p class="say">No me quedó claro. ¿Qué necesitás corregir: la sede o el DNI?</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">sigue sin quedar claro qué quiere cambiar, tercer intento</span>
     <span class="out out-derive" title="correction field not resolved after 3 attempts">deriva a una persona</span>
   </div>
-  <p class="say">No me quedó claro qué querés cambiar. Te derivo con una persona del laboratorio para que te ayude.</p>
+  <p class="say">No logro identificar qué necesitás corregir. Te derivo con una persona del laboratorio para que te ayude.</p>
 </li></ul>
   </div>
 </li><li class="step">
@@ -509,13 +509,13 @@ abajo.</figcaption>
     <span class="cond">no se encuentra la orden, la conversación o la sede</span>
     <span class="out out-derive" title="order, conversation or sede not found for write">deriva a una persona</span>
   </div>
-  <p class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+  <p class="say">No pude registrar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">la extracción guardada no es válida</span>
     <span class="out out-derive" title="f&#x27;stored extraction invalid: {exc}&#x27;">deriva a una persona</span>
   </div>
-  <p class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+  <p class="say">No pude registrar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">DRY_RUN: no escribe, y el cierre no lo dice al revés</span>
@@ -527,13 +527,13 @@ abajo.</figcaption>
     <span class="cond">LabWin rechazó la escritura</span>
     <span class="out out-derive" title="f&#x27;labwin create order failed: {exc}&#x27;">deriva a una persona</span>
   </div>
-  <p class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+  <p class="say">No pude registrar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">error inesperado al escribir</span>
     <span class="out out-derive" title="f&#x27;labwin create order failed: {exc}&#x27;">deriva a una persona</span>
   </div>
-  <p class="say">Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.</p>
+  <p class="say">No pude registrar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">la orden queda creada</span>
@@ -545,7 +545,7 @@ abajo.</figcaption>
 </li></ol>
   
   <footer>
-    <p>Esta página es un espejo del código en <code>43ed981</code>. Si algo acá no coincide
+    <p>Esta página es un espejo del código en <code>e870d3a</code>. Si algo acá no coincide
     con lo que hace el agente, el bug está en el exportador y se arregla ahí. El detalle
     completo de cada salida —guarda en Python, línea, efectos sobre el contexto— vive en
     <code>docs/flow/flow.json</code>.</p>

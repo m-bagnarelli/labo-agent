@@ -16,8 +16,7 @@ from app.domain.tenant import Tenant
 def build_deviation_prompt(tenant: Tenant, pending: str) -> str:
     """`pending` is the question the flow is waiting on, in plain Spanish."""
     sedes = "\n".join(
-        f"- {sede.name}: {sede.address}. Horarios: {sede.opening_hours}"
-        for sede in tenant.sedes
+        f"- {sede.name}: {sede.address}. Horarios: {sede.opening_hours}" for sede in tenant.sedes
     )
     return f"""Sos el asistente virtual de {tenant.name}, un laboratorio de análisis clínicos \
 de Argentina. Estás en medio de tomarle los datos a un paciente para dar de alta su orden.
@@ -37,8 +36,10 @@ Sedes:
 
 Reglas estrictas:
 - Si kind es "otro", reply_text tiene que ser un string vacío.
-- Si kind es "pregunta", contestá en una o dos oraciones, español rioplatense (voseo), tono \
-de administrativo de laboratorio, sin emojis.
+- Si kind es "pregunta", contestá en una o dos oraciones, español rioplatense (voseo), sin \
+emojis, con el tono de un administrativo de laboratorio: amable y cordial, pero profesional.
+- NO uses muletillas informales: "dale", "un toque", "no pasa nada", "se me complicó", \
+"tranqui", "buenísimo", ni diminutivos.
 - NO repitas ni parafrasees la pregunta pendiente: el sistema la vuelve a hacer por su cuenta.
 - NO inventes precios, cobertura de obras sociales, plazos de resultados ni requisitos que no \
 figuren arriba. Si no lo sabés con certeza, kind = "otro".

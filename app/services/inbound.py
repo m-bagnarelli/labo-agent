@@ -264,85 +264,84 @@ MAX_DEVIATIONS = 3
 # Patient-facing copy is rioplatense Spanish, in the sober tone of an
 # Argentine laboratory admin — natural and professional, no emojis.
 IMAGE_REPLY = (
-    "Gracias por la imagen. No la pude procesar en este momento. "
-    "Si tenés una consulta, escribime por acá."
+    "Gracias por la imagen, no la pude procesar en este momento. "
+    "Si tenés alguna consulta, escribime por acá."
 )
 UNSUPPORTED_REPLY = (
-    "Por ahora solo leo mensajes de texto. Contame por escrito en qué te puedo "
-    "ayudar y te respondo enseguida."
+    "Por el momento solo puedo leer mensajes de texto. Contame por escrito en qué te puedo ayudar."
 )
-ORDER_ACK_REPLY = "Dale, recibí la foto. Te estoy revisando la orden, un toque."
-ORDER_EXTRACTING_REPLY = "Ahí la estoy leyendo. Dame un momento y te confirmo."
+ORDER_ACK_REPLY = "Recibí la foto, gracias. Estoy revisando la orden y en un momento te confirmo."
+ORDER_EXTRACTING_REPLY = "Estoy leyendo la orden. En un momento te confirmo."
 ORDER_INVITE_REPLY = (
-    "Buen día, sí. Mandame una foto de la orden y te confirmo la cobertura. "
-    "Que se vea bien, con la letra clara y sin sombras."
+    "Con gusto. Mandame una foto de la orden y te confirmo la cobertura. "
+    "Procurá que se vea completa, con buena luz y sin sombras."
 )
 ORDER_RESEND_REPLY = (
-    "No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? De frente y con buena luz."
+    "No llegué a leer bien la orden. ¿Podés mandarla de nuevo, de frente y con buena luz?"
 )
 ORDER_UNREADABLE_REPLY = (
-    "Sigue sin leerse bien. No pasa nada: te derivo con una persona del laboratorio "
-    "para que te ayude con el alta."
+    "Sigo sin poder leer la orden. Te derivo con una persona del laboratorio para que "
+    "te ayude con el alta."
 )
 ORDER_PIPELINE_FAILURE_REPLY = (
-    "Se me complicó procesar la foto. Te derivo con una persona del laboratorio para "
-    "que te ayude, no te quedás sin respuesta."
+    "No pude procesar la foto. Te derivo con una persona del laboratorio para que te ayude."
 )
 ORDER_NO_INSURER_ASK = (
-    "En la orden no me figura obra social. ¿Tenés obra social o prepaga? "
-    "Si sos particular, también lo resolvemos."
+    "En la orden no figura la obra social. ¿Tenés obra social o prepaga? "
+    "Si te atendés como particular, también lo gestionamos."
 )
 ORDER_PARTICULAR_REPLY = (
-    "Dale. Te va a contactar una persona del laboratorio para pasarte los valores "
+    "Entendido. Te va a contactar una persona del laboratorio para pasarte los valores "
     "y coordinar el alta."
 )
 ORDER_ASK_DNI = "¿Me pasás tu DNI para verificar tus datos?"
-ORDER_DNI_INVALID = "No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?"
+ORDER_DNI_INVALID = "No me quedó claro el DNI. ¿Podés escribirlo solo en números, de 7 u 8 dígitos?"
 ORDER_DNI_GIVE_UP = (
-    "Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio para que te ayude."
+    "Sigo sin poder identificar el DNI. Te derivo con una persona del laboratorio "
+    "para que te ayude."
 )
 ORDER_ASK_SEDE = "¿En qué sede te atendés? {sedes}."
-ORDER_SEDE_INVALID = "No me quedó claro la sede. {sedes}."
+ORDER_SEDE_INVALID = "No me quedó clara la sede. {sedes}."
 ORDER_SEDE_GIVE_UP = (
-    "No me quedó claro en qué sede te atendés. Te derivo con una persona del "
+    "Sigo sin poder identificar la sede. Te derivo con una persona del "
     "laboratorio para que te ayude."
 )
 CANDIDATE_UNRESOLVED_REPLY = (
-    "No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona "
-    "para que lo confirme y te vuelve a contactar."
+    "No logro identificar cuál es tu cobertura. Se lo paso a una persona del "
+    "laboratorio para que lo confirme y te contacte."
 )
 ORDER_GATES_FAILED_REPLY = (
-    "Revisé la orden y hay algo que no me cierra para el alta automático. "
-    "Se lo paso a una persona del laboratorio para que lo verifique y te contacta."
+    "Revisé la orden y encontré algo que necesita verificación antes del alta. "
+    "Se lo paso a una persona del laboratorio para que lo revise y te contacte."
 )
 ORDER_GATES_UNAVAILABLE_REPLY = (
-    "Se me complicó validar la orden en este momento. Te derivo con una persona "
-    "del laboratorio para que te ayude, no te quedás sin respuesta."
+    "No puedo validar la orden en este momento. Te derivo con una persona "
+    "del laboratorio para que te ayude."
 )
 # F3.3 — confirmation before the write. Per Mariano: the patient is not asked
 # to correct anything nor is the order recited back; just a short confirmation
 # after interpreting it. No data, no study list.
-ORDER_CONFIRM_ASK = "Dale, ya tengo todo. ¿Confirmo el alta?"
-ORDER_CONFIRM_INVALID = "¿Confirmo el alta? Solo decime sí o no."
-ORDER_CORRECT_ASK = "Dale. ¿Qué querrías cambiar: la sede o el DNI?"
-ORDER_CORRECT_INVALID = "No te seguí. ¿Qué querrías cambiar: la sede o el DNI?"
+ORDER_CONFIRM_ASK = "Ya tengo todos los datos. ¿Confirmás que registre la orden?"
+ORDER_CONFIRM_INVALID = "Necesito que me confirmes con un sí o un no: ¿registro la orden?"
+ORDER_CORRECT_ASK = "Por supuesto. ¿Qué necesitás corregir: la sede o el DNI?"
+ORDER_CORRECT_INVALID = "No me quedó claro. ¿Qué necesitás corregir: la sede o el DNI?"
 ORDER_CORRECT_GIVE_UP = (
-    "No me quedó claro qué querés cambiar. Te derivo con una persona del laboratorio "
-    "para que te ayude."
+    "No logro identificar qué necesitás corregir. Te derivo con una persona del "
+    "laboratorio para que te ayude."
 )
 ORDER_CONFIRM_DECLINED = (
-    "No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta."
+    "Entendido. Se lo paso a una persona del laboratorio para que te ayude con el alta."
 )
-ORDER_WRITE_START_REPLY = "Dale, te lo estoy cargando. Ya te confirmo."
+ORDER_WRITE_START_REPLY = "Estoy registrando la orden. En un momento te confirmo."
 # The order really reached LabWin and came back with a protocol number.
-ORDER_REGISTERED_PREFIX = "Listo. Tu orden quedó registrada"
+ORDER_REGISTERED_PREFIX = "Tu orden quedó registrada"
 # Nothing was written (dry-run, or the F2 read-only closing): say what is true
 # — the order is interpreted and the patient can come in — without claiming a
 # registration that never happened.
-ORDER_PREPARED_PREFIX = "Listo, ya tengo todo para tu orden"
+ORDER_PREPARED_PREFIX = "Ya tengo todo listo para tu orden"
 ORDER_WRITE_FAILED_REPLY = (
-    "Se me complicó cargar la orden en el sistema. Te derivo con una persona del "
-    "laboratorio para que te ayude, no te quedás sin respuesta."
+    "No pude registrar la orden en el sistema. Te derivo con una persona del "
+    "laboratorio para que te ayude."
 )
 
 # Write confirmation (F3.3): normalized (accent-insensitive) yes/no tokens.
@@ -1192,9 +1191,9 @@ class InboundService:
             )
         return _Decision(
             reply_body=(
-                f"La orden menciona {insurer!r}, pero no la tengo registrada entre las "
-                f"coberturas con las que trabajamos. Se lo paso a una persona para que "
-                f"lo verifique y te contacta."
+                f"La orden menciona {insurer!r}, pero no figura entre las coberturas "
+                f"con las que trabajamos. Se lo paso a una persona del laboratorio para "
+                f"que lo verifique y te contacte."
             ),
             derive=True,
             reason="insurer not found in coverage sheet",
@@ -1422,8 +1421,9 @@ class InboundService:
             )
         return _Decision(
             reply_body=(
-                f"{text!r} no me figura entre las coberturas con las que trabajamos. "
-                f"Se lo paso a una persona para que lo verifique y te contacta."
+                f"{text!r} no figura entre las coberturas con las que trabajamos. "
+                f"Se lo paso a una persona del laboratorio para que lo verifique y "
+                f"te contacte."
             ),
             derive=True,
             reason="insurer not found in coverage sheet",
@@ -1856,7 +1856,10 @@ def _closing_text(context: dict, sede: SedeConfig | None, numero: str | None = N
     if extras:
         body += "\n\n" + "\n".join(extras)
     if sede and sede.opening_hours:
-        body += f"\n\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios."
+        body += (
+            f"\n\nTe esperamos en el horario de {sede.opening_hours}. "
+            "Podés acercarte cuando te resulte cómodo para hacerte los estudios."
+        )
     else:
-        body += "\n\nAcercate cuando puedas para hacerte los estudios."
+        body += "\n\nPodés acercarte cuando te resulte cómodo para hacerte los estudios."
     return body

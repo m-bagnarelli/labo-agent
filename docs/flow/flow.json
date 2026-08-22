@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "sha": "43ed981"
+    "sha": "e870d3a"
   },
   "states": [
     {
@@ -327,12 +327,12 @@
     {
       "order": 1,
       "function": "_decide",
-      "line": 807,
+      "line": 806,
       "guards": [
         "message.type == 'image'",
         "message.media_id and self._extraction is not None"
       ],
-      "reply": "Dale, recibí la foto. Te estoy revisando la orden, un toque.",
+      "reply": "Recibí la foto, gracias. Estoy revisando la orden y en un momento te confirmo.",
       "reply_source": "ORDER_ACK_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -347,11 +347,11 @@
     {
       "order": 2,
       "function": "_decide",
-      "line": 825,
+      "line": 824,
       "guards": [
         "message.type == 'image'"
       ],
-      "reply": "Gracias por la imagen. No la pude procesar en este momento. Si tenés una consulta, escribime por acá.",
+      "reply": "Gracias por la imagen, no la pude procesar en este momento. Si tenés alguna consulta, escribime por acá.",
       "reply_source": "IMAGE_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -364,11 +364,11 @@
     {
       "order": 3,
       "function": "_decide",
-      "line": 827,
+      "line": 826,
       "guards": [
         "message.type != 'text' or not message.text"
       ],
-      "reply": "Por ahora solo leo mensajes de texto. Contame por escrito en qué te puedo ayudar y te respondo enseguida.",
+      "reply": "Por el momento solo puedo leer mensajes de texto. Contame por escrito en qué te puedo ayudar.",
       "reply_source": "UNSUPPORTED_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -381,7 +381,7 @@
     {
       "order": 4,
       "function": "_decide",
-      "line": 833,
+      "line": 832,
       "guards": [
         "injected"
       ],
@@ -398,11 +398,11 @@
     {
       "order": 5,
       "function": "_decide",
-      "line": 856,
+      "line": 855,
       "guards": [
         "state == ConversationState.EXTRAYENDO"
       ],
-      "reply": "Ahí la estoy leyendo. Dame un momento y te confirmo.",
+      "reply": "Estoy leyendo la orden. En un momento te confirmo.",
       "reply_source": "ORDER_EXTRACTING_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -415,11 +415,11 @@
     {
       "order": 6,
       "function": "_decide",
-      "line": 860,
+      "line": 859,
       "guards": [
         "state == ConversationState.CARGANDO_LABWIN"
       ],
-      "reply": "Dale, te lo estoy cargando. Ya te confirmo.",
+      "reply": "Estoy registrando la orden. En un momento te confirmo.",
       "reply_source": "ORDER_WRITE_START_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -432,11 +432,11 @@
     {
       "order": 7,
       "function": "_decide",
-      "line": 872,
+      "line": 871,
       "guards": [
         "state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL) and detect_order_intent(message.text)"
       ],
-      "reply": "Buen día, sí. Mandame una foto de la orden y te confirmo la cobertura. Que se vea bien, con la letra clara y sin sombras.",
+      "reply": "Con gusto. Mandame una foto de la orden y te confirmo la cobertura. Procurá que se vea completa, con buena luz y sin sombras.",
       "reply_source": "ORDER_INVITE_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -449,11 +449,11 @@
     {
       "order": 8,
       "function": "_decide",
-      "line": 879,
+      "line": 878,
       "guards": [
         "state not in LLM_STATES"
       ],
-      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply": "Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.",
       "reply_source": "None",
       "reply_parts": [],
       "reply_kind": "handoff",
@@ -466,11 +466,11 @@
     {
       "order": 9,
       "function": "process_order_extraction",
-      "line": 919,
+      "line": 918,
       "guards": [
         "except Exception"
       ],
-      "reply": "Se me complicó procesar la foto. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply": "No pude procesar la foto. Te derivo con una persona del laboratorio para que te ayude.",
       "reply_source": "ORDER_PIPELINE_FAILURE_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -483,11 +483,11 @@
     {
       "order": 10,
       "function": "process_labwin_create",
-      "line": 972,
+      "line": 971,
       "guards": [
         "order is None or conversation is None or sede is None or (not order.extraction)"
       ],
-      "reply": "Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply": "No pude registrar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude.",
       "reply_source": "ORDER_WRITE_FAILED_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -500,11 +500,11 @@
     {
       "order": 11,
       "function": "process_labwin_create",
-      "line": 985,
+      "line": 984,
       "guards": [
         "except Exception"
       ],
-      "reply": "Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply": "No pude registrar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude.",
       "reply_source": "ORDER_WRITE_FAILED_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -517,7 +517,7 @@
     {
       "order": 12,
       "function": "process_labwin_create",
-      "line": 1016,
+      "line": 1015,
       "guards": [
         "dry_run"
       ],
@@ -526,8 +526,8 @@
       "reply_parts": [
         "(sede pendiente)",
         "f'\\n\\n{coverage['conditions_text']}'",
-        "f'\\n\\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios.'",
-        "\n\nAcercate cuando puedas para hacerte los estudios.",
+        "f'\\n\\nTe esperamos en el horario de {sede.opening_hours}. Podés acercarte cuando te resulte cómodo para hacerte los estudios.'",
+        "\n\nPodés acercarte cuando te resulte cómodo para hacerte los estudios.",
         "f'{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*.'",
         "f'{ORDER_PREPARED_PREFIX} en *{sede_name}*.'",
         "f'Te confirmo la cobertura: *{coverage['name']}*.'",
@@ -544,11 +544,11 @@
     {
       "order": 13,
       "function": "process_labwin_create",
-      "line": 1054,
+      "line": 1053,
       "guards": [
         "except LabWinError"
       ],
-      "reply": "Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply": "No pude registrar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude.",
       "reply_source": "ORDER_WRITE_FAILED_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -561,11 +561,11 @@
     {
       "order": 14,
       "function": "process_labwin_create",
-      "line": 1079,
+      "line": 1078,
       "guards": [
         "except Exception"
       ],
-      "reply": "Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply": "No pude registrar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude.",
       "reply_source": "ORDER_WRITE_FAILED_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -578,15 +578,15 @@
     {
       "order": 15,
       "function": "process_labwin_create",
-      "line": 1104,
+      "line": 1103,
       "guards": [],
       "reply": null,
       "reply_source": "_closing_text(context, self._sede(tenant_slug, sede_id), numero=numero)",
       "reply_parts": [
         "(sede pendiente)",
         "f'\\n\\n{coverage['conditions_text']}'",
-        "f'\\n\\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios.'",
-        "\n\nAcercate cuando puedas para hacerte los estudios.",
+        "f'\\n\\nTe esperamos en el horario de {sede.opening_hours}. Podés acercarte cuando te resulte cómodo para hacerte los estudios.'",
+        "\n\nPodés acercarte cuando te resulte cómodo para hacerte los estudios.",
         "f'{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*.'",
         "f'{ORDER_PREPARED_PREFIX} en *{sede_name}*.'",
         "f'Te confirmo la cobertura: *{coverage['name']}*.'",
@@ -603,12 +603,12 @@
     {
       "order": 16,
       "function": "_route_extraction",
-      "line": 1154,
+      "line": 1153,
       "guards": [
         "unreadable",
         "attempts < MAX_ATTEMPTS['foto']"
       ],
-      "reply": "No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? De frente y con buena luz.",
+      "reply": "No llegué a leer bien la orden. ¿Podés mandarla de nuevo, de frente y con buena luz?",
       "reply_source": "ORDER_RESEND_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -621,11 +621,11 @@
     {
       "order": 17,
       "function": "_route_extraction",
-      "line": 1159,
+      "line": 1158,
       "guards": [
         "unreadable"
       ],
-      "reply": "Sigue sin leerse bien. No pasa nada: te derivo con una persona del laboratorio para que te ayude con el alta.",
+      "reply": "Sigo sin poder leer la orden. Te derivo con una persona del laboratorio para que te ayude con el alta.",
       "reply_source": "ORDER_UNREADABLE_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -638,11 +638,11 @@
     {
       "order": 18,
       "function": "_route_extraction",
-      "line": 1169,
+      "line": 1168,
       "guards": [
         "not insurer"
       ],
-      "reply": "En la orden no me figura obra social. ¿Tenés obra social o prepaga? Si sos particular, también lo resolvemos.",
+      "reply": "En la orden no figura la obra social. ¿Tenés obra social o prepaga? Si te atendés como particular, también lo gestionamos.",
       "reply_source": "ORDER_NO_INSURER_ASK",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -655,7 +655,7 @@
     {
       "order": 19,
       "function": "_route_extraction",
-      "line": 1183,
+      "line": 1182,
       "guards": [
         "match is not None and match.candidates"
       ],
@@ -676,10 +676,10 @@
     {
       "order": 20,
       "function": "_route_extraction",
-      "line": 1193,
+      "line": 1192,
       "guards": [],
       "reply": null,
-      "reply_source": "f'La orden menciona {insurer!r}, pero no la tengo registrada entre las coberturas con las que trabajamos. Se lo paso a una persona para que lo verifique y te contacta.'",
+      "reply_source": "f'La orden menciona {insurer!r}, pero no figura entre las coberturas con las que trabajamos. Se lo paso a una persona del laboratorio para que lo verifique y te contacte.'",
       "reply_parts": [],
       "reply_kind": "inline",
       "target_state": null,
@@ -691,11 +691,11 @@
     {
       "order": 21,
       "function": "_settle_coverage_with_stored_order",
-      "line": 1214,
+      "line": 1213,
       "guards": [
         "extraction is None"
       ],
-      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply": "Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.",
       "reply_source": "None",
       "reply_parts": [],
       "reply_kind": "handoff",
@@ -708,12 +708,12 @@
     {
       "order": 22,
       "function": "_settle_coverage",
-      "line": 1258,
+      "line": 1257,
       "guards": [
         "except GatesUnavailable",
         "not self._gates_report_only"
       ],
-      "reply": "Se me complicó validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta.",
+      "reply": "No puedo validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude.",
       "reply_source": "ORDER_GATES_UNAVAILABLE_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -726,12 +726,12 @@
     {
       "order": 23,
       "function": "_settle_coverage",
-      "line": 1273,
+      "line": 1272,
       "guards": [
         "report is not None and report.critical",
         "not self._gates_report_only"
       ],
-      "reply": "Revisé la orden y hay algo que no me cierra para el alta automático. Se lo paso a una persona del laboratorio para que lo verifique y te contacta.",
+      "reply": "Revisé la orden y encontré algo que necesita verificación antes del alta. Se lo paso a una persona del laboratorio para que lo revise y te contacte.",
       "reply_source": "ORDER_GATES_FAILED_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -744,7 +744,7 @@
     {
       "order": 24,
       "function": "_settle_coverage",
-      "line": 1284,
+      "line": 1283,
       "guards": [],
       "reply": null,
       "reply_source": "decision.reply_body",
@@ -759,12 +759,12 @@
     {
       "order": 25,
       "function": "_decide_verifying_text",
-      "line": 1352,
+      "line": 1351,
       "guards": [
         "candidates",
         "except Exception"
       ],
-      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply": "Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.",
       "reply_source": "None",
       "reply_parts": [],
       "reply_kind": "handoff",
@@ -777,7 +777,7 @@
     {
       "order": 26,
       "function": "_decide_verifying_text",
-      "line": 1382,
+      "line": 1381,
       "guards": [
         "candidates",
         "attempts < MAX_ATTEMPTS['obra_social']"
@@ -799,11 +799,11 @@
     {
       "order": 27,
       "function": "_decide_verifying_text",
-      "line": 1387,
+      "line": 1386,
       "guards": [
         "candidates"
       ],
-      "reply": "No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona para que lo confirme y te vuelve a contactar.",
+      "reply": "No logro identificar cuál es tu cobertura. Se lo paso a una persona del laboratorio para que lo confirme y te contacte.",
       "reply_source": "CANDIDATE_UNRESOLVED_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -816,11 +816,11 @@
     {
       "order": 28,
       "function": "_decide_verifying_text",
-      "line": 1399,
+      "line": 1398,
       "guards": [
         "_is_particular_reply(text)"
       ],
-      "reply": "Dale. Te va a contactar una persona del laboratorio para pasarte los valores y coordinar el alta.",
+      "reply": "Entendido. Te va a contactar una persona del laboratorio para pasarte los valores y coordinar el alta.",
       "reply_source": "ORDER_PARTICULAR_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -833,11 +833,11 @@
     {
       "order": 29,
       "function": "_decide_verifying_text",
-      "line": 1408,
+      "line": 1407,
       "guards": [
         "except Exception"
       ],
-      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply": "Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.",
       "reply_source": "None",
       "reply_parts": [],
       "reply_kind": "handoff",
@@ -850,7 +850,7 @@
     {
       "order": 30,
       "function": "_decide_verifying_text",
-      "line": 1415,
+      "line": 1414,
       "guards": [
         "match is not None and match.candidates"
       ],
@@ -871,10 +871,10 @@
     {
       "order": 31,
       "function": "_decide_verifying_text",
-      "line": 1423,
+      "line": 1422,
       "guards": [],
       "reply": null,
-      "reply_source": "f'{text!r} no me figura entre las coberturas con las que trabajamos. Se lo paso a una persona para que lo verifique y te contacta.'",
+      "reply_source": "f'{text!r} no figura entre las coberturas con las que trabajamos. Se lo paso a una persona del laboratorio para que lo verifique y te contacte.'",
       "reply_parts": [],
       "reply_kind": "inline",
       "target_state": null,
@@ -891,7 +891,7 @@
         "dni is None",
         "attempts < MAX_ATTEMPTS['dni']"
       ],
-      "reply": "No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?",
+      "reply": "No me quedó claro el DNI. ¿Podés escribirlo solo en números, de 7 u 8 dígitos?",
       "reply_source": "ORDER_DNI_INVALID",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -908,7 +908,7 @@
       "guards": [
         "dni is None"
       ],
-      "reply": "Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio para que te ayude.",
+      "reply": "Sigo sin poder identificar el DNI. Te derivo con una persona del laboratorio para que te ayude.",
       "reply_source": "ORDER_DNI_GIVE_UP",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -926,7 +926,7 @@
         "sede is None",
         "attempts < MAX_ATTEMPTS['sede']"
       ],
-      "reply": "No me quedó claro la sede. {sedes}.",
+      "reply": "No me quedó clara la sede. {sedes}.",
       "reply_source": "ORDER_SEDE_INVALID.format(sedes=self._sedes_names(tenant_slug))",
       "reply_parts": [],
       "reply_kind": "template",
@@ -943,7 +943,7 @@
       "guards": [
         "sede is None"
       ],
-      "reply": "No me quedó claro en qué sede te atendés. Te derivo con una persona del laboratorio para que te ayude.",
+      "reply": "Sigo sin poder identificar la sede. Te derivo con una persona del laboratorio para que te ayude.",
       "reply_source": "ORDER_SEDE_GIVE_UP",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -961,7 +961,7 @@
         "q in _CONFIRM_YES",
         "order_id is None or sede_id is None"
       ],
-      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply": "Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.",
       "reply_source": "None",
       "reply_parts": [],
       "reply_kind": "handoff",
@@ -978,7 +978,7 @@
       "guards": [
         "q in _CONFIRM_YES"
       ],
-      "reply": "Dale, te lo estoy cargando. Ya te confirmo.",
+      "reply": "Estoy registrando la orden. En un momento te confirmo.",
       "reply_source": "ORDER_WRITE_START_REPLY",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -997,7 +997,7 @@
       "guards": [
         "q in _CONFIRM_NO"
       ],
-      "reply": "Dale. ¿Qué querrías cambiar: la sede o el DNI?",
+      "reply": "Por supuesto. ¿Qué necesitás corregir: la sede o el DNI?",
       "reply_source": "ORDER_CORRECT_ASK",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -1014,7 +1014,7 @@
       "guards": [
         "attempts < MAX_ATTEMPTS['confirmar']"
       ],
-      "reply": "¿Confirmo el alta? Solo decime sí o no.",
+      "reply": "Necesito que me confirmes con un sí o un no: ¿registro la orden?",
       "reply_source": "ORDER_CONFIRM_INVALID",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -1029,7 +1029,7 @@
       "function": "_decide_confirmation_text",
       "line": 1569,
       "guards": [],
-      "reply": "No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta.",
+      "reply": "Entendido. Se lo paso a una persona del laboratorio para que te ayude con el alta.",
       "reply_source": "ORDER_CONFIRM_DECLINED",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -1062,7 +1062,7 @@
         "field is None",
         "attempts < MAX_ATTEMPTS['corregir']"
       ],
-      "reply": "No te seguí. ¿Qué querrías cambiar: la sede o el DNI?",
+      "reply": "No me quedó claro. ¿Qué necesitás corregir: la sede o el DNI?",
       "reply_source": "ORDER_CORRECT_INVALID",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -1079,7 +1079,7 @@
       "guards": [
         "field is None"
       ],
-      "reply": "No me quedó claro qué querés cambiar. Te derivo con una persona del laboratorio para que te ayude.",
+      "reply": "No logro identificar qué necesitás corregir. Te derivo con una persona del laboratorio para que te ayude.",
       "reply_source": "ORDER_CORRECT_GIVE_UP",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -1130,7 +1130,7 @@
       "guards": [
         "self._write_order is not None"
       ],
-      "reply": "Dale, ya tengo todo. ¿Confirmo el alta?",
+      "reply": "Ya tengo todos los datos. ¿Confirmás que registre la orden?",
       "reply_source": "ORDER_CONFIRM_ASK",
       "reply_parts": [],
       "reply_kind": "constant",
@@ -1150,8 +1150,8 @@
       "reply_parts": [
         "(sede pendiente)",
         "f'\\n\\n{coverage['conditions_text']}'",
-        "f'\\n\\nTe esperamos de {sede.opening_hours}. Acercate cuando puedas para hacerte los estudios.'",
-        "\n\nAcercate cuando puedas para hacerte los estudios.",
+        "f'\\n\\nTe esperamos en el horario de {sede.opening_hours}. Podés acercarte cuando te resulte cómodo para hacerte los estudios.'",
+        "\n\nPodés acercarte cuando te resulte cómodo para hacerte los estudios.",
         "f'{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*.'",
         "f'{ORDER_PREPARED_PREFIX} en *{sede_name}*.'",
         "f'Te confirmo la cobertura: *{coverage['name']}*.'",
@@ -1172,7 +1172,7 @@
       "guards": [
         "self._llm is None or tenant_config is None"
       ],
-      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply": "Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.",
       "reply_source": "None",
       "reply_parts": [],
       "reply_kind": "handoff",
@@ -1189,7 +1189,7 @@
       "guards": [
         "proposal.intent == 'pedir_humano'"
       ],
-      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply": "Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.",
       "reply_source": "None",
       "reply_parts": [],
       "reply_kind": "handoff",
@@ -1221,7 +1221,7 @@
       "guards": [
         "except Exception"
       ],
-      "reply": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!",
+      "reply": "Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.",
       "reply_source": "None",
       "reply_parts": [],
       "reply_kind": "handoff",
@@ -1237,14 +1237,14 @@
       "function": "handle",
       "to": "_decide",
       "kind": "assign",
-      "line": 619,
+      "line": 618,
       "guards": []
     },
     {
       "function": "_decide",
       "to": "_decide_verifying_text",
       "kind": "return",
-      "line": 835,
+      "line": 834,
       "guards": [
         "state == ConversationState.VERIFICANDO_COBERTURA"
       ]
@@ -1253,7 +1253,7 @@
       "function": "_decide",
       "to": "_decide_datos_text",
       "kind": "return",
-      "line": 839,
+      "line": 838,
       "guards": [
         "state == ConversationState.PIDIENDO_DATOS"
       ]
@@ -1262,7 +1262,7 @@
       "function": "_decide",
       "to": "_decide_sede_text",
       "kind": "return",
-      "line": 843,
+      "line": 842,
       "guards": [
         "state == ConversationState.ELIGIENDO_SEDE"
       ]
@@ -1271,7 +1271,7 @@
       "function": "_decide",
       "to": "_decide_confirmation_text",
       "kind": "return",
-      "line": 845,
+      "line": 844,
       "guards": [
         "state == ConversationState.CONFIRMANDO_ALTA"
       ]
@@ -1280,7 +1280,7 @@
       "function": "_decide",
       "to": "_decide_correccion_text",
       "kind": "return",
-      "line": 849,
+      "line": 848,
       "guards": [
         "state == ConversationState.CORRIGIENDO_DATOS"
       ]
@@ -1289,7 +1289,7 @@
       "function": "_decide",
       "to": "_decide_text",
       "kind": "return",
-      "line": 865,
+      "line": 864,
       "guards": [
         "state == ConversationState.ESPERANDO_ORDEN"
       ]
@@ -1298,21 +1298,21 @@
       "function": "_decide",
       "to": "_decide_text",
       "kind": "return",
-      "line": 880,
+      "line": 879,
       "guards": []
     },
     {
       "function": "process_order_extraction",
       "to": "_route_extraction",
       "kind": "assign",
-      "line": 914,
+      "line": 913,
       "guards": []
     },
     {
       "function": "_route_extraction",
       "to": "_settle_coverage",
       "kind": "return",
-      "line": 1179,
+      "line": 1178,
       "guards": [
         "match is not None and match.entry is not None"
       ]
@@ -1321,21 +1321,21 @@
       "function": "_settle_coverage_with_stored_order",
       "to": "_settle_coverage",
       "kind": "return",
-      "line": 1220,
+      "line": 1219,
       "guards": []
     },
     {
       "function": "_settle_coverage",
       "to": "_advance_flow",
       "kind": "assign",
-      "line": 1281,
+      "line": 1280,
       "guards": []
     },
     {
       "function": "_decide_verifying_text",
       "to": "_settle_coverage_with_stored_order",
       "kind": "return",
-      "line": 1363,
+      "line": 1362,
       "guards": [
         "candidates",
         "entry is not None"
@@ -1345,7 +1345,7 @@
       "function": "_decide_verifying_text",
       "to": "_answer_deviation",
       "kind": "assign",
-      "line": 1366,
+      "line": 1365,
       "guards": [
         "candidates"
       ]
@@ -1354,7 +1354,7 @@
       "function": "_decide_verifying_text",
       "to": "_settle_coverage_with_stored_order",
       "kind": "return",
-      "line": 1411,
+      "line": 1410,
       "guards": [
         "match is not None and match.entry is not None"
       ]
@@ -1594,22 +1594,22 @@
     {
       "name": "DERIVATION_REPLY",
       "file": "app/services/handoff.py",
-      "text": "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. Te van a estar contactando por acá. ¡Gracias por la paciencia!"
+      "text": "Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar."
     },
     {
       "name": "CANDIDATE_UNRESOLVED_REPLY",
       "file": "app/services/inbound.py",
-      "text": "No me quedó claro cuál es tu cobertura con eso. Se lo paso a una persona para que lo confirme y te vuelve a contactar."
+      "text": "No logro identificar cuál es tu cobertura. Se lo paso a una persona del laboratorio para que lo confirme y te contacte."
     },
     {
       "name": "IMAGE_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Gracias por la imagen. No la pude procesar en este momento. Si tenés una consulta, escribime por acá."
+      "text": "Gracias por la imagen, no la pude procesar en este momento. Si tenés alguna consulta, escribime por acá."
     },
     {
       "name": "ORDER_ACK_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Dale, recibí la foto. Te estoy revisando la orden, un toque."
+      "text": "Recibí la foto, gracias. Estoy revisando la orden y en un momento te confirmo."
     },
     {
       "name": "ORDER_ASK_DNI",
@@ -1624,117 +1624,117 @@
     {
       "name": "ORDER_CONFIRM_ASK",
       "file": "app/services/inbound.py",
-      "text": "Dale, ya tengo todo. ¿Confirmo el alta?"
+      "text": "Ya tengo todos los datos. ¿Confirmás que registre la orden?"
     },
     {
       "name": "ORDER_CONFIRM_DECLINED",
       "file": "app/services/inbound.py",
-      "text": "No hay problema. Se lo paso a una persona del laboratorio para que te ayude con el alta."
+      "text": "Entendido. Se lo paso a una persona del laboratorio para que te ayude con el alta."
     },
     {
       "name": "ORDER_CONFIRM_INVALID",
       "file": "app/services/inbound.py",
-      "text": "¿Confirmo el alta? Solo decime sí o no."
+      "text": "Necesito que me confirmes con un sí o un no: ¿registro la orden?"
     },
     {
       "name": "ORDER_CORRECT_ASK",
       "file": "app/services/inbound.py",
-      "text": "Dale. ¿Qué querrías cambiar: la sede o el DNI?"
+      "text": "Por supuesto. ¿Qué necesitás corregir: la sede o el DNI?"
     },
     {
       "name": "ORDER_CORRECT_GIVE_UP",
       "file": "app/services/inbound.py",
-      "text": "No me quedó claro qué querés cambiar. Te derivo con una persona del laboratorio para que te ayude."
+      "text": "No logro identificar qué necesitás corregir. Te derivo con una persona del laboratorio para que te ayude."
     },
     {
       "name": "ORDER_CORRECT_INVALID",
       "file": "app/services/inbound.py",
-      "text": "No te seguí. ¿Qué querrías cambiar: la sede o el DNI?"
+      "text": "No me quedó claro. ¿Qué necesitás corregir: la sede o el DNI?"
     },
     {
       "name": "ORDER_DNI_GIVE_UP",
       "file": "app/services/inbound.py",
-      "text": "Sigue sin quedarme claro el DNI. Te derivo con una persona del laboratorio para que te ayude."
+      "text": "Sigo sin poder identificar el DNI. Te derivo con una persona del laboratorio para que te ayude."
     },
     {
       "name": "ORDER_DNI_INVALID",
       "file": "app/services/inbound.py",
-      "text": "No me quedó claro el DNI. ¿Podés escribirlo como número de 7 u 8 dígitos?"
+      "text": "No me quedó claro el DNI. ¿Podés escribirlo solo en números, de 7 u 8 dígitos?"
     },
     {
       "name": "ORDER_EXTRACTING_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Ahí la estoy leyendo. Dame un momento y te confirmo."
+      "text": "Estoy leyendo la orden. En un momento te confirmo."
     },
     {
       "name": "ORDER_GATES_FAILED_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Revisé la orden y hay algo que no me cierra para el alta automático. Se lo paso a una persona del laboratorio para que lo verifique y te contacta."
+      "text": "Revisé la orden y encontré algo que necesita verificación antes del alta. Se lo paso a una persona del laboratorio para que lo revise y te contacte."
     },
     {
       "name": "ORDER_GATES_UNAVAILABLE_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Se me complicó validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta."
+      "text": "No puedo validar la orden en este momento. Te derivo con una persona del laboratorio para que te ayude."
     },
     {
       "name": "ORDER_INVITE_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Buen día, sí. Mandame una foto de la orden y te confirmo la cobertura. Que se vea bien, con la letra clara y sin sombras."
+      "text": "Con gusto. Mandame una foto de la orden y te confirmo la cobertura. Procurá que se vea completa, con buena luz y sin sombras."
     },
     {
       "name": "ORDER_NO_INSURER_ASK",
       "file": "app/services/inbound.py",
-      "text": "En la orden no me figura obra social. ¿Tenés obra social o prepaga? Si sos particular, también lo resolvemos."
+      "text": "En la orden no figura la obra social. ¿Tenés obra social o prepaga? Si te atendés como particular, también lo gestionamos."
     },
     {
       "name": "ORDER_PARTICULAR_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Dale. Te va a contactar una persona del laboratorio para pasarte los valores y coordinar el alta."
+      "text": "Entendido. Te va a contactar una persona del laboratorio para pasarte los valores y coordinar el alta."
     },
     {
       "name": "ORDER_PIPELINE_FAILURE_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Se me complicó procesar la foto. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta."
+      "text": "No pude procesar la foto. Te derivo con una persona del laboratorio para que te ayude."
     },
     {
       "name": "ORDER_PREPARED_PREFIX",
       "file": "app/services/inbound.py",
-      "text": "Listo, ya tengo todo para tu orden"
+      "text": "Ya tengo todo listo para tu orden"
     },
     {
       "name": "ORDER_REGISTERED_PREFIX",
       "file": "app/services/inbound.py",
-      "text": "Listo. Tu orden quedó registrada"
+      "text": "Tu orden quedó registrada"
     },
     {
       "name": "ORDER_RESEND_REPLY",
       "file": "app/services/inbound.py",
-      "text": "No se leyó bien la orden en la foto. ¿Podés mandarla de nuevo? De frente y con buena luz."
+      "text": "No llegué a leer bien la orden. ¿Podés mandarla de nuevo, de frente y con buena luz?"
     },
     {
       "name": "ORDER_SEDE_GIVE_UP",
       "file": "app/services/inbound.py",
-      "text": "No me quedó claro en qué sede te atendés. Te derivo con una persona del laboratorio para que te ayude."
+      "text": "Sigo sin poder identificar la sede. Te derivo con una persona del laboratorio para que te ayude."
     },
     {
       "name": "ORDER_SEDE_INVALID",
       "file": "app/services/inbound.py",
-      "text": "No me quedó claro la sede. {sedes}."
+      "text": "No me quedó clara la sede. {sedes}."
     },
     {
       "name": "ORDER_UNREADABLE_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Sigue sin leerse bien. No pasa nada: te derivo con una persona del laboratorio para que te ayude con el alta."
+      "text": "Sigo sin poder leer la orden. Te derivo con una persona del laboratorio para que te ayude con el alta."
     },
     {
       "name": "ORDER_WRITE_FAILED_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Se me complicó cargar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude, no te quedás sin respuesta."
+      "text": "No pude registrar la orden en el sistema. Te derivo con una persona del laboratorio para que te ayude."
     },
     {
       "name": "ORDER_WRITE_START_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Dale, te lo estoy cargando. Ya te confirmo."
+      "text": "Estoy registrando la orden. En un momento te confirmo."
     },
     {
       "name": "OUTBOX_TYPE_LABWIN_CREATE",
@@ -1754,7 +1754,7 @@
     {
       "name": "UNSUPPORTED_REPLY",
       "file": "app/services/inbound.py",
-      "text": "Por ahora solo leo mensajes de texto. Contame por escrito en qué te puedo ayudar y te respondo enseguida."
+      "text": "Por el momento solo puedo leer mensajes de texto. Contame por escrito en qué te puedo ayudar."
     },
     {
       "name": "RESET_REPLY",

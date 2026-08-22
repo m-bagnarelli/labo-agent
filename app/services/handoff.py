@@ -19,8 +19,8 @@ log = structlog.get_logger(__name__)
 
 # Patient-facing copy is rioplatense Spanish.
 DERIVATION_REPLY = (
-    "Ya le pasé tu consulta a una persona del laboratorio para que te responda bien. "
-    "Te van a estar contactando por acá. ¡Gracias por la paciencia!"
+    "Le paso tu consulta a una persona del laboratorio para que te responda. "
+    "Te van a contactar por este medio. Gracias por aguardar."
 )
 
 
