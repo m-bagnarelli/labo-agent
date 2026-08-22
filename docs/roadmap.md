@@ -117,7 +117,7 @@ F3 prep, following the runbook in ADR 0015, and will deploy from a `production` 
 recreates `labo_agent_test` there (ADR 0002), so it would need database credentials in
 GitHub secrets and would collide with a local run.
 
-## ◐ Dev tooling: `/reset` command (cross-cutting, 2026-08-12 — ADR 0016)
+## ☑ Dev tooling: `/reset` command (cross-cutting, 2026-08-12 — ADR 0016; verified live 2026-08-22)
 
 Retires the manual, destructive database edit that resetting a staging test conversation
 used to require. A tester types `/reset` in the WhatsApp thread and the conversation goes
@@ -142,17 +142,37 @@ turns, which the Messages API rejects with a 400. Post-reset that was guaranteed
 surviving row is the outbound confirmation) and it is already reachable today, since
 `recent_history` is a sliding window of 20 that can open on an assistant turn.
 
-**Tests written? No — not written and not run** (Mariano's rule); coverage to coordinate:
-exact trigger matching, flag off → normal flow, purge from `DERIVADO_HUMANO`,
-`state_changed_at` refreshed when already in `INICIO`, `_replay_history` with a
-history that starts on `assistant`.
+**Verified live against staging 2026-08-22** — four resets, no errors, no
+`inbound.invalid_transition`, no derivations. Confirmed at the database, not from the
+confirmation reply, which ADR 0016 warns proves nothing (it only needs `wa_phone`, which
+reads fine off a detached object):
 
-**Live verification against staging pending**, including two checks that are easy to skip:
-after the reset, a plain "hola" must get a normal answer (that is what proves the
-`_replay_history` fix — without it the first message post-reset derives to a human); and
-with the flag off, `/reset` must draw an ordinary LLM reply, not silence and not an error.
-The second is the only assertion in the feature that protects a patient rather than a
-tester.
+- **Purge lands.** After a reset following a real photo: `state=INICIO`, `context={}`,
+  `sede_id=NULL`, `messages=1` (the confirmation alone), `orders=0`, `labwin_writes=0`.
+  The order row created by `extraction.done` went with the messages, which is the
+  invariant decision #4 exists for — both UNIQUE keys over `wa_message_id` emptied together.
+- **`_replay_history` fix works.** The first message after a reset drew a normal answer,
+  twice. Without it the surviving outbound confirmation makes `messages[0]` an assistant
+  turn, the Messages API 400s and the conversation derives. This was a latent *production*
+  bug, reachable through `recent_history`'s 20-message window with no reset involved.
+- **Interception short-circuits `_decide`.** `inbound.accepted` → `inbound.reset` with no
+  `knowledge.refreshed` between them, against a normal turn where it fires.
+- **Idempotent**, and **`state_changed_at` is re-stamped from `INICIO`** — two resets three
+  seconds apart, the stored timestamp matching the second. That is the explicit consequence
+  of `set_state` skipping no-op transitions to protect the operator wait clock.
+
+**Closed with four cases deliberately unexercised (Mariano's call, 2026-08-22).** Recorded
+because a later failure here will look inexplicable otherwise: a reset from
+`DERIVADO_HUMANO` (every verified reset left a conversational state — no `inbound.silenced`
+appears anywhere in the window — so the branch that motivates the whole design, the
+interceptor sitting ahead of the `HUMAN_STATES` return, never ran); the exact-match
+negatives (`resetear`, `por favor /reset`); re-sending a photo after a reset; and the
+flag-off path (`environment == "production"` → the text falls through to the normal
+pipeline). The last one is the only assertion in the feature that protects a patient rather
+than a tester, and it becomes reachable only when production is wired as F3 prep.
+
+**No tests.** The suite was deleted on 2026-08-22 (see the audit section); this feature was
+never covered by it in the first place.
 
 ## ☐ F3 — Autonomous order creation
 
