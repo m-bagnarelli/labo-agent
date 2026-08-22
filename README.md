@@ -39,29 +39,30 @@ Run the LabWin mock, when working on anything that talks to LabWin:
 uvicorn mock_labwin.main:app --port 8078
 ```
 
-Run the tests. DB tests recreate a `labo_agent_test` database on the staging instance and apply the real Alembic migrations, so each run also proves the migrations work. The app's own database is never touched.
+There is no test suite. `tests/` was deleted on Mariano's call (2026-08-22): tests are
+deferred to the end of the project. Deleting the suite removed the mechanism, not the
+verification debt — F3.1–F3.3, [ADR 0017](docs/adr/0017-fail-closed-transitions.md) and
+[ADR 0018](docs/adr/0018-gates-report-only-and-first-attempt-writes.md) have no automated verification of any kind
+until tests come back. The boot gate from ADR 0017 guards router↔FSM divergence at startup
+and nothing else.
+
+To restore the suite when that time comes:
 
 ```bash
-pytest
+git checkout 67a454e -- tests/
 ```
 
-To capture a full run for later analysis — useful because the suite talks to a remote
-database and is slow enough that you do not want to run it twice:
+Two things in there are worth knowing about before rewriting from scratch:
+`tests/conftest.py` held the only copy of the test-DB bootstrap (it recreates
+`labo_agent_test` on the staging instance and applies the real Alembic migrations, so a
+run also proved the migrations work; the app's own database is never touched), and
+`tests/fixtures/sample_order.png` is a real order photo. `pytest`/`pytest-asyncio` are
+still in `pyproject.toml`, so the deleted suite runs again as soon as it is checked out.
 
-```bash
-pytest -q -rf --tb=short 2>&1 | tee /tmp/pytest.log   # summary + short tracebacks
-tail -40 /tmp/pytest.log                              # the counts and the failure list
-```
-
-`-rf` lists every failure by name at the end, `--tb=short` keeps each traceback to the
-assertion plus its frame. Add `-x` to stop at the first failure when a single bug is
-cascading, or `pytest tests/test_order_flow.py -q` to run one file.
-
-⚠️ **The suite has not been green since F2** — see the audit section in
-[docs/roadmap.md](docs/roadmap.md). `tests/test_order_flow.py` asserts a state the code
-could not produce until the ADR 0017 fix, and the F3 tests have never been executed at all.
-CI runs [ruff](.github/workflows) only, so a red suite does not block a deploy. Expect
-failures on the first run and treat them as data, not as a broken checkout.
+⚠️ The suite was **not green** when it was deleted, and had not been since F2 — see the
+audit section in [docs/roadmap.md](docs/roadmap.md). `tests/test_order_flow.py` asserted a
+state the code could not produce until the ADR 0017 fix, and the F3 tests were never
+executed at all. Whoever restores it should expect failures and treat them as data.
 
 Migrations normally need no manual run — every Railway deploy applies them as a pre-deploy step. To apply them by hand:
 
@@ -155,14 +156,6 @@ curl -s -H "Authorization: Bearer <APP_ID>|<APP_SECRET>" "https://graph.facebook
 **Test numbers only message allowlisted recipients.** Add each destination under WhatsApp → API Setup and complete its verification code, or sends fail with `(#131030)`.
 
 **Argentine numbers carry a `9` that must be stripped when sending.** An inbound message from +54 11 3079-9821 arrives as `5491130799821`, but sending to that exact string is rejected — Meta wants `541130799821`. Handled by `to_sendable_phone()` in `app/providers/whatsapp.py`; the misleading error it produces is `(#131030)`, which reads like an allowlist problem. See [ADR 0004](docs/adr/0004-argentine-phone-normalization.md).
-
-**Tunnel URLs expire.** To point Meta at your laptop:
-
-```bash
-cloudflared tunnel --url http://localhost:8000
-```
-
-The free tunnel gets a **new URL every run**, and Meta keeps delivering to the old one — silently, with no error on our side. If webhooks stop arriving, check the registered `callback_url` first. A stale ngrok URL from a previous session is exactly what broke this project's first live test.
 
 ## Repository layout
 

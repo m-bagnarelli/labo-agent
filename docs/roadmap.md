@@ -162,6 +162,8 @@ Full flow: extraction → **gates** (report-only `gates.py` against `Nomen`/`Obr
 
 **Exit criteria:** end-to-end order against the mock with full audit; zero writes without patient confirmation; zero duplicates under simulated webhook and outbox retries.
 
+⚠️ The "tests written but not run yet" below is now history: **the suite was deleted on Mariano's call (2026-08-22)**, tests deferred to the end of the project. The three increments carry zero automated verification — see the end of the audit section for what that leaves unguarded and how to restore the suite.
+
 Increments:
 1. ◐ Durable extraction pipeline (ADR 0011): `order_extract` outbox item enqueued atomically with the ack; the worker runs the pipeline outside the claim transaction and applies the outcome (order row + FSM + reply) atomically; `orders.wa_message_id` UNIQUE (create-or-reuse) makes retries idempotent. Closes the F2 ack-without-outcome gap. **Tests written but not run yet** (Mariano's rule) — `test_order_flow.py` rewritten around the durable outbox (`worker.run_once()` drains the outcome), `test_extraction_service.py` now DB-free phase-A unit tests, `test_repositories.py` gains `create_or_reuse` idempotency.
 2. ◐ Gates + validated_data (ADR 0012): `LabWinProvider.fetch_table` (path form); pure `services/gates.py` maps practices→`Nomen`, insurer→`ObraSoc` (via the sheet's `labwin_code`), doctor→`NumMedico`; critical findings (unknown practice, missing/unmapped `labwin_code`, photo orders not accepted) → `DERIVADO_HUMANO`; unavailable tables block — **and an empty table now counts as unavailable, not as "everything is invalid"** (ADR 0018). Where no write can happen (`DRY_RUN=true`) the gates are **report-only**: findings are persisted but do not derive, which is what the F2 carry-over asked for and what makes the flow runnable before LabWin is reachable. Output persisted in `orders.validated_data`. **Also fixes a latent F2 bug**: settlement facts (`order_coverage`, `order_document_number`) now persist to `conversations.context` across flow steps. **Tests written but not run yet** — `test_gates.py` (pure), flow gate tests with a fake reader.
@@ -248,9 +250,24 @@ on 2026-08-12, from the simulated conversations:
   | T9 | Clear the per-order scratchpad (`pending_*`, `*_attempts`) when an order closes | H2 |
   | T10 | Cover `CONFIRMADA` in `detect_order_intent` — the returning patient currently falls through to the LLM | H8 |
 
-☐ **Not done yet — the first step, and the cheapest.** Run the existing suite. It has never been
-green since F2, F3's tests have never been executed at all, and CI runs ruff only. Two batches of
-fixes now sit on top of it. Everything above is worth less than that one run.
+☒ **The first step, and the cheapest — no longer available.** This block used to say: run the
+existing suite, it has never been green since F2, F3's tests have never been executed at all, and
+everything above is worth less than that one run. **The suite was deleted on Mariano's call
+(2026-08-22)** — tests are deferred to the end of the project.
+
+That removes the mechanism, not the debt. Five bodies of work now carry **zero automated
+verification**: F3 increments 1, 2 and 3 (durable pipeline, gates, durable write), batch 1
+(ADR 0017) and batch 2 (ADR 0018) of this audit. Nothing checks the DNI contiguity fix, the three
+"unknown as no" fixes, verify-then-create ordering, or gates-report-only-under-`DRY_RUN`; the only
+runtime guard that survives is ADR 0017's boot gate, and it covers router↔FSM divergence and
+nothing else. Everything below the bug list stays unverified until tests return, and the bugs
+listed above were found by reading and by simulation, which is now the only tool left.
+
+Restoring the suite: `git checkout 67a454e -- tests/` (the commit before the deletion).
+`tests/conftest.py` held the only copy of the test-DB bootstrap — it recreates `labo_agent_test`
+on the staging instance and applies the real Alembic migrations (ADR 0002) — and
+`tests/fixtures/sample_order.png` is a real order photo. `pytest`/`pytest-asyncio` stay in
+`pyproject.toml`. It was red when deleted; expect failures on the first run.
 
 **On LangGraph/LangChain:** the decision was reopened during the audit and **stands**. The
 strongest argument for a framework is exactly the bug found here — a declarative table drifting
