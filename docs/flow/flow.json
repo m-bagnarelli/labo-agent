@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "sha": "e870d3a"
+    "sha": "3cb095c"
   },
   "states": [
     {
@@ -326,8 +326,25 @@
   "leaves": [
     {
       "order": 1,
+      "function": "handle",
+      "line": 628,
+      "guards": [
+        "except Exception"
+      ],
+      "reply": "Le paso tu consulta a una persona del laboratorio para que te responda. Te van a contactar por este medio. Gracias por aguardar.",
+      "reply_source": "None",
+      "reply_parts": [],
+      "reply_kind": "handoff",
+      "target_state": null,
+      "derive": true,
+      "reason": "f'unhandled error deciding: {exc!r}'",
+      "context_updates": null,
+      "outbox_items": []
+    },
+    {
+      "order": 2,
       "function": "_decide",
-      "line": 806,
+      "line": 816,
       "guards": [
         "message.type == 'image'",
         "message.media_id and self._extraction is not None"
@@ -345,9 +362,9 @@
       ]
     },
     {
-      "order": 2,
+      "order": 3,
       "function": "_decide",
-      "line": 824,
+      "line": 834,
       "guards": [
         "message.type == 'image'"
       ],
@@ -362,9 +379,9 @@
       "outbox_items": []
     },
     {
-      "order": 3,
+      "order": 4,
       "function": "_decide",
-      "line": 826,
+      "line": 836,
       "guards": [
         "message.type != 'text' or not message.text"
       ],
@@ -379,9 +396,9 @@
       "outbox_items": []
     },
     {
-      "order": 4,
+      "order": 5,
       "function": "_decide",
-      "line": 832,
+      "line": 842,
       "guards": [
         "injected"
       ],
@@ -396,9 +413,9 @@
       "outbox_items": []
     },
     {
-      "order": 5,
+      "order": 6,
       "function": "_decide",
-      "line": 855,
+      "line": 865,
       "guards": [
         "state == ConversationState.EXTRAYENDO"
       ],
@@ -413,9 +430,9 @@
       "outbox_items": []
     },
     {
-      "order": 6,
+      "order": 7,
       "function": "_decide",
-      "line": 859,
+      "line": 869,
       "guards": [
         "state == ConversationState.CARGANDO_LABWIN"
       ],
@@ -430,9 +447,9 @@
       "outbox_items": []
     },
     {
-      "order": 7,
+      "order": 8,
       "function": "_decide",
-      "line": 871,
+      "line": 881,
       "guards": [
         "state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL) and detect_order_intent(message.text)"
       ],
@@ -447,9 +464,9 @@
       "outbox_items": []
     },
     {
-      "order": 8,
+      "order": 9,
       "function": "_decide",
-      "line": 878,
+      "line": 888,
       "guards": [
         "state not in LLM_STATES"
       ],
@@ -464,9 +481,9 @@
       "outbox_items": []
     },
     {
-      "order": 9,
+      "order": 10,
       "function": "process_order_extraction",
-      "line": 918,
+      "line": 928,
       "guards": [
         "except Exception"
       ],
@@ -481,9 +498,9 @@
       "outbox_items": []
     },
     {
-      "order": 10,
+      "order": 11,
       "function": "process_labwin_create",
-      "line": 971,
+      "line": 981,
       "guards": [
         "order is None or conversation is None or sede is None or (not order.extraction)"
       ],
@@ -498,9 +515,9 @@
       "outbox_items": []
     },
     {
-      "order": 11,
+      "order": 12,
       "function": "process_labwin_create",
-      "line": 984,
+      "line": 994,
       "guards": [
         "except Exception"
       ],
@@ -515,9 +532,9 @@
       "outbox_items": []
     },
     {
-      "order": 12,
+      "order": 13,
       "function": "process_labwin_create",
-      "line": 1015,
+      "line": 1025,
       "guards": [
         "dry_run"
       ],
@@ -542,9 +559,9 @@
       "outbox_items": []
     },
     {
-      "order": 13,
+      "order": 14,
       "function": "process_labwin_create",
-      "line": 1053,
+      "line": 1063,
       "guards": [
         "except LabWinError"
       ],
@@ -559,9 +576,9 @@
       "outbox_items": []
     },
     {
-      "order": 14,
+      "order": 15,
       "function": "process_labwin_create",
-      "line": 1078,
+      "line": 1088,
       "guards": [
         "except Exception"
       ],
@@ -576,9 +593,9 @@
       "outbox_items": []
     },
     {
-      "order": 15,
+      "order": 16,
       "function": "process_labwin_create",
-      "line": 1103,
+      "line": 1113,
       "guards": [],
       "reply": null,
       "reply_source": "_closing_text(context, self._sede(tenant_slug, sede_id), numero=numero)",
@@ -601,9 +618,9 @@
       "outbox_items": []
     },
     {
-      "order": 16,
+      "order": 17,
       "function": "_route_extraction",
-      "line": 1153,
+      "line": 1163,
       "guards": [
         "unreadable",
         "attempts < MAX_ATTEMPTS['foto']"
@@ -619,9 +636,9 @@
       "outbox_items": []
     },
     {
-      "order": 17,
+      "order": 18,
       "function": "_route_extraction",
-      "line": 1158,
+      "line": 1168,
       "guards": [
         "unreadable"
       ],
@@ -636,9 +653,9 @@
       "outbox_items": []
     },
     {
-      "order": 18,
+      "order": 19,
       "function": "_route_extraction",
-      "line": 1168,
+      "line": 1178,
       "guards": [
         "not insurer"
       ],
@@ -653,9 +670,9 @@
       "outbox_items": []
     },
     {
-      "order": 19,
+      "order": 20,
       "function": "_route_extraction",
-      "line": 1182,
+      "line": 1192,
       "guards": [
         "match is not None and match.candidates"
       ],
@@ -674,9 +691,9 @@
       "outbox_items": []
     },
     {
-      "order": 20,
+      "order": 21,
       "function": "_route_extraction",
-      "line": 1192,
+      "line": 1202,
       "guards": [],
       "reply": null,
       "reply_source": "f'La orden menciona {insurer!r}, pero no figura entre las coberturas con las que trabajamos. Se lo paso a una persona del laboratorio para que lo verifique y te contacte.'",
@@ -689,9 +706,9 @@
       "outbox_items": []
     },
     {
-      "order": 21,
+      "order": 22,
       "function": "_settle_coverage_with_stored_order",
-      "line": 1213,
+      "line": 1223,
       "guards": [
         "extraction is None"
       ],
@@ -706,9 +723,9 @@
       "outbox_items": []
     },
     {
-      "order": 22,
+      "order": 23,
       "function": "_settle_coverage",
-      "line": 1257,
+      "line": 1267,
       "guards": [
         "except GatesUnavailable",
         "not self._gates_report_only"
@@ -724,9 +741,9 @@
       "outbox_items": []
     },
     {
-      "order": 23,
+      "order": 24,
       "function": "_settle_coverage",
-      "line": 1272,
+      "line": 1282,
       "guards": [
         "report is not None and report.critical",
         "not self._gates_report_only"
@@ -742,9 +759,9 @@
       "outbox_items": []
     },
     {
-      "order": 24,
+      "order": 25,
       "function": "_settle_coverage",
-      "line": 1283,
+      "line": 1293,
       "guards": [],
       "reply": null,
       "reply_source": "decision.reply_body",
@@ -757,9 +774,9 @@
       "outbox_items": []
     },
     {
-      "order": 25,
+      "order": 26,
       "function": "_decide_verifying_text",
-      "line": 1351,
+      "line": 1361,
       "guards": [
         "candidates",
         "except Exception"
@@ -775,9 +792,9 @@
       "outbox_items": []
     },
     {
-      "order": 26,
+      "order": 27,
       "function": "_decide_verifying_text",
-      "line": 1381,
+      "line": 1391,
       "guards": [
         "candidates",
         "attempts < MAX_ATTEMPTS['obra_social']"
@@ -797,9 +814,9 @@
       "outbox_items": []
     },
     {
-      "order": 27,
+      "order": 28,
       "function": "_decide_verifying_text",
-      "line": 1386,
+      "line": 1396,
       "guards": [
         "candidates"
       ],
@@ -814,9 +831,9 @@
       "outbox_items": []
     },
     {
-      "order": 28,
+      "order": 29,
       "function": "_decide_verifying_text",
-      "line": 1398,
+      "line": 1408,
       "guards": [
         "_is_particular_reply(text)"
       ],
@@ -831,9 +848,9 @@
       "outbox_items": []
     },
     {
-      "order": 29,
+      "order": 30,
       "function": "_decide_verifying_text",
-      "line": 1407,
+      "line": 1417,
       "guards": [
         "except Exception"
       ],
@@ -848,9 +865,9 @@
       "outbox_items": []
     },
     {
-      "order": 30,
+      "order": 31,
       "function": "_decide_verifying_text",
-      "line": 1414,
+      "line": 1424,
       "guards": [
         "match is not None and match.candidates"
       ],
@@ -869,9 +886,9 @@
       "outbox_items": []
     },
     {
-      "order": 31,
+      "order": 32,
       "function": "_decide_verifying_text",
-      "line": 1422,
+      "line": 1432,
       "guards": [],
       "reply": null,
       "reply_source": "f'{text!r} no figura entre las coberturas con las que trabajamos. Se lo paso a una persona del laboratorio para que lo verifique y te contacte.'",
@@ -884,9 +901,9 @@
       "outbox_items": []
     },
     {
-      "order": 32,
+      "order": 33,
       "function": "_decide_datos_text",
-      "line": 1453,
+      "line": 1463,
       "guards": [
         "dni is None",
         "attempts < MAX_ATTEMPTS['dni']"
@@ -902,9 +919,9 @@
       "outbox_items": []
     },
     {
-      "order": 33,
+      "order": 34,
       "function": "_decide_datos_text",
-      "line": 1458,
+      "line": 1468,
       "guards": [
         "dni is None"
       ],
@@ -919,9 +936,9 @@
       "outbox_items": []
     },
     {
-      "order": 34,
+      "order": 35,
       "function": "_decide_sede_text",
-      "line": 1490,
+      "line": 1500,
       "guards": [
         "sede is None",
         "attempts < MAX_ATTEMPTS['sede']"
@@ -937,9 +954,9 @@
       "outbox_items": []
     },
     {
-      "order": 35,
+      "order": 36,
       "function": "_decide_sede_text",
-      "line": 1495,
+      "line": 1505,
       "guards": [
         "sede is None"
       ],
@@ -954,9 +971,9 @@
       "outbox_items": []
     },
     {
-      "order": 36,
+      "order": 37,
       "function": "_decide_confirmation_text",
-      "line": 1522,
+      "line": 1532,
       "guards": [
         "q in _CONFIRM_YES",
         "order_id is None or sede_id is None"
@@ -972,9 +989,9 @@
       "outbox_items": []
     },
     {
-      "order": 37,
+      "order": 38,
       "function": "_decide_confirmation_text",
-      "line": 1528,
+      "line": 1538,
       "guards": [
         "q in _CONFIRM_YES"
       ],
@@ -991,9 +1008,9 @@
       ]
     },
     {
-      "order": 38,
+      "order": 39,
       "function": "_decide_confirmation_text",
-      "line": 1545,
+      "line": 1555,
       "guards": [
         "q in _CONFIRM_NO"
       ],
@@ -1008,9 +1025,9 @@
       "outbox_items": []
     },
     {
-      "order": 39,
+      "order": 40,
       "function": "_decide_confirmation_text",
-      "line": 1564,
+      "line": 1574,
       "guards": [
         "attempts < MAX_ATTEMPTS['confirmar']"
       ],
@@ -1025,9 +1042,9 @@
       "outbox_items": []
     },
     {
-      "order": 40,
+      "order": 41,
       "function": "_decide_confirmation_text",
-      "line": 1569,
+      "line": 1579,
       "guards": [],
       "reply": "Entendido. Se lo paso a una persona del laboratorio para que te ayude con el alta.",
       "reply_source": "ORDER_CONFIRM_DECLINED",
@@ -1040,9 +1057,9 @@
       "outbox_items": []
     },
     {
-      "order": 41,
+      "order": 42,
       "function": "_answer_deviation",
-      "line": 1618,
+      "line": 1628,
       "guards": [],
       "reply": null,
       "reply_source": "f'{verdict.reply_text.strip()}\\n\\n{reask}'",
@@ -1055,9 +1072,9 @@
       "outbox_items": []
     },
     {
-      "order": 42,
+      "order": 43,
       "function": "_decide_correccion_text",
-      "line": 1653,
+      "line": 1663,
       "guards": [
         "field is None",
         "attempts < MAX_ATTEMPTS['corregir']"
@@ -1073,9 +1090,9 @@
       "outbox_items": []
     },
     {
-      "order": 43,
+      "order": 44,
       "function": "_decide_correccion_text",
-      "line": 1658,
+      "line": 1668,
       "guards": [
         "field is None"
       ],
@@ -1090,9 +1107,9 @@
       "outbox_items": []
     },
     {
-      "order": 44,
+      "order": 45,
       "function": "_advance_flow",
-      "line": 1691,
+      "line": 1701,
       "guards": [
         "sede_id is None"
       ],
@@ -1107,9 +1124,9 @@
       "outbox_items": []
     },
     {
-      "order": 45,
+      "order": 46,
       "function": "_advance_flow",
-      "line": 1698,
+      "line": 1708,
       "guards": [
         "dni is None"
       ],
@@ -1124,9 +1141,9 @@
       "outbox_items": []
     },
     {
-      "order": 46,
+      "order": 47,
       "function": "_after_dni",
-      "line": 1735,
+      "line": 1745,
       "guards": [
         "self._write_order is not None"
       ],
@@ -1141,9 +1158,9 @@
       "outbox_items": []
     },
     {
-      "order": 47,
+      "order": 48,
       "function": "_after_dni",
-      "line": 1740,
+      "line": 1750,
       "guards": [],
       "reply": null,
       "reply_source": "_closing_text(context, sede)",
@@ -1166,9 +1183,9 @@
       "outbox_items": []
     },
     {
-      "order": 48,
+      "order": 49,
       "function": "_decide_text",
-      "line": 1788,
+      "line": 1801,
       "guards": [
         "self._llm is None or tenant_config is None"
       ],
@@ -1183,9 +1200,9 @@
       "outbox_items": []
     },
     {
-      "order": 49,
+      "order": 50,
       "function": "_decide_text",
-      "line": 1810,
+      "line": 1823,
       "guards": [
         "proposal.intent == 'pedir_humano'"
       ],
@@ -1200,9 +1217,9 @@
       "outbox_items": []
     },
     {
-      "order": 50,
+      "order": 51,
       "function": "_decide_text",
-      "line": 1818,
+      "line": 1831,
       "guards": [],
       "reply": null,
       "reply_source": "body",
@@ -1215,9 +1232,9 @@
       "outbox_items": []
     },
     {
-      "order": 51,
+      "order": 52,
       "function": "_decide_text",
-      "line": 1824,
+      "line": 1837,
       "guards": [
         "except Exception"
       ],
@@ -1237,14 +1254,14 @@
       "function": "handle",
       "to": "_decide",
       "kind": "assign",
-      "line": 618,
+      "line": 619,
       "guards": []
     },
     {
       "function": "_decide",
       "to": "_decide_verifying_text",
       "kind": "return",
-      "line": 834,
+      "line": 844,
       "guards": [
         "state == ConversationState.VERIFICANDO_COBERTURA"
       ]
@@ -1253,7 +1270,7 @@
       "function": "_decide",
       "to": "_decide_datos_text",
       "kind": "return",
-      "line": 838,
+      "line": 848,
       "guards": [
         "state == ConversationState.PIDIENDO_DATOS"
       ]
@@ -1262,7 +1279,7 @@
       "function": "_decide",
       "to": "_decide_sede_text",
       "kind": "return",
-      "line": 842,
+      "line": 852,
       "guards": [
         "state == ConversationState.ELIGIENDO_SEDE"
       ]
@@ -1271,7 +1288,7 @@
       "function": "_decide",
       "to": "_decide_confirmation_text",
       "kind": "return",
-      "line": 844,
+      "line": 854,
       "guards": [
         "state == ConversationState.CONFIRMANDO_ALTA"
       ]
@@ -1280,7 +1297,7 @@
       "function": "_decide",
       "to": "_decide_correccion_text",
       "kind": "return",
-      "line": 848,
+      "line": 858,
       "guards": [
         "state == ConversationState.CORRIGIENDO_DATOS"
       ]
@@ -1289,7 +1306,7 @@
       "function": "_decide",
       "to": "_decide_text",
       "kind": "return",
-      "line": 864,
+      "line": 874,
       "guards": [
         "state == ConversationState.ESPERANDO_ORDEN"
       ]
@@ -1298,21 +1315,21 @@
       "function": "_decide",
       "to": "_decide_text",
       "kind": "return",
-      "line": 879,
+      "line": 889,
       "guards": []
     },
     {
       "function": "process_order_extraction",
       "to": "_route_extraction",
       "kind": "assign",
-      "line": 913,
+      "line": 923,
       "guards": []
     },
     {
       "function": "_route_extraction",
       "to": "_settle_coverage",
       "kind": "return",
-      "line": 1178,
+      "line": 1188,
       "guards": [
         "match is not None and match.entry is not None"
       ]
@@ -1321,21 +1338,21 @@
       "function": "_settle_coverage_with_stored_order",
       "to": "_settle_coverage",
       "kind": "return",
-      "line": 1219,
+      "line": 1229,
       "guards": []
     },
     {
       "function": "_settle_coverage",
       "to": "_advance_flow",
       "kind": "assign",
-      "line": 1280,
+      "line": 1290,
       "guards": []
     },
     {
       "function": "_decide_verifying_text",
       "to": "_settle_coverage_with_stored_order",
       "kind": "return",
-      "line": 1362,
+      "line": 1372,
       "guards": [
         "candidates",
         "entry is not None"
@@ -1345,7 +1362,7 @@
       "function": "_decide_verifying_text",
       "to": "_answer_deviation",
       "kind": "assign",
-      "line": 1365,
+      "line": 1375,
       "guards": [
         "candidates"
       ]
@@ -1354,7 +1371,7 @@
       "function": "_decide_verifying_text",
       "to": "_settle_coverage_with_stored_order",
       "kind": "return",
-      "line": 1410,
+      "line": 1420,
       "guards": [
         "match is not None and match.entry is not None"
       ]
@@ -1363,7 +1380,7 @@
       "function": "_decide_datos_text",
       "to": "_answer_deviation",
       "kind": "assign",
-      "line": 1440,
+      "line": 1450,
       "guards": [
         "dni is None"
       ]
@@ -1372,14 +1389,14 @@
       "function": "_decide_datos_text",
       "to": "_after_dni",
       "kind": "return",
-      "line": 1464,
+      "line": 1474,
       "guards": []
     },
     {
       "function": "_decide_sede_text",
       "to": "_answer_deviation",
       "kind": "assign",
-      "line": 1477,
+      "line": 1487,
       "guards": [
         "sede is None"
       ]
@@ -1388,21 +1405,21 @@
       "function": "_decide_sede_text",
       "to": "_advance_flow",
       "kind": "return",
-      "line": 1502,
+      "line": 1512,
       "guards": []
     },
     {
       "function": "_decide_confirmation_text",
       "to": "_answer_deviation",
       "kind": "assign",
-      "line": 1550,
+      "line": 1560,
       "guards": []
     },
     {
       "function": "_decide_correccion_text",
       "to": "_answer_deviation",
       "kind": "assign",
-      "line": 1640,
+      "line": 1650,
       "guards": [
         "field is None"
       ]
@@ -1411,14 +1428,14 @@
       "function": "_decide_correccion_text",
       "to": "_advance_flow",
       "kind": "assign",
-      "line": 1667,
+      "line": 1677,
       "guards": []
     },
     {
       "function": "_advance_flow",
       "to": "_after_dni",
       "kind": "return",
-      "line": 1707,
+      "line": 1717,
       "guards": []
     }
   ],
@@ -1771,8 +1788,8 @@
     "states": 15,
     "fsm_edges": 59,
     "routes": 10,
-    "leaves": 51,
-    "derivations": 24,
+    "leaves": 52,
+    "derivations": 25,
     "with_target_state": 21,
     "unknown_replies": 0
   }

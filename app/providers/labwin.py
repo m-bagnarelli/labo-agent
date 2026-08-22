@@ -58,7 +58,13 @@ class LabWinProvider:
         url = f"{self._base_url}/{path.lstrip('/')}" if path else self._base_url
         client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.get(url, json=payload, headers=headers)
+            # `client.get(json=...)` raises TypeError: httpx's convenience
+            # helpers refuse a body on GET. LabWin's read contract is "GET
+            # optionally with a JSON body" (docs/labwin-api.md), so the request
+            # has to be built explicitly. Every read — find_patient, the gate
+            # tables, the write's verify — comes through here, and none of them
+            # had ever run against a real client until 2026-08-22.
+            response = await client.request("GET", url, json=payload, headers=headers)
         except httpx.RequestError as exc:  # unreachable LAN/host: worth retrying later
             raise LabWinError(f"labwin unreachable: {exc}", retryable=True) from exc
         finally:

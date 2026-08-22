@@ -32,7 +32,7 @@ STEPS: tuple[dict[str, Any], ...] = (
     {
         "title": "El paciente escribe",
         "lead": "Cualquier mensaje de texto, antes de que haya una orden en juego.",
-        "functions": ("_decide", "_decide_text"),
+        "functions": ("handle", "_decide", "_decide_text"),
     },
     {
         "title": "El paciente pregunta algo en el medio",
@@ -94,6 +94,10 @@ STEPS: tuple[dict[str, Any], ...] = (
 
 # (function, position within that function) -> (guard when written, gloss).
 LABELS: dict[tuple[str, int], tuple[str, str]] = {
+    ("handle", 0): (
+        "except Exception",
+        "algo rompió al decidir: deriva en vez de dejar al paciente sin respuesta",
+    ),
     ("_decide", 0): (
         "message.type == 'image' && message.media_id and self._extraction is not None",
         "manda una foto",

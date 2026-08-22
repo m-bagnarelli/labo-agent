@@ -615,9 +615,19 @@ class InboundService:
             logger.info("inbound.silenced", state=state.value)
             return True
 
-        decision = await self._decide(
-            message, state, history, context, tenant_slug, conversation_id
-        )
+        try:
+            decision = await self._decide(
+                message, state, history, context, tenant_slug, conversation_id
+            )
+        except Exception as exc:
+            # `_decide` promises never to raise, and on 2026-08-22 it did: a
+            # TypeError from the LabWin client escaped the whole call and the
+            # patient got silence, which is the one outcome CLAUDE.md §3 rules
+            # out. A promise in a docstring is not a guarantee; this is.
+            logger.exception("inbound.decide_crashed")
+            decision = _Decision(
+                reply_body=None, derive=True, reason=f"unhandled error deciding: {exc!r}"
+            )
 
         # Tx2 — re-check state under the lock, transition + enqueue atomically.
         # (For an order photo the durable `order_extract` item is enqueued here
@@ -1754,8 +1764,11 @@ class InboundService:
         provider = LabWinProvider(sede.labwin_base_url, sede.labwin_bearer_token)
         try:
             exists = await provider.find_patient("0", dni)
-        except LabWinError as exc:
-            log.warning("labwin.lookup_failed", sede=sede.id, error=str(exc))
+        except Exception as exc:  # noqa: BLE001 — documented best-effort, so catch everything
+            # Narrowed to LabWinError until a TypeError from the client walked
+            # straight past it and hung the conversation. "Never blocks the
+            # flow" has to mean any failure, not the ones we predicted.
+            log.warning("labwin.lookup_failed", sede=sede.id, error=repr(exc))
             return "unavailable"
         return "ok" if exists else "new"
 
