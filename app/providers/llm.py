@@ -92,15 +92,17 @@ class DeviationReply(BaseModel):
     whether the flow should advance — that is not its call (CLAUDE.md §1).
     """
 
-    kind: Literal["pregunta", "otro"] = Field(
+    kind: Literal["pregunta", "fuera_de_alcance", "otro"] = Field(
         description="pregunta si el paciente está preguntando algo que se puede responder "
-        "con los datos del laboratorio; otro si es un intento fallido de contestar lo que "
-        "se le pidió, un saludo, o cualquier cosa que no sea una consulta."
+        "con los datos del laboratorio; fuera_de_alcance si pregunta algo que no tiene nada "
+        "que ver con el laboratorio; otro si es un intento fallido de contestar lo que se le "
+        "pidió, un saludo, o algo ininteligible."
     )
     reply_text: str = Field(
-        description="Si kind es pregunta, la respuesta en una o dos oraciones, español "
-        "rioplatense, sin saludo y sin repetir la pregunta pendiente. Si kind es otro, "
-        "string vacío."
+        description="Si kind es pregunta, la respuesta en una o dos oraciones. Si kind es "
+        "fuera_de_alcance, una oración diciendo que con eso no lo podés ayudar. En ambos "
+        "casos español rioplatense, sin saludo y sin repetir la pregunta pendiente. Si kind "
+        "es otro, string vacío."
     )
 
 

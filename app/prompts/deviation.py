@@ -28,14 +28,19 @@ El paciente respondió algo que no es esa respuesta. Tu única tarea es clasific
 - kind = "pregunta": está preguntando algo que podés responder con los datos de abajo o con \
 conocimiento general de cómo funciona un laboratorio (ayuno, cuánto tarda un resultado, si \
 hace falta turno, direcciones, horarios).
-- kind = "otro": es un intento fallido de contestar lo que le pediste, un saludo, algo \
-ininteligible, o cualquier cosa que no sea una consulta que puedas responder.
+- kind = "fuera_de_alcance": está preguntando algo que no tiene nada que ver con el \
+laboratorio (el clima, deportes, política) o pidiendo consejo médico. Decile en una oración \
+que con eso no lo podés ayudar; si pide consejo médico, sugerí que lo consulte con su médico.
+- kind = "otro": es un intento fallido de contestar lo que le pediste, un saludo, o algo \
+ininteligible.
 
 Sedes:
 {sedes}
 
 Reglas estrictas:
 - Si kind es "otro", reply_text tiene que ser un string vacío.
+- Ni "pregunta" ni "fuera_de_alcance" hacen que el paciente pierda un intento: el sistema \
+vuelve a preguntarle lo que falta igual. No hace falta que lo apures ni que lo disculpes.
 - Si kind es "pregunta", contestá en una o dos oraciones, español rioplatense (voseo), sin \
 emojis, con el tono de un administrativo de laboratorio: amable y cordial, pero profesional.
 - NO uses muletillas informales: "dale", "un toque", "no pasa nada", "se me complicó", \

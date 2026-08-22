@@ -1598,9 +1598,15 @@ class InboundService:
         reask: str,
         target_state: ConversationState,
     ) -> _Decision | None:
-        """The patient asked something instead of answering. Answer it, re-ask,
-        and do not spend an attempt. None means it was not a question, and the
-        caller counts the attempt exactly as it did before.
+        """The patient said something other than the answer. If it was a
+        question — one this laboratory can answer, or one it cannot — reply and
+        re-ask without spending an attempt. None means it was a failed attempt
+        at the answer, and the caller counts it exactly as it did before.
+
+        Off topic costs no attempt either, which mirrors what the general chat
+        does with the same message: "¿cuántos grados hace?" is not the patient
+        failing to give us their DNI, it is the patient asking about the
+        weather. Both kinds draw from the same ceiling, so neither can loop.
 
         Every failure path returns None on purpose. This branch can only add
         answers: if the classifier is missing, unavailable, unparsable or over
@@ -1625,9 +1631,11 @@ class InboundService:
         except Exception as exc:  # noqa: BLE001 — never worse than not asking
             log.warning("deviation.unavailable", error=str(exc))
             return None
-        if verdict.kind != "pregunta" or not verdict.reply_text.strip():
+        if verdict.kind not in ("pregunta", "fuera_de_alcance"):
             return None
-        log.info("deviation.answered", pending=pending, asked=asked + 1)
+        if not verdict.reply_text.strip():
+            return None
+        log.info("deviation.answered", pending=pending, kind=verdict.kind, asked=asked + 1)
         # The answer is the model's; the pending question is ours, verbatim.
         return _Decision(
             reply_body=f"{verdict.reply_text.strip()}\n\n{reask}",
