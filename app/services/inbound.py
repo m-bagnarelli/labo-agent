@@ -74,6 +74,7 @@ from app.services.gates import GatesReport, GatesUnavailable, run_gates
 from app.services.handoff import derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
 from app.services.order_intent import detect_order_intent
+from app.services.preparation import preparation_note
 from app.services.reset import ResetCounts, reset_conversation
 from app.services.security import SECURITY_REPLY, detect_injection
 
@@ -1741,7 +1742,9 @@ class InboundService:
         confirmation; otherwise close with the read-only 'acercate' message."""
         status = await self._patient_status(tenant_slug, sede_id, dni)
         sede = self._sede(tenant_slug, sede_id)
+        preparation = await self._preparation_for(conversation_id)
         context_updates = {
+            "order_preparation": preparation,
             "order_patient_status": status,
             "order_sede_id": sede_id,
             "pending_question": None,
@@ -1764,6 +1767,37 @@ class InboundService:
             target_state=ConversationState.CONSULTA_GENERAL,
             context_updates=context_updates,
         )
+
+    async def _preparation_for(self, conversation_id: uuid.UUID | None) -> str | None:
+        """How the patient has to come, for the practices in their order.
+
+        All or nothing: if a single practice does not resolve against the
+        studies sheet, this says nothing. A partial answer reads as complete,
+        and the study it leaves out may be the one needing the longest fast —
+        the whole reason the agent used to deflect this question instead of
+        answering it.
+        """
+        if conversation_id is None or self._knowledge is None:
+            return None
+        extraction = await self._latest_extraction(conversation_id)
+        if extraction is None or not extraction.practices:
+            return None
+        try:
+            entries = []
+            for practice in extraction.practices:
+                entry = None
+                if practice.abbreviation:
+                    entry = await self._knowledge.get_study(practice.abbreviation)
+                if entry is None:
+                    entry = await self._knowledge.get_study(practice.name)
+                if entry is None:
+                    log.info("preparation.unresolved_practice", practice=practice.name)
+                    return None
+                entries.append(entry)
+        except Exception as exc:  # noqa: BLE001 — an extra is never worth a failure
+            log.warning("preparation.unavailable", error=repr(exc))
+            return None
+        return preparation_note(entries)
 
     async def _patient_status(self, tenant_slug: str, sede_id, dni: str) -> str:
         """'ok' patient exists in LabWin, 'new' they don't, 'unavailable' the
@@ -1891,6 +1925,11 @@ def _closing_text(context: dict, sede: SedeConfig | None, numero: str | None = N
         extras.append(f"Vigencia de la orden: {coverage['order_validity_days']} días.")
     if extras:
         body += "\n\n" + "\n".join(extras)
+    preparation = context.get("order_preparation")
+    if preparation:
+        # Verbatim from the studies sheet, assembled by code — the model never
+        # writes preparation instructions (CLAUDE.md §4).
+        body += f"\n\n{preparation}"
     if sede and sede.opening_hours:
         body += (
             f"\n\nTe esperamos en el horario de {sede.opening_hours}. "

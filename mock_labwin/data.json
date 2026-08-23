@@ -2,246 +2,1069 @@
   "_comment": "Invented data imitating a LabWin (Biodata) instance. Field lists follow docs/labwin-api.md. Every value is a string, as the real server returns.",
   "Medicos": {
     "fields": [
-      {"FieldName": "Numero", "FieldTitle": "Número", "FieldType": "integer"},
-      {"FieldName": "Nombre", "FieldTitle": "Apellido y nombre", "FieldType": "string"},
-      {"FieldName": "Direccion", "FieldTitle": "Domicilio", "FieldType": "string"},
-      {"FieldName": "Localidad", "FieldTitle": "Localidad", "FieldType": "string"},
-      {"FieldName": "Telefono", "FieldTitle": "Teléfono", "FieldType": "string"},
-      {"FieldName": "Provincia", "FieldTitle": "Provincia", "FieldType": "string"},
-      {"FieldName": "MatNac", "FieldTitle": "Matrícula Nacional", "FieldType": "string"},
-      {"FieldName": "MatProv", "FieldTitle": "Matrícula Provincial", "FieldType": "string"},
-      {"FieldName": "Especialidad", "FieldTitle": "Especialidad", "FieldType": "string"},
-      {"FieldName": "EMail", "FieldTitle": "E-mail", "FieldType": "string"}
+      {
+        "FieldName": "Numero",
+        "FieldTitle": "Número",
+        "FieldType": "integer"
+      },
+      {
+        "FieldName": "Nombre",
+        "FieldTitle": "Apellido y nombre",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Direccion",
+        "FieldTitle": "Domicilio",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Localidad",
+        "FieldTitle": "Localidad",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Telefono",
+        "FieldTitle": "Teléfono",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Provincia",
+        "FieldTitle": "Provincia",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "MatNac",
+        "FieldTitle": "Matrícula Nacional",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "MatProv",
+        "FieldTitle": "Matrícula Provincial",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Especialidad",
+        "FieldTitle": "Especialidad",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "EMail",
+        "FieldTitle": "E-mail",
+        "FieldType": "string"
+      }
     ],
     "rows": [
-      {"Numero": "1", "Nombre": "PARTICULAR", "Direccion": "", "Localidad": "", "Telefono": "", "Provincia": "", "MatNac": "", "MatProv": "", "Especialidad": "", "EMail": ""},
-      {"Numero": "12", "Nombre": "ALVAREZ, MARTIN", "Direccion": "Belgrano 1240", "Localidad": "Rosario", "Telefono": "341-4556677", "Provincia": "Santa Fe", "MatNac": "88213", "MatProv": "12440", "Especialidad": "CLINICA MEDICA", "EMail": ""},
-      {"Numero": "45", "Nombre": "BENITEZ, SILVIA", "Direccion": "San Martín 880", "Localidad": "Rosario", "Telefono": "341-4223344", "Provincia": "Santa Fe", "MatNac": "91002", "MatProv": "13877", "Especialidad": "ENDOCRINOLOGIA", "EMail": ""},
-      {"Numero": "92", "Nombre": "PATITUCHI, ROBERTO", "Direccion": "Juan José González 827", "Localidad": "Junín", "Telefono": "236-4445566", "Provincia": "Buenos Aires", "MatNac": "70551", "MatProv": "10233", "Especialidad": "CLINICA MEDICA", "EMail": ""},
-      {"Numero": "134", "Nombre": "SCIATORE, MARIANA", "Direccion": "Mitre 455", "Localidad": "Rosario", "Telefono": "341-4667788", "Provincia": "Santa Fe", "MatNac": "95410", "MatProv": "14902", "Especialidad": "GINECOLOGIA", "EMail": ""},
-      {"Numero": "201", "Nombre": "LOPEZ ARIAS, FEDERICO", "Direccion": "Córdoba 2100", "Localidad": "Rosario", "Telefono": "341-4998877", "Provincia": "Santa Fe", "MatNac": "99887", "MatProv": "15630", "Especialidad": "CARDIOLOGIA", "EMail": ""}
+      {
+        "Numero": "1",
+        "Nombre": "PARTICULAR",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "Provincia": "",
+        "MatNac": "",
+        "MatProv": "",
+        "Especialidad": "",
+        "EMail": ""
+      },
+      {
+        "Numero": "12",
+        "Nombre": "ALVAREZ, MARTIN",
+        "Direccion": "Belgrano 1240",
+        "Localidad": "Rosario",
+        "Telefono": "341-4556677",
+        "Provincia": "Santa Fe",
+        "MatNac": "88213",
+        "MatProv": "12440",
+        "Especialidad": "CLINICA MEDICA",
+        "EMail": ""
+      },
+      {
+        "Numero": "45",
+        "Nombre": "BENITEZ, SILVIA",
+        "Direccion": "San Martín 880",
+        "Localidad": "Rosario",
+        "Telefono": "341-4223344",
+        "Provincia": "Santa Fe",
+        "MatNac": "91002",
+        "MatProv": "13877",
+        "Especialidad": "ENDOCRINOLOGIA",
+        "EMail": ""
+      },
+      {
+        "Numero": "92",
+        "Nombre": "PATITUCHI, ROBERTO",
+        "Direccion": "Juan José González 827",
+        "Localidad": "Junín",
+        "Telefono": "236-4445566",
+        "Provincia": "Buenos Aires",
+        "MatNac": "70551",
+        "MatProv": "10233",
+        "Especialidad": "CLINICA MEDICA",
+        "EMail": ""
+      },
+      {
+        "Numero": "134",
+        "Nombre": "SCIATORE, MARIANA",
+        "Direccion": "Mitre 455",
+        "Localidad": "Rosario",
+        "Telefono": "341-4667788",
+        "Provincia": "Santa Fe",
+        "MatNac": "95410",
+        "MatProv": "14902",
+        "Especialidad": "GINECOLOGIA",
+        "EMail": ""
+      },
+      {
+        "Numero": "201",
+        "Nombre": "LOPEZ ARIAS, FEDERICO",
+        "Direccion": "Córdoba 2100",
+        "Localidad": "Rosario",
+        "Telefono": "341-4998877",
+        "Provincia": "Santa Fe",
+        "MatNac": "99887",
+        "MatProv": "15630",
+        "Especialidad": "CARDIOLOGIA",
+        "EMail": ""
+      }
     ]
   },
   "ObraSoc": {
     "fields": [
-      {"FieldName": "Numero", "FieldTitle": "Número", "FieldType": "integer"},
-      {"FieldName": "Nombre", "FieldTitle": "Nombre", "FieldType": "string"},
-      {"FieldName": "Sigla", "FieldTitle": "Sigla", "FieldType": "string"},
-      {"FieldName": "Direccion", "FieldTitle": "Domicilio", "FieldType": "string"},
-      {"FieldName": "Localidad", "FieldTitle": "Localidad", "FieldType": "string"},
-      {"FieldName": "Telefono", "FieldTitle": "Teléfono", "FieldType": "string"},
-      {"FieldName": "CUIT", "FieldTitle": "CUIT", "FieldType": "string"}
+      {
+        "FieldName": "Numero",
+        "FieldTitle": "Número",
+        "FieldType": "integer"
+      },
+      {
+        "FieldName": "Nombre",
+        "FieldTitle": "Nombre",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Sigla",
+        "FieldTitle": "Sigla",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Direccion",
+        "FieldTitle": "Domicilio",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Localidad",
+        "FieldTitle": "Localidad",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Telefono",
+        "FieldTitle": "Teléfono",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "CUIT",
+        "FieldTitle": "CUIT",
+        "FieldType": "string"
+      }
     ],
     "rows": [
-      {"Numero": "1", "Nombre": "PARTICULAR", "Sigla": "PART", "Direccion": "", "Localidad": "", "Telefono": "", "CUIT": ""},
-      {"Numero": "12", "Nombre": "OBRA SOCIAL DE EMPLEADOS DE COMERCIO", "Sigla": "OSECAC", "Direccion": "Moreno 1230", "Localidad": "Rosario", "Telefono": "341-4001200", "CUIT": "30-54613888-3"},
-      {"Numero": "23", "Nombre": "INSTITUTO DE OBRA MEDICO ASISTENCIAL", "Sigla": "IOMA", "Direccion": "Calle 46 N 886", "Localidad": "La Plata", "Telefono": "221-4290000", "CUIT": "30-99900011-2"},
-      {"Numero": "45", "Nombre": "OBRA SOCIAL UNION PERSONAL", "Sigla": "UP", "Direccion": "Rioja 1450", "Localidad": "Rosario", "Telefono": "341-4112233", "CUIT": "30-54600123-9"},
-      {"Numero": "67", "Nombre": "SWISS MEDICAL GROUP", "Sigla": "SWISS", "Direccion": "Av. Pellegrini 1200", "Localidad": "Rosario", "Telefono": "341-4300400", "CUIT": "30-60000123-4"},
-      {"Numero": "88", "Nombre": "GALENO ARGENTINA", "Sigla": "GALENO", "Direccion": "Santa Fe 1502", "Localidad": "Rosario", "Telefono": "341-4225566", "CUIT": "30-61111222-5"},
-      {"Numero": "101", "Nombre": "OSDE BINARIO", "Sigla": "OSDE", "Direccion": "Corrientes 1050", "Localidad": "Rosario", "Telefono": "341-4444000", "CUIT": "30-54666777-1"},
-      {"Numero": "134", "Nombre": "PROGRAMA DE ATENCION MEDICA INTEGRAL", "Sigla": "PAMI", "Direccion": "San Lorenzo 2100", "Localidad": "Rosario", "Telefono": "341-4778899", "CUIT": "30-62222333-6"},
-      {"Numero": "156", "Nombre": "MEDIFE ASOCIACION CIVIL", "Sigla": "MEDIFE", "Direccion": "Entre Ríos 745", "Localidad": "Rosario", "Telefono": "341-4556600", "CUIT": "30-63333444-7"},
-      {"Numero": "189", "Nombre": "ASOCIACION MUTUAL SANCOR SALUD", "Sigla": "SANCOR", "Direccion": "Urquiza 1580", "Localidad": "Rosario", "Telefono": "341-4667700", "CUIT": "30-64444555-8"},
-      {"Numero": "210", "Nombre": "OBRA SOCIAL DEL PERSONAL RURAL", "Sigla": "OSPRERA", "Direccion": "Sarmiento 990", "Localidad": "Rosario", "Telefono": "341-4889900", "CUIT": "30-65555666-9"}
+      {
+        "Numero": "1",
+        "Nombre": "PARTICULAR",
+        "Sigla": "PART",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": ""
+      },
+      {
+        "Numero": "12",
+        "Nombre": "OBRA SOCIAL DE EMPLEADOS DE COMERCIO",
+        "Sigla": "OSECAC",
+        "Direccion": "Moreno 1230",
+        "Localidad": "Rosario",
+        "Telefono": "341-4001200",
+        "CUIT": "30-54613888-3"
+      },
+      {
+        "Numero": "23",
+        "Nombre": "INSTITUTO DE OBRA MEDICO ASISTENCIAL",
+        "Sigla": "IOMA",
+        "Direccion": "Calle 46 N 886",
+        "Localidad": "La Plata",
+        "Telefono": "221-4290000",
+        "CUIT": "30-99900011-2"
+      },
+      {
+        "Numero": "45",
+        "Nombre": "OBRA SOCIAL UNION PERSONAL",
+        "Sigla": "UP",
+        "Direccion": "Rioja 1450",
+        "Localidad": "Rosario",
+        "Telefono": "341-4112233",
+        "CUIT": "30-54600123-9"
+      },
+      {
+        "Numero": "67",
+        "Nombre": "SWISS MEDICAL GROUP",
+        "Sigla": "SWISS",
+        "Direccion": "Av. Pellegrini 1200",
+        "Localidad": "Rosario",
+        "Telefono": "341-4300400",
+        "CUIT": "30-60000123-4"
+      },
+      {
+        "Numero": "88",
+        "Nombre": "GALENO ARGENTINA",
+        "Sigla": "GALENO",
+        "Direccion": "Santa Fe 1502",
+        "Localidad": "Rosario",
+        "Telefono": "341-4225566",
+        "CUIT": "30-61111222-5"
+      },
+      {
+        "Numero": "101",
+        "Nombre": "OSDE BINARIO",
+        "Sigla": "OSDE",
+        "Direccion": "Corrientes 1050",
+        "Localidad": "Rosario",
+        "Telefono": "341-4444000",
+        "CUIT": "30-54666777-1"
+      },
+      {
+        "Numero": "134",
+        "Nombre": "PROGRAMA DE ATENCION MEDICA INTEGRAL",
+        "Sigla": "PAMI",
+        "Direccion": "San Lorenzo 2100",
+        "Localidad": "Rosario",
+        "Telefono": "341-4778899",
+        "CUIT": "30-62222333-6"
+      },
+      {
+        "Numero": "156",
+        "Nombre": "MEDIFE ASOCIACION CIVIL",
+        "Sigla": "MEDIFE",
+        "Direccion": "Entre Ríos 745",
+        "Localidad": "Rosario",
+        "Telefono": "341-4556600",
+        "CUIT": "30-63333444-7"
+      },
+      {
+        "Numero": "189",
+        "Nombre": "ASOCIACION MUTUAL SANCOR SALUD",
+        "Sigla": "SANCOR",
+        "Direccion": "Urquiza 1580",
+        "Localidad": "Rosario",
+        "Telefono": "341-4667700",
+        "CUIT": "30-64444555-8"
+      },
+      {
+        "Numero": "210",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL RURAL",
+        "Sigla": "OSPRERA",
+        "Direccion": "Sarmiento 990",
+        "Localidad": "Rosario",
+        "Telefono": "341-4889900",
+        "CUIT": "30-65555666-9"
+      },
+      {
+        "Numero": "77",
+        "Nombre": "BRISTOL MEDICINE",
+        "Sigla": "BRISTOL",
+        "Direccion": "Av. Mitre 750",
+        "Localidad": "Avellaneda",
+        "Telefono": "11-4201-5500",
+        "CUIT": "30-66666777-0"
+      }
     ]
   },
   "Nomen": {
     "fields": [
-      {"FieldName": "Abrev", "FieldTitle": "Abreviatura", "FieldType": "string"},
-      {"FieldName": "Nombre", "FieldTitle": "Nombre del análisis", "FieldType": "string"},
-      {"FieldName": "Codigo", "FieldTitle": "Código nomenclador", "FieldType": "string"},
-      {"FieldName": "Precio", "FieldTitle": "Precio", "FieldType": "string"},
-      {"FieldName": "Unidades", "FieldTitle": "Unidades", "FieldType": "string"},
-      {"FieldName": "Metodo", "FieldTitle": "Método", "FieldType": "string"}
+      {
+        "FieldName": "Abrev",
+        "FieldTitle": "Abreviatura",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Nombre",
+        "FieldTitle": "Nombre del análisis",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Codigo",
+        "FieldTitle": "Código nomenclador",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Precio",
+        "FieldTitle": "Precio",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Unidades",
+        "FieldTitle": "Unidades",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Metodo",
+        "FieldTitle": "Método",
+        "FieldType": "string"
+      }
     ],
     "rows": [
-      {"Abrev": "GLU", "Nombre": "GLUCEMIA", "Codigo": "660006", "Precio": "3200", "Unidades": "mg/dL", "Metodo": "Enzimático GOD-POD"},
-      {"Abrev": "COL", "Nombre": "COLESTEROL TOTAL", "Codigo": "660010", "Precio": "3400", "Unidades": "mg/dL", "Metodo": "Enzimático CHE-CHOD-POD"},
-      {"Abrev": "HDL", "Nombre": "COLESTEROL HDL", "Codigo": "660011", "Precio": "4100", "Unidades": "mg/dL", "Metodo": "Directo"},
-      {"Abrev": "LDL", "Nombre": "COLESTEROL LDL", "Codigo": "660012", "Precio": "4100", "Unidades": "mg/dL", "Metodo": "Cálculo de Friedewald"},
-      {"Abrev": "TRI", "Nombre": "TRIGLICERIDOS", "Codigo": "660015", "Precio": "3400", "Unidades": "mg/dL", "Metodo": "Enzimático GPO-POD"},
-      {"Abrev": "URE", "Nombre": "UREA", "Codigo": "660020", "Precio": "3000", "Unidades": "g/L", "Metodo": "Ureasa UV"},
-      {"Abrev": "CREA", "Nombre": "CREATININA", "Codigo": "660022", "Precio": "3000", "Unidades": "mg/dL", "Metodo": "Jaffé cinético"},
-      {"Abrev": "URI", "Nombre": "ACIDO URICO", "Codigo": "660025", "Precio": "3200", "Unidades": "mg/dL", "Metodo": "Uricasa-POD"},
-      {"Abrev": "HEM", "Nombre": "HEMOGRAMA COMPLETO", "Codigo": "660101", "Precio": "8500", "Unidades": "", "Metodo": "Contador hematológico"},
-      {"Abrev": "ERI", "Nombre": "ERITROSEDIMENTACION", "Codigo": "660105", "Precio": "2800", "Unidades": "mm/h", "Metodo": "Westergren"},
-      {"Abrev": "TSH", "Nombre": "TIROTROFINA (TSH)", "Codigo": "660301", "Precio": "9800", "Unidades": "uUI/mL", "Metodo": "Quimioluminiscencia"},
-      {"Abrev": "T4L", "Nombre": "TIROXINA LIBRE (T4 LIBRE)", "Codigo": "660303", "Precio": "9800", "Unidades": "ng/dL", "Metodo": "Quimioluminiscencia"},
-      {"Abrev": "T3", "Nombre": "TRIIODOTIRONINA (T3)", "Codigo": "660305", "Precio": "9500", "Unidades": "ng/mL", "Metodo": "Quimioluminiscencia"},
-      {"Abrev": "HBA1C", "Nombre": "HEMOGLOBINA GLICOSILADA A1C", "Codigo": "660040", "Precio": "11200", "Unidades": "%", "Metodo": "HPLC"},
-      {"Abrev": "ORI", "Nombre": "ORINA COMPLETA", "Codigo": "660501", "Precio": "4600", "Unidades": "", "Metodo": "Tira reactiva y sedimento"},
-      {"Abrev": "UROC", "Nombre": "UROCULTIVO", "Codigo": "660510", "Precio": "12500", "Unidades": "", "Metodo": "Cultivo en medios selectivos"},
-      {"Abrev": "GOT", "Nombre": "TRANSAMINASA GOT (AST)", "Codigo": "660030", "Precio": "3300", "Unidades": "UI/L", "Metodo": "UV cinético IFCC"},
-      {"Abrev": "GPT", "Nombre": "TRANSAMINASA GPT (ALT)", "Codigo": "660031", "Precio": "3300", "Unidades": "UI/L", "Metodo": "UV cinético IFCC"},
-      {"Abrev": "VITD", "Nombre": "VITAMINA D 25-OH", "Codigo": "660320", "Precio": "15800", "Unidades": "ng/mL", "Metodo": "Quimioluminiscencia"},
-      {"Abrev": "FER", "Nombre": "FERRITINA", "Codigo": "660310", "Precio": "10400", "Unidades": "ng/mL", "Metodo": "Quimioluminiscencia"},
-      {"Abrev": "PSA", "Nombre": "ANTIGENO PROSTATICO ESPECIFICO", "Codigo": "660330", "Precio": "12900", "Unidades": "ng/mL", "Metodo": "Quimioluminiscencia"},
-      {"Abrev": "COA", "Nombre": "COAGULOGRAMA BASICO", "Codigo": "660120", "Precio": "7400", "Unidades": "", "Metodo": "Coagulométrico"}
+      {
+        "Abrev": "GLU",
+        "Nombre": "GLUCEMIA",
+        "Codigo": "660006",
+        "Precio": "3200",
+        "Unidades": "mg/dL",
+        "Metodo": "Enzimático GOD-POD"
+      },
+      {
+        "Abrev": "COL",
+        "Nombre": "COLESTEROL TOTAL",
+        "Codigo": "660010",
+        "Precio": "3400",
+        "Unidades": "mg/dL",
+        "Metodo": "Enzimático CHE-CHOD-POD"
+      },
+      {
+        "Abrev": "HDL",
+        "Nombre": "COLESTEROL HDL",
+        "Codigo": "660011",
+        "Precio": "4100",
+        "Unidades": "mg/dL",
+        "Metodo": "Directo"
+      },
+      {
+        "Abrev": "LDL",
+        "Nombre": "COLESTEROL LDL",
+        "Codigo": "660012",
+        "Precio": "4100",
+        "Unidades": "mg/dL",
+        "Metodo": "Cálculo de Friedewald"
+      },
+      {
+        "Abrev": "TRI",
+        "Nombre": "TRIGLICERIDOS",
+        "Codigo": "660015",
+        "Precio": "3400",
+        "Unidades": "mg/dL",
+        "Metodo": "Enzimático GPO-POD"
+      },
+      {
+        "Abrev": "URE",
+        "Nombre": "UREA",
+        "Codigo": "660020",
+        "Precio": "3000",
+        "Unidades": "g/L",
+        "Metodo": "Ureasa UV"
+      },
+      {
+        "Abrev": "CREA",
+        "Nombre": "CREATININA",
+        "Codigo": "660022",
+        "Precio": "3000",
+        "Unidades": "mg/dL",
+        "Metodo": "Jaffé cinético"
+      },
+      {
+        "Abrev": "URI",
+        "Nombre": "ACIDO URICO",
+        "Codigo": "660025",
+        "Precio": "3200",
+        "Unidades": "mg/dL",
+        "Metodo": "Uricasa-POD"
+      },
+      {
+        "Abrev": "HEM",
+        "Nombre": "HEMOGRAMA COMPLETO",
+        "Codigo": "660101",
+        "Precio": "8500",
+        "Unidades": "",
+        "Metodo": "Contador hematológico"
+      },
+      {
+        "Abrev": "ERI",
+        "Nombre": "ERITROSEDIMENTACION",
+        "Codigo": "660105",
+        "Precio": "2800",
+        "Unidades": "mm/h",
+        "Metodo": "Westergren"
+      },
+      {
+        "Abrev": "TSH",
+        "Nombre": "TIROTROFINA (TSH)",
+        "Codigo": "660301",
+        "Precio": "9800",
+        "Unidades": "uUI/mL",
+        "Metodo": "Quimioluminiscencia"
+      },
+      {
+        "Abrev": "T4L",
+        "Nombre": "TIROXINA LIBRE (T4 LIBRE)",
+        "Codigo": "660303",
+        "Precio": "9800",
+        "Unidades": "ng/dL",
+        "Metodo": "Quimioluminiscencia"
+      },
+      {
+        "Abrev": "T3",
+        "Nombre": "TRIIODOTIRONINA (T3)",
+        "Codigo": "660305",
+        "Precio": "9500",
+        "Unidades": "ng/mL",
+        "Metodo": "Quimioluminiscencia"
+      },
+      {
+        "Abrev": "HBA1C",
+        "Nombre": "HEMOGLOBINA GLICOSILADA A1C",
+        "Codigo": "660040",
+        "Precio": "11200",
+        "Unidades": "%",
+        "Metodo": "HPLC"
+      },
+      {
+        "Abrev": "ORI",
+        "Nombre": "ORINA COMPLETA",
+        "Codigo": "660501",
+        "Precio": "4600",
+        "Unidades": "",
+        "Metodo": "Tira reactiva y sedimento"
+      },
+      {
+        "Abrev": "UROC",
+        "Nombre": "UROCULTIVO",
+        "Codigo": "660510",
+        "Precio": "12500",
+        "Unidades": "",
+        "Metodo": "Cultivo en medios selectivos"
+      },
+      {
+        "Abrev": "GOT",
+        "Nombre": "TRANSAMINASA GOT (AST)",
+        "Codigo": "660030",
+        "Precio": "3300",
+        "Unidades": "UI/L",
+        "Metodo": "UV cinético IFCC"
+      },
+      {
+        "Abrev": "GPT",
+        "Nombre": "TRANSAMINASA GPT (ALT)",
+        "Codigo": "660031",
+        "Precio": "3300",
+        "Unidades": "UI/L",
+        "Metodo": "UV cinético IFCC"
+      },
+      {
+        "Abrev": "VITD",
+        "Nombre": "VITAMINA D 25-OH",
+        "Codigo": "660320",
+        "Precio": "15800",
+        "Unidades": "ng/mL",
+        "Metodo": "Quimioluminiscencia"
+      },
+      {
+        "Abrev": "FER",
+        "Nombre": "FERRITINA",
+        "Codigo": "660310",
+        "Precio": "10400",
+        "Unidades": "ng/mL",
+        "Metodo": "Quimioluminiscencia"
+      },
+      {
+        "Abrev": "PSA",
+        "Nombre": "ANTIGENO PROSTATICO ESPECIFICO",
+        "Codigo": "660330",
+        "Precio": "12900",
+        "Unidades": "ng/mL",
+        "Metodo": "Quimioluminiscencia"
+      },
+      {
+        "Abrev": "COA",
+        "Nombre": "COAGULOGRAMA BASICO",
+        "Codigo": "660120",
+        "Precio": "7400",
+        "Unidades": "",
+        "Metodo": "Coagulométrico"
+      },
+      {
+        "Abrev": "HEPA",
+        "Nombre": "HEPATOGRAMA",
+        "Codigo": "660035",
+        "Precio": "9600",
+        "Unidades": "",
+        "Metodo": "Panel enzimático"
+      },
+      {
+        "Abrev": "ION",
+        "Nombre": "IONOGRAMA",
+        "Codigo": "660050",
+        "Precio": "5200",
+        "Unidades": "mEq/L",
+        "Metodo": "Electrodo selectivo"
+      },
+      {
+        "Abrev": "UREC",
+        "Nombre": "UREA Y CREATININA",
+        "Codigo": "660021",
+        "Precio": "5800",
+        "Unidades": "",
+        "Metodo": "Ureasa UV / Jaffé cinético"
+      },
+      {
+        "Abrev": "LIP",
+        "Nombre": "COLESTEROL TOTAL / LDL / HDL / TRIGLICERIDOS",
+        "Codigo": "660016",
+        "Precio": "12800",
+        "Unidades": "mg/dL",
+        "Metodo": "Perfil lipídico completo"
+      },
+      {
+        "Abrev": "ACU",
+        "Nombre": "AC. URICO",
+        "Codigo": "660025",
+        "Precio": "3200",
+        "Unidades": "mg/dL",
+        "Metodo": "Uricasa-POD"
+      }
     ]
   },
   "LOrigen": {
     "fields": [
-      {"FieldName": "Numero", "FieldTitle": "Número", "FieldType": "integer"},
-      {"FieldName": "Nombre", "FieldTitle": "Nombre", "FieldType": "string"},
-      {"FieldName": "Abrev", "FieldTitle": "Abreviatura", "FieldType": "string"}
+      {
+        "FieldName": "Numero",
+        "FieldTitle": "Número",
+        "FieldType": "integer"
+      },
+      {
+        "FieldName": "Nombre",
+        "FieldTitle": "Nombre",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Abrev",
+        "FieldTitle": "Abreviatura",
+        "FieldType": "string"
+      }
     ],
     "rows": [
-      {"Numero": "1", "Nombre": "AMBULATORIO", "Abrev": "AMB"},
-      {"Numero": "2", "Nombre": "INTERNACION", "Abrev": "INT"},
-      {"Numero": "3", "Nombre": "GUARDIA", "Abrev": "GUA"},
-      {"Numero": "4", "Nombre": "DOMICILIO", "Abrev": "DOM"}
+      {
+        "Numero": "1",
+        "Nombre": "AMBULATORIO",
+        "Abrev": "AMB"
+      },
+      {
+        "Numero": "2",
+        "Nombre": "INTERNACION",
+        "Abrev": "INT"
+      },
+      {
+        "Numero": "3",
+        "Nombre": "GUARDIA",
+        "Abrev": "GUA"
+      },
+      {
+        "Numero": "4",
+        "Nombre": "DOMICILIO",
+        "Abrev": "DOM"
+      }
     ]
   },
   "InterChg": {
     "fields": [
-      {"FieldName": "Numero", "FieldTitle": "Número", "FieldType": "integer"},
-      {"FieldName": "Nombre", "FieldTitle": "Nombre", "FieldType": "string"},
-      {"FieldName": "NoInformes", "FieldTitle": "No imprime informes", "FieldType": "string"},
-      {"FieldName": "SubeACloud", "FieldTitle": "Sube a la nube", "FieldType": "string"}
+      {
+        "FieldName": "Numero",
+        "FieldTitle": "Número",
+        "FieldType": "integer"
+      },
+      {
+        "FieldName": "Nombre",
+        "FieldTitle": "Nombre",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "NoInformes",
+        "FieldTitle": "No imprime informes",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "SubeACloud",
+        "FieldTitle": "Sube a la nube",
+        "FieldType": "string"
+      }
     ],
     "rows": [
-      {"Numero": "1", "Nombre": "SEDE CENTRO", "NoInformes": "0", "SubeACloud": "1"},
-      {"Numero": "2", "Nombre": "SEDE NORTE", "NoInformes": "0", "SubeACloud": "1"},
-      {"Numero": "3", "Nombre": "SEDE SUR", "NoInformes": "0", "SubeACloud": "1"}
+      {
+        "Numero": "1",
+        "Nombre": "SEDE CENTRO",
+        "NoInformes": "0",
+        "SubeACloud": "1"
+      },
+      {
+        "Numero": "2",
+        "Nombre": "SEDE NORTE",
+        "NoInformes": "0",
+        "SubeACloud": "1"
+      },
+      {
+        "Numero": "3",
+        "Nombre": "SEDE SUR",
+        "NoInformes": "0",
+        "SubeACloud": "1"
+      }
     ]
   },
   "Diagnos": {
     "fields": [
-      {"FieldName": "Codigo", "FieldTitle": "Código", "FieldType": "string"},
-      {"FieldName": "Nombre", "FieldTitle": "Diagnóstico", "FieldType": "string"}
+      {
+        "FieldName": "Codigo",
+        "FieldTitle": "Código",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Nombre",
+        "FieldTitle": "Diagnóstico",
+        "FieldType": "string"
+      }
     ],
     "rows": [
-      {"Codigo": "1a604", "Nombre": "CONTROL DE SALUD"},
-      {"Codigo": "2b110", "Nombre": "DIABETES TIPO 2"},
-      {"Codigo": "3c220", "Nombre": "HIPOTIROIDISMO"},
-      {"Codigo": "4d330", "Nombre": "DISLIPEMIA"},
-      {"Codigo": "5e440", "Nombre": "PREQUIRURGICO"}
+      {
+        "Codigo": "1a604",
+        "Nombre": "CONTROL DE SALUD"
+      },
+      {
+        "Codigo": "2b110",
+        "Nombre": "DIABETES TIPO 2"
+      },
+      {
+        "Codigo": "3c220",
+        "Nombre": "HIPOTIROIDISMO"
+      },
+      {
+        "Codigo": "4d330",
+        "Nombre": "DISLIPEMIA"
+      },
+      {
+        "Codigo": "5e440",
+        "Nombre": "PREQUIRURGICO"
+      }
     ]
   },
   "DerBioq": {
     "fields": [
-      {"FieldName": "Numero", "FieldTitle": "Número", "FieldType": "integer"},
-      {"FieldName": "Nombre", "FieldTitle": "Apellido y nombre", "FieldType": "string"},
-      {"FieldName": "MatProv", "FieldTitle": "Matrícula Provincial", "FieldType": "string"}
+      {
+        "FieldName": "Numero",
+        "FieldTitle": "Número",
+        "FieldType": "integer"
+      },
+      {
+        "FieldName": "Nombre",
+        "FieldTitle": "Apellido y nombre",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "MatProv",
+        "FieldTitle": "Matrícula Provincial",
+        "FieldType": "string"
+      }
     ],
     "rows": [
-      {"Numero": "1", "Nombre": "LABORATORIO GALIZIA", "MatProv": "4410"},
-      {"Numero": "2", "Nombre": "GALIZIA, ANA", "MatProv": "5120"}
+      {
+        "Numero": "1",
+        "Nombre": "LABORATORIO GALIZIA",
+        "MatProv": "4410"
+      },
+      {
+        "Numero": "2",
+        "Nombre": "GALIZIA, ANA",
+        "MatProv": "5120"
+      }
     ]
   },
   "Pacientes": {
     "fields": [
-      {"FieldName": "Numero", "FieldTitle": "Número de protocolo", "FieldType": "integer"},
-      {"FieldName": "Fecha", "FieldTitle": "Fecha", "FieldType": "string"},
-      {"FieldName": "Hora", "FieldTitle": "Hora", "FieldType": "string"},
-      {"FieldName": "HClin", "FieldTitle": "Nº docum.", "FieldType": "string"},
-      {"FieldName": "TipoDoc", "FieldTitle": "Tipo docum.", "FieldType": "string"},
-      {"FieldName": "Nombre", "FieldTitle": "Apellido y nombre", "FieldType": "string"},
-      {"FieldName": "Apellido", "FieldTitle": "Apellido", "FieldType": "string"},
-      {"FieldName": "NombreDePila", "FieldTitle": "Nombre", "FieldType": "string"},
-      {"FieldName": "Sexo", "FieldTitle": "Sexo", "FieldType": "string"},
-      {"FieldName": "FNacim", "FieldTitle": "Fecha de nacimiento", "FieldType": "string"},
-      {"FieldName": "Mutual", "FieldTitle": "Nº Mutual", "FieldType": "string"},
-      {"FieldName": "Carnet", "FieldTitle": "Nº Carnet/afiliado", "FieldType": "string"},
-      {"FieldName": "Medico", "FieldTitle": "Médico", "FieldType": "string"},
-      {"FieldName": "NumMedico", "FieldTitle": "Nº médico", "FieldType": "string"},
-      {"FieldName": "NumDeriv", "FieldTitle": "Nº Derivante", "FieldType": "string"},
-      {"FieldName": "Telefono", "FieldTitle": "Teléfono", "FieldType": "string"},
-      {"FieldName": "Celular", "FieldTitle": "Celular", "FieldType": "string"},
-      {"FieldName": "Direccion", "FieldTitle": "Domicilio", "FieldType": "string"},
-      {"FieldName": "Localidad", "FieldTitle": "Localidad", "FieldType": "string"},
-      {"FieldName": "Email", "FieldTitle": "E-mail", "FieldType": "string"},
-      {"FieldName": "Sucursal", "FieldTitle": "Sucursal", "FieldType": "string"},
-      {"FieldName": "Origen", "FieldTitle": "Origen", "FieldType": "string"},
-      {"FieldName": "Diagnostico", "FieldTitle": "Diagnóstico", "FieldType": "string"},
-      {"FieldName": "NClin", "FieldTitle": "Nº historia clínica", "FieldType": "string"},
-      {"FieldName": "NumAutoriz", "FieldTitle": "Nº autorización", "FieldType": "string"},
-      {"FieldName": "FechaPresc", "FieldTitle": "Fecha de prescripción", "FieldType": "string"},
-      {"FieldName": "FechaAtenc", "FieldTitle": "Fecha de atención", "FieldType": "string"},
-      {"FieldName": "Urgente", "FieldTitle": "Urgente", "FieldType": "string"},
-      {"FieldName": "Retirado", "FieldTitle": "Retirado", "FieldType": "string"}
+      {
+        "FieldName": "Numero",
+        "FieldTitle": "Número de protocolo",
+        "FieldType": "integer"
+      },
+      {
+        "FieldName": "Fecha",
+        "FieldTitle": "Fecha",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Hora",
+        "FieldTitle": "Hora",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "HClin",
+        "FieldTitle": "Nº docum.",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "TipoDoc",
+        "FieldTitle": "Tipo docum.",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Nombre",
+        "FieldTitle": "Apellido y nombre",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Apellido",
+        "FieldTitle": "Apellido",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "NombreDePila",
+        "FieldTitle": "Nombre",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Sexo",
+        "FieldTitle": "Sexo",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "FNacim",
+        "FieldTitle": "Fecha de nacimiento",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Mutual",
+        "FieldTitle": "Nº Mutual",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Carnet",
+        "FieldTitle": "Nº Carnet/afiliado",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Medico",
+        "FieldTitle": "Médico",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "NumMedico",
+        "FieldTitle": "Nº médico",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "NumDeriv",
+        "FieldTitle": "Nº Derivante",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Telefono",
+        "FieldTitle": "Teléfono",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Celular",
+        "FieldTitle": "Celular",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Direccion",
+        "FieldTitle": "Domicilio",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Localidad",
+        "FieldTitle": "Localidad",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Email",
+        "FieldTitle": "E-mail",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Sucursal",
+        "FieldTitle": "Sucursal",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Origen",
+        "FieldTitle": "Origen",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Diagnostico",
+        "FieldTitle": "Diagnóstico",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "NClin",
+        "FieldTitle": "Nº historia clínica",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "NumAutoriz",
+        "FieldTitle": "Nº autorización",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "FechaPresc",
+        "FieldTitle": "Fecha de prescripción",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "FechaAtenc",
+        "FieldTitle": "Fecha de atención",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Urgente",
+        "FieldTitle": "Urgente",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Retirado",
+        "FieldTitle": "Retirado",
+        "FieldType": "string"
+      }
     ],
     "rows": [
       {
-        "Numero": "74350", "Fecha": "02-01-2026", "Hora": "17:38", "HClin": "12345678", "TipoDoc": "0",
-        "Nombre": "SANCHEZ, ADRIANA", "Apellido": "SANCHEZ", "NombreDePila": "ADRIANA", "Sexo": "2",
-        "FNacim": "07-08-1966", "Mutual": "189", "Carnet": "29159962/00", "Medico": "SCIATORE,MARIANA",
-        "NumMedico": "134", "NumDeriv": "", "Telefono": "341-4551122", "Celular": "3415551122",
-        "Direccion": "Zeballos 1450", "Localidad": "Rosario", "Email": "", "Sucursal": "0",
-        "Origen": "AMB", "Diagnostico": "1a604", "NClin": "", "NumAutoriz": "",
-        "FechaPresc": "02-01-2026", "FechaAtenc": "02-01-2026", "Urgente": "0", "Retirado": "0",
+        "Numero": "74350",
+        "Fecha": "02-01-2026",
+        "Hora": "17:38",
+        "HClin": "12345678",
+        "TipoDoc": "0",
+        "Nombre": "SANCHEZ, ADRIANA",
+        "Apellido": "SANCHEZ",
+        "NombreDePila": "ADRIANA",
+        "Sexo": "2",
+        "FNacim": "07-08-1966",
+        "Mutual": "189",
+        "Carnet": "29159962/00",
+        "Medico": "SCIATORE,MARIANA",
+        "NumMedico": "134",
+        "NumDeriv": "",
+        "Telefono": "341-4551122",
+        "Celular": "3415551122",
+        "Direccion": "Zeballos 1450",
+        "Localidad": "Rosario",
+        "Email": "",
+        "Sucursal": "0",
+        "Origen": "AMB",
+        "Diagnostico": "1a604",
+        "NClin": "",
+        "NumAutoriz": "",
+        "FechaPresc": "02-01-2026",
+        "FechaAtenc": "02-01-2026",
+        "Urgente": "0",
+        "Retirado": "0",
         "_LastModified": "20260103",
         "Determinaciones": [
           {
-            "Abrev": "COL", "Nombre": "COLESTEROL TOTAL", "Codigo": "660010", "Precio": "3400",
-            "Facturar": "1", "Informar": "1", "TrajoMuestra": "20260102", "Cargado": "1", "Validado": "1",
-            "Orden": "1", "EnLaOrden": "1", "UltModif": "02-01-2026 17:23",
+            "Abrev": "COL",
+            "Nombre": "COLESTEROL TOTAL",
+            "Codigo": "660010",
+            "Precio": "3400",
+            "Facturar": "1",
+            "Informar": "1",
+            "TrajoMuestra": "20260102",
+            "Cargado": "1",
+            "Validado": "1",
+            "Orden": "1",
+            "EnLaOrden": "1",
+            "UltModif": "02-01-2026 17:23",
             "Resultados": [
-              {"Nombre": "COLESTEROL TOTAL", "Valor": "150", "Unidades": "mg/dL", "Metodo": "Enzimático CHE-CHOD-POD", "ValorReferencia": "hasta 200 mg/dL"}
+              {
+                "Nombre": "COLESTEROL TOTAL",
+                "Valor": "150",
+                "Unidades": "mg/dL",
+                "Metodo": "Enzimático CHE-CHOD-POD",
+                "ValorReferencia": "hasta 200 mg/dL"
+              }
             ]
           },
           {
-            "Abrev": "GLU", "Nombre": "GLUCEMIA", "Codigo": "660006", "Precio": "3200",
-            "Facturar": "1", "Informar": "1", "TrajoMuestra": "20260102", "Cargado": "1", "Validado": "1",
-            "Orden": "2", "EnLaOrden": "1", "UltModif": "02-01-2026 17:25",
+            "Abrev": "GLU",
+            "Nombre": "GLUCEMIA",
+            "Codigo": "660006",
+            "Precio": "3200",
+            "Facturar": "1",
+            "Informar": "1",
+            "TrajoMuestra": "20260102",
+            "Cargado": "1",
+            "Validado": "1",
+            "Orden": "2",
+            "EnLaOrden": "1",
+            "UltModif": "02-01-2026 17:25",
             "Resultados": [
-              {"Nombre": "GLUCEMIA", "Valor": "92", "Unidades": "mg/dL", "Metodo": "Enzimático GOD-POD", "ValorReferencia": "70 a 110 mg/dL"}
+              {
+                "Nombre": "GLUCEMIA",
+                "Valor": "92",
+                "Unidades": "mg/dL",
+                "Metodo": "Enzimático GOD-POD",
+                "ValorReferencia": "70 a 110 mg/dL"
+              }
             ]
           }
         ]
       },
       {
-        "Numero": "74351", "Fecha": "03-01-2026", "Hora": "08:15", "HClin": "30111222", "TipoDoc": "0",
-        "Nombre": "GOMEZ, JUAN CARLOS", "Apellido": "GOMEZ", "NombreDePila": "JUAN CARLOS", "Sexo": "1",
-        "FNacim": "15-03-1983", "Mutual": "101", "Carnet": "62001234/01", "Medico": "ALVAREZ,MARTIN",
-        "NumMedico": "12", "NumDeriv": "", "Telefono": "", "Celular": "3416667788",
-        "Direccion": "Mendoza 3320", "Localidad": "Rosario", "Email": "", "Sucursal": "0",
-        "Origen": "AMB", "Diagnostico": "4d330", "NClin": "1234", "NumAutoriz": "",
-        "FechaPresc": "28-12-2025", "FechaAtenc": "03-01-2026", "Urgente": "0", "Retirado": "0",
+        "Numero": "74351",
+        "Fecha": "03-01-2026",
+        "Hora": "08:15",
+        "HClin": "30111222",
+        "TipoDoc": "0",
+        "Nombre": "GOMEZ, JUAN CARLOS",
+        "Apellido": "GOMEZ",
+        "NombreDePila": "JUAN CARLOS",
+        "Sexo": "1",
+        "FNacim": "15-03-1983",
+        "Mutual": "101",
+        "Carnet": "62001234/01",
+        "Medico": "ALVAREZ,MARTIN",
+        "NumMedico": "12",
+        "NumDeriv": "",
+        "Telefono": "",
+        "Celular": "3416667788",
+        "Direccion": "Mendoza 3320",
+        "Localidad": "Rosario",
+        "Email": "",
+        "Sucursal": "0",
+        "Origen": "AMB",
+        "Diagnostico": "4d330",
+        "NClin": "1234",
+        "NumAutoriz": "",
+        "FechaPresc": "28-12-2025",
+        "FechaAtenc": "03-01-2026",
+        "Urgente": "0",
+        "Retirado": "0",
         "_LastModified": "20260104",
         "Determinaciones": [
           {
-            "Abrev": "HEM", "Nombre": "HEMOGRAMA COMPLETO", "Codigo": "660101", "Precio": "8500",
-            "Facturar": "1", "Informar": "1", "TrajoMuestra": "20260103", "Cargado": "1", "Validado": "1",
-            "Orden": "1", "EnLaOrden": "1", "UltModif": "03-01-2026 11:02",
+            "Abrev": "HEM",
+            "Nombre": "HEMOGRAMA COMPLETO",
+            "Codigo": "660101",
+            "Precio": "8500",
+            "Facturar": "1",
+            "Informar": "1",
+            "TrajoMuestra": "20260103",
+            "Cargado": "1",
+            "Validado": "1",
+            "Orden": "1",
+            "EnLaOrden": "1",
+            "UltModif": "03-01-2026 11:02",
             "Resultados": [
-              {"Nombre": "HEMATOCRITO", "Valor": "44", "Unidades": "%", "Metodo": "Contador hematológico", "ValorReferencia": "40 a 50 %"},
-              {"Nombre": "HEMOGLOBINA", "Valor": "14.8", "Unidades": "g/dL", "Metodo": "Contador hematológico", "ValorReferencia": "13 a 17 g/dL"}
+              {
+                "Nombre": "HEMATOCRITO",
+                "Valor": "44",
+                "Unidades": "%",
+                "Metodo": "Contador hematológico",
+                "ValorReferencia": "40 a 50 %"
+              },
+              {
+                "Nombre": "HEMOGLOBINA",
+                "Valor": "14.8",
+                "Unidades": "g/dL",
+                "Metodo": "Contador hematológico",
+                "ValorReferencia": "13 a 17 g/dL"
+              }
             ]
           },
           {
-            "Abrev": "TSH", "Nombre": "TIROTROFINA (TSH)", "Codigo": "660301", "Precio": "9800",
-            "Facturar": "1", "Informar": "1", "TrajoMuestra": "20260103", "Cargado": "0", "Validado": "0",
-            "Orden": "2", "EnLaOrden": "1", "UltModif": "03-01-2026 08:20",
+            "Abrev": "TSH",
+            "Nombre": "TIROTROFINA (TSH)",
+            "Codigo": "660301",
+            "Precio": "9800",
+            "Facturar": "1",
+            "Informar": "1",
+            "TrajoMuestra": "20260103",
+            "Cargado": "0",
+            "Validado": "0",
+            "Orden": "2",
+            "EnLaOrden": "1",
+            "UltModif": "03-01-2026 08:20",
             "Resultados": []
           }
         ]
       },
       {
-        "Numero": "74352", "Fecha": "04-01-2026", "Hora": "09:40", "HClin": "27888999", "TipoDoc": "0",
-        "Nombre": "RIVAS, LUCIA", "Apellido": "RIVAS", "NombreDePila": "LUCIA", "Sexo": "2",
-        "FNacim": "22-11-1979", "Mutual": "23", "Carnet": "IOMA-778899", "Medico": "BENITEZ,SILVIA",
-        "NumMedico": "45", "NumDeriv": "", "Telefono": "", "Celular": "3414443322",
-        "Direccion": "Ovidio Lagos 980", "Localidad": "Rosario", "Email": "", "Sucursal": "1",
-        "Origen": "AMB", "Diagnostico": "3c220", "NClin": "", "NumAutoriz": "AUT-55120",
-        "FechaPresc": "20-12-2025", "FechaAtenc": "04-01-2026", "Urgente": "0", "Retirado": "0",
+        "Numero": "74352",
+        "Fecha": "04-01-2026",
+        "Hora": "09:40",
+        "HClin": "27888999",
+        "TipoDoc": "0",
+        "Nombre": "RIVAS, LUCIA",
+        "Apellido": "RIVAS",
+        "NombreDePila": "LUCIA",
+        "Sexo": "2",
+        "FNacim": "22-11-1979",
+        "Mutual": "23",
+        "Carnet": "IOMA-778899",
+        "Medico": "BENITEZ,SILVIA",
+        "NumMedico": "45",
+        "NumDeriv": "",
+        "Telefono": "",
+        "Celular": "3414443322",
+        "Direccion": "Ovidio Lagos 980",
+        "Localidad": "Rosario",
+        "Email": "",
+        "Sucursal": "1",
+        "Origen": "AMB",
+        "Diagnostico": "3c220",
+        "NClin": "",
+        "NumAutoriz": "AUT-55120",
+        "FechaPresc": "20-12-2025",
+        "FechaAtenc": "04-01-2026",
+        "Urgente": "0",
+        "Retirado": "0",
         "_LastModified": "20260105",
         "Determinaciones": [
           {
-            "Abrev": "TSH", "Nombre": "TIROTROFINA (TSH)", "Codigo": "660301", "Precio": "9800",
-            "Facturar": "1", "Informar": "1", "TrajoMuestra": "20260104", "Cargado": "1", "Validado": "1",
-            "Orden": "1", "EnLaOrden": "1", "UltModif": "04-01-2026 15:10",
+            "Abrev": "TSH",
+            "Nombre": "TIROTROFINA (TSH)",
+            "Codigo": "660301",
+            "Precio": "9800",
+            "Facturar": "1",
+            "Informar": "1",
+            "TrajoMuestra": "20260104",
+            "Cargado": "1",
+            "Validado": "1",
+            "Orden": "1",
+            "EnLaOrden": "1",
+            "UltModif": "04-01-2026 15:10",
             "Resultados": [
-              {"Nombre": "TSH", "Valor": "6.80", "Unidades": "uUI/mL", "Metodo": "Quimioluminiscencia", "ValorReferencia": "0.40 a 4.00 uUI/mL"}
+              {
+                "Nombre": "TSH",
+                "Valor": "6.80",
+                "Unidades": "uUI/mL",
+                "Metodo": "Quimioluminiscencia",
+                "ValorReferencia": "0.40 a 4.00 uUI/mL"
+              }
             ]
           },
           {
-            "Abrev": "T4L", "Nombre": "TIROXINA LIBRE (T4 LIBRE)", "Codigo": "660303", "Precio": "9800",
-            "Facturar": "1", "Informar": "1", "TrajoMuestra": "20260104", "Cargado": "1", "Validado": "1",
-            "Orden": "2", "EnLaOrden": "1", "UltModif": "04-01-2026 15:12",
+            "Abrev": "T4L",
+            "Nombre": "TIROXINA LIBRE (T4 LIBRE)",
+            "Codigo": "660303",
+            "Precio": "9800",
+            "Facturar": "1",
+            "Informar": "1",
+            "TrajoMuestra": "20260104",
+            "Cargado": "1",
+            "Validado": "1",
+            "Orden": "2",
+            "EnLaOrden": "1",
+            "UltModif": "04-01-2026 15:12",
             "Resultados": [
-              {"Nombre": "T4 LIBRE", "Valor": "0.92", "Unidades": "ng/dL", "Metodo": "Quimioluminiscencia", "ValorReferencia": "0.80 a 1.90 ng/dL"}
+              {
+                "Nombre": "T4 LIBRE",
+                "Valor": "0.92",
+                "Unidades": "ng/dL",
+                "Metodo": "Quimioluminiscencia",
+                "ValorReferencia": "0.80 a 1.90 ng/dL"
+              }
             ]
           }
         ]
@@ -250,23 +1073,74 @@
   },
   "Turnos": {
     "fields": [
-      {"FieldName": "Numero", "FieldTitle": "Número", "FieldType": "integer"},
-      {"FieldName": "Fecha", "FieldTitle": "Fecha", "FieldType": "string"},
-      {"FieldName": "Hora", "FieldTitle": "Hora", "FieldType": "string"},
-      {"FieldName": "HClin", "FieldTitle": "Nº docum.", "FieldType": "string"},
-      {"FieldName": "TipoDoc", "FieldTitle": "Tipo docum.", "FieldType": "string"},
-      {"FieldName": "Nombre", "FieldTitle": "Apellido y nombre", "FieldType": "string"},
-      {"FieldName": "Mutual", "FieldTitle": "Nº Mutual", "FieldType": "string"},
-      {"FieldName": "Sucursal", "FieldTitle": "Sucursal", "FieldType": "string"}
+      {
+        "FieldName": "Numero",
+        "FieldTitle": "Número",
+        "FieldType": "integer"
+      },
+      {
+        "FieldName": "Fecha",
+        "FieldTitle": "Fecha",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Hora",
+        "FieldTitle": "Hora",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "HClin",
+        "FieldTitle": "Nº docum.",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "TipoDoc",
+        "FieldTitle": "Tipo docum.",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Nombre",
+        "FieldTitle": "Apellido y nombre",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Mutual",
+        "FieldTitle": "Nº Mutual",
+        "FieldType": "string"
+      },
+      {
+        "FieldName": "Sucursal",
+        "FieldTitle": "Sucursal",
+        "FieldType": "string"
+      }
     ],
     "rows": [
       {
-        "Numero": "512", "Fecha": "10-01-2026", "Hora": "07:30", "HClin": "12345678", "TipoDoc": "0",
-        "Nombre": "SANCHEZ, ADRIANA", "Mutual": "189", "Sucursal": "0", "_LastModified": "20260108",
+        "Numero": "512",
+        "Fecha": "10-01-2026",
+        "Hora": "07:30",
+        "HClin": "12345678",
+        "TipoDoc": "0",
+        "Nombre": "SANCHEZ, ADRIANA",
+        "Mutual": "189",
+        "Sucursal": "0",
+        "_LastModified": "20260108",
         "Determinaciones": [
-          {"Abrev": "HBA1C", "Nombre": "HEMOGLOBINA GLICOSILADA A1C", "Codigo": "660040", "Precio": "11200",
-           "Facturar": "1", "Informar": "1", "TrajoMuestra": "", "Cargado": "0", "Validado": "0",
-           "Orden": "1", "EnLaOrden": "1", "UltModif": "", "Resultados": []}
+          {
+            "Abrev": "HBA1C",
+            "Nombre": "HEMOGLOBINA GLICOSILADA A1C",
+            "Codigo": "660040",
+            "Precio": "11200",
+            "Facturar": "1",
+            "Informar": "1",
+            "TrajoMuestra": "",
+            "Cargado": "0",
+            "Validado": "0",
+            "Orden": "1",
+            "EnLaOrden": "1",
+            "UltModif": "",
+            "Resultados": []
+          }
         ]
       }
     ]

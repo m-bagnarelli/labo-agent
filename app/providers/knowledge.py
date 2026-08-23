@@ -68,6 +68,7 @@ STUDIES_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
         "preparacion",
     ),
     "required_data": ("required_data", "datos requeridos"),
+    "fasting_hours": ("fasting_hours", "ayuno (horas)", "horas de ayuno", "ayuno"),
 }
 
 _TRUTHY = {"si", "sí", "true", "x", "1", "yes"}
@@ -92,7 +93,12 @@ class CoverageEntry(BaseModel):
 class StudyEntry(BaseModel):
     labwin_abbreviation: str
     alternative_names: list[str] = []
-    preanalytic_requirements: str = ""
+    # Fasting is a number, not prose, because an order mixes studies and the
+    # patient needs the strictest one — "no requiere ayuno" next to "ayuno de
+    # 12 horas" is a sentence a patient can act on wrongly. None means the
+    # sheet says nothing; 0 means it says explicitly that none is needed.
+    fasting_hours: int | None = None
+    preanalytic_requirements: str = ""  # everything that is not fasting
     required_data: str = ""
 
 
@@ -106,6 +112,15 @@ def normalize(text: str) -> str:
 
 def _parse_bool(raw: str) -> bool:
     return normalize(raw) in _TRUTHY
+
+
+def _parse_optional_int(raw: str) -> int | None:
+    """A blank cell is "the sheet does not say", which is not the same as zero."""
+    text = normalize(raw)
+    if not text:
+        return None
+    digits = "".join(c for c in text if c.isdigit())
+    return int(digits) if digits else None
 
 
 def _parse_optional_bool(raw: str) -> bool | None:
@@ -332,6 +347,7 @@ class KnowledgeProvider:
                 StudyEntry(
                     labwin_abbreviation=abbreviation,
                     alternative_names=[a.strip() for a in aliases_raw.split(",") if a.strip()],
+                    fasting_hours=_parse_optional_int(_cell(row, columns.get("fasting_hours"))),
                     preanalytic_requirements=_cell(row, columns.get("preanalytic_requirements")),
                     required_data=_cell(row, columns.get("required_data")),
                 )

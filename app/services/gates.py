@@ -76,18 +76,27 @@ def _match_nomen(practice, nomen_rows: list[dict]) -> tuple[dict | None, str]:
     for row in nomen_rows:
         if abbrev and abbrev == _norm(row.get("Abrev")):
             return row, "abbreviation"
-    by_name = [
+    if not name:
+        return None, "unknown"
+
+    # Exact name wins outright. It used to be collected into the same list as
+    # the substring hits, so a practice whose name matched one row exactly and
+    # overlapped two others came back ambiguous — "COLESTEROL TOTAL / LDL / HDL
+    # / TRIGLICERIDOS" hit its own row plus COLESTEROL TOTAL plus TRIGLICERIDOS
+    # and resolved to nothing. The docstring always described this order; the
+    # code did not implement it.
+    for row in nomen_rows:
+        if name == _norm(row.get("Nombre")):
+            return row, "name"
+
+    by_substring = [
         row
         for row in nomen_rows
-        if name
-        and (
-            name == _norm(row.get("Nombre"))
-            or (name and _norm(row.get("Nombre")) and name in _norm(row.get("Nombre")))
-            or (name and _norm(row.get("Nombre")) and _norm(row.get("Nombre")) in name)
-        )
+        if _norm(row.get("Nombre"))
+        and (name in _norm(row.get("Nombre")) or _norm(row.get("Nombre")) in name)
     ]
-    if len(by_name) == 1:
-        return by_name[0], "name"
+    if len(by_substring) == 1:
+        return by_substring[0], "name"
     return None, "unknown"
 
 
