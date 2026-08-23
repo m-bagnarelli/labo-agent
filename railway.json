@@ -10,11 +10,14 @@
       "pyproject.toml",
       "requirements.txt",
       "tenants.json",
-      "railway.json"
+      "railway.json",
+      "tenants.staging.json"
     ]
   },
   "deploy": {
-    "preDeployCommand": ["alembic upgrade head"],
+    "preDeployCommand": [
+      "alembic upgrade head"
+    ],
     "startCommand": "uvicorn app.main:app --host 0.0.0.0 --port $PORT",
     "healthcheckPath": "/health",
     "healthcheckTimeout": 300

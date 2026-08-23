@@ -1,0 +1,33 @@
+[
+  {
+    "id": "galizia",
+    "name": "LAB DEMO",
+    "wa_phone_number_id": "1040333952504598",
+    "sedes": [
+      {
+        "id": "sede-centro",
+        "name": "Sede Centro",
+        "labwin_base_url": "http://mock-labwin.railway.internal:8080",
+        "labwin_bearer_token": null,
+        "address": "Av. Ejemplo 1234, Centro",
+        "opening_hours": "Lunes a viernes de 7:00 a 12:00"
+      },
+      {
+        "id": "sede-norte",
+        "name": "Sede Norte",
+        "labwin_base_url": "http://mock-labwin.railway.internal:8080",
+        "labwin_bearer_token": null,
+        "address": "Calle Ficticia 567, Barrio Norte",
+        "opening_hours": "Lunes a viernes de 7:30 a 11:30, sábados de 8:00 a 11:00"
+      },
+      {
+        "id": "sede-sur",
+        "name": "Sede Sur",
+        "labwin_base_url": "http://mock-labwin.railway.internal:8080",
+        "labwin_bearer_token": null,
+        "address": "Pasaje de Muestra 890, Zona Sur",
+        "opening_hours": "Lunes a viernes de 7:00 a 10:30"
+      }
+    ]
+  }
+]
