@@ -39,7 +39,7 @@ Este archivo es el índice operativo. El detalle vive en `docs/` (ver mapa abajo
 4. **Heredar, no regenerar:** el contenido curado (condiciones de cobertura, textos institucionales) se cita textual; el LLM no lo reescribe.
 5. **Idempotencia en las fronteras:** dedupe por `wa_message_id`, auditoría en `labwin_writes`, `POST /Pacientes` tratado como no-idempotente (verificar antes de reintentar).
 6. **Multi-tenant en el modelo, mono-tenant en la operación.**
-7. **`DRY_RUN=true` por default** fuera de prod: escrituras externas se loguean, no se ejecutan.
+7. **Nunca se escribe en el sistema de un laboratorio real sin habilitarlo a propósito.** `DRY_RUN=true` es el default y lo que corre producción: las escrituras externas se loguean, no se ejecutan. **Staging corre `DRY_RUN=false` desde el 2026-08-22**, y no viola esto: escribe contra `mock_labwin`, no contra LabWin del laboratorio (ADR 0021). El flag mueve dos cosas juntas a propósito — habilita escrituras reales **y** hace que las compuertas bloqueen en vez de solo reportar (ADR 0018).
 
 ## Stack (decisiones cerradas)
 

@@ -341,7 +341,8 @@ both prompts carry the same rules so generated replies do not drift back.
 - that the api actually reaches `mock-labwin` over the private network — no
   endpoint triggers a LabWin read without a real conversation;
 - one order end to end with `orders.validated_data` **not empty** (F3.2 has
-  never produced output) and a real `labwin_numero`;
+  never produced output), a real `labwin_numero`, and a `labwin_writes` row
+  that is not a dry-run entry;
 - if it derives on coverage, the gate finding names the `labwin_code` the
   coverage sheet holds for BRISTOL, which is the number to add to the mock's
   `ObraSoc`.
