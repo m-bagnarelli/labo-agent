@@ -45,12 +45,18 @@ Layering rule: `domain` imports nothing from the app; `providers` talk to one ex
 
 ```
 INICIO → CONSULTA_GENERAL | ESPERANDO_ORDEN → EXTRAYENDO → VERIFICANDO_COBERTURA
-       → PIDIENDO_DATOS → CONFIRMACION_PACIENTE → CARGANDO_LABWIN → CONFIRMADA
+       → ELIGIENDO_SEDE → PIDIENDO_DATOS → CONFIRMANDO_ALTA → CARGANDO_LABWIN → CONFIRMADA
 ```
 
-That line is the happy path, not the whole graph. Two families of edge do not appear in it and are load-bearing: the extraction outcome can settle the coverage on its own and jump straight from `EXTRAYENDO` to `CONFIRMACION_PACIENTE` (ask sede) or `PIDIENDO_DATOS` (ask DNI), skipping `VERIFICANDO_COBERTURA`; and a new photo restarts extraction from **every** state that can still receive one, `CONFIRMADA` included — the returning patient sends a bare photo with no conversational turn in between.
+One state, one question (ADR 0019). Note the order: **sede is asked before the DNI**, so `ELIGIENDO_SEDE` precedes `PIDIENDO_DATOS` despite what the names suggest. That is the one thing about the flow you cannot read off the state names.
+
+That line is the happy path, not the whole graph. Three families of edge do not appear in it and are load-bearing: the extraction outcome can settle the coverage on its own and jump from `EXTRAYENDO` straight to `ELIGIENDO_SEDE`, `PIDIENDO_DATOS`, or even `CONFIRMANDO_ALTA` when a returning patient still has sede and DNI in context; a new photo restarts extraction from **every** state that can still receive one, `CONFIRMADA` included; and declining the confirmation goes to `CORRIGIENDO_DATOS` and back into the chain (ADR 0020).
 
 Cross-cutting states reachable from anywhere: `DERIVADO_HUMANO` (universal safety net), `CONTROLADO_POR_HUMANO` (operator took over; the LLM stays silent until control is returned). Reserved for F4: `ESPERANDO_PAGO`, `PAGO_CONFIRMADO`.
+
+**`DERIVADO_HUMANO` is a one-way door.** Everything the patient writes afterwards is `inbound.silenced`, which is correct while an operator is watching the panel and strands them when nobody is. Roadmap T6/D3 and T7 are the fixes.
+
+**The generated map of all of this** lives in `docs/flow/` — every state, every branch, every message, read out of the code. Regenerate with `python -m scripts.export_flow && python -m scripts.render_flow`; never edit `docs/flow/index.html` by hand.
 
 State lives in `conversations.state` and only there. Valid transitions are encoded in `app/domain/conversation.py`, and they are **authoritative**: a transition the table does not declare derives the conversation to a human rather than being skipped while the reply goes out anyway (ADR 0017 — the previous behaviour let the router and the table disagree silently for two phases). Because the table and the router are two artifacts that can drift, `ROUTER_ROUTES` in `app/services/inbound.py` declares every transition the router emits and `assert_router_edges_are_declared()` runs in `create_app`: **the app refuses to boot when they disagree.** Adding a `target_state` means declaring its route.
 
@@ -71,4 +77,6 @@ The knowledge provider queries the Sheets API directly with an in-memory TTL cac
 - **Slow effects are the exception** (`order_extract`, `labwin_create_order`): they are claimed in the transaction, which then commits, and the pipeline runs outside it — model latency must not hold a lock or a pooled connection (ADR 0005). Their outcome commits atomically in a later transaction that also marks the item done. Note the claim is not durable: the row stays `pending` while it is processed, so **ownership holds only because a single worker runs today**. Two replicas would each pick up the same item; a lease (`status="processing"` or a pushed `next_retry_at`) is a prerequisite for scaling out.
 - Every LabWin write audited in `labwin_writes`.
 - `POST /Pacientes` creates on the first attempt and only **verifies before creating on a retry** (ADR 0018) — the verification window matches any protocol the patient already has from the same day, which on a first attempt silently swallows the new order.
-- `DRY_RUN=true` (default outside prod): external writes (LabWin, later payments) are logged, not executed. It also puts the **pre-write gates in report-only mode** (ADR 0018): findings are still persisted to `orders.validated_data` but do not derive the conversation. The two are deliberately tied to one setting so gates block exactly when a real write can happen.
+- `DRY_RUN=true` (the default, and what production still runs): external writes (LabWin, later payments) are logged, not executed. It also puts the **pre-write gates in report-only mode** (ADR 0018): findings are still persisted to `orders.validated_data` but do not derive the conversation. The two are deliberately tied to one setting so gates block exactly when a real write can happen.
+
+  **Staging runs `DRY_RUN=false`** since 2026-08-22 (ADR 0021): it writes for real against `mock_labwin`, which returns a genuine protocol number, and the gates block. Flipping this flag on staging therefore changes two behaviours at once, on purpose.

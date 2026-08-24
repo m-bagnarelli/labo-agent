@@ -98,6 +98,38 @@ Both run with `DRY_RUN=true` until the manual switch in F3. That switch does two
 
 Secrets live in Railway variables, never in the repo. `.env` is gitignored; `.env.example` is the template. `DATABASE_URL` is a Railway *reference* variable (`${{Postgres-d8UD.DATABASE_URL}}`) rather than a copied connection string; `Settings` rewrites Railway's `postgresql://` onto the asyncpg driver.
 
+### Staging's LabWin is the mock
+
+Since 2026-08-22 staging does not talk to the laboratory's LabWin at all ([ADR 0021](docs/adr/0021-mock-labwin-as-staging-labwin.md)). A second Railway service, `mock-labwin`, runs `mock_labwin/` from this same repo with its own config file ([railway.mock.json](railway.mock.json)) — different start command, no Alembic pre-deploy, since it has no database.
+
+It is reachable **only on the private network**, at `mock-labwin.railway.internal:8080`. No public domain on purpose: the mock has no authentication, so a public URL would be an open write endpoint.
+
+Two variables on the `api` service wire it up:
+
+| variable | valor en staging | por qué |
+|---|---|---|
+| `TENANTS_CONFIG_PATH` | `tenants.staging.json` | mismo archivo que `tenants.json` con los mismos slugs de sede, pero `labwin_base_url` apuntando al mock. Los slugs **no** se cambian: `conversations.sede_id` y `labwin_writes.sede_id` ya los referencian. |
+| `DRY_RUN` | `false` | escribe de verdad contra el mock **y** hace que las compuertas bloqueen. Las dos cosas van juntas a propósito (ADR 0018). |
+
+To sync the database rows after editing the staging tenant file:
+
+```bash
+TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.seed_tenants
+```
+
+Production keeps `tenants.json` and `DRY_RUN=true`, and must not inherit `TENANTS_CONFIG_PATH`.
+
+### The agent's flow map
+
+`docs/flow/` holds a map of every decision the agent can make, **generated from the code** — states, branches, the exact message each one sends, and where it leaves the patient. Regenerate it after touching the flow:
+
+```bash
+python -m scripts.export_flow    # code → docs/flow/flow.json (aborts if the router and the FSM disagree)
+python -m scripts.render_flow    # flow.json → docs/flow/index.html
+```
+
+Never edit `index.html` by hand. Two things in `render_flow.py` are hand-written and both fail loudly: a decision function no step claims shows up in a "sin ubicar" block, and a branch whose guard changed shows a stale marker instead of a sentence that may no longer describe it.
+
 ### Deploying
 
 **Push to `main` and staging deploys itself** ([ADR 0015](docs/adr/0015-git-triggered-deploys.md)). Pushes that touch only documentation or tests are skipped by the watch patterns in `railway.json` (which also means an empty commit no longer triggers anything — use *Deploy latest commit* in the dashboard).

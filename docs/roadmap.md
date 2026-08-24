@@ -187,7 +187,7 @@ Full flow: extraction → **gates** (report-only `gates.py` against `Nomen`/`Obr
 Increments:
 1. ◐ Durable extraction pipeline (ADR 0011): `order_extract` outbox item enqueued atomically with the ack; the worker runs the pipeline outside the claim transaction and applies the outcome (order row + FSM + reply) atomically; `orders.wa_message_id` UNIQUE (create-or-reuse) makes retries idempotent. Closes the F2 ack-without-outcome gap. **Tests written but not run yet** (Mariano's rule) — `test_order_flow.py` rewritten around the durable outbox (`worker.run_once()` drains the outcome), `test_extraction_service.py` now DB-free phase-A unit tests, `test_repositories.py` gains `create_or_reuse` idempotency.
 2. ◐ Gates + validated_data (ADR 0012): `LabWinProvider.fetch_table` (path form); pure `services/gates.py` maps practices→`Nomen`, insurer→`ObraSoc` (via the sheet's `labwin_code`), doctor→`NumMedico`; critical findings (unknown practice, missing/unmapped `labwin_code`, photo orders not accepted) → `DERIVADO_HUMANO`; unavailable tables block — **and an empty table now counts as unavailable, not as "everything is invalid"** (ADR 0018). Where no write can happen (`DRY_RUN=true`) the gates are **report-only**: findings are persisted but do not derive, which is what the F2 carry-over asked for and what makes the flow runnable before LabWin is reachable. Output persisted in `orders.validated_data`. **Also fixes a latent F2 bug**: settlement facts (`order_coverage`, `order_document_number`) now persist to `conversations.context` across flow steps. **Tests written but not run yet** — `test_gates.py` (pure), flow gate tests with a fake reader.
-3. ◐ Durable order write (ADR 0013): minimal patient confirmation (`ORDER_CONFIRM_ASK`, state `CONFIRMACION_PACIENTE` with `pending_question="confirmar"`) → durable `labwin_create_order` outbox item → `services/intake.py` builds the `POST /Pacientes` payload → **create on the first attempt, verify-then-create only on a retry** (ADR 0018 corrects F3.3, which verified on every attempt and therefore reused any protocol the patient already had from that day instead of creating the new order) → outcome atomically audits `labwin_writes` + sets `orders.labwin_numero`/status → `CONFIRMADA` with protocol number. `DRY_RUN` logs the write and closes without claiming a registration. **Tests written but not run yet** — write flow tests (confirm/decline/unclear/failure/retryable-retry/dry-run), `test_intake.py` (pure), provider POST + verify tests, `get_sede` repository test.
+3. ◐ Durable order write (ADR 0013): minimal patient confirmation (`ORDER_CONFIRM_ASK`, state `CONFIRMANDO_ALTA` — `CONFIRMACION_PACIENTE` at the time, split by ADR 0019) → durable `labwin_create_order` outbox item → `services/intake.py` builds the `POST /Pacientes` payload → **create on the first attempt, verify-then-create only on a retry** (ADR 0018 corrects F3.3, which verified on every attempt and therefore reused any protocol the patient already had from that day instead of creating the new order) → outcome atomically audits `labwin_writes` + sets `orders.labwin_numero`/status → `CONFIRMADA` with protocol number. `DRY_RUN` logs the write and closes without claiming a registration. **Tests written but not run yet** — write flow tests (confirm/decline/unclear/failure/retryable-retry/dry-run), `test_intake.py` (pure), provider POST + verify tests, `get_sede` repository test.
 
 ## ◐ Audit of the deterministic tree (2026-08-12)
 
@@ -262,7 +262,7 @@ on 2026-08-12, from the simulated conversations:
   | T1 | LabWin patient read (`find_patient` → a row, `Fields`-projected) | D1 |
   | T2 | Identity gate: compare LabWin's `Nombre` with the order's; ask on mismatch | D2 |
   | T3 | Deviation classifier + re-ask without consuming an attempt | D4 |
-  | T4 | Wire `KnowledgeProvider.get_study` (preanalytic requirements) — **it is called from nowhere today**, so the sheet is parsed and cached for no one — against the order's practices | H7 |
+  | ~~T4~~ | ☑ **Done 2026-08-22** (ADR 0022): preparation is stated in the closing, all-or-nothing, fasting resolved as a number so the strictest study in the order wins. `data/studies_mock.csv` still needs a biochemist's sign-off | H7 |
   | T5 | Full dossier in the panel: gate findings, coverage, sede, and a **persisted** derivation reason (today `derive_to_human(reason=…)` only logs) | H5 |
   | T6 | "Finalise" action for the operator | D3 |
   | T7 | Watchdog over `state_changed_at` for conversations stranded in non-terminal states — nothing today notices a flow that quietly stopped | H1 |
@@ -296,6 +296,64 @@ from a hand-written router, which a graph cannot express. But the durability pri
 idempotency) are ours and correct; a checkpointer models one *execution*, not a message arriving
 days later; and it would want to own the state `/admin/*` and the Retool panel read. The boot
 gate buys the one property the framework offered. Reasoning in full in ADR 0017.
+
+## ◐ Flow map + flow corrections (2026-08-22/23)
+
+Started because Mariano had lost track of what the agent does. Building the map
+is what surfaced everything below — none of it came from reading the code with
+an intent to audit.
+
+☑ **The map** — `scripts/export_flow.py` reads `VALID_TRANSITIONS`,
+`ROUTER_ROUTES` and an AST pass over every `_Decision(...)` in `inbound.py`;
+`scripts/render_flow.py` renders `docs/flow/index.html`. Generated, never drawn:
+the project already paid for a hand-maintained table drifting from the router
+(ADR 0017). Published as an Artifact. Two hand-written pieces in the renderer
+fail loudly — an unclaimed decision function shows in a "sin ubicar" block, and
+a branch whose guard changed shows a stale marker.
+
+☑ **ADR 0019** — `CONFIRMACION_PACIENTE` split into `ELIGIENDO_SEDE` and
+`CONFIRMANDO_ALTA`. Pure refactor (47 leaves and 24 derivations before and
+after). Migration `9a1c4e77b820`. `pending_question` now has 17 writers and
+zero readers.
+
+☑ **ADR 0020** — the map showed 24 of 47 leaves deriving, about 14 of them the
+flow giving up on a reasonable patient. Per-step retry budgets, a matcher for
+the coverage shortlist, "no" leading to `CORRIGIENDO_DATOS`, a mid-step
+deviation classifier, and `fuera_de_alcance` as a distinct outcome in both the
+general chat and mid-flow.
+
+☑ **ADR 0021** — `mock_labwin` deployed as staging's LabWin over the private
+network; staging moved to `DRY_RUN=false`. Also fixed: **every LabWin read had
+never worked** (`client.get(json=...)` is a TypeError in httpx), and
+`_match_nomen` discarded exact matches that overlapped other rows.
+
+☑ **ADR 0022** — preparation in the closing; fasting as a number.
+
+☑ **The universal net had a hole.** `_decide`'s docstring promised it never
+raises; it did, and the exception escaped through the BackgroundTask so the
+patient got **silence** — the one outcome CLAUDE.md §3 rules out. `handle()`
+now catches anything from `_decide` and derives.
+
+☑ **Tone** — every patient-facing literal moved to a professional register, and
+both prompts carry the same rules so generated replies do not drift back.
+
+☐ **Not verified yet, and first thing next session:**
+- that the api actually reaches `mock-labwin` over the private network — no
+  endpoint triggers a LabWin read without a real conversation;
+- one order end to end with `orders.validated_data` **not empty** (F3.2 has
+  never produced output) and a real `labwin_numero`;
+- if it derives on coverage, the gate finding names the `labwin_code` the
+  coverage sheet holds for BRISTOL, which is the number to add to the mock's
+  `ObraSoc`.
+
+☐ **Raised in priority by this work:** T6/D3 and T7. `DERIVADO_HUMANO` is a
+one-way door — an off-topic question used to land a patient there and every
+later message was silenced. The routing is fixed; the door is not.
+
+☐ **Known and not addressed:** `Nomen` matching has no synonym layer (the mock
+was tuned to one real order to get past it); B12 still refuses injections ahead
+of state routing; a patient asking about fasting *after* the closing still gets
+deflected, since the requirements are not in the conversational prompt.
 
 ## ☐ F4 — Invoice & payment link (design only, implementation deferred)
 

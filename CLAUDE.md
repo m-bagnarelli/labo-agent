@@ -6,6 +6,14 @@ Este archivo es el índice operativo. El detalle vive en `docs/` (ver mapa abajo
 
 ## Estado actual
 
+- **Sesión del 2026-08-22/23: el árbol del agente, revisado y corregido.** Arrancó porque Mariano perdió el rastro del flujo. Se construyó un **mapa del árbol de decisiones generado desde el código** (`scripts/export_flow.py` + `scripts/render_flow.py` → `docs/flow/`, publicado como Artifact), y lo que mostró se fue arreglando:
+  - **ADR 0019** — `CONFIRMACION_PACIENTE` se partió en `ELIGIENDO_SEDE` + `CONFIRMANDO_ALTA` (respondía dos preguntas distintas, discriminadas solo por `pending_question`, que **quedó sin lectores**). Migración `9a1c4e77b820`.
+  - **ADR 0020** — el árbol derivaba en 24 de 47 salidas y ~14 eran el flujo rindiéndose: intentos por paso (3, foto 2), reintento + matcher propio en la desambiguación de cobertura, "no" lleva a `CORRIGIENDO_DATOS` en vez de a un humano, clasificador de desvíos (preguntar algo en el medio no gasta intento) e intent `fuera_de_alcance` en los dos caminos — preguntar por el clima ya no deriva.
+  - **ADR 0021** — `mock_labwin` es el LabWin de staging (servicio Railway propio, solo red privada) y **staging pasó a `DRY_RUN=false`**: escribe de verdad y las compuertas **bloquean**. Amenda la ADR 0018. De paso: **todas las lecturas a LabWin estaban rotas desde siempre** (`client.get(json=...)` es un TypeError en httpx), y `_match_nomen` perdía los matches exactos.
+  - **ADR 0022** — el agente dice cómo hay que venir (ayuno). El ayuno pasó a ser **numérico**: gana el más estricto de la orden, por código. Todo o nada. ⚠️ `data/studies_mock.csv` lo escribí yo y **necesita la firma del bioquímico** antes de producción (ver `data/README.md`).
+  - **La red universal tenía un agujero**: `_decide` prometía en su docstring no lanzar nunca, lanzó, y el paciente recibió **silencio** — lo único que el principio 3 prohíbe. `handle()` ahora atrapa cualquier excepción y deriva.
+  - **Tono**: todos los textos al paciente pasaron a registro profesional (se fueron "dale", "un toque", "se me complicó"), con las mismas reglas en los dos prompts para que lo generado no se desvíe.
+  - **Sin verificar todavía**: que la api alcance al mock por red privada, y una orden completa end to end con `validated_data` no vacío y `labwin_numero` real. Es lo primero de la próxima sesión.
 - **Tests borrados (2026-08-22, decisión de Mariano).** El directorio `tests/` completo se eliminó; los tests se dejan para el final del proyecto. Los bullets de abajo que dicen *"sin tests corridos"* siguen siendo ciertos y quedan como registro: lo que cambió es que ahora **tampoco hay suite que correr**. Sin verificación automática: F3.1–F3.3, ADR 0017 y ADR 0018. El único guard en runtime que sobrevive es el gate de arranque de la ADR 0017, y solo cubre la divergencia router↔FSM. Para restaurar: `git checkout 67a454e -- tests/` (detalle y advertencias en `README.md`).
 - **Fase: F0 cerrada (2026-08-08).** Resumen completo en `docs/phases/F0.md`. Criterio de salida verificado con tráfico real de Meta: mensaje de WhatsApp → respuesta automática en el mismo segundo, end to end contra staging.
 - **Infra:** Railway aprovisionado (proyecto `labo-agent`, environments `staging` y `production`, Postgres + app por environment, migraciones como pre-deploy). **Sin base de datos local**: dev y tests usan el Postgres de staging (ADR 0002). URLs y setup de Meta en `README.md`.
@@ -64,5 +72,7 @@ No introduzcas dependencias nuevas sin justificarlas antes.
 | `docs/assumptions.md` | Supuestos abiertos, qué bloquea cada uno y su estado |
 | `docs/LabWin__WebService.pdf` | PDF original de Biodata (fuente autoritativa del contrato) |
 | `docs/adr/` | Decisiones de diseño no triviales (una por archivo) |
+| `docs/flow/` | Mapa del árbol de decisiones del agente, **generado** — no se edita a mano |
+| `data/README.md` | Planilla local de estudios y su advertencia de validación clínica |
 | `docs/phases/` | Resumen de cierre de cada fase |
 | `README.md` | Setup local y de environments |
