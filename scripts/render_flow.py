@@ -278,6 +278,11 @@ def _branch(leaf: dict, key: tuple[str, int]) -> str:
         if guard_then != guard_now:
             stale = f'<span class="flag">la condición cambió: <code>{e(guard_now)}</code></span>'
 
+    if leaf["reply_kind"] == "unknown":
+        # A gap in the exporter has to look like a gap on the page, the same way
+        # an unglossed branch does. It used to pass as a branch with no message.
+        stale += '<span class="flag">el exportador no reconoció esta respuesta</span>'
+
     css, out_label, tip = _outcome(leaf)
     say = ""
     if leaf["reply"]:
@@ -285,6 +290,8 @@ def _branch(leaf: dict, key: tuple[str, int]) -> str:
         if len(text) > 190:
             text = text[:190].rstrip() + "…"
         say = f'<p class="say">{e(text)}</p>'
+        if leaf["reply_kind"] == "llm_or_fixed":
+            say += '<p class="say say-llm">Ese texto sale solo si el modelo no escribe nada.</p>'
     elif leaf["reply_kind"] == "runtime":
         say = '<p class="say say-llm">Lo que escriba el modelo.</p>'
     elif leaf["reply_kind"] == "composed":

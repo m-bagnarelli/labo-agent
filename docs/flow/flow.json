@@ -1,6 +1,6 @@
 {
   "generated_from": {
-    "sha": "e29b498"
+    "sha": "04cfe6f"
   },
   "states": [
     {
@@ -1226,10 +1226,10 @@
       "guards": [
         "proposal.intent == 'fuera_de_alcance'"
       ],
-      "reply": null,
+      "reply": "Con eso no te puedo ayudar. Sí puedo responderte sobre horarios, sedes, obras sociales y órdenes de análisis. ¿Te sirve algo de eso?",
       "reply_source": "proposal.reply_text or OUT_OF_SCOPE_REPLY",
       "reply_parts": [],
-      "reply_kind": "unknown",
+      "reply_kind": "llm_or_fixed",
       "target_state": "CONSULTA_GENERAL",
       "derive": false,
       "reason": null,
@@ -1816,6 +1816,6 @@
     "leaves": 53,
     "derivations": 25,
     "with_target_state": 22,
-    "unknown_replies": 1
+    "unknown_replies": 0
   }
 }

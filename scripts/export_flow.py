@@ -233,6 +233,15 @@ def _resolve_reply(node: ast.AST | None) -> dict[str, Any]:
         return {**base, "reply_kind": "passthrough"}
     if isinstance(node, ast.JoinedStr):
         return {**base, "reply_kind": "inline"}
+    # `proposal.reply_text or OUT_OF_SCOPE_REPLY`: the model writes it, and a
+    # module constant is what the patient reads if the model writes nothing.
+    # The fallback is the interesting half — it is the guaranteed text.
+    if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or) and node.values:
+        last = node.values[-1]
+        if isinstance(last, ast.Name):
+            value = getattr(inbound_mod, last.id, None)
+            if isinstance(value, str):
+                return {**base, "reply": value, "reply_kind": "llm_or_fixed"}
     if isinstance(node, ast.Call):
         function = node.func
         # ORDER_ASK_SEDE.format(...): the template is the message.
