@@ -1,5 +1,9 @@
-"""Generate tests/fixtures/sample_order.png: a synthetic, fully fictional
-medical order used by the live vision test (tests/test_vision_live.py).
+"""Generate a synthetic, fully fictional medical order photo.
+
+It was written for the live vision test; that suite was deleted on 2026-08-22
+(tests are deferred to the end of the project), so today its use is manual —
+generate an order and send it to staging over WhatsApp to exercise the flow
+without photographing a real patient's paperwork.
 
 Printed-style layout on purpose — handwritten samples come from the lab's
 real orders (calibration set), never committed to the repo.
@@ -7,11 +11,14 @@ real orders (calibration set), never committed to the repo.
 Run: .venv/bin/python scripts/generate_sample_order.py
 """
 
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-OUTPUT = Path(__file__).parent.parent / "tests" / "fixtures" / "sample_order.png"
+# Not under tests/: that directory is gone, and recreating it would make the
+# suite look like it is back. Pass a path to put it elsewhere.
+OUTPUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("sample_order.png")
 
 # Pillow's bundled default font has no accented glyphs; use a system TTF so
 # the fixture looks like a real (accented) Argentine order.

@@ -43,7 +43,7 @@ Este archivo es el índice operativo. El detalle vive en `docs/` (ver mapa abajo
 
 ## Stack (decisiones cerradas)
 
-Python 3.12+ / FastAPI / POO · SDK de Anthropic directo (Haiku conversación, Sonnet visión; **sin LangChain/LangGraph**) · FSM propia persistida en Postgres · Meta WhatsApp Cloud API directo (sin BSP) · Postgres en Railway · SQLAlchemy 2.0 + Alembic + asyncpg (lazy loading prohibido, `selectinload` explícito) · cola = tabla `outbox` con `FOR UPDATE SKIP LOCKED` (sin Redis) · media en object storage S3-compatible (bucket de Railway; migrable a Cloudflare R2 con solo cambiar endpoint/credenciales — ADR 0009) · panel Retool contra `/admin/*` · Langfuse (masking) + Sentry + structlog JSON · pagos Mercado Pago solo diseñado (F4) · tests pytest con mock de LabWin como server FastAPI aparte.
+Python 3.12+ / FastAPI / POO · SDK de Anthropic directo (Haiku conversación, Sonnet visión; **sin LangChain/LangGraph**) · FSM propia persistida en Postgres · Meta WhatsApp Cloud API directo (sin BSP) · Postgres en Railway · SQLAlchemy 2.0 + Alembic + asyncpg (lazy loading prohibido, `selectinload` explícito) · cola = tabla `outbox` con `FOR UPDATE SKIP LOCKED` (sin Redis) · media en object storage S3-compatible (bucket de Railway; migrable a Cloudflare R2 con solo cambiar endpoint/credenciales — ADR 0009) · panel Retool contra `/admin/*` · Langfuse (masking) + Sentry + structlog JSON · pagos Mercado Pago solo diseñado (F4) · `mock_labwin` como server FastAPI aparte, desplegado como el LabWin de staging (ADR 0021) · **sin suite de tests** (borrada el 2026-08-22, se retoma al final del proyecto).
 
 No introduzcas dependencias nuevas sin justificarlas antes.
 

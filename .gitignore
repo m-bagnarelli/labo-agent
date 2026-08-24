@@ -26,3 +26,4 @@ htmlcov/
 .idea/
 .vscode/
 .DS_Store
+sample_order*.png
