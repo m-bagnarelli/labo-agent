@@ -264,9 +264,10 @@ def _resolve_reply(node: ast.AST | None) -> dict[str, Any]:
 def _helper_fragments(name: str) -> list[str]:
     """The literal pieces a reply-building helper stitches together.
 
-    `_closing_text` and `_candidate_question` never exist as one string, so
-    without this the two messages that matter most — the closing and the
-    coverage disambiguation — would be blanks on the page.
+    `_closing_text`, `_candidate_question` and `_confirmation_copy` never
+    exist as one string, so without this the messages that matter most —
+    the closing, the coverage disambiguation and the practice list — would
+    be blanks on the page.
 
     Two kinds of string in these functions are *not* the message and are
     excluded: the docstring, and the dictionary keys they read the context

@@ -44,7 +44,9 @@ STEPS: tuple[dict[str, Any], ...] = (
     },
     {
         "title": "Se lee la foto",
-        "lead": "Corre en el worker, segundos después del acuse. Sonnet interpreta la orden.",
+        "lead": "Corre en el worker, segundos después del acuse. Sonnet interpreta la orden. "
+        "Una lectura sirve si hay al menos una práctica; DNI u obra social ilegibles no "
+        "piden otra foto (ADR 0024).",
         "functions": ("process_order_extraction", "_route_extraction"),
     },
     {
@@ -75,7 +77,9 @@ STEPS: tuple[dict[str, Any], ...] = (
     },
     {
         "title": "Se confirma el alta",
-        "lead": "Estado CONFIRMANDO_ALTA. Es la última compuerta antes de escribir.",
+        "lead": "Estado CONFIRMANDO_ALTA. Es la última compuerta antes de escribir. "
+        "El paciente ve la lista de prácticas leídas; nombre, sello y diagnóstico "
+        "no se recitan. Un renglón no leído se confirma en el mostrador (ADR 0025).",
         "functions": ("_decide_confirmation_text",),
     },
     {
@@ -151,9 +155,12 @@ LABELS: dict[tuple[str, int], tuple[str, str]] = {
     ("process_order_extraction", 0): ("except Exception", "falló el pipeline de lectura"),
     ("_route_extraction", 0): (
         "unreadable && attempts < MAX_ATTEMPTS['foto']",
-        "no se llega a leer: pide otra foto",
+        "no es una orden o no hay prácticas: pide otra foto",
     ),
-    ("_route_extraction", 1): ("unreadable", "sigue sin leerse, segundo intento"),
+    ("_route_extraction", 1): (
+        "unreadable",
+        "sigue sin prácticas o no es una orden, segundo intento",
+    ),
     ("_route_extraction", 2): ("not insurer", "la orden no menciona obra social: la pregunta"),
     ("_route_extraction", 3): (
         "match is not None and match.candidates",
@@ -194,7 +201,10 @@ LABELS: dict[tuple[str, int], tuple[str, str]] = {
     ("_settle_coverage", 2): ("", "valida todo: sigue la cadena"),
     ("_advance_flow", 0): ("sede_id is None", "falta la sede: la pregunta"),
     ("_advance_flow", 1): ("dni is None", "falta el DNI: lo pide"),
-    ("_after_dni", 0): ("self._write_order is not None", "está todo: pide la confirmación"),
+    ("_after_dni", 0): (
+        "self._write_order is not None",
+        "está todo: muestra las prácticas y pide la confirmación",
+    ),
     ("_after_dni", 1): ("", "está todo pero la escritura no está cableada: cierra sin escribir"),
     ("_decide_sede_text", 0): (
         "sede is None && attempts < MAX_ATTEMPTS['sede']",

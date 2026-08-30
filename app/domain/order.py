@@ -63,10 +63,20 @@ class OrderExtraction(BaseModel):
     doctor_name: str | None = Field(default=None, description="Médico solicitante tal como figura.")
     order_date: str | None = Field(default=None, description="Fecha de la orden tal como figura.")
     practices: list[ExtractedPractice] = Field(
-        default_factory=list, description="Prácticas solicitadas, una por renglón de la orden."
+        default_factory=list,
+        description="Prácticas leídas con certeza, una por renglón. "
+        "No incluir un renglón dudoso: va en unread_practice_count.",
+    )
+    unread_practice_count: int = Field(
+        default=0,
+        ge=0,
+        description="Renglones de práctica que se ven en la orden pero no se "
+        "leen con certeza (viñeta sin texto, tachadura, TSH vs T3). No adivinar. "
+        "Cero si todos los renglones se leyeron o no hay renglones.",
     )
     illegible_fields: list[str] = Field(
         default_factory=list,
         description="Campos presentes pero ilegibles (ej. 'credential_number'). "
-        "No incluir campos ausentes.",
+        "No incluir campos ausentes. Los renglones de práctica no leídos van "
+        "en unread_practice_count, no acá.",
     )

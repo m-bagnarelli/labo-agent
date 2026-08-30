@@ -120,7 +120,7 @@ footer p{max-width:70ch}
     <h1>Árbol de decisiones del agente</h1>
     <p class="sub">Todo lo que el agente puede decidir con un paciente, paso por paso.
     Generado desde el código, no dibujado a mano.</p>
-    <p class="stamp">Commit <code>2b71311</code> · se regenera con
+    <p class="stamp">Commit <code>dc19065</code> · se regenera con
     <code>export_flow</code> + <code>render_flow</code>.</p>
     <div class="headline">
       <p class="big">25 de 53</p>
@@ -258,7 +258,7 @@ abajo.</figcaption>
   <div class="step-mark" aria-hidden="true">3</div>
   <div class="step-body">
     <h2>Se lee la foto</h2>
-    <p class="lead">Corre en el worker, segundos después del acuse. Sonnet interpreta la orden.</p>
+    <p class="lead">Corre en el worker, segundos después del acuse. Sonnet interpreta la orden. Una lectura sirve si hay al menos una práctica; DNI u obra social ilegibles no piden otra foto (ADR 0024).</p>
     <p class="tally">6 salidas · <strong>3 derivan</strong></p>
     <ul class="branches"><li class="branch">
   <div class="branch-head">
@@ -268,13 +268,13 @@ abajo.</figcaption>
   <p class="say">No pude procesar la foto. Te derivo con una persona del laboratorio para que te ayude.</p>
 </li><li class="branch">
   <div class="branch-head">
-    <span class="cond">no se llega a leer: pide otra foto</span>
+    <span class="cond">no es una orden o no hay prácticas: pide otra foto</span>
     <span class="out out-back" title="vuelve a la charla general">CONSULTA_GENERAL</span>
   </div>
   <p class="say">No llegué a leer bien la orden. ¿Podés mandarla de nuevo, de frente y con buena luz?</p>
 </li><li class="branch">
   <div class="branch-head">
-    <span class="cond">sigue sin leerse, segundo intento</span>
+    <span class="cond">sigue sin prácticas o no es una orden, segundo intento</span>
     <span class="out out-derive" title="order photo unreadable after 2 attempts">deriva a una persona</span>
   </div>
   <p class="say">Sigo sin poder leer la orden. Te derivo con una persona del laboratorio para que te ayude con el alta.</p>
@@ -400,10 +400,10 @@ abajo.</figcaption>
   <p class="say">¿Me pasás tu DNI para verificar tus datos?</p>
 </li><li class="branch">
   <div class="branch-head">
-    <span class="cond">está todo: pide la confirmación</span>
+    <span class="cond">está todo: muestra las prácticas y pide la confirmación</span>
     <span class="out out-go" title="avanza el flujo">CONFIRMANDO_ALTA</span>
   </div>
-  <p class="say">Ya tengo todos los datos. ¿Confirmás que registre la orden?</p>
+  <p class="say say-llm">El cierre, armado con la cobertura y la sede.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">está todo pero la escritura no está cableada: cierra sin escribir</span>
@@ -456,7 +456,7 @@ abajo.</figcaption>
   <div class="step-mark" aria-hidden="true">9</div>
   <div class="step-body">
     <h2>Se confirma el alta</h2>
-    <p class="lead">Estado CONFIRMANDO_ALTA. Es la última compuerta antes de escribir.</p>
+    <p class="lead">Estado CONFIRMANDO_ALTA. Es la última compuerta antes de escribir. El paciente ve la lista de prácticas leídas; nombre, sello y diagnóstico no se recitan. Un renglón no leído se confirma en el mostrador (ADR 0025).</p>
     <p class="tally">5 salidas · <strong>2 derivan</strong></p>
     <ul class="branches"><li class="branch">
   <div class="branch-head">
@@ -481,7 +481,7 @@ abajo.</figcaption>
     <span class="cond">no se entiende si es sí o no: repregunta</span>
     <span class="out out-go" title="avanza el flujo">CONFIRMANDO_ALTA</span>
   </div>
-  <p class="say">Necesito que me confirmes con un sí o un no: ¿registro la orden?</p>
+  <p class="say say-llm">El cierre, armado con la cobertura y la sede.</p>
 </li><li class="branch">
   <div class="branch-head">
     <span class="cond">sigue sin entenderse, tercer intento</span>
@@ -557,7 +557,7 @@ abajo.</figcaption>
 </li></ol>
   
   <footer>
-    <p>Esta página es un espejo del código en <code>2b71311</code>. Si algo acá no coincide
+    <p>Esta página es un espejo del código en <code>dc19065</code>. Si algo acá no coincide
     con lo que hace el agente, el bug está en el exportador y se arregla ahí. El detalle
     completo de cada salida —guarda en Python, línea, efectos sobre el contexto— vive en
     <code>docs/flow/flow.json</code>.</p>
