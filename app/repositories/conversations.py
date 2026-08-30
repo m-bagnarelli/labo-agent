@@ -31,6 +31,12 @@ class Dossier(NamedTuple):
     sede_name: str | None
     order: Order | None
     labwin_error: str | None
+    # Last LabWin write for this order, when one exists. The panel uses
+    # `status` to tell a real mock write (`success`) from a dry-run log
+    # (`dry_run`) and a failure; `labwin_base_url` is how it knows the
+    # write hit mock_labwin rather than the laboratory (ADR 0023).
+    labwin_write_status: str | None
+    labwin_base_url: str | None
 
 
 def _write_error(write: LabwinWrite) -> str:
@@ -158,23 +164,32 @@ class ConversationRepository:
         ).scalar_one_or_none()
 
         labwin_error = None
+        labwin_write_status = None
+        labwin_base_url = None
         if order is not None:
             last_write = (
                 await self._session.execute(
-                    select(LabwinWrite)
+                    select(LabwinWrite, Sede.labwin_base_url)
+                    .outerjoin(Sede, Sede.id == LabwinWrite.sede_id)
                     .where(LabwinWrite.order_id == order.id)
                     .order_by(LabwinWrite.created_at.desc())
                     .limit(1)
                 )
-            ).scalar_one_or_none()
-            if last_write is not None and last_write.status == "failed":
-                labwin_error = _write_error(last_write)
+            ).first()
+            if last_write is not None:
+                write, write_url = last_write
+                labwin_write_status = write.status
+                labwin_base_url = write_url
+                if write.status == "failed":
+                    labwin_error = _write_error(write)
 
         return Dossier(
             conversation=conversation,
             sede_name=sede_name,
             order=order,
             labwin_error=labwin_error,
+            labwin_write_status=labwin_write_status,
+            labwin_base_url=labwin_base_url,
         )
 
     async def set_state(self, conversation: Conversation, state: str) -> None:

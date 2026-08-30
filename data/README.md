@@ -23,7 +23,8 @@ Columnas, en el mismo orden que la planilla real:
 
 | columna | qué es |
 |---|---|
-| `labwin_abbreviation` | abreviatura de LabWin (`Nomen.Abrev`) |
+| `labwin_abbreviation` | abreviatura de LabWin (`Nomen.Abrev`); alineada al nomenclador del mock (`HEM`, `TRI`, `ORI`, `UROC`). No inventar preparación clínica para "arreglar" un código |
 | `alternative_names` | cómo puede aparecer escrito en una orden, separado por comas |
+| `fasting_hours` | número; gana el más estricto de la orden (ADR 0022). **Sin firma del bioquímico** |
 | `preanalytic_requirements` | **lo que lee el paciente**, textual |
 | `required_data` | dato que hay que pedirle al paciente (peso, medicación) |

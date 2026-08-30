@@ -5,8 +5,11 @@ It was written for the live vision test; that suite was deleted on 2026-08-22
 generate an order and send it to staging over WhatsApp to exercise the flow
 without photographing a real patient's paperwork.
 
-Printed-style layout on purpose — handwritten samples come from the lab's
-real orders (calibration set), never committed to the repo.
+The layout matches the known demo order (Bristol Medicine): the seven
+practices the mock's Nomen was tuned to (ADR 0021 / ADR 0022). Names and
+numbers are invented. Printed-style layout on purpose — handwritten samples
+come from the lab's real orders (calibration set), never committed to the
+repo.
 
 Run: .venv/bin/python scripts/generate_sample_order.py
 """
@@ -20,9 +23,11 @@ from PIL import Image, ImageDraw, ImageFont
 # suite look like it is back. Pass a path to put it elsewhere.
 OUTPUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("sample_order.png")
 
-# Pillow's bundled default font has no accented glyphs; use a system TTF so
-# the fixture looks like a real (accented) Argentine order.
+# Pillow's bundled default font has no accented glyphs; prefer a system TTF
+# so the fixture looks like a real (accented) Argentine order.
 FONT_CANDIDATES = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
     "/System/Library/Fonts/Helvetica.ttc",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
     "/Library/Fonts/Arial.ttf",
@@ -35,13 +40,16 @@ LINES = [
     (14, ""),
     (18, "Paciente: PÉREZ, JUAN CARLOS"),
     (18, "DNI: 30.123.456    Fecha de nacimiento: 15/03/1975"),
-    (18, "Obra social: OSDE Plan 210    Credencial: 12345678/01"),
+    (18, "Obra social: BRISTOL MEDICINE    Credencial: 12345678/01"),
     (14, ""),
     (18, "Solicita:"),
-    (18, "  - Glucemia (GLU)"),
-    (18, "  - Hemograma completo (HEMO)"),
-    (18, "  - Colesterol total (COL)"),
-    (18, "  - Vitamina D 25-OH"),
+    (18, "  - Hepatograma"),
+    (18, "  - Ionograma"),
+    (18, "  - Urea y creatinina"),
+    (18, "  - Colesterol total / LDL / HDL / Triglicéridos"),
+    (18, "  - Ácido úrico"),
+    (18, "  - Hemograma completo"),
+    (18, "  - Glucemia"),
     (14, ""),
     (16, "Diagnóstico: Control de rutina"),
 ]

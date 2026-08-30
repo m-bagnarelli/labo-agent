@@ -1,5 +1,5 @@
 {
-  "_comment": "Invented data imitating a LabWin (Biodata) instance. Field lists follow docs/labwin-api.md. Every value is a string, as the real server returns.",
+  "_comment": "Invented data imitating a LabWin (Biodata) instance. Field lists follow docs/labwin-api.md. Every value is a string, as the real server returns. ObraSoc.Numero 69 is the coverage sheet's Código Mutual for OSDE (Código LabWin is empty on every row). BRISTOL is Numero 77 — a mock placeholder: the sheet holds no Código Mutual and no Código LabWin for that insurer, so the F3.2 gate will name the empty cells until the sheet is filled. New POST /Pacientes protocols are numbered from 990001 so an operator can tell a mock write from the seed 74350+ rows and from a laboratory LabWin.",
   "Medicos": {
     "fields": [
       {
@@ -231,6 +231,16 @@
         "CUIT": "30-54666777-1"
       },
       {
+        "Numero": "69",
+        "Nombre": "OSDE",
+        "Sigla": "OSDE",
+        "Direccion": "Corrientes 1050",
+        "Localidad": "Rosario",
+        "Telefono": "341-4444000",
+        "CUIT": "30-54666777-1",
+        "_note": "Coverage sheet Código Mutual for OSDE; Código LabWin is empty."
+      },
+      {
         "Numero": "134",
         "Nombre": "PROGRAMA DE ATENCION MEDICA INTEGRAL",
         "Sigla": "PAMI",
@@ -273,7 +283,8 @@
         "Direccion": "Av. Mitre 750",
         "Localidad": "Avellaneda",
         "Telefono": "11-4201-5500",
-        "CUIT": "30-66666777-0"
+        "CUIT": "30-66666777-0",
+        "_note": "Mock placeholder. The coverage sheet row BRISTOL MEDICINE (Ex-FEMEBA AVELLANEDA) has empty Código Mutual and empty Código LabWin — there is no number to look up until the sheet is filled. Putting any Numero here does not unblock the gate."
       }
     ]
   },
