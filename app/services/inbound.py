@@ -402,7 +402,7 @@ _DIGIT_RUN_RE = re.compile(r"\d+(?:[. ]\d{3})+|\d+")
 def _extraction_needs_retake(extraction: OrderExtraction) -> bool:
     """Whether a successful vision call still failed the photo-read criterion.
 
-    What matters on the order is the practices (ADR 0023). A usable read is a
+    What matters on the order is the practices (ADR 0024). A usable read is a
     medical order with at least one extracted practice. `is_medical_order=false`
     and an empty practice list share the photo-retake budget (`MAX_ATTEMPTS
     ["foto"]`, then human). Missing or illegible identity is not a retake:
@@ -1170,7 +1170,7 @@ class InboundService:
 
         A photo is a read when it is a medical order with at least one
         practice. Identity missing or listed in `illegible_fields` is asked
-        later by the staged flow, not by a reshoot (ADR 0023).
+        later by the staged flow, not by a reshoot (ADR 0024).
         """
         unreadable = _extraction_needs_retake(extraction)
         if unreadable:

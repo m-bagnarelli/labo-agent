@@ -329,7 +329,7 @@ never worked** (`client.get(json=...)` is a TypeError in httpx), and
 
 ☑ **ADR 0022** — preparation in the closing; fasting as a number.
 
-☑ **ADR 0023** — a photo is a read when it has practices. Identity missing
+☑ **ADR 0024** — a photo is a read when it has practices. Identity missing
 or illegible is asked later, not by a reshoot. Zero practices or
 `is_medical_order=false` still spend the two-photo budget, then human.
 Pipeline exceptions still derive immediately.

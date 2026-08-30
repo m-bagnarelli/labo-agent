@@ -46,7 +46,7 @@ STEPS: tuple[dict[str, Any], ...] = (
         "title": "Se lee la foto",
         "lead": "Corre en el worker, segundos después del acuse. Sonnet interpreta la orden. "
         "Una lectura sirve si hay al menos una práctica; DNI u obra social ilegibles no "
-        "piden otra foto (ADR 0023).",
+        "piden otra foto (ADR 0024).",
         "functions": ("process_order_extraction", "_route_extraction"),
     },
     {

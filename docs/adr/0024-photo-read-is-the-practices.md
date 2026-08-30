@@ -1,4 +1,4 @@
-# ADR 0023 — A photo is a read when it has practices
+# ADR 0024 — A photo is a read when it has practices
 
 **Date:** 2026-08-30 · **Status:** accepted
 
