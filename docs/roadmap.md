@@ -76,9 +76,10 @@ Increments:
    `backend/conversations/config.ts`) ☑. Steps remaining: layout shell + design tokens,
    queue grouping/sort, thread + composer, dossier.
 
-**Deliberately not built:** validation gates, structured coverage and patient history are in
-the mock but have no data source (nothing writes `orders.validated_data`; coverage is computed
-transiently; there is no patient table). They are omitted, not stubbed — see ADR 0014.
+**Deliberately not built (amended ADR 0023):** patient history still has no
+table. Gate findings now persist to `orders.validated_data` and the dossier
+returns them, plus `labwin_backend` / `labwin_write_status`. The Retool UI
+does not paint them yet — see ADR 0014.
 
 ## ◐ Deploy pipeline (cross-cutting, started 2026-08-12 — ADR 0015)
 
@@ -337,15 +338,39 @@ now catches anything from `_decide` and derives.
 ☑ **Tone** — every patient-facing literal moved to a professional register, and
 both prompts carry the same rules so generated replies do not drift back.
 
-☐ **Not verified yet, and first thing next session:**
-- that the api actually reaches `mock-labwin` over the private network — no
-  endpoint triggers a LabWin read without a real conversation;
-- one order end to end with `orders.validated_data` **not empty** (F3.2 has
-  never produced output), a real `labwin_numero`, and a `labwin_writes` row
-  that is not a dry-run entry;
-- if it derives on coverage, the gate finding names the `labwin_code` the
-  coverage sheet holds for BRISTOL, which is the number to add to the mock's
-  `ObraSoc`.
+☑ **Etapa 1 (2026-08-30, ADR 0023) — happy path structurally completable
+against `mock_labwin`.** Code and mock data only; this environment cannot
+reach Meta or Railway's private network.
+
+What was actually wrong, verified from the live coverage sheet and the
+code (the "F3.2 never produced `validated_data`" and "mock missing
+BRISTOL's code" hypotheses, checked):
+
+- `Código LabWin` is **empty on every row** of the coverage sheet,
+  including BRISTOL and OSDE. The filled column is `Código Mutual` (OSDE
+  = 69; BRISTOL = empty). The provider only read `Código LabWin`, so
+  every insurer arrived at the gate with `labwin_code=""` — on staging
+  that is a critical finding and the conversation derives. Fallback:
+  prefer `Código LabWin`, else `Código Mutual` (ADR 0023).
+- BRISTOL has **neither** code. The mock's `ObraSoc` 77 is a placeholder;
+  the gate looks up the sheet's code, not the name, so 77 cannot unblock
+  it. The finding now says both cells are empty. The leftover is filling
+  the sheet, then setting that number on the mock.
+- OSDE can complete today: sheet 69 is now an `ObraSoc` row. New mock
+  protocols are numbered from 990001. The dossier exposes
+  `labwin_backend=mock`, `labwin_write_status` and `validated_data`.
+  Patient-facing copy does not mention the mock.
+
+☐ **Leftover — live on staging only (cannot be done from this VM):**
+- api → `mock-labwin.railway.internal` health 200 (`"service":
+  "mock-labwin"`). No public URL, by ADR 0021. No endpoint triggers a
+  LabWin read without a conversation, so the first real order is still
+  the reachability proof.
+- One WhatsApp photo through the full flow: nonempty
+  `orders.validated_data`, `labwin_numero` in 990001+,
+  `labwin_writes.status=success` (not `dry_run`), dossier
+  `labwin_backend=mock`. An OSDE photo can close this; a Bristol photo
+  will derive on coverage until the sheet cell is filled.
 
 ☐ **Raised in priority by this work:** T6/D3 and T7. `DERIVADO_HUMANO` is a
 one-way door — an off-topic question used to land a patient there and every

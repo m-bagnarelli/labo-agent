@@ -119,6 +119,14 @@ TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.seed_tenants
 
 Production keeps `tenants.json` and `DRY_RUN=true`, and must not inherit `TENANTS_CONFIG_PATH`.
 
+The happy-path mapping (sheet `Código Mutual` → mock `ObraSoc`, dossier
+`labwin_backend=mock`, protocols from 990001) is in [ADR 0023](docs/adr/0023-demo-happy-path-against-mock.md).
+**Still unverified live:** that the api reaches `mock-labwin` over the private
+network, and one WhatsApp photo that leaves `orders.validated_data` nonempty,
+a `labwin_numero` in 990001+, and `labwin_writes.status=success`. BRISTOL
+has no sheet code and will derive until that cell is filled; OSDE (69) can
+complete. Do not flip production `DRY_RUN`.
+
 ### The agent's flow map
 
 `docs/flow/` holds a map of every decision the agent can make, **generated from the code** — states, branches, the exact message each one sends, and where it leaves the patient. Regenerate it after touching the flow:

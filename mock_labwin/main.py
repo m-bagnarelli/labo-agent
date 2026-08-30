@@ -54,7 +54,10 @@ class MockLabWin:
 
     def __init__(self, data: dict[str, Any] | None = None):
         self.data = data if data is not None else load_data()
-        self._next_numero = 90000
+        # Distinct from the seed protocols (74350+) and from any real LabWin
+        # sequence the laboratory would issue. Operators see 990001+ in the
+        # dossier and know the write hit this mock, not the lab.
+        self._next_numero = 990000
 
     def resolve_table(self, name: str) -> str | None:
         """Table names are matched case-insensitively (the API accepts both
@@ -273,7 +276,7 @@ def create_app(store: MockLabWin | None = None) -> FastAPI:
 
     @app.get("/health")
     async def health() -> dict[str, str]:
-        return {"status": "ok", "service": "mock-labwin"}
+        return {"status": "ok", "service": "mock-labwin", "backend": "mock"}
 
     @app.get("/")
     async def read_root(request: Request):

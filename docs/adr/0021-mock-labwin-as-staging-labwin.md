@@ -71,3 +71,5 @@ TRIGLICERIDOS" matched its own row plus two others and resolved to nothing.
 - Unverified at the time of writing: that the api actually reaches the mock over
   the private network. No endpoint triggers a LabWin read without a real
   conversation, so the proof is the first order sent through staging.
+  **Still unverified 2026-08-30** (ADR 0023): the mapping/data side is fixed
+  in-repo; reachability and a live WhatsApp photo remain a staging-only check.

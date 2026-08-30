@@ -185,7 +185,10 @@ def run_gates(
             {
                 "item": "insurer",
                 "level": "critical",
-                "detail": f"{coverage_entry.name} has no labwin_code",
+                "detail": (
+                    f"{coverage_entry.name} has no labwin_code "
+                    "(sheet Código LabWin and Código Mutual are empty)"
+                ),
             }
         )
     elif insurer_status == "not_found":

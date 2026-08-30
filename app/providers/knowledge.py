@@ -57,6 +57,10 @@ COVERAGE_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     # Already maintained in the client's sheet; F2's coverage ↔ ObraSoc
     # cross-reference builds on it (assumption #4).
     "labwin_code": ("codigo labwin",),
+    # The sheet fills this column and leaves `Código LabWin` blank. Used as
+    # the labwin_code fallback in `_parse_coverage` (ADR 0023) — not an
+    # alias of `labwin_code`, or the empty LabWin column would win.
+    "mutual_code": ("codigo mutual",),
 }
 
 STUDIES_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
@@ -315,6 +319,11 @@ class KnowledgeProvider:
             if not name:
                 continue
             validity_raw = _cell(row, columns.get("order_validity_days"))
+            # Prefer the column named for LabWin; fall back to Código Mutual,
+            # which is the one the client actually filled (ADR 0023).
+            labwin_code = _cell(row, columns.get("labwin_code")) or _cell(
+                row, columns.get("mutual_code")
+            )
             fields = {
                 "name": name,
                 "acronym": _cell(row, columns.get("acronym")),
@@ -323,7 +332,7 @@ class KnowledgeProvider:
                     _cell(row, columns.get("requires_authorization"))
                 ),
                 "order_validity_days": int(validity_raw) if validity_raw.isdigit() else None,
-                "labwin_code": _cell(row, columns.get("labwin_code")),
+                "labwin_code": labwin_code,
             }
             # Only stated when the cell says so: an unstated value must fall
             # back to the model's default (True) rather than block the order.

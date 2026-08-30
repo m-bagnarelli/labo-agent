@@ -31,10 +31,13 @@ message that preceded a state change" is not recoverable, since the log does
 not record state at all.
 
 **2. Sections without data are not rendered, not stubbed.** The design shows
-validation gates, structured coverage and patient history. None of these has a
-source today: nothing writes `orders.validated_data` (gates are still F2
-*próximos*), `services/coverage.py` computes its match transiently and folds it
-into the reply text rather than persisting it, and there is no patient table.
+validation gates, structured coverage and patient history. When this ADR
+landed, none of these had a source: nothing wrote `orders.validated_data`
+(gates were still F2 *próximos*), `services/coverage.py` computed its match
+transiently, and there is no patient table. **Amended 2026-08-30 (ADR 0023):**
+the gates persist `validated_data` and the dossier now returns it, plus
+`labwin_backend` / `labwin_write_status` so an operator can tell a mock
+write from a laboratory one. Patient history is still omitted.
 
 The API omits them and the panel does not draw them. Stubbing was rejected on
 safety grounds, not aesthetics: a row of green checks under "Compuertas de

@@ -106,6 +106,9 @@ class OrderOut(BaseModel):
     # through as-is: the panel maps fields to labels, this router does not
     # reshape what the model read.
     extraction: dict | None
+    # Gate output (ADR 0012). Null until coverage is settled and the gates
+    # have run; the panel must not paint a green check for a missing report.
+    validated_data: dict | None = None
     labwin_numero: str | None
     labwin_sucursal: str | None
     created_at: datetime
@@ -122,6 +125,13 @@ class ConversationDetailOut(BaseModel):
     order: OrderOut | None
     # Set only when the last LabWin write for this order failed.
     labwin_error: str | None
+    # Last write's audit status: success | failed | dry_run. Null if nothing
+    # was written yet. `dry_run` means the write was logged, not executed.
+    labwin_write_status: str | None = None
+    # Where this environment's LabWin writes go. `mock` = mock_labwin (staging
+    # / any tenant file that points at it). `lab` = a laboratory host. Never
+    # shown to the patient — operator dossier only (ADR 0023).
+    labwin_backend: str = "lab"
 
 
 class WriteMessageIn(BaseModel):
@@ -175,14 +185,32 @@ async def list_sedes(request: Request) -> list[SedeOut]:
     return [SedeOut(id=s.id, slug=s.slug, name=s.name) for s in sedes]
 
 
+def _labwin_backend(settings, sede_url: str | None) -> str:
+    """Whether writes in this environment hit mock_labwin.
+
+    Prefer the sede that actually received the last write. Before any write,
+    `conversations.sede_id` is empty (the flow only stores
+    `context["order_sede_id"]`), so fall back to the tenant file: staging
+    points every sede at the mock; production does not.
+    """
+    if sede_url and "mock-labwin" in sede_url:
+        return "mock"
+    try:
+        tenants = settings.load_tenants()
+    except Exception:  # noqa: BLE001 — dossier still renders without this flag
+        return "lab"
+    if any("mock-labwin" in (s.labwin_base_url or "") for t in tenants for s in t.sedes):
+        return "mock"
+    return "lab"
+
+
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetailOut)
 async def get_conversation(conversation_id: uuid.UUID, request: Request) -> ConversationDetailOut:
     """The dossier panel: conversation, sede and the latest order's extraction.
 
-    Sections the design shows but nothing populates yet (validation gates,
-    structured coverage, patient history) are deliberately absent rather than
-    stubbed — an operator must never see a green check for a gate that never
-    ran.
+    Gate findings travel as `order.validated_data` once F3.2 has run; until
+    then the field is null and the panel must not invent a pass. Patient
+    history is still absent — there is no patient table.
     """
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session:
@@ -203,6 +231,7 @@ async def get_conversation(conversation_id: uuid.UUID, request: Request) -> Conv
                 id=order.id,
                 status=order.status,
                 extraction=order.extraction,
+                validated_data=order.validated_data,
                 labwin_numero=order.labwin_numero,
                 labwin_sucursal=order.labwin_sucursal,
                 created_at=order.created_at,
@@ -211,6 +240,8 @@ async def get_conversation(conversation_id: uuid.UUID, request: Request) -> Conv
             else None
         ),
         labwin_error=dossier.labwin_error,
+        labwin_write_status=dossier.labwin_write_status,
+        labwin_backend=_labwin_backend(request.app.state.settings, dossier.labwin_base_url),
     )
 
 
