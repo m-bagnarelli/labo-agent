@@ -77,7 +77,9 @@ STEPS: tuple[dict[str, Any], ...] = (
     },
     {
         "title": "Se confirma el alta",
-        "lead": "Estado CONFIRMANDO_ALTA. Es la última compuerta antes de escribir.",
+        "lead": "Estado CONFIRMANDO_ALTA. Es la última compuerta antes de escribir. "
+        "El paciente ve la lista de prácticas leídas; nombre, sello y diagnóstico "
+        "no se recitan. Un renglón no leído se confirma en el mostrador (ADR 0025).",
         "functions": ("_decide_confirmation_text",),
     },
     {
@@ -199,7 +201,10 @@ LABELS: dict[tuple[str, int], tuple[str, str]] = {
     ("_settle_coverage", 2): ("", "valida todo: sigue la cadena"),
     ("_advance_flow", 0): ("sede_id is None", "falta la sede: la pregunta"),
     ("_advance_flow", 1): ("dni is None", "falta el DNI: lo pide"),
-    ("_after_dni", 0): ("self._write_order is not None", "está todo: pide la confirmación"),
+    ("_after_dni", 0): (
+        "self._write_order is not None",
+        "está todo: muestra las prácticas y pide la confirmación",
+    ),
     ("_after_dni", 1): ("", "está todo pero la escritura no está cableada: cierra sin escribir"),
     ("_decide_sede_text", 0): (
         "sede is None && attempts < MAX_ATTEMPTS['sede']",

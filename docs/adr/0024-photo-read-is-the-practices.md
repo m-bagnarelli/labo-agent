@@ -28,8 +28,8 @@ Zero practices, or `is_medical_order=false`, still consume the photo budget
 copy. A pipeline exception (download, storage, LLM) still derives immediately
 and does not spend that budget.
 
-The vision model, extraction prompt and `OrderExtraction` schema are
-unchanged. Confirming the practice list on WhatsApp is a later change.
+The vision model stays Sonnet 4.5. Confirming the practice list on
+WhatsApp, and reporting unread practice lines, is ADR 0025.
 
 ## Consequences
 

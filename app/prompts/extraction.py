@@ -23,9 +23,12 @@ con claridad, dejalo en null y anotalo en illegible_fields.
 - Las órdenes pueden estar impresas, escritas a mano o ser capturas de receta \
 digital. Leé también membretes, sellos y aclaraciones cuando aporten datos del \
 formato (médico, fecha, obra social).
-- Cada renglón de práctica solicitada es una entrada de practices (ej. \
-"Glucemia", "Hemograma completo", "COL *"). Si la orden trae una viñeta o tilde \
-sin texto legible, no la incluyas.
+- Cada renglón de práctica que se lee con certeza es una entrada de practices \
+(ej. "Glucemia", "Hemograma completo", "COL *"). Si un renglón se ve (viñeta, \
+tilde, tachadura, texto) pero no se lee con certeza — no adivines entre \
+prácticas parecidas (TSH vs T3) — no lo pongas en practices. Contalo en \
+unread_practice_count. unread_practice_count es 0 si todos los renglones se \
+leyeron o no hay renglones de práctica.
 - Si la imagen no es una orden médica (foto personal, otro documento, imagen \
 vacía o inentendible), devolvé is_medical_order=false y el resto en null/vacío.
 - Una orden puede tener varias páginas o dos órdenes en una foto: extraé solo \

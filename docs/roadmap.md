@@ -334,6 +334,11 @@ or illegible is asked later, not by a reshoot. Zero practices or
 `is_medical_order=false` still spend the two-photo budget, then human.
 Pipeline exceptions still derive immediately.
 
+☑ **ADR 0025** — confirmation lists the practices that were read. Same
+yes/no, same `CONFIRMANDO_ALTA`. Name, stamp and diagnosis stay off the
+message. A dubious line is counted (`unread_practice_count`), not guessed,
+and the patient is told it is confirmed at the mostrador.
+
 ☑ **The universal net had a hole.** `_decide`'s docstring promised it never
 raises; it did, and the exception escaped through the BackgroundTask so the
 patient got **silence** — the one outcome CLAUDE.md §3 rules out. `handle()`

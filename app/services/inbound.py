@@ -21,8 +21,9 @@ and applies its outcome in a final transaction with the same state re-check.
 The order row and the reply commit atomically there, keyed by `wa_message_id`
 (idempotent — a crash mid-pipeline leaves the item pending and a retry redoes
 it without duplicating orders). The post-extraction flow is a deterministic
-chain — the patient never gets the whole interpreted order recited back; each
-step asks only what is needed to move forward:
+chain — name, stamp and diagnosis are never recited; the practice list is
+shown at confirmation (ADR 0025). Each step asks only what is needed to
+move forward:
 
     coverage (or ask) → sede (if undefined) → dni (if the order lacks it,
     validated against LabWin) → closing ("acercate a [sede]").
@@ -319,11 +320,14 @@ ORDER_GATES_UNAVAILABLE_REPLY = (
     "No puedo validar la orden en este momento. Te derivo con una persona "
     "del laboratorio para que te ayude."
 )
-# F3.3 — confirmation before the write. Per Mariano: the patient is not asked
-# to correct anything nor is the order recited back; just a short confirmation
-# after interpreting it. No data, no study list.
-ORDER_CONFIRM_ASK = "Ya tengo todos los datos. ¿Confirmás que registre la orden?"
-ORDER_CONFIRM_INVALID = "Necesito que me confirmes con un sí o un no: ¿registro la orden?"
+# F3.3 / ADR 0025 — confirmation before the write. The practice list is
+# shown; name, stamp and diagnosis stay off the message. The full text is
+# assembled by `_confirmation_copy`.
+ORDER_CONFIRM_ASK = "¿Confirmás que registre estos estudios?"
+ORDER_CONFIRM_INVALID = "Necesito que me confirmes con un sí o un no."
+ORDER_CONFIRM_LIST_INTRO = "Según la orden, estos son los estudios:"
+ORDER_CONFIRM_UNREAD_ONE = "Un renglón no se llegó a leer. Eso se confirma en el mostrador."
+ORDER_CONFIRM_UNREAD_MANY = "{n} renglones no se llegaron a leer. Eso se confirma en el mostrador."
 OUT_OF_SCOPE_REPLY = (
     "Con eso no te puedo ayudar. Sí puedo responderte sobre horarios, sedes, obras "
     "sociales y órdenes de análisis. ¿Te sirve algo de eso?"
@@ -507,6 +511,36 @@ def _candidate_question(insurer_as_written: str, candidates) -> str:
     lines += [f"• {entry.name}" for entry in candidates]
     lines.append("Respondeme con el nombre tal como figura en tu credencial.")
     return "\n".join(lines)
+
+
+def _confirmation_copy(extraction: OrderExtraction | None, *, unclear: bool = False) -> str:
+    """The write-confirmation message: practices the patient is approving.
+
+    Name, stamp and diagnosis stay off the message (ADR 0010 / 0013 still
+    hold for those). Unread lines are named as unread, not guessed, and are
+    not on the list being confirmed (ADR 0025).
+    """
+    names = [
+        practice.name.strip()
+        for practice in (extraction.practices if extraction is not None else [])
+        if practice.name and practice.name.strip()
+    ]
+    unread = 0
+    if extraction is not None:
+        unread = int(extraction.unread_practice_count or 0)
+
+    blocks: list[str] = []
+    if unclear:
+        blocks.append(ORDER_CONFIRM_INVALID)
+    if names:
+        listed = ORDER_CONFIRM_LIST_INTRO + "\n" + "\n".join(f"• {name}" for name in names)
+        blocks.append(listed)
+    if unread == 1:
+        blocks.append(ORDER_CONFIRM_UNREAD_ONE)
+    elif unread > 1:
+        blocks.append(ORDER_CONFIRM_UNREAD_MANY.format(n=unread))
+    blocks.append(ORDER_CONFIRM_ASK)
+    return "\n\n".join(blocks)
 
 
 @dataclass(frozen=True)
@@ -1166,11 +1200,12 @@ class InboundService:
         conversation_id: uuid.UUID,
     ) -> _Decision:
         """First step after a successful extraction: retake, insurer ask or the
-        flow chain. Pure routing; the patient is never read the order back.
+        flow chain. Pure routing; identity is never recited here.
 
         A photo is a read when it is a medical order with at least one
         practice. Identity missing or listed in `illegible_fields` is asked
-        later by the staged flow, not by a reshoot (ADR 0024).
+        later by the staged flow, not by a reshoot (ADR 0024). Practices
+        that were read are listed at confirmation (ADR 0025).
         """
         unreadable = _extraction_needs_retake(extraction)
         if unreadable:
@@ -1530,16 +1565,16 @@ class InboundService:
     async def _decide_confirmation_text(
         self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
     ) -> _Decision:
-        """The F3.3 write confirmation. Per Mariano: the patient is not asked
-        to correct anything, the order is not recited; just a yes/no. 'Yes'
-        enqueues the durable `labwin_create_order` write (outcome arrives via
-        the worker).
+        """The F3.3 write confirmation. Yes enqueues the durable
+        `labwin_create_order` write. The message lists the extracted
+        practices; identity and diagnosis stay off it (ADR 0025).
 
         'No' used to derive. It no longer does: a patient who declines the
         confirmation is almost always trying to fix something, and sending them
         to the queue answered a question they had not asked. They are offered
         the two fields they gave us instead (Mariano, 2026-08-22).
         """
+        extraction = await self._latest_extraction(conversation_id)
         q = normalize(text)
         if q in _CONFIRM_YES:
             order_id = await self._latest_order_id(conversation_id)
@@ -1579,7 +1614,7 @@ class InboundService:
             tenant_slug,
             conversation_id,
             pending="¿Confirmo el alta?",
-            reask=ORDER_CONFIRM_ASK,
+            reask=_confirmation_copy(extraction),
             target_state=ConversationState.CONFIRMANDO_ALTA,
         )
         if asked is not None:
@@ -1588,7 +1623,7 @@ class InboundService:
         attempts = int(context.get("confirm_attempts", 0)) + 1
         if attempts < MAX_ATTEMPTS["confirmar"]:
             return _Decision(
-                reply_body=ORDER_CONFIRM_INVALID,
+                reply_body=_confirmation_copy(extraction, unclear=True),
                 target_state=ConversationState.CONFIRMANDO_ALTA,
                 context_updates={"confirm_attempts": attempts},
             )
@@ -1767,9 +1802,10 @@ class InboundService:
             "deviation_count": 0,
         }
         if self._write_order is not None:
-            # F3.3: everything gathered — confirm the write before charging it.
+            # F3.3: everything gathered — show the practices and confirm the write.
+            extraction = await self._latest_extraction(conversation_id) if conversation_id else None
             return _Decision(
-                reply_body=ORDER_CONFIRM_ASK,
+                reply_body=_confirmation_copy(extraction),
                 target_state=ConversationState.CONFIRMANDO_ALTA,
                 context_updates={**context_updates, "pending_question": "confirmar"},
             )
