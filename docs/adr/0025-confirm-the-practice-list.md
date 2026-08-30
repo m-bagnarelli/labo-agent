@@ -48,3 +48,6 @@ to guess a dubious line and to count it instead.
 - Preparation (ADR 0022) still resolves only `practices`. An unread line that
   needed a longer fast is not in that calculation — the mostrador note is the
   honest remainder.
+- `ge=0` on the new field made Anthropic 400 the vision call (Pydantic emits
+  `"minimum": 0`). The constraint stays for parse-time validation; the wire
+  schema is sanitized in `_output_format` (ADR 0026).

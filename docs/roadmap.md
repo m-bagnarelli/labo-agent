@@ -340,6 +340,11 @@ yes/no, same `CONFIRMANDO_ALTA`. Name, stamp and diagnosis stay off the
 message. A dubious line is counted (`unread_practice_count`), not guessed,
 and the patient is told it is confirmed at the mostrador.
 
+☑ **ADR 0026** — staging 2026-08-30: order-photo vision 400'd because
+Pydantic's `ge=0` became `"minimum": 0` on the Anthropic schema.
+`_output_format` sanitizes unsupported keywords (and folds them into
+`description`); parse-time validation stays on the model.
+
 ☑ **The universal net had a hole.** `_decide`'s docstring promised it never
 raises; it did, and the exception escaped through the BackgroundTask so the
 patient got **silence** — the one outcome CLAUDE.md §3 rules out. `handle()`

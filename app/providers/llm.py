@@ -106,6 +106,139 @@ class DeviationReply(BaseModel):
     )
 
 
+# JSON Schema keywords Anthropic structured outputs reject with HTTP 400.
+# Official subset: no numerical bounds, no string length, array minItems
+# only 0 or 1. exclusive* / pattern / uniqueItems / maxItems / property
+# counts fail the same way when Pydantic emits them (ge=0 → "minimum": 0).
+# https://docs.anthropic.com/en/docs/build-with-claude/structured-outputs
+_UNSUPPORTED_CONSTRAINTS = frozenset(
+    {
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+        "minLength",
+        "maxLength",
+        "pattern",
+        "maxItems",
+        "uniqueItems",
+        "minProperties",
+        "maxProperties",
+    }
+)
+_SUPPORTED_STRING_FORMATS = frozenset(
+    {
+        "date-time",
+        "time",
+        "date",
+        "duration",
+        "email",
+        "hostname",
+        "uri",
+        "ipv4",
+        "ipv6",
+        "uuid",
+    }
+)
+# Recurse into values only — a property may be named "minimum".
+_SCHEMA_CHILD_MAPS = frozenset({"properties", "$defs", "definitions"})
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _constraint_hint(keyword: str, value) -> str | None:
+    """Spanish hint folded into description so the model still sees the rule."""
+    if keyword == "minimum":
+        return f"Debe ser mayor o igual a {value}."
+    if keyword == "maximum":
+        return f"Debe ser menor o igual a {value}."
+    if keyword == "exclusiveMinimum":
+        return f"Debe ser mayor que {value}." if _is_number(value) else None
+    if keyword == "exclusiveMaximum":
+        return f"Debe ser menor que {value}." if _is_number(value) else None
+    if keyword == "multipleOf":
+        return f"Debe ser múltiplo de {value}."
+    if keyword == "minLength":
+        return f"Debe tener al menos {value} caracteres."
+    if keyword == "maxLength":
+        return f"Debe tener como máximo {value} caracteres."
+    if keyword == "pattern":
+        return f"Debe coincidir con el patrón {value}."
+    if keyword == "minItems":
+        return f"Debe tener al menos {value} elementos."
+    if keyword == "maxItems":
+        return f"Debe tener como máximo {value} elementos."
+    if keyword == "uniqueItems" and value:
+        return "Los elementos no se repiten."
+    if keyword == "minProperties":
+        return f"Debe tener al menos {value} propiedades."
+    if keyword == "maxProperties":
+        return f"Debe tener como máximo {value} propiedades."
+    if keyword == "format":
+        return f"Formato: {value}."
+    return None
+
+
+def _fold_constraints(node: dict) -> None:
+    """Strip unsupported keywords from one schema node; keep the meaning in
+    description. Draft-07 exclusive* is a boolean paired with minimum/maximum;
+    2020-12 uses a numeric exclusive bound."""
+    hints: list[str] = []
+    exclusive_min = node.pop("exclusiveMinimum", None)
+    exclusive_max = node.pop("exclusiveMaximum", None)
+    minimum = node.pop("minimum", None)
+    maximum = node.pop("maximum", None)
+
+    if exclusive_min is True and minimum is not None:
+        hints.append(f"Debe ser mayor que {minimum}.")
+    else:
+        if _is_number(exclusive_min):
+            hint = _constraint_hint("exclusiveMinimum", exclusive_min)
+            if hint:
+                hints.append(hint)
+        if minimum is not None:
+            hint = _constraint_hint("minimum", minimum)
+            if hint:
+                hints.append(hint)
+
+    if exclusive_max is True and maximum is not None:
+        hints.append(f"Debe ser menor que {maximum}.")
+    else:
+        if _is_number(exclusive_max):
+            hint = _constraint_hint("exclusiveMaximum", exclusive_max)
+            if hint:
+                hints.append(hint)
+        if maximum is not None:
+            hint = _constraint_hint("maximum", maximum)
+            if hint:
+                hints.append(hint)
+
+    min_items = node.get("minItems")
+    if min_items is not None and min_items not in (0, 1):
+        hint = _constraint_hint("minItems", node.pop("minItems"))
+        if hint:
+            hints.append(hint)
+    fmt = node.get("format")
+    if fmt is not None and fmt not in _SUPPORTED_STRING_FORMATS:
+        hint = _constraint_hint("format", node.pop("format"))
+        if hint:
+            hints.append(hint)
+
+    for key in list(node):
+        if key in _UNSUPPORTED_CONSTRAINTS:
+            hint = _constraint_hint(key, node.pop(key))
+            if hint:
+                hints.append(hint)
+
+    extra = " ".join(h for h in hints if h)
+    if extra:
+        existing = node.get("description")
+        node["description"] = f"{existing} {extra}" if existing else extra
+
+
 def _strict_objects(node) -> None:
     """Set additionalProperties=False on every object schema in the tree.
     output_config.format requires it explicitly on *each* object — including
@@ -120,9 +253,36 @@ def _strict_objects(node) -> None:
             _strict_objects(item)
 
 
+def _sanitize_schema(node) -> None:
+    """Walk a JSON Schema and remove keywords Anthropic rejects.
+
+    Pydantic constraints (`ge=0` → `minimum`, `min_length` → `minLength`, …)
+    stay on the model for parse-time validation. They must not go on the
+    wire: `output_config.format` 400s on them (staging 2026-08-30, after
+    ADR 0025 added `unread_practice_count: int = Field(ge=0)`).
+    """
+    if isinstance(node, dict):
+        _fold_constraints(node)
+        for key, value in node.items():
+            if key in _SCHEMA_CHILD_MAPS and isinstance(value, dict):
+                for child in value.values():
+                    _sanitize_schema(child)
+            else:
+                _sanitize_schema(value)
+    elif isinstance(node, list):
+        for item in node:
+            _sanitize_schema(item)
+
+
 def _output_format(model: type[BaseModel]) -> dict:
-    """JSON-schema output format for one Pydantic model."""
+    """JSON-schema output format for one Pydantic model.
+
+    Sanitizes the exported schema to Anthropic's structured-output subset
+    and sets additionalProperties=false on every object. App-side Field
+    constraints are not deleted: they still apply when we parse the reply.
+    """
     schema = model.model_json_schema()
+    _sanitize_schema(schema)
     _strict_objects(schema)
     return {"type": "json_schema", "schema": schema}
 
