@@ -399,6 +399,19 @@ def _coverage_dict(entry: CoverageEntry) -> dict:
 _DIGIT_RUN_RE = re.compile(r"\d+(?:[. ]\d{3})+|\d+")
 
 
+def _extraction_needs_retake(extraction: OrderExtraction) -> bool:
+    """Whether a successful vision call still failed the photo-read criterion.
+
+    What matters on the order is the practices (ADR 0023). A usable read is a
+    medical order with at least one extracted practice. `is_medical_order=false`
+    and an empty practice list share the photo-retake budget (`MAX_ATTEMPTS
+    ["foto"]`, then human). Missing or illegible identity is not a retake:
+    the staged flow already asks for insurer, sede and DNI when they are
+    absent. Pipeline exceptions never reach here — they derive immediately.
+    """
+    return not extraction.is_medical_order or not extraction.practices
+
+
 def _extract_dni(text: str) -> str | None:
     """A 6–9 digit document number out of free text (Argentine DNI is 7–8; 6
     covers the oldest patients, 9 is slack).
@@ -1153,15 +1166,13 @@ class InboundService:
         conversation_id: uuid.UUID,
     ) -> _Decision:
         """First step after a successful extraction: retake, insurer ask or the
-        flow chain. Pure routing; the patient is never read the order back."""
-        illegible_key = any(
-            f in extraction.illegible_fields for f in ("document_number", "insurer_name")
-        )
-        unreadable = (
-            not extraction.is_medical_order
-            or illegible_key
-            or (not extraction.document_number and not extraction.patient_full_name)
-        )
+        flow chain. Pure routing; the patient is never read the order back.
+
+        A photo is a read when it is a medical order with at least one
+        practice. Identity missing or listed in `illegible_fields` is asked
+        later by the staged flow, not by a reshoot (ADR 0023).
+        """
+        unreadable = _extraction_needs_retake(extraction)
         if unreadable:
             attempts = int(context.get("order_photo_attempts", 0)) + 1
             if attempts < MAX_ATTEMPTS["foto"]:

@@ -44,7 +44,9 @@ STEPS: tuple[dict[str, Any], ...] = (
     },
     {
         "title": "Se lee la foto",
-        "lead": "Corre en el worker, segundos después del acuse. Sonnet interpreta la orden.",
+        "lead": "Corre en el worker, segundos después del acuse. Sonnet interpreta la orden. "
+        "Una lectura sirve si hay al menos una práctica; DNI u obra social ilegibles no "
+        "piden otra foto (ADR 0023).",
         "functions": ("process_order_extraction", "_route_extraction"),
     },
     {
@@ -151,9 +153,12 @@ LABELS: dict[tuple[str, int], tuple[str, str]] = {
     ("process_order_extraction", 0): ("except Exception", "falló el pipeline de lectura"),
     ("_route_extraction", 0): (
         "unreadable && attempts < MAX_ATTEMPTS['foto']",
-        "no se llega a leer: pide otra foto",
+        "no es una orden o no hay prácticas: pide otra foto",
     ),
-    ("_route_extraction", 1): ("unreadable", "sigue sin leerse, segundo intento"),
+    ("_route_extraction", 1): (
+        "unreadable",
+        "sigue sin prácticas o no es una orden, segundo intento",
+    ),
     ("_route_extraction", 2): ("not insurer", "la orden no menciona obra social: la pregunta"),
     ("_route_extraction", 3): (
         "match is not None and match.candidates",

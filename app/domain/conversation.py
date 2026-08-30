@@ -84,8 +84,9 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
             # patient would derive.
             ConversationState.CONFIRMANDO_ALTA,
             ConversationState.ESPERANDO_ORDEN,
-            # Unreadable / not-an-order: the patient is asked for a retake and the
-            # conversation returns to general mode (the retry arrives as a new photo).
+            # No practices / not-an-order: the patient is asked for a retake and
+            # the conversation returns to general mode (the retry arrives as a
+            # new photo). Identity missing is not a retake (ADR 0023).
             ConversationState.CONSULTA_GENERAL,
         }
     ),

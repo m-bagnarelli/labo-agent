@@ -329,6 +329,11 @@ never worked** (`client.get(json=...)` is a TypeError in httpx), and
 
 ☑ **ADR 0022** — preparation in the closing; fasting as a number.
 
+☑ **ADR 0023** — a photo is a read when it has practices. Identity missing
+or illegible is asked later, not by a reshoot. Zero practices or
+`is_medical_order=false` still spend the two-photo budget, then human.
+Pipeline exceptions still derive immediately.
+
 ☑ **The universal net had a hole.** `_decide`'s docstring promised it never
 raises; it did, and the exception escaped through the BackgroundTask so the
 patient got **silence** — the one outcome CLAUDE.md §3 rules out. `handle()`
