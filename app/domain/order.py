@@ -69,7 +69,7 @@ class OrderExtraction(BaseModel):
     )
     unread_practice_count: int = Field(
         default=0,
-        ge=0,
+        ge=0,  # parse-time only; Anthropic rejects `minimum` (see _sanitize_schema)
         description="Renglones de práctica que se ven en la orden pero no se "
         "leen con certeza (viñeta sin texto, tachadura, TSH vs T3). No adivinar. "
         "Cero si todos los renglones se leyeron o no hay renglones.",
