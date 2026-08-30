@@ -353,6 +353,10 @@ now catches anything from `_decide` and derives.
 ☑ **Tone** — every patient-facing literal moved to a professional register, and
 both prompts carry the same rules so generated replies do not drift back.
 
+☑ **Identity** — conversational prompts no longer open as "asistente virtual".
+The speaker is the lab admin on WhatsApp; greetings get a matching saludo
+and an offer to help, no self-introduction.
+
 ☑ **Etapa 1 (2026-08-30, ADR 0023) — happy path structurally completable
 against `mock_labwin`.** Code and mock data only; this environment cannot
 reach Meta or Railway's private network.
