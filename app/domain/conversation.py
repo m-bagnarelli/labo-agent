@@ -1,7 +1,7 @@
 """Conversation FSM: states and valid transitions.
 
 Pure domain, no I/O. State names are kept in Spanish because they are the
-canonical vocabulary of the project spec (CLAUDE.md). Transitions are decided
+canonical vocabulary of the project spec (AGENTS.md). Transitions are decided
 exclusively by deterministic code — never by the LLM.
 """
 

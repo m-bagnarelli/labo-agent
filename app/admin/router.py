@@ -1,7 +1,7 @@
 """Endpoints for the Retool operator panel: list conversations, view a
 conversation's history, take control, write as a human, return control.
 
-Auth: a single shared bearer token (CLAUDE.md decision — no per-operator
+Auth: a single shared bearer token (AGENTS.md decision — no per-operator
 identity in F1). Fail-closed like the webhook's app-secret check in F0: an
 unconfigured ADMIN_API_TOKEN rejects every request rather than allowing an
 unauthenticated admin surface. Every business rule (valid FSM transitions,

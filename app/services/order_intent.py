@@ -1,6 +1,6 @@
 """Deterministic detection of order-upload intent in patient text.
 
-The LLM proposes, the code disposes (CLAUDE.md §2.1): whether a message
+The LLM proposes, the code disposes (AGENTS.md §2.1): whether a message
 announces a medical order — and should therefore invite the patient to upload
 a photo and move to ESPERANDO_ORDEN — is decided here by curated patterns,
 never by the model. Mirrors the approach of app/services/security.py.

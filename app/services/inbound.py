@@ -674,7 +674,7 @@ class InboundService:
         except Exception as exc:
             # `_decide` promises never to raise, and on 2026-08-22 it did: a
             # TypeError from the LabWin client escaped the whole call and the
-            # patient got silence, which is the one outcome CLAUDE.md §3 rules
+            # patient got silence, which is the one outcome AGENTS.md §3 rules
             # out. A promise in a docstring is not a guarantee; this is.
             logger.exception("inbound.decide_crashed")
             decision = _Decision(
@@ -798,7 +798,7 @@ class InboundService:
                     # the current state cannot answer, and the next message
                     # would route by a state that no longer matches what we
                     # asked — the conversation corrupts in silence. Deriving
-                    # keeps the patient answered (CLAUDE.md §2.3) and puts the
+                    # keeps the patient answered (AGENTS.md §2.3) and puts the
                     # case in front of an operator. See ADR 0017.
                     logger.warning(
                         "inbound.invalid_transition",
@@ -975,7 +975,7 @@ class InboundService:
             decision = await self._route_extraction(
                 extraction, match, context, tenant_slug, conversation_id
             )
-        except Exception as exc:  # noqa: BLE001 — universal safety net (CLAUDE.md §2.3)
+        except Exception as exc:  # noqa: BLE001 — universal safety net (AGENTS.md §2.3)
             logger.warning("extraction.failed", error=str(exc))
             decision = _Decision(
                 reply_body=ORDER_PIPELINE_FAILURE_REPLY,
@@ -1011,7 +1011,7 @@ class InboundService:
         LabWin error with attempts remaining re-raises so the outbox backs off
         and retries, and the retry goes through verify-then-create (no
         duplicate). Any permanent failure, or the last attempt, derives to a
-        human with a fixed message (CLAUDE.md §2.3) and the item is finished."""
+        human with a fixed message (AGENTS.md §2.3) and the item is finished."""
         tenant_slug = payload["tenant_slug"]
         conversation_id = uuid.UUID(payload["conversation_id"])
         order_id = uuid.UUID(payload["order_id"])
@@ -1063,7 +1063,7 @@ class InboundService:
         hclin = context.get("order_document_number") or extraction.document_number
 
         if dry_run:
-            # CLAUDE.md §2.7: external writes are logged, not executed, outside
+            # AGENTS.md §2.7: external writes are logged, not executed, outside
             # production. Audit as dry_run; reply the closing without a number.
             audit = {
                 "order_id": order.id,
@@ -1933,7 +1933,7 @@ class InboundService:
                     # Curated content, quoted verbatim — appended by code.
                     body = f"{proposal.reply_text}\n\n{entry.conditions_text}"
             return _Decision(reply_body=body, target_state=ConversationState.CONSULTA_GENERAL)
-        except Exception as exc:  # noqa: BLE001 — universal safety net (CLAUDE.md §2.3):
+        except Exception as exc:  # noqa: BLE001 — universal safety net (AGENTS.md §2.3):
             # any unexpected failure must end in a human handoff, never a crash.
             log.warning(
                 "inbound.decide_failed", conversation_id=str(conversation_id), error=str(exc)
@@ -1975,7 +1975,7 @@ def _closing_text(context: dict, sede: SedeConfig | None, numero: str | None = N
     preparation = context.get("order_preparation")
     if preparation:
         # Verbatim from the studies sheet, assembled by code — the model never
-        # writes preparation instructions (CLAUDE.md §4).
+        # writes preparation instructions (AGENTS.md §4).
         body += f"\n\n{preparation}"
     if sede and sede.opening_hours:
         body += (

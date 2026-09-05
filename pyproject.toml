@@ -64,7 +64,7 @@ exclude = ["migrations/versions"]
 # how this repo accumulated findings without a single code change. Deliberately
 # hygiene only (imports, dead code, stale syntax): SIM and B propose refactors
 # of working logic, and this gate blocks deploys. BLE earns its place — every
-# broad `except` here is a deliberate safety net (CLAUDE.md §2.3) and already
+# broad `except` here is a deliberate safety net (AGENTS.md §2.3) and already
 # carries a `# noqa: BLE001` with its reason; the rule keeps a new undocumented
 # one from slipping in.
 select = ["E", "F", "I", "UP", "RUF", "BLE"]

@@ -23,7 +23,7 @@ Two constraints shape the design, both discovered while planning:
   FSM untouched. `_Decision.context_updates` is merge-only besides, so it cannot
   empty the context dict either.
 - **The command must run before the `HUMAN_STATES` early return.**
-  `DERIVADO_HUMANO` is the universal safety net (CLAUDE.md §2.3), so it is the
+  `DERIVADO_HUMANO` is the universal safety net (AGENTS.md §2.3), so it is the
   state testers land in most, and `handle()` returns silently from it before
   `_decide` ever runs. An interceptor inside `_decide`, next to
   `detect_injection`, would be dead code for exactly the case that motivates

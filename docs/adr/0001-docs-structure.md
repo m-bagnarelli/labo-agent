@@ -1,17 +1,21 @@
-# ADR 0001 — Documentation structure: lean CLAUDE.md + thematic docs
+# ADR 0001 — Documentation structure: lean operating index + thematic docs
 
-**Date:** 2026-08-07 · **Status:** accepted
+**Date:** 2026-08-07 · **Status:** accepted · **Amended:** 2026-09-05
 
 ## Context
 
-The original project spec was a single long CLAUDE.md (Spanish). CLAUDE.md is loaded into every Claude Code session, so it should carry only what must always be present; detailed reference material is better fetched on demand. The LabWin API contract lived only in a PDF, which is expensive to re-read.
+The original project spec was a single long `CLAUDE.md` (Spanish). That file was loaded into every Claude Code session, so it should carry only what must always be present; detailed reference material is better fetched on demand. The LabWin API contract lived only in a PDF, which is expensive to re-read.
 
 ## Decision
 
-- `CLAUDE.md` = operating index: project one-liner, current status, non-negotiable principles, stack, language rules, working mode, doc map. Kept in Spanish (working document with Mariano). Status section updated at each increment close.
+- Operating index = project one-liner, current status, non-negotiable principles, stack, language rules, working mode, doc map. Kept in Spanish (working document with Mariano). Status section updated at each increment close.
 - Details split into English thematic docs: `architecture.md`, `database.md`, `labwin-api.md` (contract extracted from the PDF; PDF stays authoritative), `roadmap.md` (phases + per-increment status), `assumptions.md` (open questions with status).
 - ADRs in `docs/adr/NNNN-slug.md` with this format; phase closeout summaries in `docs/phases/`.
 
+### Amendment 2026-09-05
+
+The index moved from `CLAUDE.md` (Claude Code convention) to `AGENTS.md` (Cursor). A three-line `CLAUDE.md` stub points at the new file. Cursor also loads `.cursor/rules/labo.mdc` (`alwaysApply`), which must not duplicate the index. Runtime LLMs (Haiku/Sonnet for WhatsApp) are unrelated and were not changed.
+
 ## Consequences
 
-No content was lost in the split. Contract details are now greppable markdown. Two places track status (CLAUDE.md summary + roadmap detail) — the roadmap is the fine-grained truth; CLAUDE.md carries only the coarse pointer.
+No content was lost in the split. Contract details are now greppable markdown. Two places track status (`AGENTS.md` summary + roadmap detail) — the roadmap is the fine-grained truth; `AGENTS.md` carries only the coarse pointer.

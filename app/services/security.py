@@ -1,6 +1,6 @@
 """Deterministic prompt-injection detection for inbound patient messages.
 
-The LLM never touches LabWin or the database (CLAUDE.md §2.1), so a successful
+The LLM never touches LabWin or the database (AGENTS.md §2.1), so a successful
 jailbreak cannot exfiltrate patient data — the structural defense is already
 there. What this module adds is deliberate, code-side detection of messages
 that try to override the assistant's role or extract non-existent data, so the

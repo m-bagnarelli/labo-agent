@@ -5,7 +5,7 @@
 ## Context
 
 F3 must create orders in LabWin (`POST /Pacientes`). The contract treats the
-create as **non-idempotent** (docs/labwin-api.md), and CLAUDE.md §2.2 demands a
+create as **non-idempotent** (docs/labwin-api.md), and AGENTS.md §2.2 demands a
 patient confirmation before any write plus an audit of every write request
 (`labwin_writes`). F2/F3.1 already established the durable-outbox pattern for
 slow effects (ADR 0011) and the pre-write gates (ADR 0012).
@@ -35,7 +35,7 @@ patient-facing reply, and the item marked done.
 **3. No blind retry; verify-then-create.** `LabWinProvider.create_order_if_missing`
 first queries the most recent protocol for the patient (TipoDoc 0 + HClin)
 within a short window; if a previous attempt landed it reuses that numero
-instead of creating a duplicate (CLAUDE.md §2.5). A retryable LabWin error with
+instead of creating a duplicate (AGENTS.md §2.5). A retryable LabWin error with
 attempts remaining re-raises so the outbox backs off and retries; any permanent
 failure, or the last attempt, derives to a human with a fixed message.
 

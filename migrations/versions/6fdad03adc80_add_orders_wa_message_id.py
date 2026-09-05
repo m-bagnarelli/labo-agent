@@ -4,7 +4,7 @@ Identifies the inbound message that originated an order. UNIQUE so the durable
 outbox pipeline (F3.1) can re-run extraction after a process death without
 duplicating orders: the extraction outcome commits atomically with the order
 row, and a retry reuses the existing row instead of inserting a second one
-(CLAUDE.md §2.5 idempotency at the frontiers). NULL is allowed — Postgres
+(AGENTS.md §2.5 idempotency at the frontiers). NULL is allowed — Postgres
 unique constraints tolerate any number of NULLs, and only photo-derived orders
 carry a message id.
 

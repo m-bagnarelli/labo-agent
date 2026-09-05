@@ -23,7 +23,7 @@ log = structlog.get_logger(__name__)
 # POST /Pacientes is non-idempotent (docs/labwin-api.md). "Verify before
 # retrying" uses this window: if a protocol for the same patient already
 # exists within it, the previous attempt landed — reuse its numero instead of
-# creating a duplicate (CLAUDE.md §2.5).
+# creating a duplicate (AGENTS.md §2.5).
 WRITE_RETRY_VERIFY_DAYS = 1
 
 
@@ -151,7 +151,7 @@ class LabWinProvider:
         patient is told it was registered.
 
         On a retry the same question is the right one: POST /Pacientes is
-        non-idempotent (CLAUDE.md §2.5), a previous attempt may have landed
+        non-idempotent (AGENTS.md §2.5), a previous attempt may have landed
         before the connection dropped, and reusing its numero is what stops a
         duplicate. The looseness that makes it wrong on the first attempt is
         acceptable on a retry, where a protocol from minutes ago is far more
