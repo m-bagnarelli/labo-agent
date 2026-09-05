@@ -74,7 +74,7 @@ just patching the trigger:
 - Known residual risk, not addressed here: replaying a coverage answer's
   appended verbatim conditions back as part of `reply_text` teaches the model
   by example that it can state conditions directly, in tension with "the LLM
-  never rewrites curated content" (CLAUDE.md §2.4). The service still composes
+  never rewrites curated content" (AGENTS.md §2.4). The service still composes
   the final message itself every turn, so this is a style/drift risk on longer
   conversations, not a correctness bug. Left as a follow-up: either strip the
   appended block before storage or track `reply_text` separately for replay.

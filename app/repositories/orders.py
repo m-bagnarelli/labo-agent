@@ -4,7 +4,7 @@ Orders are the durable record of an interpreted photo. F3.1 moves the
 extraction pipeline behind the durable outbox, so creating the order row must
 be idempotent: a retry after a crash re-runs vision and must end up with the
 same single `orders` row — keyed by the inbound `wa_message_id` that originated
-it (CLAUDE.md §2.5). `create_or_reuse` is the frontier that guarantees that.
+it (AGENTS.md §2.5). `create_or_reuse` is the frontier that guarantees that.
 """
 
 import uuid

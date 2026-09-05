@@ -70,7 +70,7 @@ reconnected from scratch has to have it set again. The test suite is
 deliberately excluded: it runs against the staging Postgres and recreates
 `labo_agent_test` there (ADR 0002), so running it on every push would require
 database credentials in GitHub secrets and would collide with a developer's
-local run. Tests stay coordinated by hand (CLAUDE.md).
+local run. Tests stay coordinated by hand (AGENTS.md).
 
 Both ruff itself and its rule set are pinned. Left implicit, the rule set is
 whatever the installed binary defaults to, and a ruff release would turn

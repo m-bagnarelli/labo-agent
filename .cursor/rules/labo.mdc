@@ -1,0 +1,26 @@
+---
+description: labo-agent — reglas de producto y modo de trabajo
+alwaysApply: true
+---
+
+# labo-agent
+
+Índice operativo: `AGENTS.md`. Detalle en `docs/` y `docs/adr/`. No dupliques ni reescribas el índice.
+
+## No negociables
+- El LLM propone; el código dispone. El LLM no llama a LabWin.
+- Sin LangChain/LangGraph. FSM propia; no reescribir la arquitectura.
+- `DERIVADO_HUMANO` es la red universal: nunca silencio al paciente.
+- Staging escribe contra `mock_labwin` (`DRY_RUN=false`). Production queda `DRY_RUN=true` hasta habilitación explícita.
+- Nada a `main` sin PR. No inventes tenants ni secretos; todo por env/config.
+- No escribas ni corras tests salvo que Mariano lo pida en el prompt.
+
+## Idioma
+- Cara al paciente (prompts/templates): español rioplatense, tono de administrativo WhatsApp (voseo). No “asistente”, “bot” ni “virtual”.
+- Código, comentarios, DB, commits, docs técnicas: inglés.
+
+## Cómo trabajar un ticket
+- Incrementos chicos. Ante duda de diseño, preguntá antes de implementar.
+- Tocá solo los archivos del camino del ticket. No “limpiar” el repo.
+- Al cerrar: actualizá `AGENTS.md` (Estado actual) y ADR/roadmap si hubo decisión no trivial.
+- Vision de órdenes: `claude-sonnet-4-5` hasta pedido explícito de migrar.

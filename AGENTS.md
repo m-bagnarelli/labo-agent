@@ -2,10 +2,11 @@
 
 Agente conversacional por WhatsApp para laboratorios de análisis clínicos que usan LabWin (Biodata). Primer tenant: LAB DEMO (Argentina, 3 sedes, una base LabWin por sede). El agente interpreta órdenes médicas por foto, verifica cobertura, junta datos y da de alta la orden vía la API REST de LabWin. Diseño multi-tenant desde el día uno.
 
-Este archivo es el índice operativo. El detalle vive en `docs/` (ver mapa abajo); no dupliques contenido acá.
+Índice operativo para Cursor. El detalle vive en `docs/` (ver mapa abajo); no dupliques contenido acá.
 
 ## Estado actual
 
+- **Índice operativo en Cursor (2026-09-05):** el índice pasó de `CLAUDE.md` a `AGENTS.md`. Cursor carga este archivo y `.cursor/rules/labo.mdc`. El contenido de producto no cambia. Haiku/Sonnet de WhatsApp no se tocan.
 - **Identidad de cara al paciente (2026-08-30):** los prompts ya no dicen "asistente virtual". Quien habla es el administrativo que atiende el WhatsApp; un saludo se contesta con saludo + en qué te puedo ayudar, sin presentarse ni nombrar el laboratorio como cargo.
 - **2026-08-30 — vision 400 por el schema (ADR 0026).** Después de mergear PR #3, una foto de orden en staging llegó a S3 y `extract_order` recibió HTTP 400 de Anthropic; el pipeline derivó (ADR 0024), mock-labwin no escribió. Causa: `unread_practice_count: int = Field(ge=0)` → Pydantic manda `"minimum": 0` en `output_config.format`; structured outputs rechaza ese keyword. Haiku/`LLMReply` no tiene `ge=`, por eso el texto anduvo. `_output_format` ahora sanea el schema (saca `minimum`/`maximum`/`minLength`/… y deja la regla en `description`); `ge=0` sigue validando al parsear. Sonnet 4.5 no se tocó.
 - **2026-08-30 — criterio de lectura + confirmación de prácticas (ADR 0024, ADR 0025).** Lo que importa de la orden son las prácticas. Una foto se acepta si `is_medical_order` y hay ≥1 práctica; DNI, nombre u obra social faltantes o en `illegible_fields` **no** piden otra foto (el flujo ya los pregunta). Cero prácticas o `is_medical_order=false` gastan el presupuesto de 2 fotos y después derivan, con el copy que ya existía. Excepción de pipeline (download/storage/LLM) sigue derivando al toque, sin gastar ese presupuesto. Antes del alta, `CONFIRMANDO_ALTA` muestra la lista de prácticas leídas (sí/no); nombre, sello y diagnóstico no se recitan. Un renglón dudoso no se adivina: `unread_practice_count`, se confirma en el mostrador. Sonnet 4.5 se mantiene.
@@ -54,7 +55,7 @@ No introduzcas dependencias nuevas sin justificarlas antes.
 
 - Contenido de cara al paciente (prompts, templates de mensajes): **español rioplatense**.
 - Código, comentarios, nombres en DB, commits, documentación técnica en `docs/`: **inglés**.
-- Este CLAUDE.md se mantiene en español (es el documento de trabajo con Mariano).
+- Este AGENTS.md se mantiene en español (es el documento de trabajo con Mariano).
 
 ## Modo de trabajo
 

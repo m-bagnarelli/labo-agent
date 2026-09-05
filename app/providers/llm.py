@@ -1,6 +1,6 @@
 """LLMProvider: the single gateway to the Anthropic API.
 
-The LLM proposes, the code disposes (CLAUDE.md §2.1): this provider returns
+The LLM proposes, the code disposes (AGENTS.md §2.1): this provider returns
 *structured* proposals — an `LLMReply` for conversational turns, an
 `OrderExtraction` for order photos — and never touches state, LabWin or the
 outbox. Deciding what to do with a proposal is the service layer's job.
@@ -14,7 +14,7 @@ Every call is traced to Langfuse as a generation when a client is configured
 Instrumentation is manual rather than via the OTEL AnthropicInstrumentor the
 Langfuse docs suggest: patient messages are health data, and manual
 observations keep exact control over what leaves the process (plus no new
-dependency, per CLAUDE.md). Traces carry the conversation UUID as session_id
+dependency, per AGENTS.md). Traces carry the conversation UUID as session_id
 and the tenant as a tag; there is deliberately no user_id — the patient's only
 identifier is their phone number, which must never reach Langfuse. For vision
 calls the same rule applies harder: the trace records media type and byte size
@@ -89,7 +89,7 @@ class DeviationReply(BaseModel):
 
     The model classifies and, when it can, answers; the code decides what that
     means for the flow and appends the re-ask verbatim. It is never asked
-    whether the flow should advance — that is not its call (CLAUDE.md §1).
+    whether the flow should advance — that is not its call (AGENTS.md §1).
     """
 
     kind: Literal["pregunta", "fuera_de_alcance", "otro"] = Field(

@@ -52,7 +52,7 @@ conversation to a human. The decision's reply and its outbox items are dropped.
 The reasoning is that a rejected transition is a bug, not a state change to skip. Acting on
 half a decision — replying without moving — breaks the coupling between the question asked
 and the state that will route the answer, which is the whole basis of the design. Deriving
-keeps the patient answered (CLAUDE.md §2.3) and puts the case in front of an operator
+keeps the patient answered (AGENTS.md §2.3) and puts the case in front of an operator
 instead of corrupting the conversation in silence. Dropping the outbox items matters too:
 enqueuing the extraction pipeline for a decision we just refused would burn a vision call
 whose outcome a derived conversation discards.
@@ -90,7 +90,7 @@ broken happy path.
 
 **Force the transition, ignoring the table.** Rejected: it makes `VALID_TRANSITIONS`
 decorative, and the FSM is the mechanism that stops the LLM from steering state
-(CLAUDE.md §2.1).
+(AGENTS.md §2.1).
 
 **Migrate to a graph framework (LangGraph), where an undeclared edge cannot be expressed.**
 Genuinely the strongest structural argument for a framework, and it was reopened during the

@@ -4,7 +4,7 @@
 
 ## Context
 
-CLAUDE.md and the roadmap left one gap as "first thing next session": the API
+AGENTS.md and the roadmap left one gap as "first thing next session": the API
 reaching `mock-labwin` over Railway's private network was never verified, and
 there had never been one end-to-end order with `orders.validated_data`
 nonempty, a real `labwin_numero`, and a `labwin_writes` row that is not a

@@ -1,7 +1,7 @@
 """Async SQLAlchemy engine and session factory.
 
 Lazy loading is forbidden project-wide: relationships must be loaded with
-explicit selectinload (CLAUDE.md stack rules). Models therefore declare
+explicit selectinload (AGENTS.md stack rules). Models therefore declare
 lazy="raise" by default.
 """
 

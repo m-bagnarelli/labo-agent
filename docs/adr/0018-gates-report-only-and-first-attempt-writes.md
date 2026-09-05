@@ -66,14 +66,14 @@ are still persisted to `orders.validated_data`, so nothing is lost. When off
 
 Tying it to `DRY_RUN` rather than to a new independent flag is deliberate: the
 two can never disagree. Gates block exactly when a real write can happen, which
-keeps CLAUDE.md §2.2 ("si algo no valida → derivar, nunca un write dudoso")
+keeps AGENTS.md §2.2 ("si algo no valida → derivar, nunca un write dudoso")
 literally true — there is no dubious write to prevent when no write occurs.
 
 **Verify-then-create is retry-only.** `create_order_if_missing` takes a
 keyword-only `verify_first` with **no default**, so every caller states its
 intent; `write_order` passes `attempts > 0`. A first attempt creates. A retry
 verifies, because there the same loose question is the right one: POST
-/Pacientes is non-idempotent (CLAUDE.md §2.5), a previous attempt may have
+/Pacientes is non-idempotent (AGENTS.md §2.5), a previous attempt may have
 landed before the connection dropped, and a protocol from minutes ago is far
 more likely ours than a coincidence.
 

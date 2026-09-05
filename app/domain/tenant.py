@@ -1,7 +1,7 @@
 """Tenant hierarchy: a tenant (laboratory) owns one or more sedes (branches).
 
 Pure domain models, no I/O. Multi-tenant from day one even though a single
-tenant operates today (CLAUDE.md §2.6).
+tenant operates today (AGENTS.md §2.6).
 """
 
 from pydantic import BaseModel

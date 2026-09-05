@@ -135,7 +135,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             """The F3.3 write: build a provider for the chosen sede and create
             the protocol. A retry (`attempts > 0`) verifies first that the
             previous attempt did not already land — no blind retry, since
-            POST /Pacientes is non-idempotent (CLAUDE.md §2.5). A first attempt
+            POST /Pacientes is non-idempotent (AGENTS.md §2.5). A first attempt
             must not verify: the window would match any unrelated protocol the
             patient already has from today (ADR 0018)."""
             tenant = tenants_by_slug.get(tenant_slug)
