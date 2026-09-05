@@ -10,7 +10,7 @@ practice LabWin doesn't know, or an insurer it can't map to an `ObraSoc` code,
 would fail or corrupt the write. The roadmap carried the gates from F2 in
 "report-only" mode; with real writes imminent, Mariano decided (2026-08-10)
 that **critical findings block**: they derive to a human instead of writing
-unvalidated (AGENTS.md §2.2 — if it doesn't validate, never a doubtful write).
+unvalidated (AGENTS.md principle 2 — if it doesn't validate, never a doubtful write).
 
 ## Decisions
 

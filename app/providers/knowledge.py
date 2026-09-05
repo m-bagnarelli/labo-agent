@@ -3,7 +3,7 @@
 Two client-maintained spreadsheets (docs/architecture.md):
 - Coverage: one row per insurer. The attention-conditions column is curated
   text pre-formatted for WhatsApp — it is quoted verbatim by the service,
-  never rewritten by the LLM (AGENTS.md §2.4).
+  never rewritten by the LLM (AGENTS.md principle 4).
 - Studies: `{labwin_abbreviation, alternative_names, preanalytic_requirements,
   required_data}`. Mock data in the final format until the client migrates
   from AsisteClick (assumption #3).

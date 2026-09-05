@@ -7,7 +7,7 @@ answered.
 
 This prompt asks the model for one judgement and, when it applies, one short
 answer. It is never asked what the flow should do next: the code decides that,
-and appends the pending question verbatim (AGENTS.md §1 and §4).
+and appends the pending question verbatim (AGENTS.md principle 1 and principle 4).
 """
 
 from app.domain.tenant import Tenant

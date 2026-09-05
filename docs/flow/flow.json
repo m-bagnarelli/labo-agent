@@ -1511,7 +1511,7 @@
       ]
     },
     "order_intent": {
-      "doc": "Deterministic detection of order-upload intent in patient text.\n\nThe LLM proposes, the code disposes (CLAUDE.md §2.1): whether a message\nannounces a medical order — and should therefore invite the patient to upload\na photo and move to ESPERANDO_ORDEN — is decided here by curated patterns,\nnever by the model. Mirrors the approach of app/services/security.py.\n\nPatterns are deliberately small and conservative: a false positive hijacks a\nlegitimate small-talk turn, so the real staging conversations are the negative\ntest fixtures.",
+      "doc": "Deterministic detection of order-upload intent in patient text.\n\nThe LLM proposes, the code disposes (AGENTS.md principle 1): whether a message\nannounces a medical order — and should therefore invite the patient to upload\na photo and move to ESPERANDO_ORDEN — is decided here by curated patterns,\nnever by the model. Mirrors the approach of app/services/security.py.\n\nPatterns are deliberately small and conservative: a false positive hijacks a\nlegitimate small-talk turn, so the real staging conversations are the negative\ntest fixtures.",
       "phrases": [
         "cargar la orden",
         "cargar orden",
@@ -1537,7 +1537,7 @@
       ]
     },
     "injection": {
-      "doc": "Deterministic prompt-injection detection for inbound patient messages.\n\nThe LLM never touches LabWin or the database (CLAUDE.md §2.1), so a successful\njailbreak cannot exfiltrate patient data — the structural defense is already\nthere. What this module adds is deliberate, code-side detection of messages\nthat try to override the assistant's role or extract non-existent data, so the\nreply does not depend on the model noticing the attack (ADR 0008).\n\nThe check runs before the LLM call in InboundService. On a hit the service\nanswers a fixed, cordial refusal and never escalates: the risk is reputational\n(the model saying it has a database), not a data leak, so every probe gets the\nsame refusal instead of loading a human.\n\nPatterns are curated and normalized (accent-insensitive, lowercased, trimmed,\nreusing knowledge.normalize) to keep false positives low; the real staging\nconversations are the negative test fixtures.",
+      "doc": "Deterministic prompt-injection detection for inbound patient messages.\n\nThe LLM never touches LabWin or the database (AGENTS.md principle 1), so a successful\njailbreak cannot exfiltrate patient data — the structural defense is already\nthere. What this module adds is deliberate, code-side detection of messages\nthat try to override the assistant's role or extract non-existent data, so the\nreply does not depend on the model noticing the attack (ADR 0008).\n\nThe check runs before the LLM call in InboundService. On a hit the service\nanswers a fixed, cordial refusal and never escalates: the risk is reputational\n(the model saying it has a database), not a data leak, so every probe gets the\nsame refusal instead of loading a human.\n\nPatterns are curated and normalized (accent-insensitive, lowercased, trimmed,\nreusing knowledge.normalize) to keep false positives low; the real staging\nconversations are the negative test fixtures.",
       "categories": {
         "instruction_override": [
           "actua como si fueras",
