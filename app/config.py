@@ -2,7 +2,7 @@
 
 Secrets never live in code. DRY_RUN defaults to true: external writes
 (LabWin, and later payments) are logged but not executed unless explicitly
-enabled (AGENTS.md §2.7).
+enabled (AGENTS.md principle 7).
 """
 
 import json

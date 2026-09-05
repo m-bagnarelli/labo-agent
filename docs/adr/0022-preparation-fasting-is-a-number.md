@@ -21,7 +21,7 @@ the *longest* fast. The agent would have confidently said "8 horas".
 ## Decisions
 
 **1. Preparation is stated in the closing**, assembled by code and quoted from
-the sheet. The model never writes preparation instructions (AGENTS.md §4).
+the sheet. The model never writes preparation instructions (AGENTS.md principle 4).
 
 **2. All or nothing.** If a single practice does not resolve, the agent says
 nothing about preparation. A partial answer reads as complete, and the study it

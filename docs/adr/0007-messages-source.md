@@ -8,7 +8,7 @@ The F1 operator panel (Retool against `/admin/*`) shows a conversation's full
 history. The agent and an operator both produce outbound WhatsApp texts, but
 `messages` only recorded `direction` (`in`/`out`) — an operator reading the
 panel could not tell who wrote a given reply. Supervision is the whole point of
-the panel (AGENTS.md §2.2: an operator must be able to see exactly what the
+the panel (AGENTS.md principle 2: an operator must be able to see exactly what the
 agent is doing before deciding to take over), so the distinction is not
 cosmetic: it is what makes the "did the agent answer this?" decision possible.
 

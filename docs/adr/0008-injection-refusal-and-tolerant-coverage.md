@@ -21,7 +21,7 @@ rules as the knowledge provider) and matches a curated, small set of patterns
 by category (`instruction_override`, `data_exfiltration`,
 `output_coercion`). On a hit, `InboundService` answers a **fixed cordial
 refusal** and **never calls the LLM**. It also **never escalates**: the model
-has no access to LabWin or the database (AGENTS.md §2.1), so a jailbreak cannot
+has no access to LabWin or the database (AGENTS.md principle 1), so a jailbreak cannot
 leak patient data — the realistic harm is reputational (the model claiming it
 has a database). Every probe gets the same refusal instead of confirming to an
 attacker that the probe landed on a human. The system prompt gains a short

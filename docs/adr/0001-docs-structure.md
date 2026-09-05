@@ -14,7 +14,7 @@ The original project spec was a single long `CLAUDE.md` (Spanish). That file was
 
 ### Amendment 2026-09-05
 
-The index moved from `CLAUDE.md` (Claude Code convention) to `AGENTS.md` (Cursor). A three-line `CLAUDE.md` stub points at the new file. Cursor also loads `.cursor/rules/labo.mdc` (`alwaysApply`), which must not duplicate the index. Runtime LLMs (Haiku/Sonnet for WhatsApp) are unrelated and were not changed.
+The index moved from `CLAUDE.md` (Claude Code convention) to `AGENTS.md` (Cursor). The `CLAUDE.md` stub and the `.claude/` tooling tree (including `skills/langfuse`) were removed. Cursor loads `AGENTS.md` and `.cursor/rules/labo.mdc` (`alwaysApply`), which must not duplicate the index. Runtime Langfuse instrumentation and WhatsApp LLMs (Haiku/Sonnet) were not changed.
 
 ## Consequences
 

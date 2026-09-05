@@ -1,6 +1,6 @@
 """LLMProvider: the single gateway to the Anthropic API.
 
-The LLM proposes, the code disposes (AGENTS.md §2.1): this provider returns
+The LLM proposes, the code disposes (AGENTS.md principle 1): this provider returns
 *structured* proposals — an `LLMReply` for conversational turns, an
 `OrderExtraction` for order photos — and never touches state, LabWin or the
 outbox. Deciding what to do with a proposal is the service layer's job.
@@ -89,7 +89,7 @@ class DeviationReply(BaseModel):
 
     The model classifies and, when it can, answers; the code decides what that
     means for the flow and appends the re-ask verbatim. It is never asked
-    whether the flow should advance — that is not its call (AGENTS.md §1).
+    whether the flow should advance — that is not its call (AGENTS.md principle 1).
     """
 
     kind: Literal["pregunta", "fuera_de_alcance", "otro"] = Field(
