@@ -1,5 +1,5 @@
 {
-  "_comment": "Invented data imitating a LabWin (Biodata) instance. Field lists follow docs/labwin-api.md. Every value is a string, as the real server returns. ObraSoc.Numero 69 is the coverage sheet's Código Mutual for OSDE (Código LabWin is empty on every row). BRISTOL is Numero 77 — a mock placeholder: the sheet holds no Código Mutual and no Código LabWin for that insurer, so the F3.2 gate will name the empty cells until the sheet is filled. New POST /Pacientes protocols are numbered from 990001 so an operator can tell a mock write from the seed 74350+ rows and from a laboratory LabWin.",
+  "_comment": "Invented data imitating a LabWin (Biodata) instance. Field lists follow docs/labwin-api.md. Every value is a string, as the real server returns. ObraSoc.Numero includes the coverage sheet's Código Mutual so staging F3.2 gates can match (Código LabWin is empty on every row). Sheet IOMA Mutual=1 collides with PARTICULAR Numero 1 — PARTICULAR is kept as 1; IOMA stays at Numero 23 already in this mock. Staging may need Código LabWin=23 on the IOMA sheet row later (sheet edit is out of scope). BRISTOL MEDICINE is Numero 77 and OSMEBA SALUD QUILMES is Numero 78 — placeholders until those sheet rows get Código LabWin or Código Mutual. New POST /Pacientes protocols are numbered from 990001 so an operator can tell a mock write from the seed 74350+ rows and from a laboratory LabWin.",
   "Medicos": {
     "fields": [
       {
@@ -285,6 +285,846 @@
         "Telefono": "11-4201-5500",
         "CUIT": "30-66666777-0",
         "_note": "Mock placeholder. The coverage sheet row BRISTOL MEDICINE (Ex-FEMEBA AVELLANEDA) has empty Código Mutual and empty Código LabWin — there is no number to look up until the sheet is filled. Putting any Numero here does not unblock the gate."
+      },
+      {
+        "Numero": "11",
+        "Nombre": "ASE MEDIFE",
+        "Sigla": "ASE MEDIFE",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "21",
+        "Nombre": "SABER",
+        "Sigla": "SABER",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "124",
+        "Nombre": "OMINT",
+        "Sigla": "OMINT",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "126",
+        "Nombre": "MEDICUS",
+        "Sigla": "MEDICUS",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "194",
+        "Nombre": "EXCE SALUD",
+        "Sigla": "EXCE",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "996",
+        "Nombre": "PREMEDIC",
+        "Sigla": "Premedic",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "80",
+        "Nombre": "PARTICULARES",
+        "Sigla": "Particulares",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "994",
+        "Nombre": "EMPLEADOS DE FARMACIA",
+        "Sigla": "ADEF",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "22",
+        "Nombre": "DOCTORED",
+        "Sigla": "DOCTORED",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "222",
+        "Nombre": "DOCTORED",
+        "Sigla": "DOCTORED",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "25",
+        "Nombre": "OBRA SOCIAL DE PORTUARIOS",
+        "Sigla": "PORTUARIOS",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "898",
+        "Nombre": "VISITAR",
+        "Sigla": "VISITAR",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2357",
+        "Nombre": "OBRA SOCIAL DE EMPRESARIOS",
+        "Sigla": "OSDEPYM",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "932",
+        "Nombre": "O.S. DEL PERSONAL DE DIRECCION DE SANIDAD LUIS PASTEUR",
+        "Sigla": "LUIS PASTEUR",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "793",
+        "Nombre": "O.S. DEL PERSONAL AUXILIAR DE CASAS PARTICULARES - OSPACP",
+        "Sigla": "OSPACP",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "255",
+        "Nombre": "UNO SALUD S.A.",
+        "Sigla": "UNO SALUD",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "266",
+        "Nombre": "CAJA NOTARIAL COMPLEMENTARIA DE SEGURIDAD SOCIAL",
+        "Sigla": "CAJA NOTARIAL",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2573",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL JERARQUICO DE LA REPUBLICA ARGENTINA",
+        "Sigla": "OSJERA CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2161",
+        "Nombre": "OBRA SOCIAL DE LA SOCIEDAD ARGENTINA DE AUTORES Y COMPOSITORES",
+        "Sigla": "SADAIC",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "915",
+        "Nombre": "OBRA SOCIAL EMPLEADOS DE LA INDUSTRIA DEL VIDRIO - OSEIV",
+        "Sigla": "OSEIV",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "547",
+        "Nombre": "AMSTERDAM SALUD S.A.",
+        "Sigla": "AMS SALUD",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2248",
+        "Nombre": "ASOCIACION MUTUAL FARMACEUTICOS FLORENTINO AMEGHINO - PLAN REGIONAL",
+        "Sigla": "AMFFA PLAN REGIONAL",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2246",
+        "Nombre": "ASOCIACION MUTUAL FARMACEUTICOS FLORENTINO AMEGHINO - PLANES INTEGRAL - CAFAR",
+        "Sigla": "AMFFA PLANES INTEGRAL - CAFAR",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2349",
+        "Nombre": "CAJA DE SEGURIDAD SOCIAL PARA ESCRIBANOS DE LA PROVINCIA DE BUENOS AIRES",
+        "Sigla": "ESCRIBANOS CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "187",
+        "Nombre": "ASOCIACION DEL PERSONAL SUPERIOR DE LA ORGANIZACION TECHINT",
+        "Sigla": "APSOT",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2260",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DE DIRECCION DE EMPRESAS DE LA ALIMENTACION",
+        "Sigla": "OPDEA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "1040",
+        "Nombre": "TIEMPO MEDICO - UNIMED",
+        "Sigla": "TIEMPO MEDICO - UNIMED",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "487",
+        "Nombre": "CAJA DE ABOGADOS",
+        "Sigla": "CASA CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2252",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DE LA INDUSTRIA MADERERA",
+        "Sigla": "OSPIM",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "685",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DE ENTIDADES DEPORTIVAS Y CIVILES",
+        "Sigla": "OSPEDYC",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2015",
+        "Nombre": "GALENO ARGENTINA S.A.",
+        "Sigla": "GALENO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "962",
+        "Nombre": "ASOCIACION MUTUALISTA DE EMPLEADOS DEL BANCO DE LA PCIA. BS. AS.",
+        "Sigla": "AMEBPBA CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "992",
+        "Nombre": "SCIS S.A - PLANES SC 50 - SC 100 - SC 150 - SC 250 - SC 300",
+        "Sigla": "SCIS S.A. CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2413",
+        "Nombre": "SANCOR",
+        "Sigla": "SANCOR",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2366",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DE ESCRIBANIAS DE LA PCIA. DE BS. AS.",
+        "Sigla": "OSPEPBA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "254",
+        "Nombre": "CONFERENCIA EPISCOPAL ARGENTINA",
+        "Sigla": "CEA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "119",
+        "Nombre": "STAFF MEDICO S.A.",
+        "Sigla": "STAFF MEDICO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "1586",
+        "Nombre": "ASOCIACION MUTUAL DEL CONTROL INTEGRAL",
+        "Sigla": "AMCI CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "586",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DEL ORGANISMO DE CONTROL EXTERNO",
+        "Sigla": "OSPOCE CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2897",
+        "Nombre": "OSPRERA",
+        "Sigla": "OSPRERA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2500",
+        "Nombre": "AVALIAN - ACA SALUD",
+        "Sigla": "AVALIAN - ACA SALUD",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2070",
+        "Nombre": "JERARQUICOS SALUD",
+        "Sigla": "JERARQUICOS SALUD",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2365",
+        "Nombre": "OBRA SOCIAL PERSONAL DE PRENSA DE LA REPUBLICA ARGENTINA",
+        "Sigla": "OSPPRA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "757",
+        "Nombre": "OBRA SOCIAL ACEROS PARANA",
+        "Sigla": "OSAP",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2856",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DE TELEVISION",
+        "Sigla": "OSPTV CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2149",
+        "Nombre": "OBRA SOCIAL PERSONAL DE FARMACIA",
+        "Sigla": "FATFA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2284",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL SOCIEDADES DE AUTORES Y AFINES",
+        "Sigla": "OSPESA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2168",
+        "Nombre": "O.S. PERSONAL DE LA INDUSTRIA ACEITERA, DESMOTADORA Y AFINES - MONOTRIBUTISTAS Y OPCIONES DE CAMBIO",
+        "Sigla": "OSIAD",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2068",
+        "Nombre": "O.S. PERSONAL DE LA INDUSTRIA ACEITERA, DESMOTADORA Y AFINES - AFILIADOS ACEITEROS",
+        "Sigla": "OSIAD",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "1041",
+        "Nombre": "GRUPO SAN NICOLAS S.R.L.",
+        "Sigla": "GRUPO SAN NICOLAS",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "192",
+        "Nombre": "OBRA SOCIAL DE FUTBOLISTAS",
+        "Sigla": "FUTBOLISTAS",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "969",
+        "Nombre": "ENSALUD S.A. - O. S. DEL PERSONAL DE LA INDUSTRIA MOLINERA",
+        "Sigla": "OSPIM MOLINEROS",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "735",
+        "Nombre": "ENSALUD S.A.",
+        "Sigla": "ENSALUD S.A.",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "175",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DE LA INDUSTRIA DE LA ALIMENTACION",
+        "Sigla": "OSPIA CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "734",
+        "Nombre": "OBRA SOCIAL DE FOTOGRAFOS",
+        "Sigla": "OSFOT",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "619",
+        "Nombre": "PREVENCION SALUD S.A.",
+        "Sigla": "PREVENCION SALUD",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2839",
+        "Nombre": "OBRA SOCIAL AGENTES DE PROPAGANDA MEDICA",
+        "Sigla": "OSAPM CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2320",
+        "Nombre": "OBRA SOCIAL DE LA CAJA DE ODONTOLOGOS - CONURBANO",
+        "Sigla": "COMEI CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2729",
+        "Nombre": "PAMI UGL X - XXXVII",
+        "Sigla": "PAMI UGL X - XXXVII",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2240",
+        "Nombre": "DIRECCION DE ASISTENCIA SOCIAL Y MEDICINA INTEGRAL DE LA UNIVERSIDAD NACIONAL DE LUJAN",
+        "Sigla": "DASMI",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2138",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DE LA INDUSTRIA LECHERA",
+        "Sigla": "OSPIL",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "165",
+        "Nombre": "MUTUAL FEDERADA 25 DE JUNIO",
+        "Sigla": "FEDERADA 25 DE JUNIO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "64",
+        "Nombre": "IOSFA - INSTITUTO DE OBRA SOCIAL DEL EJERCITO - FUERZAS ARMADAS",
+        "Sigla": "IOSFA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "951",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DEL PAPEL CARTON Y QUIMICOS",
+        "Sigla": "OSPPCYQ",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "778",
+        "Nombre": "OBRA SOCIAL DE IMPRENTA, DIARIOS Y AFINES",
+        "Sigla": "OSPIDA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "433",
+        "Nombre": "ISALUD S.R.L. - O.S. PERSONAL VIALIDAD NACIONAL - ASOCIACION MUTUAL DE LOS OBREROS PADRE GROTE",
+        "Sigla": "ISALUD",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "232",
+        "Nombre": "CENTRO MEDICO PUEYRREDON CONURBANO",
+        "Sigla": "CMP CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "991",
+        "Nombre": "OBRA SOCIAL VENDEDORES AMBULANTES DE LA REPUBLICA ARGENTINA",
+        "Sigla": "OSVARA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "431",
+        "Nombre": "OBRA SOCIAL DE LA FEDERACION ARGENTINA DEL TRABAJADOR DE LAS UNIVERSIDADES NACIONALES",
+        "Sigla": "OSFATUN",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "60",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DE LA INDUSTRIA LADRILLERA A MAQUINA",
+        "Sigla": "OSPILM",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "976",
+        "Nombre": "PRIMEDIC SALUD - PRIMED S.A.",
+        "Sigla": "PRIMEDIC",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "147",
+        "Nombre": "OBRA SOCIAL FEDERACION ARGENTINA TRABAJADORES LUZ Y FUERZA",
+        "Sigla": "OSFATLYF",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2484",
+        "Nombre": "SWISS MEDICAL",
+        "Sigla": "SWISS MEDICAL",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2209",
+        "Nombre": "OBRA SOCIAL EMPLEADOS DE LA MARINA MERCANTE",
+        "Sigla": "OSEMM",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "970",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DE EDIFICIOS DE RENTA Y HORIZONTALES DE LA REPUBLICA ARGENTINA",
+        "Sigla": "OSPERYHRA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2697",
+        "Nombre": "OBRA SOCIAL DEL PERSONAL DE LA SANIDAD ARGENTINA",
+        "Sigla": "OSPSA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2660",
+        "Nombre": "OSSEG PLAN ESPECIAL Y SALUD CONURBANO PRESTACION - COMEDICA S.A.",
+        "Sigla": "OSSEG - COMEDICA S.A",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "2216",
+        "Nombre": "CORTE SUPREMA DE JUSTICIA OBRA SOCIAL DEL PODER JUDICIAL",
+        "Sigla": "PODER JUDICIAL",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "643",
+        "Nombre": "OBRA SOCIAL DE LOS SUPERVISORES DE LA INDUSTRIA METALMECANICA DE LA REPUBLICA ARGENTINA",
+        "Sigla": "OSSIMRA CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "490",
+        "Nombre": "OSSEG PLAN INTEGRAL, INTEGRAL ADHERENTE, ADHERENTE 2021 Y OSSEG 450 CONURBANO",
+        "Sigla": "OSSEG CONURBANO",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "513",
+        "Nombre": "OSMECON LOMAS DE ZAMORA",
+        "Sigla": "OSMECON LOMAS DE ZAMORA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "456",
+        "Nombre": "OSMECON ESTEBAN ECHEVERRIA",
+        "Sigla": "OSMECON ESTEBAN ECHEVERRIA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "418",
+        "Nombre": "DIR. GRAL. AC. SOC. SERV. PENITENCIARIO BONARENSE",
+        "Sigla": "S.P.B",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
+      },
+      {
+        "Numero": "78",
+        "Nombre": "OSMEBA SALUD QUILMES",
+        "Sigla": "OSMEBA",
+        "Direccion": "",
+        "Localidad": "",
+        "Telefono": "",
+        "CUIT": "",
+        "_note": "Seeded from coverage sheet Código Mutual for staging gates (demo)."
       }
     ]
   },
