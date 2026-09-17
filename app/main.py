@@ -15,6 +15,7 @@ import structlog
 from fastapi import BackgroundTasks, FastAPI, Request, Response
 
 from app.admin.router import router as admin_router
+from app.admin.spa import mount_admin_ui
 from app.config import Settings, get_settings
 from app.db import create_engine_and_sessionmaker
 from app.observability import configure_observability, get_langfuse
@@ -185,6 +186,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.include_router(admin_router)
+    # Operator SPA (ADR 0027). Mounted after /admin so the API keeps the prefix.
+    mount_admin_ui(app)
 
     @app.get("/health")
     async def health() -> dict[str, str]:

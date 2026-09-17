@@ -1,5 +1,8 @@
-"""Endpoints for the Retool operator panel: list conversations, view a
+"""Endpoints for the operator panel: list conversations, view a
 conversation's history, take control, write as a human, return control.
+
+The in-house SPA (``/admin-ui/``, ADR 0027) and the Retool app both consume
+this router. Retool stays live until the SPA covers the operator workflow.
 
 Auth: a single shared bearer token (AGENTS.md decision — no per-operator
 identity in F1). Fail-closed like the webhook's app-secret check in F0: an

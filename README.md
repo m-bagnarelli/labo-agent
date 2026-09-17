@@ -150,16 +150,28 @@ git log production..main     # what is not shipped yet
 
 Order photos are stored in a private S3-compatible Railway bucket ([ADR 0009](docs/adr/0009-media-storage-railway-bucket.md)) — one isolated bucket per environment. Staging's is `labo-agent-media`; the app service receives its credentials as `S3_*` reference variables, so there is nothing to copy by hand. Locally, leave the `S3_*` values empty to disable the media pipeline, or copy them from the staging service to run it against the real bucket.
 
-## Operator panel (Retool)
+## Operator panel
 
-The supervision panel is a Retool app consuming the `/admin/*` endpoints:
+Supervision is `/admin/*` plus two clients, dual-run until cutover ([ADR 0027](docs/adr/0027-own-operator-panel.md)):
 
-- **URL:** https://labagent--panel-conversaciones.retool.app (sign in with the Retool account)
-- **Backend:** `app/admin/router.py` — conversation list (filter by state), full history (with `source`: agent vs operator), take/return control, write as human.
-- **Auth:** `ADMIN_API_TOKEN` (static bearer token). Set in staging; **not yet set in production** — the panel is a staging tool until F1 reaches production.
-- The panel polls the list every 5s and the open thread every 3s, and fires browser notifications when a conversation lands in `DERIVADO_HUMANO` (permission is requested on first use).
+- **In-house SPA (dogfood):** same origin as the API, at `/admin-ui/`.
+- **Retool (still live):** https://labagent--panel-conversaciones.retool.app
 
-The token currently lives hardcoded in the Retool app's backend functions (the REST resource's default headers don't persist through the MCP); moving it to a Retool configuration variable is a pending cleanup.
+**Auth:** `ADMIN_API_TOKEN` as a bearer. Staging has it; **production does not** — the panel is a staging tool until F1 reaches production. The SPA never bakes the token into the bundle: paste it once per tab (`sessionStorage`), or open the console with the built-in example data.
+
+### Open the SPA locally
+
+```bash
+cd admin-ui
+npm ci
+npm run dev          # http://127.0.0.1:5173/admin-ui/  (demo data; live API via Vite proxy)
+```
+
+With the API up (`uvicorn app.main:app --reload`) and a built SPA (`npm run build` in `admin-ui/`), the same UI is at http://127.0.0.1:8000/admin-ui/.
+
+The queue polls every 5s, the open thread every 3s, and the browser notifies when a conversation lands in `DERIVADO_HUMANO` (permission on first use).
+
+The token currently also lives hardcoded in the Retool app's backend functions; do not spend that cleanup while Retool is on the way out.
 
 ## WhatsApp (Meta Cloud API)
 

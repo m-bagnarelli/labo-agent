@@ -1,0 +1,130 @@
+export type LabwinBackend = "mock" | "lab";
+export type LabwinWriteStatus = "success" | "failed" | "dry_run";
+export type MessageSource = "agent" | "human";
+
+export type ConversationOut = {
+  id: string;
+  wa_phone: string;
+  state: string;
+  updated_at: string;
+  last_message: string | null;
+  last_message_at: string | null;
+  sede_name: string | null;
+  created_at: string | null;
+  state_changed_at: string | null;
+  patient_name: string | null;
+  labwin_failed: boolean;
+};
+
+export type MessageOut = {
+  id: string;
+  direction: "in" | "out" | string;
+  type: string;
+  content: string | null;
+  source: MessageSource | null;
+  has_media: boolean;
+  created_at: string;
+};
+
+export type MediaOut = {
+  url: string;
+  expires_in: number;
+};
+
+export type SedeOut = {
+  id: string;
+  slug: string;
+  name: string;
+};
+
+export type ExtractedPractice = {
+  name: string;
+  abbreviation?: string | null;
+};
+
+export type OrderExtraction = {
+  is_medical_order?: boolean;
+  patient_full_name?: string | null;
+  document_type?: string | null;
+  document_number?: string | null;
+  birth_date?: string | null;
+  insurer_name?: string | null;
+  credential_number?: string | null;
+  doctor_name?: string | null;
+  order_date?: string | null;
+  practices?: ExtractedPractice[];
+  unread_practice_count?: number;
+  illegible_fields?: string[];
+};
+
+export type GateFinding = {
+  item?: string;
+  level?: "critical" | "warn" | string;
+  detail?: string;
+};
+
+export type ValidatedData = {
+  mutual?: Record<string, unknown> | null;
+  practices?: Record<string, unknown>[] | null;
+  doctor?: Record<string, unknown> | null;
+  photo_order_accepted?: boolean;
+  report?: GateFinding[];
+};
+
+export type OrderOut = {
+  id: string;
+  status: string;
+  extraction: OrderExtraction | null;
+  validated_data: ValidatedData | null;
+  labwin_numero: string | null;
+  labwin_sucursal: string | null;
+  created_at: string;
+};
+
+export type ConversationDetailOut = {
+  id: string;
+  wa_phone: string;
+  state: string;
+  created_at: string;
+  updated_at: string;
+  state_changed_at: string | null;
+  sede_name: string | null;
+  order: OrderOut | null;
+  labwin_error: string | null;
+  labwin_write_status: LabwinWriteStatus | null;
+  labwin_backend: LabwinBackend;
+};
+
+export type ConversationStateOut = {
+  id: string;
+  state: string;
+};
+
+export type SessionMode = "demo" | "live";
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly detail: string;
+
+  constructor(status: number, detail: string) {
+    super(detail);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+export type AdminClient = {
+  mode: SessionMode;
+  listConversations: (params?: {
+    state?: string;
+    limit?: number;
+    offset?: number;
+  }) => Promise<ConversationOut[]>;
+  getConversation: (id: string) => Promise<ConversationDetailOut>;
+  getMessages: (id: string) => Promise<MessageOut[]>;
+  getMedia: (messageId: string) => Promise<MediaOut>;
+  takeControl: (id: string) => Promise<ConversationStateOut>;
+  returnControl: (id: string) => Promise<ConversationStateOut>;
+  sendMessage: (id: string, body: string) => Promise<ConversationStateOut>;
+};

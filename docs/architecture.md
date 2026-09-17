@@ -32,7 +32,8 @@ labo-agent/
 │   │   └── handoff.py           # DERIVADO_HUMANO / CONTROLADO_POR_HUMANO / return
 │   ├── repositories/            # Postgres access, one class per aggregate
 │   ├── workers/                 # Outbox consumer (no retention purge exists yet)
-│   └── admin/                   # Endpoints for Retool (list, view, write as human, take/return control)
+│   └── admin/                   # /admin/* API + SPA static mount (ADR 0027)
+├── admin-ui/                    # Operator console (Vite/React). Built into app/admin/static.
 ├── mock_labwin/                 # FastAPI server mimicking the Biodata API (invented data)
 ├── migrations/                  # Alembic
 ├── tests/

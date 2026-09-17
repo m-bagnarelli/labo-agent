@@ -1,0 +1,97 @@
+@import "@fontsource/syne/latin-700.css";
+@import "@fontsource/syne/latin-800.css";
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Syne", var(--font-sans);
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #08090b;
+  --bg-raised: #101214;
+  --bg-overlay: #17191d;
+  --bg-hover: #1c1f24;
+  --line: rgba(237, 237, 228, 0.08);
+  --line-strong: rgba(237, 237, 228, 0.16);
+  --text: #ededE4;
+  --text-muted: #8d8f88;
+  --text-faint: #5c5e58;
+  --accent: #d6ff4a;
+  --accent-fg: #12140a;
+  --human: #f0b429;
+  --human-bg: rgba(240, 180, 41, 0.1);
+  --fail: #ff6b5a;
+  --fail-bg: rgba(255, 107, 90, 0.1);
+  --ok: #7dcea0;
+  --patient: #9bb7ff;
+  --shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f1ea;
+  --bg-raised: #fffcf6;
+  --bg-overlay: #ffffff;
+  --bg-hover: #efece3;
+  --line: rgba(18, 20, 16, 0.1);
+  --line-strong: rgba(18, 20, 16, 0.18);
+  --text: #161714;
+  --text-muted: #5f615a;
+  --text-faint: #8a8c84;
+  --accent: #c6ef2a;
+  --accent-fg: #14160a;
+  --human: #b57905;
+  --human-bg: rgba(181, 121, 5, 0.1);
+  --fail: #d64538;
+  --fail-bg: rgba(214, 69, 56, 0.1);
+  --ok: #1f7a4d;
+  --patient: #2f5bd7;
+  --shadow: 0 24px 80px rgba(20, 18, 10, 0.12);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
