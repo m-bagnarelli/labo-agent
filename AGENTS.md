@@ -6,6 +6,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 ## Estado actual
 
+- **2026-09-17 — WhatsApp staging LAB DEMO:** staging usa el número de negocio (phone number id `1385697831284957`, WABA Lab Demo `1098489773032378`), no el test de Meta `+1 555-630-0178` / id `1040333952504598`. Los webhooks siguen en la app LAC.
 - **Índice operativo en Cursor (2026-09-05):** el índice pasó de `CLAUDE.md` a `AGENTS.md`. Cursor carga este archivo y `.cursor/rules/labo.mdc`. El contenido de producto no cambia. Haiku/Sonnet de WhatsApp no se tocan.
 - **2026-09-05 — stub y tooling Claude Code:** se borraron `CLAUDE.md` y `.claude/` (incluida la skill de Langfuse). Cursor usa `AGENTS.md` + `.cursor/rules/labo.mdc`. La instrumentación Langfuse de la app no se tocó.
 - **Identidad de cara al paciente (2026-08-30):** los prompts ya no dicen "asistente virtual". Quien habla es el administrativo que atiende el WhatsApp; un saludo se contesta con saludo + en qué te puedo ayudar, sin presentarse ni nombrar el laboratorio como cargo.
