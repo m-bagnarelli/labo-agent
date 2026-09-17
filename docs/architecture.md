@@ -56,8 +56,6 @@ Cross-cutting states reachable from anywhere: `DERIVADO_HUMANO` (universal safet
 
 **`DERIVADO_HUMANO` is a one-way door.** Everything the patient writes afterwards is `inbound.silenced`, which is correct while an operator is watching the panel and strands them when nobody is. Roadmap T6/D3 and T7 are the fixes.
 
-**The generated map of all of this** lives in `docs/flow/` — every state, every branch, every message, read out of the code. Regenerate with `python -m scripts.export_flow && python -m scripts.render_flow`; never edit `docs/flow/index.html` by hand.
-
 State lives in `conversations.state` and only there. Valid transitions are encoded in `app/domain/conversation.py`, and they are **authoritative**: a transition the table does not declare derives the conversation to a human rather than being skipped while the reply goes out anyway (ADR 0017 — the previous behaviour let the router and the table disagree silently for two phases). Because the table and the router are two artifacts that can drift, `ROUTER_ROUTES` in `app/services/inbound.py` declares every transition the router emits and `assert_router_edges_are_declared()` runs in `create_app`: **the app refuses to boot when they disagree.** Adding a `target_state` means declaring its route.
 
 ## Knowledge bases (Google Drive/Sheets, no DB mirror)
