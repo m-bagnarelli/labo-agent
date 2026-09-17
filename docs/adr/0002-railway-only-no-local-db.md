@@ -10,7 +10,7 @@ Mariano doesn't want Docker or a local Postgres in the development loop. The pro
 
 - Railway project `labo-agent` with environments `staging` and `production`, each with its own Postgres instance and an `api` service (FastAPI). Provisioned via the Railway MCP.
 - Local development and the test suite connect to the **staging** Postgres through its public TCP proxy (`DATABASE_URL` in `.env`). Tests recreate a separate `labo_agent_test` database on that instance and apply the real Alembic migrations.
-- The **production** Postgres has no public proxy: only the deployed app reaches it over Railway's private network. Prod migrations run exclusively via the service's pre-deploy command (`alembic upgrade head`).
+- The **production** Postgres has no public proxy: only the deployed app reaches it over Railway's private network. Prod migrations (and tenant seed) run exclusively via the service's pre-deploy command in `railway.json`.
 - `requirements.txt` contains just `-e .` — it exists only to make Railpack install dependencies; `pyproject.toml` remains the single source of truth.
 
 ## Consequences

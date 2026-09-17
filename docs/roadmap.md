@@ -92,7 +92,7 @@ meant rebuilding a tree by hand.
    rebuild expected the JSON media response the local commit introduced). The
    operator-panel ADR was renumbered 0011 → **0014**, since F3 had already published its
    own 0011–0013.
-2. ☑ `railway.json` (builder, `alembic upgrade head` pre-deploy, start command,
+2. ☑ `railway.json` (builder, migrate-then-seed pre-deploy, start command,
    healthcheck, watch patterns) and `DATABASE_URL` as a reference variable, with
    `Settings` normalising Railway's `postgresql://` onto the asyncpg driver.
    **Verified live on staging**: pre-deploy connects and the app boots.

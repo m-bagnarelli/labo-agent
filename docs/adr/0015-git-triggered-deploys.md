@@ -1,6 +1,6 @@
 # ADR 0015 — Git-triggered deploys: branch per environment, config as code
 
-**Date:** 2026-08-12 · **Status:** accepted
+**Date:** 2026-08-12 · **Status:** accepted · **Amended:** 2026-09-17
 
 ## Context
 
@@ -42,10 +42,20 @@ silently move what staging deploys. Production, which needs a *non-default*
 branch, therefore has to be connected from the dashboard.
 
 **2. Build and deploy configuration lives in `railway.json`.**
-Builder, `preDeployCommand` (`alembic upgrade head`), start command and
+Builder, `preDeployCommand` (migrate then seed tenants), start command and
 healthcheck are versioned with the code they deploy, so a commit fully
 describes its own deployment. Config in code overrides the dashboard per
 deployment without rewriting it.
+
+Railway's schema allows only **one** pre-deploy command (`maxItems: 1`), so
+the chain is a single `sh -c`: `alembic upgrade head` then
+`PYTHONUNBUFFERED=1 python -m scripts.seed_tenants`. The seed is idempotent
+and reads `TENANTS_CONFIG_PATH` (staging → `tenants.staging.json`; production
+keeps the default `tenants.json`). Do not hardcode those paths here.
+
+That override is load-bearing: a dashboard-only seed command never ran on
+GitHub deploys, so a phone-number id change in `tenants.staging.json` stayed
+out of Postgres until someone seeded from the Railway shell.
 
 The restart policy is deliberately *not* declared: its current dashboard value
 was not readable through the API, and declaring it in code would silently
@@ -91,7 +101,8 @@ environment either duplicates all of that or is not a useful test.
   `git revert` and push. Rolling the image back does **not** roll back a
   migration — `preDeployCommand` has already run `alembic upgrade head`, so the
   database stays ahead of the code. Keep migrations additive; a destructive one
-  needs an accepted outage window and an explicit `alembic downgrade`.
+  needs an accepted outage window and an explicit `alembic downgrade`. Tenant
+  seed re-runs from the rolled-back image's config file (idempotent).
 - During a zero-downtime deploy the old container briefly serves against the new
   schema — the same reason migrations stay additive.
 
@@ -116,10 +127,11 @@ points its only callback URL at staging. Wiring it is part of F3 prep:
    engine from that scheme — swapping the variable while the old build is live
    breaks the boot. Swap it in the same pass that deploys current code.
 4. Seed tenants. The webhook drops every message with no matching tenant row,
-   and the production database is reachable only over the private network, so
-   `scripts/seed_tenants.py` (idempotent) runs either as a second
-   `preDeployCommand` entry under an `environments.production` block or once via
-   `railway run`.
+   and the production database is reachable only over the private network.
+   `scripts/seed_tenants.py` now runs on every deploy as the second half of
+   `preDeployCommand` (same command in staging and production; production must
+   **not** set `TENANTS_CONFIG_PATH`, so it keeps `tenants.json`). A one-off
+   `railway run` is no longer required for the first production deploy.
 5. Provision production's own Meta number/app and point its webhook at the
    production URL. This is a Meta process, not a deploy problem — start it early.
 6. Only then: `git branch production <tested sha>` and connect it to
