@@ -97,5 +97,5 @@ Genuinely the strongest structural argument for a framework, and it was reopened
 audit. Rejected for now: the durability primitives (advisory lock, `FOR UPDATE SKIP LOCKED`,
 the two-transaction split of ADR 0005, idempotency on `wa_message_id`) are ours and correct,
 a checkpointer fits an *execution* rather than a message arriving days later, and the state
-it would own is the same state `/admin/*` and the Retool panel read. The boot gate buys the
+it would own is the same state `/admin/*` and the operator panel read. The boot gate buys the
 one property the framework offered here.

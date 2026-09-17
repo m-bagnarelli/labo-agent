@@ -141,7 +141,11 @@ export function ThreadPane({
 
       <form onSubmit={submit} className="border-t border-[var(--line)] px-5 py-3">
         {notice ? <p className="mb-2 text-xs text-[var(--fail)]">{notice}</p> : null}
+        <label htmlFor="thread-draft" className="sr-only">
+          Mensaje al paciente
+        </label>
         <textarea
+          id="thread-draft"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKey}

@@ -4,7 +4,7 @@
 
 ## Context
 
-The F1 operator panel (Retool against `/admin/*`) shows a conversation's full
+The F1 operator panel (`/admin/*`) shows a conversation's full
 history. The agent and an operator both produce outbound WhatsApp texts, but
 `messages` only recorded `direction` (`in`/`out`) — an operator reading the
 panel could not tell who wrote a given reply. Supervision is the whole point of

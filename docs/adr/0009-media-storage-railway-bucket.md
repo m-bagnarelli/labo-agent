@@ -46,5 +46,5 @@ custom crypto-adjacent code for zero benefit.
 - Staging bucket `labo-agent-media` created 2026-08-08; production gets its
   own isolated bucket when F2 ships there (each Railway environment has
   separate bucket instances and credentials).
-- Serving photos to the Retool panel (presigned URLs or an `/admin` proxy
+- Serving photos to the operator panel (presigned URLs or an `/admin` proxy
   endpoint) is deliberately out of this increment's scope.

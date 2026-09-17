@@ -10,7 +10,7 @@ The Viewer chrome (Legend, search, theme toggle) is English: Archify only locali
 
 | Diagram | JSON | HTML | What it shows |
 |---|---|---|---|
-| Architecture | `staging-runtime.architecture.json` | `staging-runtime.architecture.html` | Meta WhatsApp → api (webhook + inbound + outbox worker in one process) → Postgres; S3; Anthropic; coverage sheet; mock-labwin; Retool → `/admin/*`. Trust boundaries for Railway staging (`DRY_RUN=false`). |
+| Architecture | `staging-runtime.architecture.json` | `staging-runtime.architecture.html` | Meta WhatsApp → api (webhook + inbound + outbox worker in one process) → Postgres; S3; Anthropic; coverage sheet; mock-labwin; `/admin-ui/` → `/admin/*`. Trust boundaries for Railway staging (`DRY_RUN=false`). |
 | Lifecycle | `conversation-fsm.lifecycle.json` | `conversation-fsm.lifecycle.html` | FSM happy path to `CONFIRMADA`; `DERIVADO_HUMANO` + `inbound.silenced`; take/return `CONTROLADO_POR_HUMANO` → `CONSULTA_GENERAL`. **`FINALIZE` is proposed / not in code (roadmap T6/D3).** |
 | Sequence | `order-happy-path.sequence.json` | `order-happy-path.sequence.html` | One happy-path photo: extract → gates → sede/DNI → confirm → `POST /Pacientes`. |
 
@@ -68,7 +68,7 @@ Optional: `visual-check` (Chrome). It is browser evidence, not a substitute for 
 
 | Artifact | spec sha256 | spec bytes | HTML sha256 | HTML bytes | validate/deliver |
 |---|---|---|---|---|---|
-| architecture | `80b7878996def560524841d13b8176f65a0e27043ac094a66bd54dc8223ee005` | 5629 | `06c7ebcdf20de66540c3e64fe9da69450eb39857e4c6aca774a0968bf0397ccc` | 812829 | 9/9, composition pass, 0/0 |
+| architecture | `cf6de0e0a7898613f3fc51ecac1617fe3fc607fd958c1884ff08e2a6ce0df3ed` | 5661 | `d0cce405ecebf7bb1da474a02103a562b7ffd37e103389277bd47cb4a962e3ed` | 812879 | 9/9, composition pass, 0/0 |
 | lifecycle | `05d728955e89966e4bd79d6b3c8822f09ce83c79de19fc0c0bc30ded82375626` | 6320 | `3d686f00bef709b6a80cd7016a7283697ac904ed74517eb61aa545e883cc9a22` | 814895 | 9/9, composition pass, 0/0 |
 | sequence | `f42a6c9bddbb7b88ef0e6773eebf1c775cecfe2d521f5a4486fcf7fffc6bd53e` | 5475 | `92891b82848f197995985697e6484a3e15b6aadca0e804818c8e1dc47b7252bd` | 817059 | 9/9, composition pass, 0/0 |
 
@@ -76,6 +76,6 @@ Re-deliver updates these hashes. Spot-check after a change: every lifecycle labe
 
 ## Out of scope
 
-- Runtime (inbound, handoff, FSM, outbox, gates, tenants, Railway, Retool)
+- Runtime (inbound, handoff, FSM, outbox, gates, tenants, Railway, operator SPA)
 - Implementing FINALIZE / T6 / D3
 - Secrets, real phone numbers, or tenant credentials in labels

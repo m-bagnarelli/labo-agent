@@ -12,7 +12,7 @@ hand, and a deploy could not be reproduced.
 
 That was not theoretical. On 2026-08-12 the staging container was running
 `origin/main` (F3 work) while the developer's `main` sat two commits ahead on a
-change the Retool panel had already been rebuilt against — the panel was broken
+change the operator panel had already been rebuilt against — the panel was broken
 against staging and nothing surfaced it.
 
 Meanwhile the build and deploy settings (builder, pre-deploy migration, start

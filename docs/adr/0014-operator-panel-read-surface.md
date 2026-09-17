@@ -4,7 +4,7 @@
 
 ## Context
 
-The Retool operator panel is being rebuilt against a denser three-pane design:
+The operator panel was rebuilt against a denser three-pane design:
 a queue prioritised by waiting time, the conversation thread, and a dossier
 showing the extracted order. `/admin/*` exposed only what the F1 list needed —
 phone, FSM state, last message — so most of the new surface had no data behind

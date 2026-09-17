@@ -170,6 +170,17 @@ With the API up (`uvicorn app.main:app --reload`) and a built SPA (`npm run buil
 
 The queue polls every 5s, the open thread every 3s, and the browser notifies when a conversation lands in `DERIVADO_HUMANO` (permission on first use).
 
+### Agent workflow (admin-ui only)
+
+[Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance) (Baseline 2024) before UI/CSS/client JS: `npx -y modern-web-guidance@latest search "<task>"` then `retrieve`. [React Doctor](https://www.react.doctor/docs/overview/quickstart) after React edits:
+
+```bash
+npm run doctor          # from admin-ui/; or from repo root:
+npx --yes react-doctor@latest --verbose --scope changed -c admin-ui
+```
+
+Cursor loads `.cursor/rules/admin-ui.mdc` on `admin-ui/**` and the skills in `.agents/skills/modern-web-guidance/` + `.cursor/skills/react-doctor/`. CI runs React Doctor advisory (`blocking: none`) in the existing `CI` workflow.
+
 ## WhatsApp (Meta Cloud API)
 
 Endpoints:

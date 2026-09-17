@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { ApiError, type AdminClient } from "../lib/types";
+import type { AdminClient } from "../lib/types";
 
 type Props = {
   client: AdminClient;
@@ -19,10 +19,10 @@ export function OrderPhoto({ client, messageId }: Props) {
         if (cancelled) return;
         setUrl(media.url);
         setMissing(false);
-      } catch (err) {
+      } catch {
         if (cancelled) return;
         setUrl(null);
-        setMissing(err instanceof ApiError && err.status === 404 ? true : true);
+        setMissing(true);
       }
     };
     void load();
@@ -47,6 +47,8 @@ export function OrderPhoto({ client, messageId }: Props) {
     <img
       src={url}
       alt="Foto de la orden"
+      loading="lazy"
+      decoding="async"
       className="mt-2 max-h-72 w-full rounded-lg border border-[var(--line)] object-cover object-top"
     />
   );
