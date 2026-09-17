@@ -41,7 +41,7 @@ export function App() {
 
   if (gate === "checking") {
     return (
-      <div className="flex min-h-full items-center justify-center bg-[var(--bg)] text-sm text-[var(--text-muted)]">
+      <div className="flex min-h-full items-center justify-center bg-(--bg) text-sm text-(--text-muted)">
         Abriendo la consola…
       </div>
     );

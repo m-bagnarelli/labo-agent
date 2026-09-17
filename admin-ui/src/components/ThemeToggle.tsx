@@ -15,7 +15,7 @@ export function ThemeToggle({ theme, onToggle }: Props) {
       onClick={onToggle}
       aria-label={label}
       title={label}
-      className="rounded-md border border-[var(--line)] p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+      className="rounded-md border border-(--line) p-1.5 text-(--text-muted) hover:bg-(--bg-hover) hover:text-(--text)"
     >
       {toDark ? <MoonIcon /> : <SunIcon />}
     </button>

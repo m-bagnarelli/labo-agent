@@ -157,18 +157,18 @@ export function Console({ onLeave, onSessionLost }: Props) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--bg)] text-[var(--text)]">
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--line)] px-4">
+    <div className="flex h-full min-h-0 flex-col bg-(--bg) text-(--text)">
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-(--line) px-4">
         <div className="flex items-baseline gap-3">
           <p className="font-sans text-lg font-semibold tracking-tight">Labo</p>
-          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--text-faint)]">Consola</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-(--text-faint)">Consola</p>
         </div>
         <div className="flex items-center gap-2">
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
           <button
             type="button"
             onClick={onLeave}
-            className="rounded-md px-2 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+            className="rounded-md px-2 py-1 text-xs text-(--text-muted) hover:bg-(--bg-hover)"
           >
             Salir
           </button>

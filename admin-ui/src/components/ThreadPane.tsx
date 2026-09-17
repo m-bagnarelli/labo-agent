@@ -16,17 +16,17 @@ const IDENTITY_COPY: Record<Identity, { label: string; align: string; bubble: st
   patient: {
     label: "Paciente",
     align: "items-start",
-    bubble: "bg-[var(--bg-overlay)] text-[var(--text)]",
+    bubble: "bg-(--bg-overlay) text-(--text)",
   },
   agent: {
     label: "Labo",
     align: "items-end",
-    bubble: "border border-[var(--line)] bg-[var(--bg-raised)] text-[var(--text)]",
+    bubble: "border border-(--line) bg-(--bg-raised) text-(--text)",
   },
   operator: {
     label: "Operador",
     align: "items-end",
-    bubble: "bg-[var(--accent)] text-[var(--accent-fg)]",
+    bubble: "bg-(--accent) text-(--accent-fg)",
   },
 };
 
@@ -64,7 +64,7 @@ export function ThreadPane({
 
   if (!conversation) {
     return (
-      <section className="flex h-full items-center justify-center bg-[var(--bg-raised)] text-sm text-[var(--text-muted)]">
+      <section className="flex h-full items-center justify-center bg-(--bg-raised) text-sm text-(--text-muted)">
         Elegí una conversación de la cola.
       </section>
     );
@@ -86,13 +86,13 @@ export function ThreadPane({
   };
 
   return (
-    <section className="flex h-full min-h-0 min-w-0 flex-col bg-[var(--bg-raised)]">
-      <header className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-3">
+    <section className="flex h-full min-h-0 min-w-0 flex-col bg-(--bg-raised)">
+      <header className="flex items-center justify-between gap-3 border-b border-(--line) px-5 py-3">
         <div className="min-w-0">
           <p className="truncate font-medium">
             {conversation.patient_name || formatPhone(conversation.wa_phone)}
           </p>
-          <p className="font-mono text-[11px] text-[var(--text-faint)]">
+          <p className="font-mono text-[11px] text-(--text-faint)">
             {formatPhone(conversation.wa_phone)}
             {conversation.sede_name ? ` · ${conversation.sede_name}` : ""}
           </p>
@@ -103,7 +103,7 @@ export function ThreadPane({
               type="button"
               onClick={onReturn}
               disabled={busy}
-              className="rounded-md border border-[var(--line-strong)] px-3 py-1.5 text-xs hover:bg-[var(--bg-hover)]"
+              className="rounded-md border border-(--line-strong) px-3 py-1.5 text-xs hover:bg-(--bg-hover)"
             >
               Devolver el hilo
             </button>
@@ -112,7 +112,7 @@ export function ThreadPane({
               type="button"
               onClick={onTake}
               disabled={busy}
-              className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)]"
+              className="rounded-md bg-(--accent) px-3 py-1.5 text-xs font-semibold text-(--accent-fg)"
             >
               Tomar el hilo
             </button>
@@ -126,7 +126,7 @@ export function ThreadPane({
           const look = IDENTITY_COPY[identity];
           return (
             <article key={message.id} className={`flex flex-col ${look.align}`}>
-              <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-faint)]">
+              <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.16em] text-(--text-faint)">
                 {look.label}
                 <span className="ml-2 normal-case tracking-normal">{formatClock(message.created_at)}</span>
               </p>
@@ -139,8 +139,8 @@ export function ThreadPane({
         })}
       </div>
 
-      <form onSubmit={submit} className="border-t border-[var(--line)] px-5 py-3">
-        {notice ? <p className="mb-2 text-xs text-[var(--fail)]">{notice}</p> : null}
+      <form onSubmit={submit} className="border-t border-(--line) px-5 py-3">
+        {notice ? <p className="mb-2 text-xs text-(--fail)">{notice}</p> : null}
         <label htmlFor="thread-draft" className="sr-only">
           Mensaje al paciente
         </label>
@@ -151,14 +151,14 @@ export function ThreadPane({
           onKeyDown={onKey}
           rows={2}
           placeholder="Escribí al paciente…"
-          className="w-full resize-none rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 py-2 outline-none focus:border-[var(--line-strong)]"
+          className="w-full resize-none rounded-lg border border-(--line) bg-(--bg) px-3 py-2 outline-none focus:border-(--line-strong)"
         />
         <div className="mt-2 flex items-center justify-between">
-          <p className="text-[11px] text-[var(--text-faint)]">Enter envía · Shift+Enter renglón</p>
+          <p className="text-[11px] text-(--text-faint)">Enter envía · Shift+Enter renglón</p>
           <button
             type="submit"
             disabled={busy || !draft.trim()}
-            className="rounded-md bg-[var(--text)] px-3 py-1.5 text-xs font-semibold text-[var(--bg)] disabled:opacity-40"
+            className="rounded-md bg-(--text) px-3 py-1.5 text-xs font-semibold text-(--bg) disabled:opacity-40"
           >
             Enviar
           </button>
