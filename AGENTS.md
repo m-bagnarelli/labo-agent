@@ -6,6 +6,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 ## Estado actual
 
+- **2026-09-17 — mock ObraSoc seeded from sheet Mutual codes:** `mock_labwin/data.json` ObraSoc now has a row for every coverage-sheet `Código Mutual` that does not collide with an existing `Numero` (84 added; 13 seed rows kept). Staging gates can match OSDE 69, ASE MEDIFE 11, PAMI UGL 2729, etc. BRISTOL stays 77 and OSMEBA is 78 (sheet cells still empty — filling `Código LabWin` is a sheet edit). IOMA Mutual=1 is not added: `Numero` 1 remains PARTICULAR; IOMA stays 23. Production / `DRY_RUN` untouched.
 - **2026-09-17 — pre-deploy seed de tenants:** `railway.json` `preDeployCommand` ahora corre `alembic upgrade head` y después `python -m scripts.seed_tenants` (un `sh -c` con `PYTHONUNBUFFERED=1`). El path lo sigue poniendo `TENANTS_CONFIG_PATH` por environment. El comando de seed que estaba solo en el dashboard no corría en deploys de GitHub: config-as-code pisa el dashboard por deploy sin reescribirlo (ADR 0015).
 - **2026-09-17 — WhatsApp staging LAB DEMO:** staging usa el número de negocio (phone number id `1385697831284957`, WABA Lab Demo `1098489773032378`), no el test de Meta `+1 555-630-0178` / id `1040333952504598`. Los webhooks siguen en la app LAC.
 - **Índice operativo en Cursor (2026-09-05):** el índice pasó de `CLAUDE.md` a `AGENTS.md`. Cursor carga este archivo y `.cursor/rules/labo.mdc`. El contenido de producto no cambia. Haiku/Sonnet de WhatsApp no se tocan.
