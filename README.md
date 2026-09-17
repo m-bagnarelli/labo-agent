@@ -181,7 +181,7 @@ Endpoints:
 
 ### Current Meta setup
 
-App **LAC** (App ID `1688280395677086`), in development mode, using a Meta **test number** (`+1 555-630-0178`, phone number id `1040333952504598`, WABA `1646213480034328`). Its webhook points at the staging URL above and is subscribed to the `messages` field.
+App **LAC** (App ID `1688280395677086`), in development mode. Staging LAB DEMO sends from the **business** Cloud API number (phone number id `1385697831284957`, WABA Lab Demo `1098489773032378`; UI display often `+54 11 15-6572-3152` / E.164 `+54 9 11 6572-3152`), not the Meta test number (`+1 555-630-0178`, id `1040333952504598`). Webhooks stay on the LAC app, point at the staging URL above, and are subscribed to the `messages` field. Argentine `9` is stripped on send ([ADR 0004](docs/adr/0004-argentine-phone-normalization.md)).
 
 Four values go into the environment — `WA_VERIFY_TOKEN` (any random string you choose, which must match what you type in the Meta panel), `WA_APP_SECRET`, `WA_ACCESS_TOKEN` and `WA_PHONE_NUMBER_ID`.
 
