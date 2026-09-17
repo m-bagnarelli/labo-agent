@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="960" viewBox="0 0 720 960">
+  <rect width="720" height="960" fill="#f4efe4"/>
+  <rect x="48" y="48" width="624" height="864" fill="#fffdf8" stroke="#1b1b16" stroke-width="2"/>
+  <text x="80" y="110" font-family="Georgia, serif" font-size="28" fill="#1b1b16">ORDEN DE ANÁLISIS</text>
+  <text x="80" y="142" font-family="sans-serif" font-size="14" fill="#6a6a60">Laboratorio · pedido médico</text>
+  <line x1="80" y1="168" x2="640" y2="168" stroke="#1b1b16" stroke-width="1"/>
+  <text x="80" y="210" font-family="sans-serif" font-size="13" fill="#6a6a60">Paciente</text>
+  <text x="80" y="234" font-family="sans-serif" font-size="20" fill="#1b1b16">López, María Elena</text>
+  <text x="80" y="280" font-family="sans-serif" font-size="13" fill="#6a6a60">DNI 32.456.789 · OSDE 210</text>
+  <text x="80" y="340" font-family="sans-serif" font-size="13" fill="#6a6a60">Prácticas</text>
+  <text x="80" y="372" font-family="sans-serif" font-size="18" fill="#1b1b16">" Hemograma</text>
+  <text x="80" y="404" font-family="sans-serif" font-size="18" fill="#1b1b16">" Glucemia</text>
+  <text x="80" y="436" font-family="sans-serif" font-size="18" fill="#1b1b16">" Hepatograma</text>
+  <text x="80" y="468" font-family="sans-serif" font-size="18" fill="#1b1b16">" Ionograma</text>
+  <text x="80" y="500" font-family="sans-serif" font-size="18" fill="#8a8a80">" (renglón ilegible)</text>
+  <text x="80" y="820" font-family="sans-serif" font-size="13" fill="#6a6a60">Dra. Paula Rivas · 16/09/2026</text>
+  <rect x="430" y="760" width="180" height="72" fill="none" stroke="#1b1b16" stroke-dasharray="4 4"/>
+  <text x="520" y="802" text-anchor="middle" font-family="serif" font-size="18" fill="#1b1b16">sello</text>
+</svg>

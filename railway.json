@@ -4,6 +4,8 @@
     "builder": "RAILPACK",
     "watchPatterns": [
       "app/**",
+      "admin-ui/**",
+      "railpack.json",
       "migrations/**",
       "scripts/**",
       "data/**",

@@ -1,0 +1,94 @@
+import type {
+  AdminClient,
+  ConversationDetailOut,
+  ConversationOut,
+  ConversationStateOut,
+  MediaOut,
+  MessageOut,
+} from "./types";
+import { ApiError } from "./types";
+
+async function parseDetail(response: Response): Promise<string> {
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === "object" && "detail" in body) {
+      const detail = (body as { detail: unknown }).detail;
+      if (typeof detail === "string") return detail;
+    }
+  } catch {
+    // fall through
+  }
+  return response.statusText || "error";
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    credentials: "same-origin",
+    ...init,
+    headers: {
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+  if (!response.ok) {
+    throw new ApiError(response.status, await parseDetail(response));
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+export async function login(username: string, password: string): Promise<void> {
+  await request<{ ok: boolean }>("/admin/login", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export async function logout(): Promise<void> {
+  try {
+    await request<{ ok: boolean }>("/admin/logout", { method: "POST" });
+  } catch {
+    // Cookie already gone or login never configured — still leave the UI.
+  }
+}
+
+export async function probeSession(): Promise<void> {
+  await request<unknown>("/admin/sedes");
+}
+
+export function createClient(): AdminClient {
+  return {
+    listConversations(params) {
+      const query = new URLSearchParams();
+      if (params?.state) query.set("state", params.state);
+      query.set("limit", String(params?.limit ?? 50));
+      query.set("offset", String(params?.offset ?? 0));
+      return request<ConversationOut[]>(`/admin/conversations?${query}`);
+    },
+    getConversation(id) {
+      return request<ConversationDetailOut>(`/admin/conversations/${id}`);
+    },
+    getMessages(id) {
+      return request<MessageOut[]>(`/admin/conversations/${id}/messages`);
+    },
+    getMedia(messageId) {
+      return request<MediaOut>(`/admin/media/${messageId}`);
+    },
+    takeControl(id) {
+      return request<ConversationStateOut>(`/admin/conversations/${id}/take-control`, {
+        method: "POST",
+      });
+    },
+    returnControl(id) {
+      return request<ConversationStateOut>(`/admin/conversations/${id}/return-control`, {
+        method: "POST",
+      });
+    },
+    sendMessage(id, body) {
+      return request<ConversationStateOut>(`/admin/conversations/${id}/messages`, {
+        method: "POST",
+        body: JSON.stringify({ body }),
+      });
+    },
+  };
+}

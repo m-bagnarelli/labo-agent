@@ -20,6 +20,8 @@ Fill in `.env`:
 
 - `DATABASE_URL` — the staging Postgres public URL (Railway dashboard → `labo-agent` → environment `staging` → Postgres → TCP proxy). Paste it as given: a plain `postgresql://` URL is rewritten onto the asyncpg driver by `Settings`. **Never point this at production.**
 - `WA_*` — the Meta credentials (see below).
+- `ADMIN_API_TOKEN` — shared bearer still accepted on `/admin/*` (scripts / leftover clients). Also the HMAC key for the SPA session cookie.
+- `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` — one demo operator for LAB DEMO. Empty = login fail-closed. Never commit real values.
 
 Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped.
 
@@ -150,16 +152,23 @@ git log production..main     # what is not shipped yet
 
 Order photos are stored in a private S3-compatible Railway bucket ([ADR 0009](docs/adr/0009-media-storage-railway-bucket.md)) — one isolated bucket per environment. Staging's is `labo-agent-media`; the app service receives its credentials as `S3_*` reference variables, so there is nothing to copy by hand. Locally, leave the `S3_*` values empty to disable the media pipeline, or copy them from the staging service to run it against the real bucket.
 
-## Operator panel (Retool)
+## Operator panel
 
-The supervision panel is a Retool app consuming the `/admin/*` endpoints:
+Supervision is `/admin/*` plus the in-house SPA at `/admin-ui/` ([ADR 0027](docs/adr/0027-own-operator-panel.md)).
 
-- **URL:** https://labagent--panel-conversaciones.retool.app (sign in with the Retool account)
-- **Backend:** `app/admin/router.py` — conversation list (filter by state), full history (with `source`: agent vs operator), take/return control, write as human.
-- **Auth:** `ADMIN_API_TOKEN` (static bearer token). Set in staging; **not yet set in production** — the panel is a staging tool until F1 reaches production.
-- The panel polls the list every 5s and the open thread every 3s, and fires browser notifications when a conversation lands in `DERIVADO_HUMANO` (permission is requested on first use).
+**Auth:** `POST /admin/login` with `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` (one demo operator for LAB DEMO; fail-closed if either is unset) sets an httpOnly session cookie. The SPA never holds `ADMIN_API_TOKEN`. Bearer `ADMIN_API_TOKEN` is still accepted on `/admin/*` for existing API callers. Logout: `POST /admin/logout`.
 
-The token currently lives hardcoded in the Retool app's backend functions (the REST resource's default headers don't persist through the MCP); moving it to a Retool configuration variable is a pending cleanup.
+### Open the SPA locally
+
+```bash
+cd admin-ui
+npm ci
+npm run dev          # http://127.0.0.1:5173/admin-ui/  (proxies /admin/ to uvicorn)
+```
+
+With the API up (`uvicorn app.main:app --reload`) and a built SPA (`npm run build` in `admin-ui/`), the same UI is at http://127.0.0.1:8000/admin-ui/. Set the three `ADMIN_*` vars in `.env` first.
+
+The queue polls every 5s, the open thread every 3s, and the browser notifies when a conversation lands in `DERIVADO_HUMANO` (permission on first use).
 
 ## WhatsApp (Meta Cloud API)
 
