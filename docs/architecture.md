@@ -78,3 +78,7 @@ The knowledge provider queries the Sheets API directly with an in-memory TTL cac
 - `DRY_RUN=true` (the default, and what production still runs): external writes (LabWin, later payments) are logged, not executed. It also puts the **pre-write gates in report-only mode** (ADR 0018): findings are still persisted to `orders.validated_data` but do not derive the conversation. The two are deliberately tied to one setting so gates block exactly when a real write can happen.
 
   **Staging runs `DRY_RUN=false`** since 2026-08-22 (ADR 0021): it writes for real against `mock_labwin`, which returns a genuine protocol number, and the gates block. Flipping this flag on staging therefore changes two behaviours at once, on purpose.
+
+## Presentable maps
+
+Checked Archify drawings of this staging runtime (architecture, FSM lifecycle, happy-path sequence) live in [`docs/archify/`](archify/README.md). They are illustrations generated from the code above; they do not replace this document, the ADRs, or `conversation.py`.
