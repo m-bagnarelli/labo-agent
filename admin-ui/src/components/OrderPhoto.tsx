@@ -47,7 +47,7 @@ export function OrderPhoto({ client, messageId }: Props) {
     <img
       src={url}
       alt="Foto de la orden"
-      className="mt-2 max-h-72 w-full rounded-lg border border-[var(--line)] object-cover"
+      className="mt-2 max-h-72 w-full rounded-lg border border-[var(--line)] object-cover object-top"
     />
   );
 }

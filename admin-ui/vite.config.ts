@@ -20,8 +20,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // `/admin/` only — a `/admin` prefix would swallow `/admin-ui/`.
     proxy: {
-      "/admin": "http://127.0.0.1:8000",
+      "/admin/": "http://127.0.0.1:8000",
     },
   },
   preview: {

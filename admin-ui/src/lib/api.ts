@@ -123,7 +123,7 @@ function createDemoClient(): AdminClient {
       if (!DEMO_MEDIA_AVAILABLE.has(messageId)) {
         throw new ApiError(404, "media object not found");
       }
-      return { url: `${import.meta.env.BASE_URL}demo-order.svg`, expires_in: 300 };
+      return { url: `${import.meta.env.BASE_URL}demo-order.png`, expires_in: 300 };
     },
     async takeControl(id) {
       const row = store.conversations.find((c) => c.id === id);
