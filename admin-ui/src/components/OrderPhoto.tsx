@@ -35,13 +35,13 @@ export function OrderPhoto({ client, messageId }: Props) {
 
   if (missing) {
     return (
-      <div className="mt-2 rounded-lg border border-dashed border-[var(--line-strong)] px-3 py-4 text-xs text-[var(--text-muted)]">
+      <div className="mt-2 rounded-lg border border-dashed border-(--line-strong) px-3 py-4 text-xs text-(--text-muted)">
         Todavía no disponible
       </div>
     );
   }
   if (!url) {
-    return <div className="mt-2 h-32 animate-pulse rounded-lg bg-[var(--bg-hover)]" />;
+    return <div className="mt-2 h-32 animate-pulse rounded-lg bg-(--bg-hover)" />;
   }
   return (
     <img
@@ -49,7 +49,7 @@ export function OrderPhoto({ client, messageId }: Props) {
       alt="Foto de la orden"
       loading="lazy"
       decoding="async"
-      className="mt-2 max-h-72 w-full rounded-lg border border-[var(--line)] object-cover object-top"
+      className="mt-2 max-h-72 w-full rounded-lg border border-(--line) object-cover object-top"
     />
   );
 }

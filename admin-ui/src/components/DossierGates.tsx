@@ -4,7 +4,7 @@ export function DossierGates({ data }: { data: ValidatedData }) {
   const findings = data.report ?? [];
   return (
     <section className="px-4 py-4">
-      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-faint)]">
+      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-(--text-faint)">
         Compuertas
       </p>
       {data.mutual ? <Kv label="Mutual" value={formatRecord(data.mutual)} /> : null}
@@ -14,7 +14,7 @@ export function DossierGates({ data }: { data: ValidatedData }) {
       ) : null}
       {data.practices && data.practices.length > 0 ? (
         <div className="mt-3">
-          <p className="text-xs text-[var(--text-faint)]">Prácticas resueltas</p>
+          <p className="text-xs text-(--text-faint)">Prácticas resueltas</p>
           <ul className="mt-1 space-y-1 text-sm">
             {data.practices.map((practice) => (
               <li key={formatRecord(practice)}>{formatRecord(practice)}</li>
@@ -32,7 +32,7 @@ export function DossierGates({ data }: { data: ValidatedData }) {
           ))}
         </ul>
       ) : (
-        <p className="mt-3 text-xs text-[var(--text-muted)]">Sin findings en el reporte.</p>
+        <p className="mt-3 text-xs text-(--text-muted)">Sin findings en el reporte.</p>
       )}
     </section>
   );
@@ -44,8 +44,8 @@ function FindingRow({ finding }: { finding: GateFinding }) {
     <li
       className={`rounded-md border-l-2 px-2 py-2 text-xs ${
         critical
-          ? "border-[var(--fail)] bg-[var(--fail-bg)]"
-          : "border-[var(--human)] bg-[var(--human-bg)]"
+          ? "border-(--fail) bg-(--fail-bg)"
+          : "border-(--human) bg-(--human-bg)"
       }`}
     >
       <p className="font-mono uppercase tracking-wide">{finding.level ?? "finding"}</p>
@@ -57,7 +57,7 @@ function FindingRow({ finding }: { finding: GateFinding }) {
 function Kv({ label, value }: { label: string; value: string }) {
   return (
     <p className="mt-2 text-sm">
-      <span className="text-[var(--text-faint)]">{label}: </span>
+      <span className="text-(--text-faint)">{label}: </span>
       {value}
     </p>
   );

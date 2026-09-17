@@ -11,7 +11,7 @@ type Props = {
 export function DossierPane({ detail }: Props) {
   if (!detail) {
     return (
-      <aside className="flex h-full items-center justify-center border-l border-[var(--line)] bg-[var(--bg)] text-sm text-[var(--text-muted)]">
+      <aside className="flex h-full items-center justify-center border-l border-(--line) bg-(--bg) text-sm text-(--text-muted)">
         El expediente aparece cuando abrís un hilo.
       </aside>
     );
@@ -21,7 +21,7 @@ export function DossierPane({ detail }: Props) {
   const validated = detail.order?.validated_data ?? null;
 
   return (
-    <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l border-[var(--line)] bg-[var(--bg)]">
+    <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l border-(--line) bg-(--bg)">
       <DossierHeader detail={detail} />
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
       <DossierOrder order={detail.order} />
