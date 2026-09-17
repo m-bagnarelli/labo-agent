@@ -16,7 +16,7 @@
   },
   "deploy": {
     "preDeployCommand": [
-      "alembic upgrade head"
+      "sh -c 'alembic upgrade head && PYTHONUNBUFFERED=1 python -m scripts.seed_tenants'"
     ],
     "startCommand": "uvicorn app.main:app --host 0.0.0.0 --port $PORT",
     "healthcheckPath": "/health",

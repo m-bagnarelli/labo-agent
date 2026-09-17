@@ -64,7 +64,7 @@ audit section in [docs/roadmap.md](docs/roadmap.md). `tests/test_order_flow.py` 
 state the code could not produce until the ADR 0017 fix, and the F3 tests were never
 executed at all. Whoever restores it should expect failures and treat them as data.
 
-Migrations normally need no manual run — every Railway deploy applies them as a pre-deploy step. To apply them by hand:
+Migrations and tenant sync normally need no manual run — every Railway deploy runs `alembic upgrade head` and then `python -m scripts.seed_tenants` as a pre-deploy step (the seed reads `TENANTS_CONFIG_PATH`; staging points it at `tenants.staging.json`, production keeps the default `tenants.json`). To apply migrations by hand:
 
 ```bash
 alembic upgrade head
@@ -94,7 +94,7 @@ Project `labo-agent`; each environment has its own app service and Postgres inst
 | `staging` | `api` | https://api-staging-abb9.up.railway.app | Public TCP proxy (used by local dev and tests) |
 | `production` | `api-production` | https://api-production-production-192d.up.railway.app | Private network only |
 
-**Staging runs `DRY_RUN=false`** since 2026-08-22, writing for real against `mock_labwin` (see below). Production is still `DRY_RUN=true`, and flipping it stays a manual F3-prep step. That flag does two things, not one: it enables real LabWin writes **and** it turns the pre-write gates from report-only into blocking ([ADR 0018](docs/adr/0018-gates-report-only-and-first-attempt-writes.md)). They are tied to a single setting on purpose — gates must block exactly when a real write can happen, and two flags could be set to disagree. Build and deploy settings — builder, the `alembic upgrade head` pre-deploy, the uvicorn start command and the `/health` check — live in [railway.json](railway.json), not in the dashboard, so a commit fully describes its own deployment.
+**Staging runs `DRY_RUN=false`** since 2026-08-22, writing for real against `mock_labwin` (see below). Production is still `DRY_RUN=true`, and flipping it stays a manual F3-prep step. That flag does two things, not one: it enables real LabWin writes **and** it turns the pre-write gates from report-only into blocking ([ADR 0018](docs/adr/0018-gates-report-only-and-first-attempt-writes.md)). They are tied to a single setting on purpose — gates must block exactly when a real write can happen, and two flags could be set to disagree. Build and deploy settings — builder, the migrate-then-seed pre-deploy, the uvicorn start command and the `/health` check — live in [railway.json](railway.json), not in the dashboard, so a commit fully describes its own deployment. Config in that file overrides the dashboard per deploy without rewriting it (a dashboard-only seed command therefore never ran on GitHub deploys).
 
 Secrets live in Railway variables, never in the repo. `.env` is gitignored; `.env.example` is the template. `DATABASE_URL` is a Railway *reference* variable (`${{Postgres-d8UD.DATABASE_URL}}`) rather than a copied connection string; `Settings` rewrites Railway's `postgresql://` onto the asyncpg driver.
 
@@ -111,7 +111,7 @@ Two variables on the `api` service wire it up:
 | `TENANTS_CONFIG_PATH` | `tenants.staging.json` | mismo archivo que `tenants.json` con los mismos slugs de sede, pero `labwin_base_url` apuntando al mock. Los slugs **no** se cambian: `conversations.sede_id` y `labwin_writes.sede_id` ya los referencian. |
 | `DRY_RUN` | `false` | escribe de verdad contra el mock **y** hace que las compuertas bloqueen. Las dos cosas van juntas a propósito (ADR 0018). |
 
-To sync the database rows after editing the staging tenant file:
+A deploy already syncs tenant rows from that file. To sync by hand (local `.env`, or a one-off against staging without waiting for a deploy):
 
 ```bash
 TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.seed_tenants
@@ -153,7 +153,7 @@ git rev-parse production     # what is in production
 git log production..main     # what is not shipped yet
 ```
 
-**Rollback:** *Redeploy* the previous deployment from the dashboard, or `git revert` + push. Rolling the image back does **not** roll back a migration — the pre-deploy already ran `alembic upgrade head`, so the database stays ahead of the code. Keep migrations additive.
+**Rollback:** *Redeploy* the previous deployment from the dashboard, or `git revert` + push. Rolling the image back does **not** roll back a migration — the pre-deploy already ran `alembic upgrade head`, so the database stays ahead of the code. Keep migrations additive. Tenant seed is idempotent and re-runs from the image's `TENANTS_CONFIG_PATH` file, so a rollback also restores that commit's phone-number / sede rows.
 
 `railway up` still works as an escape hatch, but it uploads a working tree with no commit attached — exactly the traceability gap ADR 0015 closes. Prefer a push.
 
