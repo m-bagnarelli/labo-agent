@@ -304,13 +304,11 @@ Started because Mariano had lost track of what the agent does. Building the map
 is what surfaced everything below — none of it came from reading the code with
 an intent to audit.
 
-☑ **The map** — `scripts/export_flow.py` reads `VALID_TRANSITIONS`,
-`ROUTER_ROUTES` and an AST pass over every `_Decision(...)` in `inbound.py`;
-`scripts/render_flow.py` renders `docs/flow/index.html`. Generated, never drawn:
-the project already paid for a hand-maintained table drifting from the router
-(ADR 0017). Published as an Artifact. Two hand-written pieces in the renderer
-fail loudly — an unclaimed decision function shows in a "sin ubicar" block, and
-a branch whose guard changed shows a stale marker.
+☑ **The map** — we built a generated HTML map from `VALID_TRANSITIONS`,
+`ROUTER_ROUTES` and an AST pass over every `_Decision(...)` in `inbound.py`.
+Generated, never drawn: the project already paid for a hand-maintained table
+drifting from the router (ADR 0017). Published as an Artifact. That HTML
+tooling was later removed (2026-09-17); the ADR 0017 boot gate remains.
 
 ☑ **ADR 0019** — `CONFIRMACION_PACIENTE` split into `ELIGIENDO_SEDE` and
 `CONFIRMANDO_ALTA`. Pure refactor (47 leaves and 24 derivations before and

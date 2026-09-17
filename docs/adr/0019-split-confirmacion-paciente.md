@@ -5,8 +5,8 @@
 ## Context
 
 Mariano had lost track of what the agent does — the definitions moved between
-F1 and F3 and no single place described the flow. Building the flow map
-(`scripts/export_flow.py`) surfaced why reading the code did not recover it:
+F1 and F3 and no single place described the flow. Building a generated flow
+map at the time surfaced why reading the code did not recover it:
 
 `CONFIRMACION_PACIENTE` answered **two different questions** — "which branch do
 you attend?" and "shall I register the order?" — and the only thing telling
@@ -53,9 +53,9 @@ gathered.
   as a debugging breadcrumb (and the migration's downgrade reads it), with a
   comment in `app/domain/conversation.py` warning not to treat it as deciding
   anything. Removing it is a separate call.
-- **The flow map's figure had to change in the same commit.** It claimed "un
-  mismo estado responde dos preguntas distintas", which stopped being true. It
-  is the one hand-written part of a generated page, so nothing would have
-  flagged it.
+- **The generated flow map's figure had to change in the same commit.** It
+  claimed "un mismo estado responde dos preguntas distintas", which stopped
+  being true. That caption was the one hand-written part of a generated page,
+  so nothing would have flagged it. (The HTML map tooling was later removed.)
 - The remaining surprise — sede is asked before the DNI — is now the only thing
   about the order the reader has to know from outside the state names.

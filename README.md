@@ -127,17 +127,6 @@ a `labwin_numero` in 990001+, and `labwin_writes.status=success`. BRISTOL
 has no sheet code and will derive until that cell is filled; OSDE (69) can
 complete. Do not flip production `DRY_RUN`.
 
-### The agent's flow map
-
-`docs/flow/` holds a map of every decision the agent can make, **generated from the code** — states, branches, the exact message each one sends, and where it leaves the patient. Regenerate it after touching the flow:
-
-```bash
-python -m scripts.export_flow    # code → docs/flow/flow.json (aborts if the router and the FSM disagree)
-python -m scripts.render_flow    # flow.json → docs/flow/index.html
-```
-
-Never edit `index.html` by hand. Two things in `render_flow.py` are hand-written and both fail loudly: a decision function no step claims shows up in a "sin ubicar" block, and a branch whose guard changed shows a stale marker instead of a sentence that may no longer describe it.
-
 ### Deploying
 
 **Push to `main` and staging deploys itself** ([ADR 0015](docs/adr/0015-git-triggered-deploys.md)). Pushes that touch only documentation or tests are skipped by the watch patterns in `railway.json` (which also means an empty commit no longer triggers anything — use *Deploy latest commit* in the dashboard).
