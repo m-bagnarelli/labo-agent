@@ -1,0 +1,240 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "FSM de conversación",
+    "output": "conversation-fsm.lifecycle.html",
+    "quality_profile": "showcase",
+    "visual_preset": "signal-flow",
+    "animation": "trace",
+    "views": [
+      {
+        "id": "happy-path",
+        "label": "Camino feliz",
+        "focus": ["inicio", "extrayendo", "cadena", "confirmando", "cargando", "confirmada"],
+        "note": "Foto → extract → cobertura/sede/DNI → CONFIRMANDO_ALTA → CARGANDO_LABWIN → CONFIRMADA."
+      },
+      {
+        "id": "human-net",
+        "label": "Red humana",
+        "focus": ["cadena", "derivado", "controlado", "inicio"],
+        "note": "DERIVADO_HUMANO silencia; take-control → CONTROLADO_POR_HUMANO; return → CONSULTA_GENERAL."
+      },
+      {
+        "id": "finalize-proposed",
+        "label": "FINALIZE propuesto",
+        "focus": ["derivado", "controlado", "finalize"],
+        "note": "FINALIZE (T6/D3) no existe en código: el operador no puede cerrar el caso."
+      }
+    ]
+  },
+  "lanes": [
+    { "id": "main", "label": "Camino feliz" },
+    { "id": "events", "label": "Espera y corrección" },
+    { "id": "operator", "label": "Operador" },
+    { "id": "terminal", "label": "Salidas" }
+  ],
+  "states": [
+    {
+      "id": "inicio",
+      "type": "start",
+      "label": "INICIO",
+      "sublabel": "chat / orden",
+      "lane": "main",
+      "col": 0,
+      "step": "01",
+      "tag": "chat"
+    },
+    {
+      "id": "extrayendo",
+      "type": "active",
+      "label": "EXTRAYENDO",
+      "sublabel": "order_extract",
+      "lane": "main",
+      "col": 1,
+      "step": "02",
+      "tag": "visión"
+    },
+    {
+      "id": "cadena",
+      "type": "waiting",
+      "label": "cadena datos",
+      "sublabel": "cobertura sede DNI",
+      "lane": "main",
+      "col": 2,
+      "step": "03",
+      "tag": "código"
+    },
+    {
+      "id": "confirmando",
+      "type": "decision",
+      "label": "CONFIRMANDO",
+      "sublabel": "ALTA · sí / no",
+      "lane": "main",
+      "col": 3,
+      "step": "04",
+      "tag": "paciente"
+    },
+    {
+      "id": "confirmada",
+      "type": "success",
+      "label": "CONFIRMADA",
+      "sublabel": "protocolo mock",
+      "lane": "main",
+      "col": 4,
+      "step": "05",
+      "tag": "alta"
+    },
+    {
+      "id": "corrigiendo",
+      "type": "active",
+      "label": "CORRIGIENDO",
+      "sublabel": "DATOS",
+      "lane": "events",
+      "col": 1,
+      "tag": "paciente"
+    },
+    {
+      "id": "cargando",
+      "type": "waiting",
+      "label": "CARGANDO",
+      "sublabel": "LABWIN",
+      "lane": "events",
+      "col": 2,
+      "tag": "write"
+    },
+    {
+      "id": "controlado",
+      "type": "waiting",
+      "label": "CONTROLADO",
+      "sublabel": "POR_HUMANO",
+      "lane": "operator",
+      "col": 2,
+      "yOffset": 78,
+      "tag": "operador"
+    },
+    {
+      "id": "derivado",
+      "type": "failure",
+      "label": "DERIVADO",
+      "sublabel": "HUMANO · silenced",
+      "lane": "terminal",
+      "col": 0,
+      "tag": "red universal"
+    },
+    {
+      "id": "finalize",
+      "type": "external",
+      "label": "FINALIZE",
+      "sublabel": "proposed / not in code",
+      "lane": "terminal",
+      "col": 1,
+      "tag": "T6/D3"
+    }
+  ],
+  "transitions": [
+    { "id": "photo-starts", "from": "inicio", "to": "extrayendo", "label": "foto" },
+    { "id": "extract-settles", "from": "extrayendo", "to": "cadena", "route": "straight" },
+    { "id": "chain-to-confirm", "from": "cadena", "to": "confirmando", "route": "straight" },
+    {
+      "id": "yes-enqueues-write",
+      "from": "confirmando",
+      "to": "cargando",
+      "label": "sí",
+      "variant": "emphasis",
+      "route": "drop",
+      "labelDy": 28
+    },
+    {
+      "id": "write-done",
+      "from": "cargando",
+      "to": "confirmada",
+      "variant": "emphasis",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "route": "straight"
+    },
+    {
+      "id": "no-corrects",
+      "from": "confirmando",
+      "to": "corrigiendo",
+      "label": "no",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight",
+      "labelDy": 28
+    },
+    {
+      "id": "correct-back",
+      "from": "corrigiendo",
+      "to": "cadena",
+      "variant": "dashed"
+    },
+    {
+      "id": "derive-net",
+      "from": "cadena",
+      "to": "derivado",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight"
+    },
+    {
+      "id": "take-from-derived",
+      "from": "derivado",
+      "to": "controlado",
+      "label": "take-control",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "bottom",
+      "via": [[402, 540], [710, 540]]
+    },
+    {
+      "id": "return-to-general",
+      "from": "controlado",
+      "to": "inicio",
+      "label": "CONSULTA_GENERAL",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "bottom",
+      "via": [[710, 560], [20, 560], [20, 210], [94, 210]],
+      "labelDy": 28
+    },
+    {
+      "id": "proposed-finalize",
+      "from": "derivado",
+      "to": "finalize",
+      "variant": "dashed",
+      "route": "straight"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Qué corre hoy",
+      "items": [
+        "Tabla en conversation.py; el router declara ROUTER_ROUTES; el boot falla si discrepan (ADR 0017)",
+        "Cadena real: VERIFICANDO_COBERTURA → ELIGIENDO_SEDE → PIDIENDO_DATOS (sede antes que DNI)",
+        "CONTROLADO_POR_HUMANO vuelve siempre a CONSULTA_GENERAL (handoff.return_control)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Puerta de un solo sentido",
+      "items": [
+        "HUMAN_STATES: handle() loguea inbound.silenced y no responde",
+        "La tabla permite DERIVADO_HUMANO → INICIO; ningún código de runtime lo usa",
+        "INICIO también cubre CONSULTA_GENERAL y ESPERANDO_ORDEN en este mapa"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "FINALIZE (T6/D3) — proposed / not in code",
+      "items": [
+        "No hay estado, endpoint ni botón de cierre de caso",
+        "Hoy take-control no termina el ticket; orders.status puede quedar extracted",
+        "No implementar acá: el nodo es solo ilustración del hueco del roadmap"
+      ]
+    }
+  ]
+}

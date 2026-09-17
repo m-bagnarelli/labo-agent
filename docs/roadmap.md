@@ -309,6 +309,9 @@ an intent to audit.
 Generated, never drawn: the project already paid for a hand-maintained table
 drifting from the router (ADR 0017). Published as an Artifact. That HTML
 tooling was later removed (2026-09-17); the ADR 0017 boot gate remains.
+Presentable Archify drawings of the current staging runtime and FSM (read from
+code, not from that tooling) live in `docs/archify/`. They illustrate; the
+table and the router still govern.
 
 ☑ **ADR 0019** — `CONFIRMACION_PACIENTE` split into `ELIGIENDO_SEDE` and
 `CONFIRMANDO_ALTA`. Pure refactor (47 leaves and 24 derivations before and

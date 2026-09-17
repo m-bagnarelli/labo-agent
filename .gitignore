@@ -30,3 +30,6 @@ htmlcov/
 .vscode/
 .DS_Store
 sample_order*.png
+
+# Archify visual-check sidecars (local Chrome evidence, not the delivered HTML)
+docs/archify/*.visual-check.*

@@ -1,0 +1,200 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Happy path · foto a alta",
+    "output": "order-happy-path.sequence.html",
+    "quality_profile": "showcase",
+    "visual_preset": "signal-flow",
+    "animation": "trace",
+    "column_fit": "spread",
+    "viewBox": [1080, 780],
+    "views": [
+      {
+        "id": "webhook-ack",
+        "label": "Webhook y ack",
+        "focus": ["patient", "api", "postgres"],
+        "note": "200 a Meta al toque; order_extract queda en outbox."
+      },
+      {
+        "id": "extract-gates",
+        "label": "Extract y gates",
+        "focus": ["api", "s3", "anthropic", "coverage", "labwin", "postgres"],
+        "note": "Download → S3 → Sonnet → planilla → Nomen/ObraSoc/Medicos."
+      },
+      {
+        "id": "confirm-write",
+        "label": "Confirmación y write",
+        "focus": ["patient", "api", "postgres", "labwin"],
+        "note": "Sí encola labwin_create_order; POST /Pacientes en mock-labwin."
+      }
+    ]
+  },
+  "participants": [
+    { "id": "patient", "type": "external", "label": "Paciente", "sublabel": "WhatsApp" },
+    { "id": "api", "type": "backend", "label": "api", "sublabel": "inbound + worker" },
+    { "id": "postgres", "type": "database", "label": "Postgres", "sublabel": "outbox" },
+    { "id": "s3", "type": "cloud", "label": "S3", "sublabel": "foto original" },
+    { "id": "anthropic", "type": "external", "label": "Anthropic", "sublabel": "Sonnet 4.5" },
+    { "id": "coverage", "type": "external", "label": "Planilla", "sublabel": "cobertura" },
+    { "id": "labwin", "type": "backend", "label": "mock-labwin", "sublabel": "staging" }
+  ],
+  "segments": [
+    { "from": 150, "to": 236, "label": "Webhook" },
+    { "from": 246, "to": 428, "label": "Extract + gates" },
+    { "from": 438, "to": 668, "label": "Datos · confirm · write" }
+  ],
+  "messages": [
+    {
+      "id": "photo-in",
+      "from": "patient",
+      "to": "api",
+      "y": 160,
+      "label": "POST /webhook/whatsapp · foto",
+      "variant": "emphasis"
+    },
+    {
+      "id": "enqueue-extract",
+      "from": "api",
+      "to": "postgres",
+      "y": 192,
+      "label": "persist + order_extract + EXTRAYENDO"
+    },
+    {
+      "id": "ack-photo",
+      "from": "api",
+      "to": "patient",
+      "y": 224,
+      "label": "ack (wa_send_text)",
+      "variant": "return"
+    },
+    {
+      "id": "put-photo",
+      "from": "api",
+      "to": "s3",
+      "y": 264,
+      "label": "PUT original"
+    },
+    {
+      "id": "vision",
+      "from": "api",
+      "to": "anthropic",
+      "y": 296,
+      "label": "extract_order",
+      "variant": "emphasis"
+    },
+    {
+      "id": "extraction",
+      "from": "anthropic",
+      "to": "api",
+      "y": 328,
+      "label": "OrderExtraction",
+      "variant": "return"
+    },
+    {
+      "id": "match-coverage",
+      "from": "api",
+      "to": "coverage",
+      "y": 360,
+      "label": "get_coverage"
+    },
+    {
+      "id": "gate-tables",
+      "from": "api",
+      "to": "labwin",
+      "y": 392,
+      "label": "GET Nomen / ObraSoc / Medicos",
+      "variant": "security"
+    },
+    {
+      "id": "gate-ok",
+      "from": "labwin",
+      "to": "api",
+      "y": 424,
+      "label": "GateTables",
+      "variant": "return"
+    },
+    {
+      "id": "ask-data",
+      "from": "api",
+      "to": "patient",
+      "y": 464,
+      "label": "sede y DNI"
+    },
+    {
+      "id": "data-answers",
+      "from": "patient",
+      "to": "api",
+      "y": 496,
+      "label": "respuestas",
+      "variant": "return"
+    },
+    {
+      "id": "confirm-ask",
+      "from": "api",
+      "to": "patient",
+      "y": 528,
+      "label": "CONFIRMANDO_ALTA · prácticas",
+      "variant": "emphasis"
+    },
+    {
+      "id": "confirm-yes",
+      "from": "patient",
+      "to": "api",
+      "y": 560,
+      "label": "sí",
+      "variant": "return"
+    },
+    {
+      "id": "enqueue-write",
+      "from": "api",
+      "to": "postgres",
+      "y": 592,
+      "label": "labwin_create_order · CARGANDO_LABWIN"
+    },
+    {
+      "id": "post-pacientes",
+      "from": "api",
+      "to": "labwin",
+      "y": 624,
+      "label": "POST /Pacientes",
+      "variant": "emphasis"
+    },
+    {
+      "id": "closing",
+      "from": "api",
+      "to": "patient",
+      "y": 656,
+      "label": "CONFIRMADA · protocolo",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    { "participant": "api", "from": 160, "to": 664, "type": "backend" },
+    { "participant": "postgres", "from": 187, "to": 604, "type": "database" },
+    { "participant": "s3", "from": 259, "to": 300, "type": "cloud" },
+    { "participant": "anthropic", "from": 291, "to": 336, "type": "external" },
+    { "participant": "coverage", "from": 355, "to": 396, "type": "external" },
+    { "participant": "labwin", "from": 387, "to": 640, "type": "backend" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Qué ilustra",
+      "items": [
+        "Un paciente con foto cuyo coverage matchea y pasa gates en staging",
+        "Sede se pregunta antes que el DNI (ADR 0019)",
+        "El write real pega a mock-labwin, no a LabWin del laboratorio"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Durabilidad",
+      "items": [
+        "order_extract y labwin_create_order corren fuera del claim (ADR 0005 / 0011)",
+        "Outcome atómico: orden + FSM + reply + mark done",
+        "Meta queda fuera del dibujo: el webhook ya terminó en 200"
+      ]
+    }
+  ]
+}

@@ -6,6 +6,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 ## Estado actual
 
+- **2026-09-17 — mapas Archify desde el código:** `docs/archify/` (architecture de staging, lifecycle de la FSM, sequence del happy path). Ilustran; no gobiernan. `FINALIZE` (T6/D3) está marcado proposed / not in code. Regeneración: releer los paths del README y `validate`/`deliver`. El skill se instala global (`npx skills add tt-a1i/archify`); no se vendor-iza el renderer. El gate ADR 0017 sigue siendo la fuente de verdad router↔FSM.
 - **2026-09-17 — abandoned flow map tooling removed:** se borraron `docs/flow/` (`flow.json`, `index.html`), `scripts/export_flow.py` y `scripts/render_flow.py`. Nadie lo usaba y podía estar desactualizado. El gate de arranque ADR 0017 (`ROUTER_ROUTES` + `assert_router_edges_are_declared`) queda. No se reemplaza en este cambio.
 - **2026-09-17 — mock ObraSoc seeded from sheet Mutual codes:** `mock_labwin/data.json` ObraSoc now has a row for every coverage-sheet `Código Mutual` that does not collide with an existing `Numero` (84 added; 13 seed rows kept). Staging gates can match OSDE 69, ASE MEDIFE 11, PAMI UGL 2729, etc. BRISTOL stays 77 and OSMEBA is 78 (sheet cells still empty — filling `Código LabWin` is a sheet edit). IOMA Mutual=1 is not added: `Numero` 1 remains PARTICULAR; IOMA stays 23. Production / `DRY_RUN` untouched.
 - **2026-09-17 — pre-deploy seed de tenants:** `railway.json` `preDeployCommand` ahora corre `alembic upgrade head` y después `python -m scripts.seed_tenants` (un `sh -c` con `PYTHONUNBUFFERED=1`). El path lo sigue poniendo `TENANTS_CONFIG_PATH` por environment. El comando de seed que estaba solo en el dashboard no corría en deploys de GitHub: config-as-code pisa el dashboard por deploy sin reescribirlo (ADR 0015).
@@ -75,6 +76,7 @@ No introduzcas dependencias nuevas sin justificarlas antes.
 | Archivo | Contenido |
 |---|---|
 | `docs/architecture.md` | Layout del repo, reglas de capas, FSM, bases de conocimiento (Drive/Sheets + cache TTL), colas e idempotencia |
+| `docs/archify/` | Mapas Archify (JSON + HTML) del runtime de staging y la FSM; ilustran el código, no lo reemplazan |
 | `docs/database.md` | Esquema Postgres tabla por tabla |
 | `docs/labwin-api.md` | Contrato de la API de LabWin (extraído del PDF; el mock lo implementa) |
 | `docs/roadmap.md` | Fases F0–F5 con alcance, criterios de salida y estado por incremento |
