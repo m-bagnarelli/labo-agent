@@ -56,6 +56,7 @@ export function ThreadPane({
   const [draft, setDraft] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
   const taken = (detail?.state ?? conversation?.state) === "CONTROLADO_POR_HUMANO";
+  const canWrite = taken && !busy;
 
   useEffect(() => {
     const node = scroller.current;
@@ -73,16 +74,16 @@ export function ThreadPane({
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     const body = draft.trim();
-    if (!body || busy) return;
+    if (!body || !canWrite) return;
     setDraft("");
     await onSend(body);
   };
 
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      void submit();
-    }
+    if (event.key !== "Enter" || event.shiftKey) return;
+    event.preventDefault();
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !canWrite) return;
+    void submit();
   };
 
   return (
@@ -146,18 +147,25 @@ export function ThreadPane({
         </label>
         <textarea
           id="thread-draft"
+          name="body"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKey}
           rows={2}
-          placeholder="Escribí al paciente…"
-          className="w-full resize-none rounded-lg border border-(--line) bg-(--bg) px-3 py-2 outline-none focus:border-(--line-strong)"
+          disabled={!canWrite}
+          placeholder={taken ? "Escribí al paciente…" : "Tomá el hilo para escribir"}
+          aria-describedby="thread-draft-hint"
+          className="w-full resize-none rounded-lg border border-(--line) bg-(--bg) px-3 py-2 outline-none focus:border-(--line-strong) disabled:opacity-40"
         />
         <div className="mt-2 flex items-center justify-between">
-          <p className="text-[11px] text-(--text-faint)">Enter envía · Shift+Enter renglón</p>
+          <p id="thread-draft-hint" className="text-[11px] text-(--text-faint)">
+            {taken
+              ? "Enter envía · Shift+Enter renglón"
+              : "Tomá el hilo para poder escribirle al paciente"}
+          </p>
           <button
             type="submit"
-            disabled={busy || !draft.trim()}
+            disabled={!canWrite || !draft.trim()}
             className="rounded-md bg-(--text) px-3 py-1.5 text-xs font-semibold text-(--bg) disabled:opacity-40"
           >
             Enviar

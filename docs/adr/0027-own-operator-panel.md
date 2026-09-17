@@ -44,7 +44,10 @@ toggle remembered in `localStorage` (first visit with no stored choice is
 light). Wordmark and titles use IBM Plex Sans, not a display face. Three
 panes always: queue · thread · dossier.
 Queue client-sorts by `state_changed_at` and splits `DERIVADO_HUMANO` from
-`labwin_failed`. Thread has three identities (`direction` + `source`). Media
+`labwin_failed`. Thread has three identities (`direction` + `source`). The SPA
+composer (textarea + Enviar) is disabled until the conversation is
+`CONTROLADO_POR_HUMANO`; `POST /admin/conversations/{id}/messages` still
+accepts a human message without takeover. Media
 is `GET /admin/media/{id}` JSON then `<img>`; 404 is “todavía no disponible”.
 Dossier omits gates when `validated_data` is null (ADR 0014: omit, don’t stub)
 and never invents patient history. 409 from take/return is “no se puede desde
