@@ -1,16 +1,36 @@
-@import "@fontsource/syne/latin-700.css";
-@import "@fontsource/syne/latin-800.css";
 @import "@fontsource/ibm-plex-sans/latin-400.css";
 @import "@fontsource/ibm-plex-sans/latin-500.css";
 @import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-sans/latin-700.css";
 @import "@fontsource/ibm-plex-mono/latin-400.css";
 @import "@fontsource/ibm-plex-mono/latin-500.css";
 @import "tailwindcss";
 
 @theme {
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Syne", var(--font-sans);
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #f3f1ea;
+  --bg-raised: #fffcf6;
+  --bg-overlay: #ffffff;
+  --bg-hover: #efece3;
+  --line: rgba(18, 20, 16, 0.1);
+  --line-strong: rgba(18, 20, 16, 0.18);
+  --text: #161714;
+  --text-muted: #5f615a;
+  --text-faint: #8a8c84;
+  --accent: #c6ef2a;
+  --accent-fg: #14160a;
+  --human: #b57905;
+  --human-bg: rgba(181, 121, 5, 0.1);
+  --fail: #d64538;
+  --fail-bg: rgba(214, 69, 56, 0.1);
+  --ok: #1f7a4d;
+  --patient: #2f5bd7;
+  --shadow: 0 24px 80px rgba(20, 18, 10, 0.12);
 }
 
 :root[data-theme="dark"] {
@@ -33,28 +53,6 @@
   --ok: #7dcea0;
   --patient: #9bb7ff;
   --shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-  --bg: #f3f1ea;
-  --bg-raised: #fffcf6;
-  --bg-overlay: #ffffff;
-  --bg-hover: #efece3;
-  --line: rgba(18, 20, 16, 0.1);
-  --line-strong: rgba(18, 20, 16, 0.18);
-  --text: #161714;
-  --text-muted: #5f615a;
-  --text-faint: #8a8c84;
-  --accent: #c6ef2a;
-  --accent-fg: #14160a;
-  --human: #b57905;
-  --human-bg: rgba(181, 121, 5, 0.1);
-  --fail: #d64538;
-  --fail-bg: rgba(214, 69, 56, 0.1);
-  --ok: #1f7a4d;
-  --patient: #2f5bd7;
-  --shadow: 0 24px 80px rgba(20, 18, 10, 0.12);
 }
 
 html,

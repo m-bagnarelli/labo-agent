@@ -48,7 +48,7 @@ export function QueuePane({
     <aside className="flex h-full min-h-0 flex-col border-r border-[var(--line)] bg-[var(--bg)]">
       <header className="border-b border-[var(--line)] px-4 py-4">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-display text-lg font-bold">Cola</h2>
+          <h2 className="font-sans text-lg font-semibold">Cola</h2>
           <p className="font-mono text-[11px] text-[var(--text-faint)]">{visible.length}</p>
         </div>
         <p className="mt-1 text-xs text-[var(--text-muted)]">

@@ -43,7 +43,7 @@ export function LoginScreen({ onLive, onDemo }: Props) {
           <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-[var(--text-muted)]">
             Laboratorio · WhatsApp
           </p>
-          <h1 className="mt-6 font-display text-6xl font-extrabold leading-[0.9] tracking-tight sm:text-7xl">
+          <h1 className="mt-6 font-sans text-6xl font-semibold leading-[1.05] tracking-tight sm:text-7xl">
             Labo
             <span className="block text-[var(--text-muted)]">Consola</span>
           </h1>
@@ -69,7 +69,7 @@ export function LoginScreen({ onLive, onDemo }: Props) {
           className="relative rounded-2xl border border-[var(--line)] bg-[var(--bg-raised)] p-8 shadow-[var(--shadow)]"
         >
           <div className="absolute left-0 top-8 h-10 w-[3px] bg-[var(--accent)]" />
-          <h2 className="font-display text-2xl font-bold">Entrá a la consola</h2>
+          <h2 className="font-sans text-2xl font-semibold">Entrá a la consola</h2>
           <p className="mt-2 text-sm text-[var(--text-muted)]">
             Pegá el token de operador una vez. Queda en esta pestaña, nada más.
           </p>

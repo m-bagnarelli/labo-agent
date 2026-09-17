@@ -36,8 +36,10 @@ fixtures render the console without staging credentials; a token switches the
 client onto live `/admin/*`. Per-operator identity remains the ADR 0007
 leftover, not this increment.
 
-**4. Visual and honesty rules the API already implied.** Dark default, light
-toggle in `localStorage`. Three panes always: queue · thread · dossier.
+**4. Visual and honesty rules the API already implied.** Light default; dark
+toggle remembered in `localStorage` (first visit with no stored choice is
+light). Wordmark and titles use IBM Plex Sans, not a display face. Three
+panes always: queue · thread · dossier.
 Queue client-sorts by `state_changed_at` and splits `DERIVADO_HUMANO` from
 `labwin_failed`. Thread has three identities (`direction` + `source`). Media
 is `GET /admin/media/{id}` JSON then `<img>`; 404 is “todavía no disponible”.

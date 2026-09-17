@@ -142,7 +142,7 @@ export function Console({ mode, token, onLeave }: Props) {
     <div className="flex h-full min-h-0 flex-col bg-[var(--bg)] text-[var(--text)]">
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--line)] px-4">
         <div className="flex items-baseline gap-3">
-          <p className="font-display text-lg font-extrabold tracking-tight">Labo</p>
+          <p className="font-sans text-lg font-semibold tracking-tight">Labo</p>
           <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--text-faint)]">Consola</p>
           <span
             className={`rounded-full px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide ${

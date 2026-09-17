@@ -31,7 +31,7 @@ export function DossierPane({ detail }: Props) {
   return (
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l border-[var(--line)] bg-[var(--bg)]">
       <header className="border-b border-[var(--line)] px-4 py-4">
-        <h2 className="font-display text-lg font-bold">Expediente</h2>
+        <h2 className="font-sans text-lg font-semibold">Expediente</h2>
         <p className="mt-1 font-mono text-[11px] text-[var(--text-faint)]">{formatPhone(detail.wa_phone)}</p>
         <div className="mt-3 flex flex-wrap gap-1.5">
           <Badge>{detail.state.replaceAll("_", " ")}</Badge>
