@@ -22,7 +22,7 @@
   --line-strong: rgba(18, 20, 16, 0.18);
   --text: #161714;
   --text-muted: #5f615a;
-  --text-faint: #8a8c84;
+  --text-faint: #65675f;
   --accent: #c6ef2a;
   --accent-fg: #14160a;
   --human: #b57905;
@@ -43,8 +43,8 @@
   --line: rgba(237, 237, 228, 0.08);
   --line-strong: rgba(237, 237, 228, 0.16);
   --text: #ededE4;
-  --text-muted: #8d8f88;
-  --text-faint: #5c5e58;
+  --text-muted: #b8bab3;
+  --text-faint: #989a93;
   --accent: #d6ff4a;
   --accent-fg: #12140a;
   --human: #f0b429;

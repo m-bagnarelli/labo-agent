@@ -62,19 +62,21 @@ export function LoginScreen({ onLogin }: Props) {
             <span className="block text-(--text-muted)">Consola</span>
           </h1>
           <p className="mt-8 max-w-md text-lg text-(--text-muted)">
-            La cola, el hilo y la orden, de frente. Quien espera una persona se ve. Quien hay que
-            cargar a mano, también — y no se parecen.
+            Conversaciones de WhatsApp del laboratorio, el chat con el paciente y los datos de cada
+            orden.
           </p>
           <ul className="mt-10 space-y-3 font-mono text-xs text-(--text-faint)">
             <li className="flex gap-3">
-              <span className="text-(--human)">●</span> Derivada: hablarle al paciente
+              <span className="text-(--text-muted)">○</span> En curso: la atención sigue por WhatsApp
             </li>
             <li className="flex gap-3">
-              <span className="text-(--fail)">◆</span> LabWin falló: cargar el alta a mano
+              <span className="text-(--ok)">●</span> Confirmada: la orden quedó registrada
             </li>
             <li className="flex gap-3">
-              <span className="text-(--accent)">■</span> La sesión queda en una cookie, no en
-              el navegador
+              <span className="text-(--human)">●</span> Derivada: hay que responderle al paciente
+            </li>
+            <li className="flex gap-3">
+              <span className="text-(--fail)">◆</span> Alta a mano: hay que registrarla en el sistema
             </li>
           </ul>
         </div>
@@ -85,9 +87,6 @@ export function LoginScreen({ onLogin }: Props) {
         >
           <div className="absolute left-0 top-8 h-10 w-0.75 bg-(--accent)" />
           <h2 className="font-sans text-2xl font-semibold">Entrá a la consola</h2>
-          <p className="mt-2 text-sm text-(--text-muted)">
-            Usuario y contraseña del laboratorio. No se guardan en esta pantalla.
-          </p>
           <label
             htmlFor="admin-username"
             className="mt-6 block text-xs font-medium uppercase tracking-[0.16em] text-(--text-faint)"
