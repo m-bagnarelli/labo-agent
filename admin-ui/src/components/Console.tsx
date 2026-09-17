@@ -5,6 +5,7 @@ import { persistTheme, readTheme, type Theme } from "../lib/theme";
 import { ApiError, type ConversationDetailOut, type ConversationOut, type MessageOut } from "../lib/types";
 import { DossierPane } from "./DossierPane";
 import { QueuePane } from "./QueuePane";
+import { ThemeToggle } from "./ThemeToggle";
 import { ThreadPane } from "./ThreadPane";
 
 const LIST_MS = 5_000;
@@ -163,13 +164,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
           <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--text-faint)]">Consola</p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="rounded-md border border-[var(--line)] px-2 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
-          >
-            {theme === "dark" ? "Claro" : "Oscuro"}
-          </button>
+          <ThemeToggle theme={theme} onToggle={toggleTheme} />
           <button
             type="button"
             onClick={onLeave}

@@ -28,3 +28,24 @@ jobs:
       - run: ruff check .
 
       - run: ruff format --check .
+
+  # Advisory only (blocking: none). Does not fail this workflow, so Wait for CI
+  # still turns on ruff. Scope is the operator SPA; Python-only PRs should be a
+  # fast no-op. Not the deleted pytest suite.
+  react-doctor:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: millionco/react-doctor@v2
+        with:
+          directory: admin-ui
+          blocking: none
+          scope: changed
+          comment: false
+          review-comments: false
+          commit-status: false

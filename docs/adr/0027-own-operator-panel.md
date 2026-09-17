@@ -1,20 +1,20 @@
-# ADR 0027 — Own the operator panel; Retool dual-run until cutover
+# ADR 0027 — Own the operator panel
 
-**Date:** 2026-09-17 · **Status:** accepted · **Amends:** ADR 0007 (client of
+**Date:** 2026-09-17 · **Status:** accepted · **Amended:** 2026-09-17
+(cutover: hosted F1 console retired) · **Amends:** ADR 0007 (client of
 `messages.source`), ADR 0014 (read surface), ADR 0015 (watch patterns + image
 build)
 
 ## Context
 
-The F1 operator console is a Retool app against `/admin/*`. Increment 1 of the
-redesign (wait clock, dossier, signed media JSON) is live. Increment 2 — the
-dense three-pane UI — never landed in Retool. Token hygiene, PHI, and the panel
-source of truth all live outside this repo. ADR 0015 already burned us once:
-Retool was rebuilt against a local API commit staging did not run.
+The F1 operator console lived outside this repo, so token hygiene, PHI, and
+the panel source of truth could drift from what staging actually ran
+(ADR 0015). Increment 1 of the redesign (wait clock, dossier, signed media
+JSON) is live on `/admin/*`. Increment 2 — the dense three-pane UI — ships
+here as a same-origin SPA.
 
-Mariano dropped the visual questionnaire. The SPA is the product front door,
-not a Retool clone. Retool stays the operator tool of record until this UI
-covers the live F1 workflow (dual-run).
+Mariano dropped the visual questionnaire. The SPA is the product front door.
+Cutover is done: operators use `/admin-ui/` only.
 
 ## Decision
 
@@ -37,8 +37,7 @@ sets an httpOnly `labo_admin_session` cookie (HMAC-SHA256, signed with
 rotation drops outstanding sessions). `POST /admin/logout` clears it. The
 browser never holds `ADMIN_API_TOKEN`; the JS bundle never contains
 credentials. `Authorization: Bearer ADMIN_API_TOKEN` remains accepted on
-`/admin/*` so existing API callers keep working. Per-operator identity remains
-the ADR 0007 leftover.
+`/admin/*` for scripts. Per-operator identity remains the ADR 0007 leftover.
 
 **4. Visual and honesty rules the API already implied.** Light default; dark
 toggle remembered in `localStorage` (first visit with no stored choice is
@@ -54,10 +53,10 @@ este estado”. Poll list ~5s / open thread ~3s. Browser notification on new
 
 ## Consequences
 
-- Operators dogfood `/admin-ui/` on staging. Login fails closed until
+- Operators use `/admin-ui/` on staging. Login fails closed until
   `ADMIN_API_TOKEN`, `ADMIN_UI_USERNAME`, and `ADMIN_UI_PASSWORD` are set in
   that environment — the form cannot invent credentials.
 - A Python-only boot without the Vite build still serves `/health` and
   `/admin/*`; the SPA mount is skipped if `index.html` is missing.
-- Bearer `ADMIN_API_TOKEN` remains a valid `/admin/*` credential for scripts
-  and leftover clients; the SPA must not send it.
+- Bearer `ADMIN_API_TOKEN` remains a valid `/admin/*` credential for scripts;
+  the SPA must not send it.

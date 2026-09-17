@@ -1,0 +1,41 @@
+---
+description: Operator SPA (admin-ui) — Modern Web Guidance + React Doctor
+globs: admin-ui/**
+alwaysApply: false
+---
+
+# admin-ui
+
+The operator console is Vite + React + TypeScript + Tailwind in `admin-ui/`,
+served same-origin at `/admin-ui/` (ADR 0027). Cookie session; the bundle never
+holds `ADMIN_API_TOKEN`. Patient WhatsApp copy stays rioplatense; this UI is
+operator-facing rioplatense.
+
+## Browser target
+
+Baseline 2024. Prefer native HTML/CSS over JS widgets. Follow fallbacks in a
+retrieved Modern Web Guidance guide unless the feature is Baseline since ≤ 2024.
+
+## Before implementing UI / CSS / client JS
+
+Read and follow `.agents/skills/modern-web-guidance/SKILL.md`:
+
+1. `npx -y modern-web-guidance@latest search "<task>"`
+2. `npx -y modern-web-guidance@latest retrieve "<id>"` for the matching use case
+3. Implement against that guide, then cross-check before finishing
+
+Do not skip this for layout, dialogs, forms, scroll, motion, or images.
+Do not invoke it for Python, LabWin, the FSM, or Railway.
+
+## After a React edit
+
+From the repo root:
+
+```bash
+npx --yes react-doctor@latest --verbose --scope changed -c admin-ui
+```
+
+Fix `error` diagnostics before declaring the task done. This is not the pytest
+suite (still Mariano-gated). Full triage: `/doctor` via `.cursor/skills/react-doctor/SKILL.md`.
+
+Local shortcut: `npm run doctor` in `admin-ui/`.

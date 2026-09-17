@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "doctor": "npx --yes react-doctor@latest --verbose --scope changed -c ."
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.2.5",

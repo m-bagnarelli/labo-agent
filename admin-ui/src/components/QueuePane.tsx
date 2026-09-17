@@ -56,16 +56,32 @@ export function QueuePane({
           <span className="mx-2 text-[var(--text-faint)]">/</span>
           <span className="text-[var(--fail)]">{failCount} a mano</span>
         </p>
+        <label
+          htmlFor="queue-search"
+          className="mt-3 block text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--text-faint)]"
+        >
+          Buscar
+        </label>
         <input
+          id="queue-search"
+          type="search"
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           placeholder="Nombre, teléfono o mensaje"
-          className="mt-3 w-full rounded-md border border-[var(--line)] bg-[var(--bg-raised)] px-3 py-2 text-sm outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--line-strong)]"
+          autoComplete="off"
+          className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--bg-raised)] px-3 py-2 text-sm outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--line-strong)]"
         />
+        <label
+          htmlFor="queue-state"
+          className="mt-2 block text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--text-faint)]"
+        >
+          Estado
+        </label>
         <select
+          id="queue-state"
           value={stateFilter}
           onChange={(event) => onStateFilter(event.target.value)}
-          className="mt-2 w-full rounded-md border border-[var(--line)] bg-[var(--bg-raised)] px-3 py-2 text-sm outline-none"
+          className="mt-1 w-full rounded-md border border-[var(--line)] bg-[var(--bg-raised)] px-3 py-2 text-sm outline-none"
         >
           {STATE_FILTERS.map((option) => (
             <option key={option.value || "all"} value={option.value}>

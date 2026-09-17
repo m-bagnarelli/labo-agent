@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from "react";
 
+import { persistTheme, readTheme, type Theme } from "../lib/theme";
 import { ApiError } from "../lib/types";
+import { EyeIcon, EyeOffIcon } from "./icons";
+import { ThemeToggle } from "./ThemeToggle";
 
 type Props = {
   onLogin: (username: string, password: string) => Promise<void>;
@@ -9,6 +12,8 @@ type Props = {
 export function LoginScreen({ onLogin }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [theme, setTheme] = useState<Theme>(() => readTheme());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -34,8 +39,17 @@ export function LoginScreen({ onLogin }: Props) {
     }
   };
 
+  const toggleTheme = () => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    persistTheme(next);
+  };
+
   return (
     <div className="relative min-h-full overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+      <div className="absolute right-4 top-4 z-10">
+        <ThemeToggle theme={theme} onToggle={toggleTheme} />
+      </div>
       <div className="pointer-events-none absolute inset-0 grain opacity-[0.07]" />
       <div className="pointer-events-none absolute -left-24 top-0 h-[480px] w-[480px] rounded-full bg-[var(--accent)] opacity-[0.07] blur-3xl" />
       <div className="relative mx-auto grid min-h-full max-w-6xl items-center gap-16 px-8 py-16 lg:grid-cols-[1.15fr_0.85fr]">
@@ -74,31 +88,61 @@ export function LoginScreen({ onLogin }: Props) {
           <p className="mt-2 text-sm text-[var(--text-muted)]">
             Usuario y contraseña del laboratorio. No se guardan en esta pantalla.
           </p>
-          <label className="mt-6 block text-xs font-medium uppercase tracking-[0.16em] text-[var(--text-faint)]">
+          <label
+            htmlFor="admin-username"
+            className="mt-6 block text-xs font-medium uppercase tracking-[0.16em] text-[var(--text-faint)]"
+          >
             Usuario
           </label>
           <input
+            id="admin-username"
             type="text"
             name="username"
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
+            required
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "login-error" : undefined}
             value={username}
             onChange={(event) => setUsername(event.target.value)}
             className="mt-2 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-3 outline-none ring-[var(--accent)] placeholder:text-[var(--text-faint)] focus:ring-2"
           />
-          <label className="mt-4 block text-xs font-medium uppercase tracking-[0.16em] text-[var(--text-faint)]">
+          <label
+            htmlFor="current-password"
+            className="mt-4 block text-xs font-medium uppercase tracking-[0.16em] text-[var(--text-faint)]"
+          >
             Contraseña
           </label>
-          <input
-            type="password"
-            name="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            className="mt-2 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-3 outline-none ring-[var(--accent)] placeholder:text-[var(--text-faint)] focus:ring-2"
-          />
-          {error ? <p className="mt-3 text-sm text-[var(--fail)]">{error}</p> : null}
+          <div className="relative mt-2">
+            <input
+              id="current-password"
+              type={showPassword ? "text" : "password"}
+              name="password"
+              autoComplete="current-password"
+              required
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "login-error" : undefined}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className="w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-3 pr-12 outline-none ring-[var(--accent)] placeholder:text-[var(--text-faint)] focus:ring-2"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-pressed={showPassword}
+              aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+            >
+              {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+            </button>
+          </div>
+          {error ? (
+            <p id="login-error" role="alert" className="mt-3 text-sm text-[var(--fail)]">
+              {error}
+            </p>
+          ) : null}
           <button
             type="submit"
             disabled={busy}

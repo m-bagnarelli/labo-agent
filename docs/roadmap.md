@@ -20,16 +20,16 @@ Increments:
 
 ## ☑ F1 — General queries + handoff net + panel (closed 2026-08-08 — see `docs/phases/F1.md`)
 
-LLMProvider (Haiku) with institutional system prompt **and Langfuse tracing (carried over from F0)**; answers about hours, sedes, addresses and coverage conditions **quoted verbatim** from the coverage sheet; Google Drive/Sheets integration + TTL cache (real coverage sheet, mock studies sheet in final format); FSM with `CONSULTA_GENERAL`, `DERIVADO_HUMANO`, `CONTROLADO_POR_HUMANO`; unsupported message types (audio, sticker, location → friendly reply or handoff); `/admin/*` endpoints + Retool panel: list conversations with state, live history, take control, write as human, return control.
+LLMProvider (Haiku) with institutional system prompt **and Langfuse tracing (carried over from F0)**; answers about hours, sedes, addresses and coverage conditions **quoted verbatim** from the coverage sheet; Google Drive/Sheets integration + TTL cache (real coverage sheet, mock studies sheet in final format); FSM with `CONSULTA_GENERAL`, `DERIVADO_HUMANO`, `CONTROLADO_POR_HUMANO`; unsupported message types (audio, sticker, location → friendly reply or handoff); `/admin/*` endpoints + operator panel: list conversations with state, live history, take control, write as human, return control. The panel is the in-house SPA at `/admin-ui/` (ADR 0027).
 
-**Exit criteria:** an operator can intercept any conversation from Retool and the LLM goes silent until control returns; no possible input leaves a patient without a reply. — ☑ **met, confirmed by Mariano on 2026-08-08** (panel in use, takeover/return control verified live, ADR 0006 fix re-verified mid-conversation).
+**Exit criteria:** an operator can intercept any conversation from the panel and the LLM goes silent until control returns; no possible input leaves a patient without a reply. — ☑ **met, confirmed by Mariano on 2026-08-08** (panel in use, takeover/return control verified live, ADR 0006 fix re-verified mid-conversation).
 
 Increments:
 1. ☑ LLMProvider (Haiku, structured output via `messages.parse`) + institutional system prompt + Langfuse tracing with phone-number masking. Live-verified 2026-08-08: 3 real Haiku calls, traces audited in Langfuse via `langfuse-cli` (model, tokens, cost, session_id, tenant tag, masked phone all present).
 2. ☑ KnowledgeProvider (Google Sheets via `google-auth` self-signed JWT + httpx) + in-memory TTL cache (expired cache + Sheets down → `KnowledgeUnavailable`, stale data never served); tolerant Spanish header aliases matched against the real sheet's headers (typo included); normalized insurer/study lookup. Live-verified 2026-08-08 against the real coverage sheet (87 insurers; sheet already carries a partial `Código LabWin` column → assumption #4 note). Studies: local mock CSV `data/studies_mock.csv` in the final format (`STUDIES_SHEET_ID` switches to Sheets, no code change). `tenants.json`: 3 sedes with clearly-marked test data pending real info.
 3. ☑ FSM wired into `InboundService` (two-transaction flow, ADR 0005): CONSULTA_GENERAL loop, verbatim coverage quoting, DERIVADO_HUMANO on any failure or `pedir_humano` intent, silence in human states, takeover race closed by Tx2 re-check, image/audio/sticker fixed replies. `handoff.py` (derive/take/return) ready for the admin increment. 19 integration tests green. Deployed to staging 2026-08-08; live-tested by Mariano.
    - **Bug found and fixed same day (ADR 0006):** a real "¿Atienden PAMI?" mid-conversation derived to a human instead of answering. Root cause: replaying prior assistant turns as plain prose while this turn's output was grammar-constrained to JSON made the model loop on whitespace until `max_tokens` (~5% of calls — reproduced 19/20 failing before, 20/20 passing after, against the exact failing conversation). Fixed by replaying assistant history in the same JSON shape the grammar demands, plus an explicit LLM call timeout (25s) and one retry on unparsable output. The safety net itself worked correctly throughout — no patient was left without a reply. **Fix re-verified live by Mariano on 2026-08-08.** Staging test conversations were reset by hand against the database back then; that is now the `/reset` command (ADR 0016).
-4. ☑ `/admin/*` endpoints (static bearer token) + Retool panel — closed 2026-08-08. Backend endpoints (`app/admin/router.py`) were already in place and deployed; this increment added `messages.source` (agent|human, ADR 0007) so the panel can tell the agent's replies apart from the operator's, plus the Retool panel itself: app **"Panel de Conversaciones"** (https://labagent--panel-conversaciones.retool.app) consuming `/admin/*` against staging — conversation list with state filter/search, stats, live history, take/return control, write-as-human, 5s/3s polling, browser notifications, light/dark. Built via the Retool MCP (had to set the org's preferred app-builder model to Claude Sonnet 4.6 — the Free-plan default, Claude Opus, is unavailable). **Known follow-ups:** the admin token is currently hardcoded in the Retool backend functions (resource-level headers don't persist via MCP) — move to a Retool config variable when convenient; production `ADMIN_API_TOKEN` still unset.
+4. ☑ `/admin/*` endpoints (static bearer token, later cookie login) + operator panel — closed 2026-08-08, client replaced 2026-09-17 (ADR 0027). Backend endpoints (`app/admin/router.py`) added `messages.source` (agent|human, ADR 0007). The SPA at `/admin-ui/` is the operator client: conversation list with state filter/search, live history, take/return control, write-as-human, 5s/3s polling, browser notifications, light/dark. Production `ADMIN_API_TOKEN` still unset (production is a shell).
 4b. ☑ Security hardening + tolerant coverage (ADR 0008) — closed 2026-08-08. **Prompt-injection:** deterministic pre-LLM detection in `app/services/security.py` (instruction-override / data-exfiltration / output-coercion patterns, accent-insensitive); a hit answers a fixed cordial refusal and never calls the LLM and never escalates (the model cannot reach patient data — AGENTS.md principle 1; the risk is reputational). System prompt hardened with a security block. **Tolerant coverage:** `get_coverage` falls back to an unambiguous prefix match, so "PAMI" resolves to the sheet's curated "PAMI UGL X - XXXVII" row and its verbatim conditions get attached again (the sheet stays untouched — the lookup was the bug, not the data). Ambiguous prefixes return None. 106 tests green; deployed to staging; live-verified against the real sheet (PAMI → conditions; injection phrase → detected; "Atienden por PAMI?" → not blocked).
 
 ## ☑ F2 — Order interpretation + coverage (closed 2026-08-10 — see `docs/phases/F2.md`)
@@ -48,9 +48,9 @@ Increments:
 
 **Known gap, accepted for F2:** process death between ack and extraction outcome leaves an ack without a result — F3 moves the pipeline behind the durable outbox.
 
-## ◐ Operator panel redesign (cross-cutting, started 2026-08-10)
+## ☑ Operator panel redesign (cross-cutting, started 2026-08-10, closed 2026-09-17)
 
-Rebuild of the Retool panel (F1 increment 4) against a Claude Design mock: a dense
+Rebuild of the F1 operator panel against a Claude Design mock: a dense
 three-pane console — queue prioritised by waiting time, thread with distinct identity
 per sender (patient / bot / operator), and a dossier showing the extracted order.
 Replaces the generic shadcn-styled list with something that answers the operator's
@@ -71,20 +71,22 @@ Increments:
    Live check: real Bristol Medicine conversation → dossier returns the full extraction;
    media endpoint serves the patient's actual order photo (JPEG 720×1280).
    Tests written but **not run** (per Mariano's instruction to coordinate tests first).
-2. ◐ In-house SPA (ADR 0027) — **code-complete**.
+2. ☑ In-house SPA (ADR 0027) — **cutover 2026-09-17**.
    Vite + React + TypeScript + Tailwind in `admin-ui/`, served same-origin at
    `/admin-ui/` by the existing FastAPI process. SPA login is username +
    password (`ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD`, fail-closed if unset);
    `POST /admin/login` sets an httpOnly cookie; bearer `ADMIN_API_TOKEN` stays
-   valid on `/admin/*` for existing callers. Three panes: queue sorted by
+   valid on `/admin/*` for scripts. Three panes: queue sorted by
    `state_changed_at` with `DERIVADO_HUMANO` ≠ `labwin_failed`; thread with three
    identities and signed media JSON; dossier paints extraction, omits gates when
    `validated_data` is null, shows `labwin_backend` / `labwin_write_status`.
+   Agent workflow on this tree: Modern Web Guidance (Baseline 2024) before
+   UI/CSS/JS; React Doctor after React edits (`npm run doctor` in `admin-ui/`).
 
 **Deliberately not built (amended ADR 0023):** patient history still has no
 table. Gate findings now persist to `orders.validated_data` and the dossier
-returns them, plus `labwin_backend` / `labwin_write_status`. The Retool UI
-does not paint them yet — see ADR 0014.
+returns them, plus `labwin_backend` / `labwin_write_status`. The SPA paints
+them when `validated_data` is present (omit when null).
 
 ## ◐ Deploy pipeline (cross-cutting, started 2026-08-12 — ADR 0015)
 
@@ -93,8 +95,8 @@ history showed `-` for every row, so what staging ran was unanswerable and a rol
 meant rebuilding a tree by hand.
 
 1. ☑ Reconciled `main` with `origin/main` (they had diverged: the F3 work sat on the
-   remote while two panel commits sat locally, and staging ran the remote — the Retool
-   rebuild expected the JSON media response the local commit introduced). The
+   remote while two panel commits sat locally, and staging ran the remote — the
+   operator panel expected the JSON media response the local commit introduced). The
    operator-panel ADR was renumbered 0011 → **0014**, since F3 had already published its
    own 0011–0013.
 2. ☑ `railway.json` (builder, migrate-then-seed pre-deploy, start command,
@@ -300,7 +302,7 @@ strongest argument for a framework is exactly the bug found here — a declarati
 from a hand-written router, which a graph cannot express. But the durability primitives
 (advisory lock, `FOR UPDATE SKIP LOCKED`, ADR 0005's two-transaction split, `wa_message_id`
 idempotency) are ours and correct; a checkpointer models one *execution*, not a message arriving
-days later; and it would want to own the state `/admin/*` and the Retool panel read. The boot
+days later; and it would want to own the state `/admin/*` and the operator panel read. The boot
 gate buys the one property the framework offered. Reasoning in full in ADR 0017.
 
 ## ◐ Flow map + flow corrections (2026-08-22/23)

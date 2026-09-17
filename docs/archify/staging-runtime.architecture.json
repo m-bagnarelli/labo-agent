@@ -23,8 +23,8 @@
       {
         "id": "operator-admin",
         "label": "Panel operador",
-        "focus": ["retool", "api", "postgres"],
-        "note": "Retool llama /admin/* con bearer; take/return-control vía handoff.py."
+        "focus": ["admin-ui", "api", "postgres"],
+        "note": "SPA /admin-ui/ llama /admin/* (cookie); take/return-control vía handoff.py."
       }
     ]
   },
@@ -79,10 +79,10 @@
       "size": [150, 64]
     },
     {
-      "id": "retool",
+      "id": "admin-ui",
       "type": "frontend",
       "label": "Panel operador",
-      "sublabel": "Retool",
+      "sublabel": "/admin-ui/",
       "pos": [40, 100],
       "size": [124, 64]
     },
@@ -180,10 +180,10 @@
       "labelDy": 20
     },
     {
-      "id": "retool-to-api",
-      "from": "retool",
+      "id": "admin-ui-to-api",
+      "from": "admin-ui",
       "to": "api",
-      "label": "/admin/* bearer",
+      "label": "/admin/* cookie",
       "variant": "security",
       "fromSide": "bottom",
       "toSide": "top",
@@ -213,7 +213,7 @@
       "dot": "rose",
       "title": "Límites de confianza",
       "items": [
-        "Público: WhatsApp y Meta. Operador: Retool con ADMIN_API_TOKEN",
+        "Público: WhatsApp y Meta. Operador: /admin-ui/ (cookie; bearer solo scripts)",
         "mock-labwin solo red privada; no es LabWin del laboratorio",
         "Production sigue DRY_RUN=true: no escribe afuera. El LLM nunca llama a LabWin"
       ]

@@ -13,6 +13,7 @@
 
 :root {
   color-scheme: light;
+  accent-color: var(--accent);
   --bg: #f3f1ea;
   --bg-raised: #fffcf6;
   --bg-overlay: #ffffff;
