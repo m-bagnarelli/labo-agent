@@ -71,15 +71,15 @@ Increments:
    Live check: real Bristol Medicine conversation → dossier returns the full extraction;
    media endpoint serves the patient's actual order photo (JPEG 720×1280).
    Tests written but **not run** (per Mariano's instruction to coordinate tests first).
-2. ◐ In-house SPA (ADR 0027) — **code-complete, dual-run with Retool**.
+2. ◐ In-house SPA (ADR 0027) — **code-complete**.
    Vite + React + TypeScript + Tailwind in `admin-ui/`, served same-origin at
-   `/admin-ui/` by the existing FastAPI process. Shared `ADMIN_API_TOKEN` pasted
-   once per session (never in the bundle). Three panes: queue sorted by
+   `/admin-ui/` by the existing FastAPI process. SPA login is username +
+   password (`ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD`, fail-closed if unset);
+   `POST /admin/login` sets an httpOnly cookie; bearer `ADMIN_API_TOKEN` stays
+   valid on `/admin/*` for existing callers. Three panes: queue sorted by
    `state_changed_at` with `DERIVADO_HUMANO` ≠ `labwin_failed`; thread with three
    identities and signed media JSON; dossier paints extraction, omits gates when
    `validated_data` is null, shows `labwin_backend` / `labwin_write_status`.
-   Demo fixtures without staging credentials. Retool stays live until cutover.
-   The previous Retool increment-2 rebuild is abandoned, not finished.
 
 **Deliberately not built (amended ADR 0023):** patient history still has no
 table. Gate findings now persist to `orders.validated_data` and the dossier

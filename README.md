@@ -20,6 +20,8 @@ Fill in `.env`:
 
 - `DATABASE_URL` — the staging Postgres public URL (Railway dashboard → `labo-agent` → environment `staging` → Postgres → TCP proxy). Paste it as given: a plain `postgresql://` URL is rewritten onto the asyncpg driver by `Settings`. **Never point this at production.**
 - `WA_*` — the Meta credentials (see below).
+- `ADMIN_API_TOKEN` — shared bearer still accepted on `/admin/*` (scripts / leftover clients). Also the HMAC key for the SPA session cookie.
+- `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` — one demo operator for LAB DEMO. Empty = login fail-closed. Never commit real values.
 
 Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped.
 
@@ -152,26 +154,21 @@ Order photos are stored in a private S3-compatible Railway bucket ([ADR 0009](do
 
 ## Operator panel
 
-Supervision is `/admin/*` plus two clients, dual-run until cutover ([ADR 0027](docs/adr/0027-own-operator-panel.md)):
+Supervision is `/admin/*` plus the in-house SPA at `/admin-ui/` ([ADR 0027](docs/adr/0027-own-operator-panel.md)).
 
-- **In-house SPA (dogfood):** same origin as the API, at `/admin-ui/`.
-- **Retool (still live):** https://labagent--panel-conversaciones.retool.app
-
-**Auth:** `ADMIN_API_TOKEN` as a bearer. Staging has it; **production does not** — the panel is a staging tool until F1 reaches production. The SPA never bakes the token into the bundle: paste it once per tab (`sessionStorage`), or open the console with the built-in example data.
+**Auth:** `POST /admin/login` with `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` (one demo operator for LAB DEMO; fail-closed if either is unset) sets an httpOnly session cookie. The SPA never holds `ADMIN_API_TOKEN`. Bearer `ADMIN_API_TOKEN` is still accepted on `/admin/*` for existing API callers. Logout: `POST /admin/logout`.
 
 ### Open the SPA locally
 
 ```bash
 cd admin-ui
 npm ci
-npm run dev          # http://127.0.0.1:5173/admin-ui/  (demo data; live API via Vite proxy)
+npm run dev          # http://127.0.0.1:5173/admin-ui/  (proxies /admin/ to uvicorn)
 ```
 
-With the API up (`uvicorn app.main:app --reload`) and a built SPA (`npm run build` in `admin-ui/`), the same UI is at http://127.0.0.1:8000/admin-ui/.
+With the API up (`uvicorn app.main:app --reload`) and a built SPA (`npm run build` in `admin-ui/`), the same UI is at http://127.0.0.1:8000/admin-ui/. Set the three `ADMIN_*` vars in `.env` first.
 
 The queue polls every 5s, the open thread every 3s, and the browser notifies when a conversation lands in `DERIVADO_HUMANO` (permission on first use).
-
-The token currently also lives hardcoded in the Retool app's backend functions; do not spend that cleanup while Retool is on the way out.
 
 ## WhatsApp (Meta Cloud API)
 

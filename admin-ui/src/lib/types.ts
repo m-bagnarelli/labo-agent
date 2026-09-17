@@ -100,8 +100,6 @@ export type ConversationStateOut = {
   state: string;
 };
 
-export type SessionMode = "demo" | "live";
-
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string;
@@ -115,7 +113,6 @@ export class ApiError extends Error {
 }
 
 export type AdminClient = {
-  mode: SessionMode;
   listConversations: (params?: {
     state?: string;
     limit?: number;

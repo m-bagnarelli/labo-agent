@@ -29,12 +29,16 @@ Node 22 and runs `cd admin-ui && npm ci && npm run build` after the detected
 Python build (`railpack.json`). `railway.json` watch patterns include
 `admin-ui/**`.
 
-**3. Auth v1 is the shared bearer, pasted once per session.**
-`ADMIN_API_TOKEN` lives in env. The SPA stores it in `sessionStorage` and
-sends `Authorization: Bearer`. It is never baked into the JS bundle. Demo
-fixtures render the console without staging credentials; a token switches the
-client onto live `/admin/*`. Per-operator identity remains the ADR 0007
-leftover, not this increment.
+**3. Auth is username + password for the SPA; bearer stays for the API.**
+One demo operator for LAB DEMO. Credentials are `ADMIN_UI_USERNAME` and
+`ADMIN_UI_PASSWORD` in env (fail-closed if either is empty). `POST /admin/login`
+sets an httpOnly `labo_admin_session` cookie (HMAC-SHA256, signed with
+`ADMIN_API_TOKEN`, password fingerprint mixed into the MAC so a password
+rotation drops outstanding sessions). `POST /admin/logout` clears it. The
+browser never holds `ADMIN_API_TOKEN`; the JS bundle never contains
+credentials. `Authorization: Bearer ADMIN_API_TOKEN` remains accepted on
+`/admin/*` so existing API callers keep working. Per-operator identity remains
+the ADR 0007 leftover.
 
 **4. Visual and honesty rules the API already implied.** Light default; dark
 toggle remembered in `localStorage` (first visit with no stored choice is
@@ -50,9 +54,10 @@ este estado”. Poll list ~5s / open thread ~3s. Browser notification on new
 
 ## Consequences
 
-- Operators can dogfood `/admin-ui/` on staging while Retool stays bookmarked.
-  Cutover is a later confirmation, not this PR. Do not unpublish Retool here.
+- Operators dogfood `/admin-ui/` on staging. Login fails closed until
+  `ADMIN_API_TOKEN`, `ADMIN_UI_USERNAME`, and `ADMIN_UI_PASSWORD` are set in
+  that environment — the form cannot invent credentials.
 - A Python-only boot without the Vite build still serves `/health` and
   `/admin/*`; the SPA mount is skipped if `index.html` is missing.
-- Production still has no `ADMIN_API_TOKEN`; the API 403s and the login form
-  cannot invent one.
+- Bearer `ADMIN_API_TOKEN` remains a valid `/admin/*` credential for scripts
+  and leftover clients; the SPA must not send it.

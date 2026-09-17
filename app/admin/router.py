@@ -1,27 +1,37 @@
 """Endpoints for the operator panel: list conversations, view a
 conversation's history, take control, write as a human, return control.
 
-The in-house SPA (``/admin-ui/``, ADR 0027) and the Retool app both consume
-this router. Retool stays live until the SPA covers the operator workflow.
+The in-house SPA (``/admin-ui/``, ADR 0027) is the operator client. Existing
+callers may still send ``Authorization: Bearer ADMIN_API_TOKEN``. The SPA
+never holds that token: it logs in with ``ADMIN_UI_USERNAME`` /
+``ADMIN_UI_PASSWORD`` and an httpOnly session cookie.
 
-Auth: a single shared bearer token (AGENTS.md decision — no per-operator
-identity in F1). Fail-closed like the webhook's app-secret check in F0: an
-unconfigured ADMIN_API_TOKEN rejects every request rather than allowing an
-unauthenticated admin surface. Every business rule (valid FSM transitions,
-the advisory lock, the outbox contract) is enforced by the existing
-`app.services.handoff` helpers and repositories — this router only adapts
-HTTP to them, no logic is duplicated here.
+Auth is fail-closed like the webhook's app-secret check in F0: an unconfigured
+``ADMIN_API_TOKEN`` rejects every protected request rather than allowing an
+open admin surface. Login is also fail-closed if the UI username or password
+is unset. Every business rule (valid FSM transitions, the advisory lock, the
+outbox contract) is enforced by the existing `app.services.handoff` helpers
+and repositories — this router only adapts HTTP to them, no logic is
+duplicated here.
 """
 
+import hashlib
 import hmac
 import uuid
 from datetime import datetime
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from app.admin.session import (
+    COOKIE_NAME,
+    COOKIE_PATH,
+    SESSION_TTL_SECONDS,
+    mint_session,
+    verify_session,
+)
 from app.models import Conversation, Message, Sede, Tenant
 from app.providers.storage import StorageError, media_key_candidates
 from app.repositories.conversations import ConversationRepository
@@ -47,18 +57,98 @@ def _patient_name(extraction: dict | None) -> str | None:
     return name.strip() if isinstance(name, str) and name.strip() else None
 
 
+def _secrets_match(provided: str, expected: str) -> bool:
+    """Length-independent compare. Empty expected is never a match."""
+    if not expected:
+        return False
+    left = hashlib.sha256(provided.encode("utf-8")).digest()
+    right = hashlib.sha256(expected.encode("utf-8")).digest()
+    return hmac.compare_digest(left, right)
+
+
+def _bearer_ok(request: Request, token: str) -> bool:
+    scheme, _, provided = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not provided:
+        return False
+    return _secrets_match(provided, token)
+
+
+def _cookie_ok(request: Request, *, token: str, username: str, password: str) -> bool:
+    if not username or not password:
+        return False
+    value = request.cookies.get(COOKIE_NAME)
+    if not value:
+        return False
+    return verify_session(value, secret=token, password=password, username=username)
+
+
 async def require_admin_token(request: Request) -> None:
     settings = request.app.state.settings
     token = settings.admin_api_token
     if not token:
         # No token configured: fail closed, never fall through to "open".
         raise HTTPException(status_code=403, detail="admin API not configured")
-    scheme, _, provided = request.headers.get("Authorization", "").partition(" ")
-    if scheme.lower() != "bearer" or not hmac.compare_digest(provided, token):
-        raise HTTPException(status_code=403, detail="invalid admin token")
+    if _bearer_ok(request, token):
+        return
+    if _cookie_ok(
+        request,
+        token=token,
+        username=settings.admin_ui_username,
+        password=settings.admin_ui_password,
+    ):
+        return
+    raise HTTPException(status_code=403, detail="invalid admin token")
 
 
+def _set_session_cookie(response: Response, value: str, *, secure: bool) -> None:
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=value,
+        max_age=SESSION_TTL_SECONDS,
+        path=COOKIE_PATH,
+        secure=secure,
+        httponly=True,
+        samesite="lax",
+    )
+
+
+auth_router = APIRouter(prefix="/admin", tags=["admin"])
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin_token)])
+
+
+class LoginIn(BaseModel):
+    username: str
+    password: str
+
+
+@auth_router.post("/login")
+async def login(payload: LoginIn, request: Request, response: Response) -> dict[str, bool]:
+    """Mint an httpOnly session cookie. The SPA never sees ADMIN_API_TOKEN."""
+    settings = request.app.state.settings
+    token = settings.admin_api_token
+    username = settings.admin_ui_username
+    password = settings.admin_ui_password
+    if not token or not username or not password:
+        log.warning("admin.login_not_configured")
+        raise HTTPException(status_code=403, detail="admin login not configured")
+    user_ok = _secrets_match(payload.username, username)
+    pass_ok = _secrets_match(payload.password, password)
+    if not user_ok or not pass_ok:
+        log.info("admin.login_denied")
+        raise HTTPException(status_code=403, detail="invalid credentials")
+    _set_session_cookie(
+        response,
+        mint_session(username, secret=token, password=password),
+        secure=settings.environment == "production",
+    )
+    log.info("admin.login_ok")
+    return {"ok": True}
+
+
+@auth_router.post("/logout")
+async def logout(response: Response) -> dict[str, bool]:
+    response.delete_cookie(COOKIE_NAME, path=COOKIE_PATH)
+    return {"ok": True}
 
 
 class ConversationOut(BaseModel):

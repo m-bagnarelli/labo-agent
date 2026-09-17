@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 import structlog
 from fastapi import BackgroundTasks, FastAPI, Request, Response
 
+from app.admin.router import auth_router as admin_auth_router
 from app.admin.router import router as admin_router
 from app.admin.spa import mount_admin_ui
 from app.config import Settings, get_settings
@@ -185,6 +186,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
 
+    app.include_router(admin_auth_router)
     app.include_router(admin_router)
     # Operator SPA (ADR 0027). Mounted after /admin so the API keeps the prefix.
     mount_admin_ui(app)

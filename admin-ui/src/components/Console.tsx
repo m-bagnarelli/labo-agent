@@ -11,14 +11,17 @@ const LIST_MS = 5_000;
 const THREAD_MS = 3_000;
 const CONFLICT = "No se puede desde este estado";
 
+function lostSession(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 403;
+}
+
 type Props = {
-  mode: "demo" | "live";
-  token: string | null;
   onLeave: () => void;
+  onSessionLost: () => void;
 };
 
-export function Console({ mode, token, onLeave }: Props) {
-  const client = useMemo(() => createClient(mode, token), [mode, token]);
+export function Console({ onLeave, onSessionLost }: Props) {
+  const client = useMemo(() => createClient(), []);
   const [theme, setTheme] = useState<Theme>(() => readTheme());
   const [rows, setRows] = useState<ConversationOut[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -76,8 +79,13 @@ export function Console({ mode, token, onLeave }: Props) {
       if (document.visibilityState === "hidden") return;
       try {
         await refreshList();
-      } catch {
-        if (!cancelled) setNotice("No pude refrescar la cola.");
+      } catch (err) {
+        if (cancelled) return;
+        if (lostSession(err)) {
+          onSessionLost();
+          return;
+        }
+        setNotice("No pude refrescar la cola.");
       }
     };
     void tick();
@@ -86,7 +94,7 @@ export function Console({ mode, token, onLeave }: Props) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [refreshList]);
+  }, [refreshList, onSessionLost]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -99,8 +107,13 @@ export function Console({ mode, token, onLeave }: Props) {
       if (document.visibilityState === "hidden") return;
       try {
         await refreshThread(selectedId);
-      } catch {
-        if (!cancelled) setNotice("No pude refrescar el hilo.");
+      } catch (err) {
+        if (cancelled) return;
+        if (lostSession(err)) {
+          onSessionLost();
+          return;
+        }
+        setNotice("No pude refrescar el hilo.");
       }
     };
     void tick();
@@ -109,7 +122,7 @@ export function Console({ mode, token, onLeave }: Props) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [selectedId, refreshThread]);
+  }, [selectedId, refreshThread, onSessionLost]);
 
   useEffect(() => {
     if (rows.length === 0 || selectedId) return;
@@ -125,6 +138,10 @@ export function Console({ mode, token, onLeave }: Props) {
       if (selectedId) await refreshThread(selectedId);
       await refreshList();
     } catch (err) {
+      if (lostSession(err)) {
+        onSessionLost();
+        return;
+      }
       if (err instanceof ApiError && err.status === 409) setNotice(CONFLICT);
       else setNotice(err instanceof Error ? err.message : "No se pudo");
     } finally {
@@ -144,15 +161,6 @@ export function Console({ mode, token, onLeave }: Props) {
         <div className="flex items-baseline gap-3">
           <p className="font-sans text-lg font-semibold tracking-tight">Labo</p>
           <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[var(--text-faint)]">Consola</p>
-          <span
-            className={`rounded-full px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide ${
-              mode === "demo"
-                ? "bg-[var(--bg-overlay)] text-[var(--text-muted)]"
-                : "bg-[var(--accent)] text-[var(--accent-fg)]"
-            }`}
-          >
-            {mode === "demo" ? "ejemplo" : "vivo"}
-          </span>
         </div>
         <div className="flex items-center gap-2">
           <button

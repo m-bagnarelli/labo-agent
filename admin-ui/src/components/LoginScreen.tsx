@@ -3,31 +3,31 @@ import { useState, type FormEvent } from "react";
 import { ApiError } from "../lib/types";
 
 type Props = {
-  onLive: (token: string) => Promise<void>;
-  onDemo: () => void;
+  onLogin: (username: string, password: string) => Promise<void>;
 };
 
-export function LoginScreen({ onLive, onDemo }: Props) {
-  const [token, setToken] = useState("");
+export function LoginScreen({ onLogin }: Props) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const value = token.trim();
-    if (!value) {
-      setError("Pegá el token de operador.");
+    const user = username.trim();
+    if (!user || !password) {
+      setError("Completá usuario y contraseña.");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await onLive(value);
+      await onLogin(user, password);
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
-        setError("Ese token no entra. Revisá que sea el de staging.");
+        setError("Usuario o contraseña no válidos.");
       } else {
-        setError("No pude entrar. Si el API no está levantado, usá los datos de ejemplo.");
+        setError("No pude entrar. Probá de nuevo en un rato.");
       }
     } finally {
       setBusy(false);
@@ -59,7 +59,8 @@ export function LoginScreen({ onLive, onDemo }: Props) {
               <span className="text-[var(--fail)]">◆</span> LabWin falló: cargar el alta a mano
             </li>
             <li className="flex gap-3">
-              <span className="text-[var(--accent)]">■</span> El token no viaja en el código
+              <span className="text-[var(--accent)]">■</span> La sesión queda en una cookie, no en
+              el navegador
             </li>
           </ul>
         </div>
@@ -71,18 +72,30 @@ export function LoginScreen({ onLive, onDemo }: Props) {
           <div className="absolute left-0 top-8 h-10 w-[3px] bg-[var(--accent)]" />
           <h2 className="font-sans text-2xl font-semibold">Entrá a la consola</h2>
           <p className="mt-2 text-sm text-[var(--text-muted)]">
-            Pegá el token de operador una vez. Queda en esta pestaña, nada más.
+            Usuario y contraseña del laboratorio. No se guardan en esta pantalla.
           </p>
           <label className="mt-6 block text-xs font-medium uppercase tracking-[0.16em] text-[var(--text-faint)]">
-            ADMIN_API_TOKEN
+            Usuario
+          </label>
+          <input
+            type="text"
+            name="username"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            className="mt-2 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-3 outline-none ring-[var(--accent)] placeholder:text-[var(--text-faint)] focus:ring-2"
+          />
+          <label className="mt-4 block text-xs font-medium uppercase tracking-[0.16em] text-[var(--text-faint)]">
+            Contraseña
           </label>
           <input
             type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={token}
-            onChange={(event) => setToken(event.target.value)}
-            placeholder="Bearer que vive en el environment"
+            name="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
             className="mt-2 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-3 outline-none ring-[var(--accent)] placeholder:text-[var(--text-faint)] focus:ring-2"
           />
           {error ? <p className="mt-3 text-sm text-[var(--fail)]">{error}</p> : null}
@@ -93,17 +106,6 @@ export function LoginScreen({ onLive, onDemo }: Props) {
           >
             {busy ? "Entrando…" : "Entrar"}
           </button>
-          <button
-            type="button"
-            onClick={onDemo}
-            className="mt-3 w-full rounded-lg border border-[var(--line-strong)] px-4 py-3 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
-          >
-            Probar con datos de ejemplo
-          </button>
-          <p className="mt-6 text-xs leading-relaxed text-[var(--text-faint)]">
-            Staging. Retool sigue vivo hasta que esta consola cubra el flujo. Producción no tiene
-            token: acá no entra.
-          </p>
         </form>
       </div>
     </div>

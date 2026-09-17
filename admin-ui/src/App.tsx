@@ -1,45 +1,53 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { clearSession, persistDemoMode, persistLiveToken, readSession, verifyToken } from "./lib/api";
+import { login, logout, probeSession } from "./lib/api";
 import { applyTheme, readTheme } from "./lib/theme";
 import { Console } from "./components/Console";
 import { LoginScreen } from "./components/LoginScreen";
 
-type Gate = { mode: "demo" | "live"; token: string | null } | null;
+type Gate = "checking" | "login" | "console";
 
 export function App() {
-  const [session, setSession] = useState<Gate>(() => {
-    const stored = readSession();
-    if (stored.mode === "demo") return { mode: "demo", token: null };
-    if (stored.token) return { mode: "live", token: stored.token };
-    return null;
-  });
+  const [gate, setGate] = useState<Gate>("checking");
 
   useEffect(() => {
     applyTheme(readTheme());
     if (typeof Notification !== "undefined" && Notification.permission === "default") {
       void Notification.requestPermission();
     }
+    let cancelled = false;
+    void (async () => {
+      try {
+        await probeSession();
+        if (!cancelled) setGate("console");
+      } catch {
+        if (!cancelled) setGate("login");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const enterLive = async (token: string) => {
-    await verifyToken(token);
-    persistLiveToken(token);
-    setSession({ mode: "live", token });
-  };
+  const enter = useCallback(async (username: string, password: string) => {
+    await login(username, password);
+    setGate("console");
+  }, []);
 
-  const enterDemo = () => {
-    persistDemoMode();
-    setSession({ mode: "demo", token: null });
-  };
+  const leave = useCallback(() => {
+    void logout();
+    setGate("login");
+  }, []);
 
-  const leave = () => {
-    clearSession();
-    setSession(null);
-  };
-
-  if (!session) {
-    return <LoginScreen onLive={enterLive} onDemo={enterDemo} />;
+  if (gate === "checking") {
+    return (
+      <div className="flex min-h-full items-center justify-center bg-[var(--bg)] text-sm text-[var(--text-muted)]">
+        Abriendo la consola…
+      </div>
+    );
   }
-  return <Console mode={session.mode} token={session.token} onLeave={leave} />;
+  if (gate === "login") {
+    return <LoginScreen onLogin={enter} />;
+  }
+  return <Console onLeave={leave} onSessionLost={leave} />;
 }

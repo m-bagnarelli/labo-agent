@@ -1,3 +1,5 @@
+/** Sample conversations for screenshot capture only. The SPA does not load this. */
+
 import type {
   ConversationDetailOut,
   ConversationOut,
