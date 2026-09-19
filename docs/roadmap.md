@@ -437,8 +437,18 @@ classifier depending on the numbers. Increments 0 and 0.5 can run before the res
    `typesafe-sdk`); never `langchain_typesafe`.
 2. ☐ Increment 0.5 — out-of-hours message after a derive; the mostrador answers
    again if nobody has taken the thread in a few hours.
-3. ☐ Increment 1 — structured reading of every message, a pre-request draft
-   ("borrador"), never re-asking a slot already given.
+3. ◐ **Increment 1, structured reading** (ADR 0030) — every patient text turn is
+   read once into a `TurnProposal` (`intent` + `TurnEntities` + `proposed_action`)
+   by one Haiku structured-output call (`interpret_turn`, prompt in
+   `app/prompts/turn.py`), logged as `turn.proposal` with digit runs masked. The
+   router still routes as before with one exception: the sin-orden branch now
+   fires on `has_order is False` as well as the phrase list, and derives from the
+   router itself instead of relying on the prompt's `pedir_humano`. Skipped for
+   in-flight states and injections. Fails closed to the pre-ADR-0030 path.
+   `jev.shadow` gained `turn_intent` + `agrees`. **Still pending in this
+   increment:** the pre-request draft ("borrador"), the validators, and never
+   re-asking a slot the patient already gave — the entities are collected and
+   logged but not yet merged into anything.
 4. ☐ Increment 1.5 — replay real staging conversations against the new brain
    before 2 ships.
 5. ☐ Increment 2 — the request as its own table, seven states, decide → redact,
