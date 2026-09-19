@@ -44,6 +44,7 @@ coverage conditions are quoted verbatim from the sheet, appended by code,
 never rewritten.
 """
 
+import asyncio
 import re
 import uuid
 from dataclasses import dataclass, field, replace
@@ -74,7 +75,7 @@ from app.services.coverage import InsurerMatch, match_candidate, match_insurer
 from app.services.gates import GatesReport, GatesUnavailable, run_gates
 from app.services.handoff import derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
-from app.services.order_intent import detect_order_intent
+from app.services.order_intent import detect_order_intent, detect_order_negation
 from app.services.preparation import preparation_note
 from app.services.reset import ResetCounts, reset_conversation
 from app.services.security import SECURITY_REPLY, detect_injection
@@ -569,6 +570,43 @@ def _merged(context: dict, updates: dict) -> dict:
     return merged
 
 
+# States whose text answer goes through `_decide_text` (the Haiku
+# conversational turn) rather than a structured-flow step.
+_HAIKU_TEXT_STATES = LLM_STATES | {ConversationState.ESPERANDO_ORDEN}
+
+
+def _decision_code_path(state: ConversationState, decision: "_Decision") -> str:
+    """Best-effort label for what `_decide` actually did with this turn.
+
+    Purely descriptive — computed *after* the decision, never read by it — so
+    it can never affect the reply or the FSM. Used only by the Jev shadow log
+    (`jev.shadow`) to compare against Jev's own label (increment 0, docs/adr/
+    0029-jev-shadow-and-order-negation-veto.md)."""
+    if decision.reply_body == SECURITY_REPLY:
+        return "security_block"
+    if decision.derive:
+        return "derive"
+    if decision.reply_body == ORDER_INVITE_REPLY:
+        return "order_invite"
+    if state in _HAIKU_TEXT_STATES:
+        return "haiku_converse"
+    if state == ConversationState.EXTRAYENDO:
+        return "extraction_wait"
+    if state == ConversationState.CARGANDO_LABWIN:
+        return "labwin_write_wait"
+    if state == ConversationState.VERIFICANDO_COBERTURA:
+        return "coverage_answer"
+    if state == ConversationState.PIDIENDO_DATOS:
+        return "dni_answer"
+    if state == ConversationState.ELIGIENDO_SEDE:
+        return "sede_answer"
+    if state == ConversationState.CONFIRMANDO_ALTA:
+        return "confirmation_answer"
+    if state == ConversationState.CORRIGIENDO_DATOS:
+        return "correction_answer"
+    return f"other:{state.value}"
+
+
 class InboundService:
     def __init__(
         self,
@@ -583,6 +621,7 @@ class InboundService:
         write_order=None,
         reset_command_enabled: bool = False,
         gates_report_only: bool = False,
+        jev=None,
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
@@ -611,6 +650,13 @@ class InboundService:
         # unreachable — every settled coverage derives — and the derivation
         # blames the patient's order for our own missing connectivity.
         self._gates_report_only = gates_report_only
+        # Jev shadow (increment 0, docs/adr/0029): None disables the call
+        # outright (missing TYPESAFE_API_KEY, or JEV_SHADOW_ENABLED=false).
+        # `_jev_tasks` holds strong references to the fire-and-forget tasks
+        # so asyncio cannot garbage-collect one mid-flight; each discards
+        # itself on completion.
+        self._jev = jev
+        self._jev_tasks: set[asyncio.Task] = set()
 
     async def handle(self, message: InboundMessage) -> bool:
         """Process one inbound message. Returns True if it was accepted, False
@@ -681,11 +727,88 @@ class InboundService:
                 reply_body=None, derive=True, reason=f"unhandled error deciding: {exc!r}"
             )
 
+        # Jev shadow (increment 0, docs/adr/0029): fire-and-forget, scheduled
+        # after the decision so the log line can compare Jev's label to what
+        # the code path actually did. Never awaited here — Tx2 below must not
+        # wait on a third-party call (AGENTS.md principle 3): this is
+        # background work that can finish after the reply is already enqueued.
+        if message.type == "text" and message.text:
+            self._schedule_jev_shadow(
+                conversation_id=conversation_id,
+                text=message.text,
+                state=state,
+                context=context,
+                decision=decision,
+            )
+
         # Tx2 — re-check state under the lock, transition + enqueue atomically.
         # (For an order photo the durable `order_extract` item is enqueued here
         # alongside the ack; the outcome arrives via the outbox worker.)
         await self._apply_decision(conversation_id, decision, logger)
         return True
+
+    def _schedule_jev_shadow(
+        self,
+        *,
+        conversation_id: uuid.UUID,
+        text: str,
+        state: ConversationState,
+        context: dict,
+        decision: "_Decision",
+    ) -> None:
+        """Fire the shadow classification without awaiting it. Kept as a
+        strong-referenced task on `self._jev_tasks` (discarded on completion)
+        so it survives past this call's return — this coroutine returns long
+        before the shadow call would finish."""
+        if self._jev is None:
+            return
+        task = asyncio.create_task(
+            self._jev_shadow(
+                conversation_id=conversation_id,
+                text=text,
+                state=state,
+                context=context,
+                decision=decision,
+            )
+        )
+        self._jev_tasks.add(task)
+        task.add_done_callback(self._jev_tasks.discard)
+
+    async def _jev_shadow(
+        self,
+        *,
+        conversation_id: uuid.UUID,
+        text: str,
+        state: ConversationState,
+        context: dict,
+        decision: "_Decision",
+    ) -> None:
+        """Shadow classification for one text turn (increment 0). Runs
+        concurrently with Tx2 — by the time this resolves the patient may
+        already have their reply. Zero effect on the reply or the FSM: only
+        logs `jev.shadow` comparing Jev's label to what the code path did.
+        `TypeSafeProvider.classify_turn` already swallows its own failures
+        and returns None; nothing here can raise into the caller."""
+        pending_slot = context.get("pending_question")
+        result = await self._jev.classify_turn(
+            message_text=text,
+            state=state.value,
+            pending_slot=pending_slot,
+            conversation_id=str(conversation_id),
+        )
+        if result is None:
+            return
+        log.info(
+            "jev.shadow",
+            conversation_id=str(conversation_id),
+            state=state.value,
+            pending_slot=pending_slot,
+            code_path=_decision_code_path(state, decision),
+            jev_choice=result.intent_choice,
+            jev_probabilities=result.intent_probabilities,
+            jev_confidence=result.intent_confidence,
+            jev_no_order=result.no_order_probability,
+        )
 
     def _is_reset_command(self, message: InboundMessage) -> bool:
         if not self._reset_command_enabled or message.type != "text":
@@ -924,16 +1047,23 @@ class InboundService:
             # patient — treat it as a normal turn and return to general chat
             # (a new order announcement will re-invite the photo).
             return await self._decide_text(message.text, history, tenant_slug, conversation_id)
-        if state in (
-            ConversationState.INICIO,
-            ConversationState.CONSULTA_GENERAL,
-        ) and detect_order_intent(message.text):
-            # The patient announces a medical order: invite the photo and
-            # wait for it (deterministic — the LLM never decides transitions).
-            return _Decision(
-                reply_body=ORDER_INVITE_REPLY,
-                target_state=ConversationState.ESPERANDO_ORDEN,
-            )
+        if state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL):
+            if detect_order_negation(message.text):
+                # "No tengo orden" vetoes the photo invite outright, even
+                # though `detect_order_intent` already guards against it
+                # internally (increment 0 — see docs/adr/0029). Checked here
+                # too so this router can never send ORDER_INVITE_REPLY on a
+                # negation regardless of how that helper evolves; falls
+                # through to the Haiku turn, which derives with the handoff
+                # tone instead of asking for a photo (consulta_general.py).
+                pass
+            elif detect_order_intent(message.text):
+                # The patient announces a medical order: invite the photo and
+                # wait for it (deterministic — the LLM never decides transitions).
+                return _Decision(
+                    reply_body=ORDER_INVITE_REPLY,
+                    target_state=ConversationState.ESPERANDO_ORDEN,
+                )
         if state not in LLM_STATES:
             # Only the F4 payment states reach this today (every other state is
             # routed above). Be safe until they are wired: hand off.
