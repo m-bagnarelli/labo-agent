@@ -75,7 +75,11 @@ null when there was no interpretation to compare against — no key, an
 in-flight state, an injection, a failed call — which is itself worth counting.
 Nothing about Jev's answer reaches a branch. Whether Jev is ever promoted out
 of shadow is a later decision, and this log line is the evidence it will be
-made on.
+made on — read with the caveat TypeSafe's own guidance states
+(`.agents/skills/typesafe-ai/SKILL.md`): a Choice confidence measures how
+concentrated the distribution is, not whether the answer is right, so
+agreement rates are the signal here and `jev_confidence` is not a proxy for
+correctness.
 
 **7. Fail closed onto the path that ran before.** `interpret_turn` raising,
 the tenant config missing, or no LLM wired all return `None` from
