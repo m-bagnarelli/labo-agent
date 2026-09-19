@@ -347,9 +347,15 @@ ORDER_ASK_SEDE = "¿En qué sede te atendés? {sedes}."
 # outright is used without a word; something we only *inferred* (they asked
 # about a sede, they mentioned an obra social in a question) is put to them as
 # a yes/no, because asking about the hours in Wilde is not choosing Wilde.
-ORDER_SEDE_CONFIRM = "¿Te anoto en {sede}, como me preguntaste?"
+#
+# "que me mencionaste" rather than the plan's "como me preguntaste": the fact
+# is inferred whenever it turned up somewhere other than an answer, which is
+# usually a question of theirs but not always (a raw-text read when the
+# interpreter is down lands here too). Mentioning is true in every case; only
+# asking is not.
+ORDER_SEDE_CONFIRM = "¿Te anoto en {sede}, que me mencionaste?"
 ORDER_SEDE_CHANGED = "Listo, te anoto en {sede}."
-ORDER_INSURER_CONFIRM = "¿Te anoto con {insurer}, como me preguntaste?"
+ORDER_INSURER_CONFIRM = "¿Te anoto con {insurer}, que me mencionaste?"
 ORDER_DNI_CONFIRM = "¿Te anoto con el DNI terminado en {last4}?"
 ORDER_SEDE_INVALID = "No me quedó clara la sede. {sedes}."
 ORDER_SEDE_GIVE_UP = (
@@ -1973,7 +1979,9 @@ class InboundService:
                     order_validated_data=report.validated_data,
                 )
         merged = _merged(context, persistence)
-        decision = await self._advance_flow(tenant_slug, merged, conversation_id)
+        decision = await self._advance_flow(
+            tenant_slug, merged, conversation_id, extraction=extraction
+        )
         combined = dict(persistence)
         combined.update(decision.context_updates)
         return _Decision(
@@ -2243,8 +2251,8 @@ class InboundService:
         Until the split this shared a state with the write confirmation and the
         two were told apart by `pending_question`; the state says it now.
 
-        Since ADR 0032 the question may be a yes/no ("¿Te anoto en Wilde, como
-        me preguntaste?") rather than the open one. A `sí` takes the inferred
+        Since ADR 0032 the question may be a yes/no ("¿Te anoto en Wilde, que
+        me mencionaste?") rather than the open one. A `sí` takes the inferred
         sede, a `no` drops it and asks openly, and naming another sede replaces
         it through the ordinary matching below — which is the same three
         answers the open question accepts, in the same state.
@@ -2485,6 +2493,15 @@ class InboundService:
         The field is cleared and `_advance_flow` is left to notice it is missing.
         That way the correction re-enters the same chain everyone else walks,
         and it climbs back to the confirmation on its own.
+
+        Clearing it means clearing it off the scratchpad too (ADR 0032). The
+        first cut of phase 2 only cleared the context key, so the chain read
+        the sede straight back off the paper, skipped the question the patient
+        had just asked for, and drove into a transition the FSM does not
+        declare — the patient asked to fix their sede and got a handoff. The
+        replay caught it (fixture 3, turn "La sede"). A field named here is
+        the patient telling us that what we hold is wrong, which is exactly
+        when a remembered fact must be forgotten.
         """
         field = _match_correction(text)
         if field is None:
@@ -2514,16 +2531,20 @@ class InboundService:
             )
 
         cleared = {"sede": "order_sede_id", "dni": "order_document_number"}[field]
-        merged = _merged(context, {cleared: None, "correct_attempts": 0})
-        decision = await self._advance_flow(tenant_slug, merged, conversation_id)
+        scratchpad = load_scratchpad(context)
+        scratchpad.forget(field)
+        dropped = {
+            cleared: None,
+            "correct_attempts": 0,
+            PENDING_CONFIRM_KEY: None,
+            SCRATCHPAD_KEY: scratchpad.as_context(),
+        }
+        decision = await self._advance_flow(tenant_slug, _merged(context, dropped), conversation_id)
         # `_advance_flow` reads the dict it is handed but only persists what it
         # puts in context_updates, so the cleared field has to be carried out
         # explicitly — otherwise the old value survives in the stored context
         # and the next pass through the chain skips the question we just asked.
-        return replace(
-            decision,
-            context_updates={**decision.context_updates, cleared: None, "correct_attempts": 0},
-        )
+        return replace(decision, context_updates={**dropped, **decision.context_updates})
 
     async def _latest_order_id(self, conversation_id: uuid.UUID) -> uuid.UUID | None:
         """The id of the most recent order of a conversation, or None."""
@@ -2532,11 +2553,22 @@ class InboundService:
         return order.id if order is not None else None
 
     async def _advance_flow(
-        self, tenant_slug: str, context: dict, conversation_id: uuid.UUID | None = None
+        self,
+        tenant_slug: str,
+        context: dict,
+        conversation_id: uuid.UUID | None = None,
+        extraction: OrderExtraction | None = None,
     ) -> _Decision:
         """Next patient-facing step once the coverage is settled:
         ask sede → ask dni → confirmation (F3.3) or closing. Deterministic;
         one step per message.
+
+        `extraction` is the order this chain is about, when the caller already
+        holds it. It matters only for the confirmation copy, and only on the
+        path that reaches it in the same turn the photo was read: the order row
+        is written by `_apply_decision`, *after* this runs, so reading it back
+        here would find the previous order or none at all. Every other caller
+        arrives a turn or more later and leaves it None.
 
         Since ADR 0032 each of those questions is asked only if the scratchpad
         cannot answer it. A `stated` fact fills the slot and the question is
@@ -2600,7 +2632,9 @@ class InboundService:
                     **filled,
                 },
             )
-        decision = await self._after_dni(tenant_slug, context, sede_id, dni, conversation_id)
+        decision = await self._after_dni(
+            tenant_slug, context, sede_id, dni, conversation_id, extraction=extraction
+        )
         return replace(decision, context_updates={**filled, **decision.context_updates})
 
     def _remembered_sede(
@@ -2620,6 +2654,7 @@ class InboundService:
         sede_id,
         dni: str,
         conversation_id: uuid.UUID | None = None,
+        extraction: OrderExtraction | None = None,
     ) -> _Decision:
         """Once the patient's document is known: validate against LabWin
         (best-effort) and, when the write path is wired (F3.3), ask the write
@@ -2650,7 +2685,8 @@ class InboundService:
         }
         if self._write_order is not None:
             # F3.3: everything gathered — show the practices and confirm the write.
-            extraction = await self._latest_extraction(conversation_id) if conversation_id else None
+            if extraction is None and conversation_id is not None:
+                extraction = await self._latest_extraction(conversation_id)
             return _Decision(
                 reply_body=_confirmation_copy(extraction),
                 target_state=ConversationState.CONFIRMANDO_ALTA,
