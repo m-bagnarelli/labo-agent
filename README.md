@@ -105,10 +105,20 @@ No database needed at all:
 python -m scripts.replay --fixture --out /tmp/replay/fixture-run
 ```
 
-Replays the three reference conversations from the mostrador plan plus the
-real "no tengo orden" thread, from `scripts/replay/fixtures/` (phone numbers
-redacted; no real staging data). Prints a summary line and writes
-`fixture-run.md` / `.csv` / `.summary.csv`.
+Replays the three reference conversations from the mostrador plan, the real
+"no tengo orden" thread and the phase 2 typed-DNI-vs-OCR case, from
+`scripts/replay/fixtures/` (phone numbers redacted; no real staging data).
+Prints a summary line and writes `fixture-run.md` / `.csv` / `.summary.csv`.
+
+Add the interpreter's side of those turns to exercise the scratchpad
+(ADR 0032) — without it `--llm off` returns a proposal with no entities, so
+nothing is ever captured and the run reports that nothing changed:
+
+```bash
+python -m scripts.replay --fixture --llm off \
+  --proposals-cache scripts/replay/fixtures/proposals_reference.json \
+  --out /tmp/replay/fixture-run
+```
 
 Against a real tenant's conversations, from **`REPLAY_DATABASE_URL`** — a
 separate env var from this project's own `DATABASE_URL`, on purpose:

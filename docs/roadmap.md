@@ -437,7 +437,7 @@ classifier depending on the numbers. Increments 0 and 0.5 can run before the res
    `typesafe-sdk`); never `langchain_typesafe`.
 2. ☐ Increment 0.5 — out-of-hours message after a derive; the mostrador answers
    again if nobody has taken the thread in a few hours.
-3. ◐ **Increment 1, structured reading** (ADR 0030) — every patient text turn is
+3. ☑ **Increment 1, structured reading** (ADR 0030) — every patient text turn is
    read once into a `TurnProposal` (`intent` + `TurnEntities` + `proposed_action`)
    by one Haiku structured-output call (`interpret_turn`, prompt in
    `app/prompts/turn.py`), logged as `turn.proposal` with digit runs masked. The
@@ -448,10 +448,26 @@ classifier depending on the numbers. Increments 0 and 0.5 can run before the res
    the `consulta_general` prompt, which asks or derives as it already does — a
    misread costs one question, not an unrecoverable handoff. Skipped for
    in-flight states and injections. Fails closed to the pre-ADR-0030 path.
-   `jev.shadow` gained `turn_intent` + `agrees`. **Still pending in this
-   increment:** the pre-request draft ("borrador"), the validators, and never
-   re-asking a slot the patient already gave — the entities are collected and
-   logged but not yet merged into anything.
+   `jev.shadow` gained `turn_intent` + `agrees`.
+   **Capture, the other half of this increment** (ADR 0032) — pure validators
+   (`app/services/validators.py`: a DNI is 7–8 digits and not the number next
+   to "tel"/"credencial"/"hs", a sede mention resolves to one of the tenant's
+   or to `AMBIGUOUS`, an insurer mention to one coverage row, practices to
+   `Nomen` through the gates' own matcher) feed a versioned draft in
+   `conversations.context["scratchpad"]`: sede, dni, insurer, has_order,
+   particular, practices, each with `{value, source, at}` where source is
+   `stated` | `inferred` | `from_order`. Written on every text turn, read by
+   `_advance_flow` / `_route_extraction` before they ask for coverage, sede or
+   DNI — `stated` fills the slot and skips the question, `inferred` fills it
+   and asks a yes/no in the same state that used to ask openly, `no` forgets
+   it. Precedence: typed DNI beats OCR, chat beats the paper on coverage and
+   particular, the order beats chat on practices, the last explicit correction
+   wins on sede. No new states, no new router edges, `/reset` clears it. Two
+   bugs fixed on the way: a chat-typed DNI was never persisted to
+   `order_document_number` (found by the increment 1.5 replay), and the
+   confirmation reached on the photo's own turn listed no practices.
+   **Still pending:** the sin-orden intake that *uses* `match_practices` (that
+   is increment 2's write path — it has no caller yet).
 4. ☑ **Increment 1.5** (ADR 0031) — `scripts/replay/` (entry point
    `python -m scripts.replay`) reconstructs conversations turn by turn from
    `messages`/`conversations`/`orders` (a **read-only** `REPLAY_DATABASE_URL`,
