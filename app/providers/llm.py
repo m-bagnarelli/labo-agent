@@ -1,9 +1,10 @@
 """LLMProvider: the single gateway to the Anthropic API.
 
 The LLM proposes, the code disposes (AGENTS.md principle 1): this provider returns
-*structured* proposals — an `LLMReply` for conversational turns, an
-`OrderExtraction` for order photos — and never touches state, LabWin or the
-outbox. Deciding what to do with a proposal is the service layer's job.
+*structured* proposals — a `TurnProposal` reading one patient text turn, an
+`LLMReply` for conversational copy, an `OrderExtraction` for order photos —
+and never touches state, LabWin or the outbox. Deciding what to do with a
+proposal is the service layer's job.
 
 Failures never escape as raw SDK exceptions: everything becomes `LLMError`,
 which the inbound service converts into a DERIVADO_HUMANO handoff so no
@@ -39,6 +40,7 @@ from langfuse import propagate_attributes
 from pydantic import BaseModel, Field
 
 from app.domain.order import OrderExtraction
+from app.domain.turn import TurnProposal
 from app.prompts.extraction import EXTRACTION_SYSTEM_PROMPT
 
 log = structlog.get_logger(__name__)
@@ -290,6 +292,13 @@ def _output_format(model: type[BaseModel]) -> dict:
 _REPLY_FORMAT = _output_format(LLMReply)
 _EXTRACTION_FORMAT = _output_format(OrderExtraction)
 _DEVIATION_FORMAT = _output_format(DeviationReply)
+_TURN_FORMAT = _output_format(TurnProposal)
+
+# How many prior messages the interpreter sees. Enough to resolve "sí", "ese
+# mismo" or a bare "Wilde" against the question they answer; short enough that
+# the model reads the new message rather than summarizing the thread.
+MAX_TRANSCRIPT_TURNS = 10
+NO_HISTORY_TRANSCRIPT = "(no hay mensajes previos)"
 
 
 def _replay_history(history: list[dict]) -> list[dict]:
@@ -327,9 +336,29 @@ def _replay_history(history: list[dict]) -> list[dict]:
     return reshaped
 
 
+def _transcript(history: list[dict]) -> str:
+    """Flatten recent turns into one labelled block of text.
+
+    The interpreter gets its history this way rather than as real `assistant`
+    turns: its output grammar is `TurnProposal`, a shape no prior turn was
+    ever written in, and replaying prose under a grammar the assistant never
+    emitted is what triggers the whitespace loop of ADR 0006. One user message
+    has no such problem — and reading the thread as a transcript is closer to
+    what the interpreter is being asked to do anyway.
+    """
+    lines = []
+    for turn in history[-MAX_TRANSCRIPT_TURNS:]:
+        speaker = "Paciente" if turn["role"] == "user" else "Laboratorio"
+        content = turn["content"] or ""
+        if len(content) > MAX_REPLAYED_ASSISTANT_CHARS:
+            content = content[:MAX_REPLAYED_ASSISTANT_CHARS] + "…"
+        lines.append(f"{speaker}: {content}")
+    return "\n".join(lines) or NO_HISTORY_TRANSCRIPT
+
+
 class LLMProvider:
-    """Wraps the Anthropic SDK: conversational turns (Haiku) and order-photo
-    extraction (Sonnet vision)."""
+    """Wraps the Anthropic SDK: turn interpretation and conversational copy
+    (Haiku) and order-photo extraction (Sonnet vision)."""
 
     def __init__(
         self,
@@ -378,6 +407,43 @@ class LLMProvider:
             if reply is not None:
                 return reply
         raise LLMError(f"model returned unparsable output after {self._max_attempts} attempt(s)")
+
+    async def interpret_turn(
+        self,
+        system: str,
+        history: list[dict],
+        user_message: str,
+        conversation_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> TurnProposal:
+        """Read one patient text turn into a `TurnProposal` (ADR 0030).
+
+        Data only: intent, the entities the message carries, and an action the
+        router is free to ignore. No patient-facing sentence comes out of
+        here. Raises LLMError on failure — the caller falls back to the route
+        that ran before the interpreter existed, never to silence.
+        """
+        content = (
+            f"Conversación hasta ahora:\n{_transcript(history)}\n\n"
+            f"Mensaje nuevo del paciente:\n{user_message}"
+        )
+        messages = [{"role": "user", "content": content}]
+        for attempt in range(1, self._max_attempts + 1):
+            proposal = await self._call_once(
+                system,
+                messages,
+                conversation_id,
+                tenant_id,
+                attempt,
+                name="interpret-turn",
+                output_format=_TURN_FORMAT,
+                schema=TurnProposal,
+            )
+            if proposal is not None:
+                return proposal
+        raise LLMError(
+            f"turn interpreter returned unparsable output after {self._max_attempts} attempt(s)"
+        )
 
     async def classify_deviation(
         self,
