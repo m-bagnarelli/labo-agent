@@ -29,9 +29,7 @@ def _unb64(text: str) -> bytes:
 
 def hash_password(password: str) -> str:
     salt = os.urandom(_SALT_LEN)
-    dk = hashlib.scrypt(
-        password.encode("utf-8"), salt=salt, n=_N, r=_R, p=_P, dklen=_DKLEN
-    )
+    dk = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=_N, r=_R, p=_P, dklen=_DKLEN)
     return f"scrypt${_N}${_R}${_P}${_b64(salt)}${_b64(dk)}"
 
 
