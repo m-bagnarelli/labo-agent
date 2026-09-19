@@ -14,6 +14,13 @@ same way it does in production. `_maybe_interpret_turn` already skips
 non-text turns, `IN_FLIGHT_STATES`, and injection attempts on its own;
 nothing here duplicates that.
 
+`_capture_turn` (ADR 0032) sits between the two, for the same reason and in
+the same order: the scratchpad it writes reaches `_decide` through `context`,
+and rides back out on the decision's `context_updates` so the engine carries
+it to the next turn. Without this the replay would run Phase 2's code with an
+empty paper on every turn and report that nothing changed — the one failure
+mode a verification tool must not have.
+
 Two things make that reach safe:
 
 1. Every side effect `_decide`'s reachable code performs is constructor-
@@ -49,6 +56,7 @@ which is pure routing over an already-decided extraction.
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 
 from app.domain.conversation import ConversationState
 from app.domain.order import OrderExtraction
@@ -200,6 +208,12 @@ class TodayDecideBrain:
         proposal = await self._service._maybe_interpret_turn(
             message, state, snapshot.history, snapshot.tenant_slug, conversation_id
         )
+        # ADR 0032, in handle()'s order: capture, then decide over the context
+        # the capture produced.
+        capture = await self._service._capture_turn(
+            message, state, context, proposal, snapshot.tenant_slug, conversation_id
+        )
+        context.update(capture.context_updates)
         raw = await self._service._decide(
             message,
             state,
@@ -208,5 +222,12 @@ class TodayDecideBrain:
             snapshot.tenant_slug,
             conversation_id,
             proposal,
+            capture,
         )
-        return _to_decision(raw)
+        decision = _to_decision(raw)
+        if capture.context_updates:
+            decision = replace(
+                decision,
+                context_updates={**capture.context_updates, **decision.context_updates},
+            )
+        return decision
