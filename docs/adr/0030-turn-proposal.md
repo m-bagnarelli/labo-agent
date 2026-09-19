@@ -41,21 +41,35 @@ coverage condition, a price or a preparation.
 successful read emits `turn.proposal` (intent, proposed action, entities,
 `state`), which is what this phase is really for: a record of how the
 interpreter reads real staging traffic, before any behaviour is built on it.
-The single branch that consults it is the sin-orden one — `_says_no_order`
-takes `entities.has_order is False` **or** `detect_order_negation`, so the
-phrase list still stands alone when the interpreter is unavailable. Everything
+The only turn whose outcome it can change is the sin-orden one. Everything
 else — coverage, sede, DNI, confirmation, correction, the photo path — routes
 exactly as it did before.
 
-**3. The sin-orden branch derives, deterministically, in the router.**
-ADR 0029 vetoed the photo invite and left the derivation to the
-`consulta_general` prompt returning `pedir_humano`. The router now owns both:
-one `_Decision` with `ORDER_SIN_ORDEN_REPLY` and `derive=True`, in `INICIO`,
-`CONSULTA_GENERAL` and `ESPERANDO_ORDEN`. Two things improve. The patient gets
-the same answer whether or not the prompt cooperates, and the turn costs one
-model call instead of two. The sin-orden path that collects practices and
-*writes LabWin* — what Mariano approved as the end state — is a later phase;
-until then this is a handoff with what the patient already said.
+**3. The sin-orden branch has two sources and they are kept apart.** They are
+not the same kind of evidence and they do not earn the same authority
+(Mariano, 2026-09-19):
+
+- `detect_order_negation` matched — words the patient demonstrably wrote.
+  **Derives**, in the router: one `_Decision` with `ORDER_SIN_ORDEN_REPLY` and
+  `derive=True`, in `INICIO`, `CONSULTA_GENERAL` and `ESPERANDO_ORDEN`. This
+  is ADR 0029's veto finishing the job it started: the patient gets the same
+  answer whether or not the prompt cooperates, and the turn costs one model
+  call instead of two.
+- `entities.has_order is False` with no phrase match — a model's *reading* of
+  those words. **Does not derive.** The turn goes to `converse` with
+  `no_order_hint=True`, which does exactly two things: it vetoes the photo
+  invite (asking for the photo of an order the patient may not have is the one
+  answer that is certainly wrong), and it tells the prompt what was read. The
+  prompt already has a rule for each case — ask "¿tenés la orden o es por tu
+  cuenta?" when unclear, `pedir_humano` when clear — and it keeps them.
+
+The asymmetry is the point. A wrong phrase match is a bug we can see in the
+list and fix; a wrong reading is just a bad turn, and a bad turn must not cost
+a patient a silent handoff they cannot come back from, when it can cost one
+clarifying question instead. The sin-orden path becomes a real intake that
+collects practices and *writes LabWin* — what Mariano approved as the end
+state — in a later phase, which is the other reason not to over-invest in
+today's handoff.
 
 **4. Nothing is read in a state where the reply is already fixed, and never
 on an injection attempt.** `_maybe_interpret_turn` skips non-text messages,
@@ -107,21 +121,30 @@ fail a patient (AGENTS.md principle 3).
 - `ORDER_SIN_ORDEN_REPLY` is a new patient-facing string in `inbound.py`. The
   plan moves all of them to `render.py` two phases from now; it is written to
   be moved, not to stay.
+- `build_system_prompt` grew a `no_order_hint` flag. It renders a short
+  internal note the model is told not to repeat, and it is the first time the
+  conversational prompt is told anything about the turn beyond the transcript.
+  Keep it that way: a hint is a reading passed as a reading, not a place to
+  smuggle decisions the router should be making.
 - No new dependency, no new env var, no schema change, no FSM change. The
   ADR 0017 boot gate passes untouched — the sin-orden branch derives, and a
   derivation declares no transition.
 
 ## Alternatives considered
 
-**Let the sin-orden derivation stay with the prompt (ADR 0029's shape) and use
-`has_order` only to veto the photo invite.** Rejected, but narrowly: it is the
-gentler failure mode, since a false `has_order=False` would then cost the
-patient one clarifying question instead of a silent handoff they cannot
-recover from. It loses on determinism — "derive" would depend on Haiku
-returning `pedir_humano` on a turn whose whole point is that the flow
-misreads it — and on the plan, which asks for the branch to be code's. If
-staging shows the interpreter calling no-order where a patient has one,
-flipping this back is a three-line change.
+**Derive on either source, treating `has_order is False` like a phrase
+match.** Rejected (Mariano, 2026-09-19). It reads as the more decisive option
+— one branch, always deterministic, never dependent on the prompt — but it
+spends the worst outcome in the pipeline, an unrecoverable handoff, on the
+least certain input we have: an uncalibrated model reading, with no staging
+traffic behind it yet. Deriving on the phrase list has no such problem,
+because the phrase list cannot be wrong about what was written, only about
+what it means.
+
+**Treat the phrase list as a hint too, and let the prompt own both
+derivations.** Rejected in the other direction: it would undo ADR 0029's veto,
+which exists precisely because the prompt is not a guarantee, and would make
+the one case we are sure about depend on the model that already failed it.
 
 **Route on `proposed_action` this phase.** Rejected: that is `decide()`, two
 phases away, and it would put the model back in charge of transitions —

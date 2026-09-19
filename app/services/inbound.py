@@ -45,10 +45,11 @@ never rewritten.
 
 Since ADR 0030 every patient text turn is also read once into a `TurnProposal`
 (`interpret_turn`) before the routing below runs. It is logged on every turn
-and acted on in exactly one place — the sin-orden branch — so the interpreter
-can be judged on real traffic before anything else is built on it. Jev sees
-the same turn in the background and still only writes a log line, now with
-the agreement between the two labels on it.
+so the interpreter can be judged on real traffic, and the only thing it
+changes today is the sin-orden turn: it vetoes the photo invite and tells the
+Haiku prompt what it read, while the derivation stays with the deterministic
+phrase list. Jev sees the same turn in the background and still only writes a
+log line, now with the agreement between the two labels on it.
 """
 
 import asyncio
@@ -597,19 +598,17 @@ def _merged(context: dict, updates: dict) -> dict:
 _HAIKU_TEXT_STATES = LLM_STATES | {ConversationState.ESPERANDO_ORDEN}
 
 
-def _says_no_order(proposal: TurnProposal | None, text: str) -> bool:
-    """Whether this turn says the patient has no medical order.
+def _interpreter_reads_no_order(proposal: TurnProposal | None) -> bool:
+    """Whether the turn interpreter read this message as "I have no order".
 
-    Two readings, either of which is enough (ADR 0030): the interpreter's
-    `has_order`, and `detect_order_negation`, the phrase list that has to
-    stand on its own whenever the interpreter is unavailable or misses it. The
-    phrase list only matches explicit shapes ("no tengo orden", "x mi
-    cuenta"), so keeping it as a second opinion adds no false positives and
-    keeps the ADR 0029 veto alive with the interpreter switched off.
+    Kept apart from `detect_order_negation` on purpose (ADR 0030): the phrase
+    list matches words the patient demonstrably wrote and is trusted to
+    derive; this is a model's reading of them and is only ever a hint for the
+    Haiku turn. A wrong phrase match is a bug we can see and fix; a wrong
+    reading is a bad turn, and a bad turn must not cost a patient a handoff
+    they cannot come back from.
     """
-    if proposal is not None and proposal.entities.has_order is False:
-        return True
-    return detect_order_negation(text)
+    return proposal is not None and proposal.entities.has_order is False
 
 
 def _decision_code_path(state: ConversationState, decision: "_Decision") -> str:
@@ -1172,32 +1171,36 @@ class InboundService:
             # The write is in flight (outbox worker): never strand the patient
             # mid-write — acknowledge and stay; the outcome arrives shortly.
             return _Decision(reply_body=ORDER_WRITE_START_REPLY)
+        # The sin-orden branch, in the two halves ADR 0030 keeps apart. The
+        # phrase list matches words the patient wrote and is trusted to
+        # derive; the interpreter's reading only steers the Haiku turn, so a
+        # misread costs one clarifying question instead of a handoff the
+        # patient cannot come back from.
+        no_order_hint = _interpreter_reads_no_order(proposal)
         if state in (
             ConversationState.INICIO,
             ConversationState.CONSULTA_GENERAL,
             ConversationState.ESPERANDO_ORDEN,
-        ):
-            if _says_no_order(proposal, message.text):
-                # The sin-orden branch (ADR 0030). Increment 0 vetoed the
-                # photo invite here and left the derivation to Haiku's intent;
-                # now the router owns both, on the interpreter's reading as
-                # well as the phrase list — so "me lo hago por mi cuenta,
-                # nadie me lo pidió" lands here too, and the patient gets the
-                # same answer whether or not the prompt cooperates.
-                return _Decision(
-                    reply_body=ORDER_SIN_ORDEN_REPLY,
-                    derive=True,
-                    reason="estudio_sin_orden",
-                )
+        ) and detect_order_negation(message.text):
+            return _Decision(
+                reply_body=ORDER_SIN_ORDEN_REPLY,
+                derive=True,
+                reason="estudio_sin_orden",
+            )
         if state == ConversationState.ESPERANDO_ORDEN:
             # Waiting for the order photo but got text: never strand the
             # patient — treat it as a normal turn and return to general chat
             # (a new order announcement will re-invite the photo).
-            return await self._decide_text(message.text, history, tenant_slug, conversation_id)
+            return await self._decide_text(
+                message.text, history, tenant_slug, conversation_id, no_order_hint=no_order_hint
+            )
         if state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL):
-            if detect_order_intent(message.text):
+            if detect_order_intent(message.text) and not no_order_hint:
                 # The patient announces a medical order: invite the photo and
-                # wait for it (deterministic — the LLM never decides transitions).
+                # wait for it (deterministic — the LLM never decides
+                # transitions). The hint vetoes the invite without deciding
+                # anything else: asking for a photo is the one answer that is
+                # certainly wrong for a patient who has no order.
                 return _Decision(
                     reply_body=ORDER_INVITE_REPLY,
                     target_state=ConversationState.ESPERANDO_ORDEN,
@@ -1206,7 +1209,9 @@ class InboundService:
             # Only the F4 payment states reach this today (every other state is
             # routed above). Be safe until they are wired: hand off.
             return _Decision(reply_body=None, derive=True, reason=f"unexpected state {state}")
-        return await self._decide_text(message.text, history, tenant_slug, conversation_id)
+        return await self._decide_text(
+            message.text, history, tenant_slug, conversation_id, no_order_hint=no_order_hint
+        )
 
     # -- post-extraction flow (F2.5, durable since F3.1) ----------------------
 
@@ -2155,7 +2160,17 @@ class InboundService:
         history: list[dict],
         tenant_slug: str,
         conversation_id: uuid.UUID,
+        no_order_hint: bool = False,
     ) -> _Decision:
+        """The Haiku conversational turn.
+
+        `no_order_hint` says the interpreter read this message as "I have no
+        medical order" without the phrase list agreeing (ADR 0030). It reaches
+        the model as a reading, not a fact, and its only hard effect is that
+        this turn does not ask for the photo of an order the patient may not
+        have. Whether to ask or to derive stays with the prompt, which already
+        has a rule for each.
+        """
         try:
             tenant_config = self._tenants_by_slug.get(tenant_slug)
             if self._llm is None or tenant_config is None:
@@ -2170,7 +2185,7 @@ class InboundService:
                 # KnowledgeUnavailable propagates to the except: never invent.
                 insurer_names = await self._knowledge.list_insurers()
 
-            system = build_system_prompt(tenant_config, insurer_names)
+            system = build_system_prompt(tenant_config, insurer_names, no_order_hint=no_order_hint)
             proposal = await self._llm.converse(
                 system,
                 history,

@@ -441,9 +441,12 @@ classifier depending on the numbers. Increments 0 and 0.5 can run before the res
    read once into a `TurnProposal` (`intent` + `TurnEntities` + `proposed_action`)
    by one Haiku structured-output call (`interpret_turn`, prompt in
    `app/prompts/turn.py`), logged as `turn.proposal` with digit runs masked. The
-   router still routes as before with one exception: the sin-orden branch now
-   fires on `has_order is False` as well as the phrase list, and derives from the
-   router itself instead of relying on the prompt's `pedir_humano`. Skipped for
+   router still routes as before with one exception, the sin-orden turn, whose
+   two sources are kept apart on purpose: an explicit `detect_order_negation`
+   match derives from the router with a fixed handoff, while the interpreter's
+   `has_order is False` alone only vetoes the photo invite and passes a hint to
+   the `consulta_general` prompt, which asks or derives as it already does — a
+   misread costs one question, not an unrecoverable handoff. Skipped for
    in-flight states and injections. Fails closed to the pre-ADR-0030 path.
    `jev.shadow` gained `turn_intent` + `agrees`. **Still pending in this
    increment:** the pre-request draft ("borrador"), the validators, and never
