@@ -420,6 +420,32 @@ was tuned to one real order to get past it); B12 still refuses injections ahead
 of state routing; a patient asking about fasting *after* the closing still gets
 deflected, since the requirements are not in the conversational prompt.
 
+## ◐ Mostrador redesign (cross-cutting, started 2026-09-19)
+
+Approved plan (`propuesta-mostrador-final.md`, Mariano 2026-09-19): the turn/pedido
+split, the "papel" as its own table, and Jev moving from shadow to guard or primary
+classifier depending on the numbers. Increments 0 and 0.5 can run before the rest;
+1.5 (replay) is not negotiable before 2 — see the plan for the full increment list.
+
+1. ☑ **Increment 0** (ADR 0029) — `detect_order_negation` vetoes the photo invite
+   ("no tengo orden" no longer matches "tengo orden" as a substring); the
+   general-chat prompt stops assuming "quiere estudios" implies "tiene orden" and
+   asks instead, closing with the handoff tone (no scratchpad capture yet); Jev
+   (TypeSafe) classifies every inbound text turn in the background against a
+   closed catalog and logs `jev.shadow` next to what the code path did — zero
+   effect on the reply or the FSM. No new dependency (direct HTTP, not
+   `typesafe-sdk`); never `langchain_typesafe`.
+2. ☐ Increment 0.5 — out-of-hours message after a derive; the mostrador answers
+   again if nobody has taken the thread in a few hours.
+3. ☐ Increment 1 — structured reading of every message, a pre-request draft
+   ("borrador"), never re-asking a slot already given.
+4. ☐ Increment 1.5 — replay real staging conversations against the new brain
+   before 2 ships.
+5. ☐ Increment 2 — the request as its own table, seven states, decide → redact,
+   confirmation with sede + partial DNI, per-state allowed actions.
+6. ☐ Increment 3 — returning control resumes the request where it was; Jev moves
+   to guard or primary classifier per the shadow numbers.
+
 ## ☐ F4 — Invoice & payment link (design only, implementation deferred)
 
 Extension points ready: reserved FSM states (`ESPERANDO_PAGO`, `PAGO_CONFIRMADO`), `orders.payment_status` / `orders.invoice_ref`, generic WhatsApp document sending in the provider. **Do not implement Mercado Pago or invoicing.**
