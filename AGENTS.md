@@ -9,8 +9,8 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
 - **Fase:** F3 en curso (incrementos 1–3 code-complete, sin suite). F0–F2 cerradas. Panel operador `/admin-ui/` cerrado (ADR 0027/0028).
-- **Último ADR:** 0029 — mostrador incremento 0: veto de negación ("no tengo orden" ya no dispara la foto), el prompt deja de asumir orden, Jev (TypeSafe) en sombra (cero efecto en respuesta/FSM, solo loguea `jev.shadow`).
-- **Mostrador redesign (plan aprobado 2026-09-19):** incremento 0 cerrado (ADR 0029). Incrementos 0.5 (fuera de horario/retomar), 1 (borrador + FSM del pedido), 1.5 (replay) y 2 (papel como tabla) del plan siguen pendientes.
+- **Último ADR:** 0030 — mostrador fase 1: cada turno de texto se lee una vez en un `TurnProposal` (intent + entidades + acción propuesta, Haiku con salida estructurada) y se loguea como `turn.proposal` con los dígitos enmascarados. Sin orden tiene dos fuentes separadas: la frase explícita (`detect_order_negation`) deriva desde el código; la lectura del intérprete (`has_order is False`) solo veta la foto y avisa al prompt, nunca deriva sola. Jev sigue en sombra y ahora loguea si coincide.
+- **Mostrador redesign (plan aprobado 2026-09-19):** incrementos 0 (ADR 0029) y 1 (ADR 0030, lectura del turno) cerrados. Pendientes: 0.5 (fuera de horario/retomar), el borrador con captura temprana y "nada se pregunta dos veces", 1.5 (replay), 2 (papel como tabla, `decide()`/render, alta sin orden).
 - **Staging:** `DRY_RUN=false` contra `mock_labwin` (ADR 0021). Producción sigue `DRY_RUN=true` y desconectada (ADR 0015).
 - **Camino feliz demo (ADR 0023):** estructuralmente completable (OSDE 69). **Huecos vivos:** BRISTOL/OSMEBA sin código en la planilla; e2e WhatsApp→mock no verificado en vivo; T6/D3 y T7 (`DERIVADO_HUMANO` sin salida).
 - **Árbol:** ADR 0017/0018/0019/0020 aplicadas. Suite `tests/` borrada (2026-08-22); único guard runtime: gate de arranque ADR 0017.
