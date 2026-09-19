@@ -1,41 +1,46 @@
 """Endpoints for the operator panel: list conversations, view a
 conversation's history, take control, write as a human, return control.
 
-The in-house SPA (``/admin-ui/``, ADR 0027) is the operator client. Existing
-callers may still send ``Authorization: Bearer ADMIN_API_TOKEN``. The SPA
-never holds that token: it logs in with ``ADMIN_UI_USERNAME`` /
-``ADMIN_UI_PASSWORD`` and an httpOnly session cookie.
+The in-house SPA (``/admin-ui/``, ADR 0027) is the operator client. Cookie
+sessions are operators from the ``operators`` table, scoped to one tenant
+(ADR 0028). ``Authorization: Bearer ADMIN_API_TOKEN`` remains a superuser
+for scripts and sees every laboratory. The SPA never holds that token.
 
 Auth is fail-closed like the webhook's app-secret check in F0: an unconfigured
 ``ADMIN_API_TOKEN`` rejects every protected request rather than allowing an
-open admin surface. Login is also fail-closed if the UI username or password
-is unset. Every business rule (valid FSM transitions, the advisory lock, the
-outbox contract) is enforced by the existing `app.services.handoff` helpers
-and repositories — this router only adapts HTTP to them, no logic is
-duplicated here.
+open admin surface. Login is fail-closed when the token is missing or the
+username is not an operator row. Every business rule (valid FSM transitions,
+the advisory lock, the outbox contract) is enforced by the existing
+`app.services.handoff` helpers and repositories — this router only adapts
+HTTP to them, no logic is duplicated here.
 """
 
 import hashlib
 import hmac
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
+from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from app.admin.passwords import hash_password, verify_password
 from app.admin.session import (
     COOKIE_NAME,
     COOKIE_PATH,
     SESSION_TTL_SECONDS,
     mint_session,
+    read_claims,
     verify_session,
 )
 from app.models import Conversation, Message, Sede, Tenant
 from app.providers.storage import StorageError, media_key_candidates
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
+from app.repositories.operators import OperatorRepository
 from app.services.handoff import InvalidTransition, enqueue_reply, return_control, take_control
 
 log = structlog.get_logger(__name__)
@@ -43,6 +48,24 @@ log = structlog.get_logger(__name__)
 # Short on purpose: the URL is minted per panel render, and a leaked one
 # should stop working quickly.
 MEDIA_URL_TTL_SECONDS = 300
+
+# Timing stand-in when the username is unknown so a miss still runs scrypt.
+_DUMMY_HASH: str | None = None
+
+
+def _dummy_hash() -> str:
+    global _DUMMY_HASH
+    if _DUMMY_HASH is None:
+        _DUMMY_HASH = hash_password("not-an-operator")
+    return _DUMMY_HASH
+
+
+@dataclass(frozen=True)
+class AdminPrincipal:
+    """Who is calling ``/admin/*``. ``tenant_id`` is None for the bearer superuser."""
+
+    tenant_id: uuid.UUID | None
+    username: str | None = None
 
 
 def _patient_name(extraction: dict | None) -> str | None:
@@ -73,31 +96,42 @@ def _bearer_ok(request: Request, token: str) -> bool:
     return _secrets_match(provided, token)
 
 
-def _cookie_ok(request: Request, *, token: str, username: str, password: str) -> bool:
-    if not username or not password:
-        return False
+async def _cookie_principal(request: Request, *, secret: str) -> AdminPrincipal | None:
     value = request.cookies.get(COOKIE_NAME)
     if not value:
-        return False
-    return verify_session(value, secret=token, password=password, username=username)
+        return None
+    sessionmaker = request.app.state.sessionmaker
+    async with sessionmaker() as session:
+        claims = read_claims(value)
+        if claims is None:
+            return None
+        operator = await OperatorRepository(session).get_by_username(claims.username)
+        if operator is None:
+            return None
+        password_hash = operator.password_hash
+        tenant_id = operator.tenant_id
+        username = operator.username
+    verified = verify_session(value, secret=secret, password_hash=password_hash)
+    if verified is None or verified.tenant_id != tenant_id:
+        return None
+    return AdminPrincipal(tenant_id=tenant_id, username=username)
 
 
-async def require_admin_token(request: Request) -> None:
+async def require_admin_token(request: Request) -> AdminPrincipal:
     settings = request.app.state.settings
     token = settings.admin_api_token
     if not token:
         # No token configured: fail closed, never fall through to "open".
         raise HTTPException(status_code=403, detail="admin API not configured")
     if _bearer_ok(request, token):
-        return
-    if _cookie_ok(
-        request,
-        token=token,
-        username=settings.admin_ui_username,
-        password=settings.admin_ui_password,
-    ):
-        return
-    raise HTTPException(status_code=403, detail="invalid admin token")
+        return AdminPrincipal(tenant_id=None, username=None)
+    principal = await _cookie_principal(request, secret=token)
+    if principal is None:
+        raise HTTPException(status_code=403, detail="invalid admin token")
+    return principal
+
+
+AdminUser = Annotated[AdminPrincipal, Depends(require_admin_token)]
 
 
 def _set_session_cookie(response: Response, value: str, *, secure: bool) -> None:
@@ -126,22 +160,31 @@ async def login(payload: LoginIn, request: Request, response: Response) -> dict[
     """Mint an httpOnly session cookie. The SPA never sees ADMIN_API_TOKEN."""
     settings = request.app.state.settings
     token = settings.admin_api_token
-    username = settings.admin_ui_username
-    password = settings.admin_ui_password
-    if not token or not username or not password:
+    if not token:
         log.warning("admin.login_not_configured")
         raise HTTPException(status_code=403, detail="admin login not configured")
-    user_ok = _secrets_match(payload.username, username)
-    pass_ok = _secrets_match(payload.password, password)
-    if not user_ok or not pass_ok:
-        log.info("admin.login_denied")
-        raise HTTPException(status_code=403, detail="invalid credentials")
+    sessionmaker = request.app.state.sessionmaker
+    async with sessionmaker() as session:
+        operator = await OperatorRepository(session).get_by_username(payload.username)
+        stored = operator.password_hash if operator is not None else _dummy_hash()
+        ok = verify_password(payload.password, stored)
+        if operator is None or not ok:
+            log.info("admin.login_denied")
+            raise HTTPException(status_code=403, detail="invalid credentials")
+        cookie = mint_session(
+            operator.username,
+            tenant_id=operator.tenant_id,
+            secret=token,
+            password_hash=operator.password_hash,
+        )
+        tenant_id = operator.tenant_id
+        username = operator.username
     _set_session_cookie(
         response,
-        mint_session(username, secret=token, password=password),
+        cookie,
         secure=settings.environment == "production",
     )
-    log.info("admin.login_ok")
+    log.info("admin.login_ok", username=username, tenant_id=str(tenant_id))
     return {"ok": True}
 
 
@@ -236,20 +279,30 @@ class ConversationStateOut(BaseModel):
     state: str
 
 
-async def _get_conversation_or_404(session, conversation_id: uuid.UUID) -> Conversation:
+async def _get_conversation_or_404(
+    session, conversation_id: uuid.UUID, tenant_id: uuid.UUID | None
+) -> Conversation:
     conversation = await session.get(Conversation, conversation_id)
     if conversation is None:
+        raise HTTPException(status_code=404, detail="conversation not found")
+    if tenant_id is not None and conversation.tenant_id != tenant_id:
         raise HTTPException(status_code=404, detail="conversation not found")
     return conversation
 
 
 @router.get("/conversations", response_model=list[ConversationOut])
 async def list_conversations(
-    request: Request, state: str | None = None, limit: int = 50, offset: int = 0
+    request: Request,
+    principal: AdminUser,
+    state: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
 ) -> list[ConversationOut]:
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session:
-        rows = await ConversationRepository(session).list_with_last_message(state, limit, offset)
+        rows = await ConversationRepository(session).list_with_last_message(
+            state, limit, offset, tenant_id=principal.tenant_id
+        )
     return [
         ConversationOut(
             id=row.conversation.id,
@@ -269,11 +322,14 @@ async def list_conversations(
 
 
 @router.get("/sedes", response_model=list[SedeOut])
-async def list_sedes(request: Request) -> list[SedeOut]:
+async def list_sedes(request: Request, principal: AdminUser) -> list[SedeOut]:
     """Branches, for the panel's sede filter."""
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session:
-        result = await session.execute(select(Sede).order_by(Sede.name))
+        stmt = select(Sede).order_by(Sede.name)
+        if principal.tenant_id is not None:
+            stmt = stmt.where(Sede.tenant_id == principal.tenant_id)
+        result = await session.execute(stmt)
         sedes = result.scalars().all()
     return [SedeOut(id=s.id, slug=s.slug, name=s.name) for s in sedes]
 
@@ -298,7 +354,9 @@ def _labwin_backend(settings, sede_url: str | None) -> str:
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetailOut)
-async def get_conversation(conversation_id: uuid.UUID, request: Request) -> ConversationDetailOut:
+async def get_conversation(
+    conversation_id: uuid.UUID, request: Request, principal: AdminUser
+) -> ConversationDetailOut:
     """The dossier panel: conversation, sede and the latest order's extraction.
 
     Gate findings travel as `order.validated_data` once F3.2 has run; until
@@ -307,7 +365,9 @@ async def get_conversation(conversation_id: uuid.UUID, request: Request) -> Conv
     """
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session:
-        dossier = await ConversationRepository(session).get_dossier(conversation_id)
+        dossier = await ConversationRepository(session).get_dossier(
+            conversation_id, tenant_id=principal.tenant_id
+        )
     if dossier is None:
         raise HTTPException(status_code=404, detail="conversation not found")
     conversation, order = dossier.conversation, dossier.order
@@ -339,7 +399,7 @@ async def get_conversation(conversation_id: uuid.UUID, request: Request) -> Conv
 
 
 @router.get("/media/{message_id}", response_model=MediaOut)
-async def get_media(message_id: uuid.UUID, request: Request) -> MediaOut:
+async def get_media(message_id: uuid.UUID, request: Request, principal: AdminUser) -> MediaOut:
     """Hand back a short-lived signed URL for a message's media object.
 
     JSON rather than a 302, deliberately: every /admin route requires the
@@ -358,7 +418,7 @@ async def get_media(message_id: uuid.UUID, request: Request) -> MediaOut:
     async with sessionmaker() as session:
         row = (
             await session.execute(
-                select(Message, Tenant.slug)
+                select(Message, Tenant.slug, Conversation.tenant_id)
                 .join(Conversation, Conversation.id == Message.conversation_id)
                 .join(Tenant, Tenant.id == Conversation.tenant_id)
                 .where(Message.id == message_id)
@@ -366,7 +426,9 @@ async def get_media(message_id: uuid.UUID, request: Request) -> MediaOut:
         ).first()
         if row is None:
             raise HTTPException(status_code=404, detail="message not found")
-        message, tenant_slug = row
+        message, tenant_slug, conversation_tenant_id = row
+        if principal.tenant_id is not None and conversation_tenant_id != principal.tenant_id:
+            raise HTTPException(status_code=404, detail="message not found")
         # media_ref holds Meta's media id, not a bucket key: the key is derived
         # from the message (ADR 0009). Without it there was never an upload.
         if not message.media_ref or not message.wa_message_id:
@@ -388,11 +450,11 @@ async def get_media(message_id: uuid.UUID, request: Request) -> MediaOut:
 
 @router.get("/conversations/{conversation_id}/messages", response_model=list[MessageOut])
 async def get_conversation_messages(
-    conversation_id: uuid.UUID, request: Request
+    conversation_id: uuid.UUID, request: Request, principal: AdminUser
 ) -> list[MessageOut]:
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session:
-        await _get_conversation_or_404(session, conversation_id)
+        await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
         messages = await MessageRepository(session).list_for_conversation(conversation_id)
     return [
         MessageOut(
@@ -410,13 +472,15 @@ async def get_conversation_messages(
 
 @router.post("/conversations/{conversation_id}/take-control", response_model=ConversationStateOut)
 async def take_control_endpoint(
-    conversation_id: uuid.UUID, request: Request
+    conversation_id: uuid.UUID, request: Request, principal: AdminUser
 ) -> ConversationStateOut:
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
         conversations = ConversationRepository(session)
         await conversations.acquire_lock(conversation_id)
-        conversation = await _get_conversation_or_404(session, conversation_id)
+        conversation = await _get_conversation_or_404(
+            session, conversation_id, principal.tenant_id
+        )
         try:
             await take_control(session, conversation)
         except InvalidTransition as exc:
@@ -428,13 +492,15 @@ async def take_control_endpoint(
 
 @router.post("/conversations/{conversation_id}/return-control", response_model=ConversationStateOut)
 async def return_control_endpoint(
-    conversation_id: uuid.UUID, request: Request
+    conversation_id: uuid.UUID, request: Request, principal: AdminUser
 ) -> ConversationStateOut:
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
         conversations = ConversationRepository(session)
         await conversations.acquire_lock(conversation_id)
-        conversation = await _get_conversation_or_404(session, conversation_id)
+        conversation = await _get_conversation_or_404(
+            session, conversation_id, principal.tenant_id
+        )
         try:
             await return_control(session, conversation)
         except InvalidTransition as exc:
@@ -446,14 +512,16 @@ async def return_control_endpoint(
 
 @router.post("/conversations/{conversation_id}/messages", response_model=ConversationStateOut)
 async def write_as_human(
-    conversation_id: uuid.UUID, body: WriteMessageIn, request: Request
+    conversation_id: uuid.UUID, body: WriteMessageIn, request: Request, principal: AdminUser
 ) -> ConversationStateOut:
     """Enqueue a human-authored reply. Does not require CONTROLADO_POR_HUMANO
     — an operator may want to send one message without formally taking over
     (the sent message is logged as outbound once the worker delivers it)."""
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
-        conversation = await _get_conversation_or_404(session, conversation_id)
+        conversation = await _get_conversation_or_404(
+            session, conversation_id, principal.tenant_id
+        )
         await enqueue_reply(session, conversation, body.body, source="human")
         state = conversation.state
     log.info("admin.message_written", conversation_id=str(conversation_id))

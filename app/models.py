@@ -22,6 +22,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -69,6 +70,27 @@ class Sede(Base):
     created_at: Mapped[datetime] = _created_at()
 
     tenant: Mapped[Tenant] = relationship(back_populates="sedes", lazy="raise")
+
+
+class Operator(Base):
+    """A human who logs into the operator SPA. Bound to one tenant.
+
+    Username is unique across the product (login is user + password, no lab
+    field). N operators per laboratory are allowed. Passwords are scrypt
+    hashes, never stored in tenants.json.
+    """
+
+    __tablename__ = "operators"
+    __table_args__ = (
+        Index("ix_operators_username_lower", text("lower(username)"), unique=True),
+        Index("ix_operators_tenant_id", "tenant_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    username: Mapped[str] = mapped_column(String(64))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = _created_at()
 
 
 class Conversation(Base):

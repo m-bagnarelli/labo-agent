@@ -79,8 +79,9 @@ class Settings(BaseSettings):
     studies_file_path: Path = Path("data/studies_mock.csv")
     knowledge_cache_ttl_seconds: int = 300
 
-    # /admin/* : bearer token still accepted (existing callers). The SPA logs
-    # in with ADMIN_UI_USERNAME / ADMIN_UI_PASSWORD and an httpOnly cookie.
+    # /admin/* : bearer token still accepted as a superuser (scripts; sees every
+    # tenant). SPA login is operators in Postgres (ADR 0028). These two seed
+    # the demo operator onto LAB DEMO during `seed_tenants`. Empty = skip seed.
     admin_api_token: str = ""
     admin_ui_username: str = ""
     admin_ui_password: str = ""

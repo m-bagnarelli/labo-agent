@@ -20,10 +20,10 @@ Fill in `.env`:
 
 - `DATABASE_URL` — the staging Postgres public URL (Railway dashboard → `labo-agent` → environment `staging` → Postgres → TCP proxy). Paste it as given: a plain `postgresql://` URL is rewritten onto the asyncpg driver by `Settings`. **Never point this at production.**
 - `WA_*` — the Meta credentials (see below).
-- `ADMIN_API_TOKEN` — shared bearer still accepted on `/admin/*` (scripts / leftover clients). Also the HMAC key for the SPA session cookie.
-- `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` — one demo operator for LAB DEMO. Empty = login fail-closed. Never commit real values.
+- `ADMIN_API_TOKEN` — shared bearer still accepted on `/admin/*` (scripts; sees every tenant). Also the HMAC key for the SPA session cookie.
+- `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` — seed the demo operator for LAB DEMO (`galizia`) during `python -m scripts.seed_tenants`. Empty skips that seed. Login is the `operators` table, not these vars. Never commit real values.
 
-Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped.
+Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped. If `ADMIN_UI_*` are set, the same command also upserts the LAB DEMO operator (hashed) into `operators`.
 
 ```bash
 python -m scripts.seed_tenants
@@ -154,9 +154,11 @@ Order photos are stored in a private S3-compatible Railway bucket ([ADR 0009](do
 
 ## Operator panel
 
-Supervision is `/admin/*` plus the in-house SPA at `/admin-ui/` ([ADR 0027](docs/adr/0027-own-operator-panel.md)).
+Supervision is `/admin/*` plus the in-house SPA at `/admin-ui/` ([ADR 0027](docs/adr/0027-own-operator-panel.md), [ADR 0028](docs/adr/0028-operators-per-tenant.md)).
 
-**Auth:** `POST /admin/login` with `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` (one demo operator for LAB DEMO; fail-closed if either is unset) sets an httpOnly session cookie. The SPA never holds `ADMIN_API_TOKEN`. Bearer `ADMIN_API_TOKEN` is still accepted on `/admin/*` for existing API callers. Logout: `POST /admin/logout`.
+**Auth:** `POST /admin/login` with an `operators` row (username unique globally, bound to one tenant) sets an httpOnly session cookie scoped to that laboratory. `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` only seed the LAB DEMO operator. The SPA never holds `ADMIN_API_TOKEN`. Bearer `ADMIN_API_TOKEN` is still accepted on `/admin/*` for scripts and sees every tenant. Logout: `POST /admin/logout`. After this deploy, log in again — old cookies are invalid.
+
+A new laboratory is a block in `tenants.json` / `tenants.staging.json` plus seed. Its first operator is a row in `operators` (there is no admin UI for that yet). Two labs cannot share a username.
 
 ### Open the SPA locally
 
