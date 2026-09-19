@@ -24,6 +24,7 @@ from app.providers.knowledge import KnowledgeProvider
 from app.providers.labwin import LabWinProvider
 from app.providers.llm import LLMProvider
 from app.providers.storage import MediaStorage
+from app.providers.typesafe import TypeSafeProvider
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
 from app.services.extraction import ExtractionService
 from app.services.gates import GateTables
@@ -77,6 +78,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if storage is not None
             else None
         )
+        # Jev shadow (increment 0, docs/adr/0029): classifies every inbound
+        # text turn in the background and only ever logs the label next to
+        # what the code path actually did. None disables the call outright
+        # (missing key, or JEV_SHADOW_ENABLED=false) — the flow behaves
+        # exactly as before.
+        jev = (
+            TypeSafeProvider(
+                api_key=settings.typesafe_api_key,
+                base_url=settings.typesafe_base_url,
+                langfuse=get_langfuse(),
+            )
+            if settings.jev_shadow_active()
+            else None
+        )
+
         google_info = settings.load_google_service_account_info()
         knowledge = None
         if google_info is not None and settings.coverage_sheet_id:
@@ -102,6 +118,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             langfuse_configured=get_langfuse() is not None,
             knowledge_configured=knowledge is not None,
             media_storage_configured=storage is not None,
+            jev_shadow_enabled=jev is not None,
         )
         app.state.settings = settings
         app.state.sessionmaker = sessionmaker  # read by app/admin/router.py
@@ -157,6 +174,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             extraction=extraction,
             gates_reader=gates_reader,
             write_order=write_order,
+            jev=jev,
             # ADR 0016: the "/reset" dev command exists everywhere but prod.
             reset_command_enabled=settings.environment != "production",
             # ADR 0018: where nothing is written, a gate finding is recorded
