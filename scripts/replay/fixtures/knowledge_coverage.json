@@ -1,0 +1,29 @@
+[
+  {
+    "name": "OSDE",
+    "acronym": "OSDE",
+    "conditions_text": "Cobertura sujeta a validación de credencial en mostrador. (dato de fixture del replay, no la planilla real)",
+    "requires_authorization": false,
+    "order_validity_days": 30,
+    "accepts_photo_order": true,
+    "labwin_code": "69"
+  },
+  {
+    "name": "SWISS MEDICAL",
+    "acronym": "SMG",
+    "conditions_text": "Cobertura sujeta a validación de plan. (dato de fixture del replay, no la planilla real)",
+    "requires_authorization": false,
+    "order_validity_days": 30,
+    "accepts_photo_order": true,
+    "labwin_code": ""
+  },
+  {
+    "name": "GALENO",
+    "acronym": "",
+    "conditions_text": "Requiere autorización previa. (dato de fixture del replay, no la planilla real)",
+    "requires_authorization": true,
+    "order_validity_days": 15,
+    "accepts_photo_order": true,
+    "labwin_code": ""
+  }
+]
