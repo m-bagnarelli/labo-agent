@@ -452,8 +452,31 @@ classifier depending on the numbers. Increments 0 and 0.5 can run before the res
    increment:** the pre-request draft ("borrador"), the validators, and never
    re-asking a slot the patient already gave — the entities are collected and
    logged but not yet merged into anything.
-4. ☐ Increment 1.5 — replay real staging conversations against the new brain
-   before 2 ships.
+4. ☑ **Increment 1.5** (ADR 0031) — `scripts/replay/` (entry point
+   `python -m scripts.replay`) reconstructs conversations turn by turn from
+   `messages`/`conversations`/`orders` (a **read-only** `REPLAY_DATABASE_URL`,
+   never the app's own `DATABASE_URL`) or from three authored fixtures plus
+   the real "no tengo orden, es para un adn" thread
+   (`scripts/replay/fixtures/`, phone numbers redacted), and runs each turn
+   through today's `_decide` — including increment 1's `interpret_turn` —
+   with every side effect stubbed — LabWin, WhatsApp, S3 and the
+   Jev/TypeSafe shadow call (ADR 0029) always; Anthropic (both `converse` and
+   `interpret_turn`) behind `--llm live|cached|off`, default off using a
+   cached `turn.proposal`-shaped entry when one is given or a neutral stub
+   otherwise. Prints
+   `old_reply | new_reply | old_state→new_state | context delta` to
+   Markdown/CSV plus a same/different/new-derives/lost-derives/re-asked-slots
+   summary. A `Brain` protocol (`scripts/replay/models.py`) is the seam
+   increment 2's `decide()`/`requests`-table policy swaps in without touching
+   the loaders, the FSM simulation or the report writers. Found a real,
+   previously-undocumented gap while being built: the chat-typed DNI answer
+   is never written to `context["order_document_number"]` (only the
+   photo-extracted one is), so a sede-only correction still re-asks the DNI.
+   No dependency added; no `app/` change. Gates are skipped, not simulated
+   (no LabWin read) — a real, accepted limitation, not a bug. This VM cannot
+   reach staging; DB mode is exercised against local Postgres with a
+   hand-seeded conversation. No automated tests (project rule) — see the
+   ADR's "Testing" notes for what was verified manually.
 5. ☐ Increment 2 — the request as its own table, seven states, decide → redact,
    confirmation with sede + partial DNI, per-state allowed actions.
 6. ☐ Increment 3 — returning control resumes the request where it was; Jev moves

@@ -1,0 +1,190 @@
+"""`TodayDecideBrain`: the Phase 3 `Brain` wrapping `InboundService._decide`.
+
+This is the one module that reaches into `app/services/inbound.py`'s private
+surface (`_decide`, `_route_extraction`, `_match_extracted_insurer`,
+`_latest_extraction`, `_latest_order_id`) — by design, since the whole point
+of Phase 3 is running *today's* pipeline exactly as it stands, not a copy of
+it. `app/services/inbound.py` itself is never modified.
+
+Two things make that reach safe:
+
+1. Every side effect `_decide`'s reachable code performs is constructor-
+   injected on `InboundService` already (`llm`, `knowledge`, `patient_lookup`,
+   `gates_reader`, `write_order`, `extraction`, `jev`) — this module supplies
+   stubs/fixtures for all of them, in `build_inbound_service` below. No
+   change to `inbound.py` was needed to make it replay-safe. `jev` (the
+   TypeSafe/Jev shadow classifier, ADR 0029) is left `None` explicitly: its
+   only call site is `handle()`'s `_schedule_jev_shadow`, scheduled *after*
+   `_decide` returns, and replay never calls `handle()` — but `None` is
+   passed anyway, on purpose, rather than relying on that call graph never
+   changing. TypeSafe must never see a single byte of a replayed
+   conversation, staging or fixture.
+2. Two methods are not injectable — `_latest_extraction` and
+   `_latest_order_id` read `self._sessionmaker` directly (they exist to read
+   back an order row written earlier in the same real conversation). This
+   harness never has a real order row, so both are shadowed on the
+   *instance* (`service._latest_extraction = store.latest_extraction`) to
+   read from `ReplayOrderStore` — an in-memory dict this module owns — instead.
+   `_ForbiddenSessionmaker` is wired in as `sessionmaker` so that any other
+   path into the database this analysis missed fails loudly instead of
+   quietly hitting Postgres.
+
+`_route_extraction` is called directly (never through
+`process_order_extraction`, the outbox worker's entry point) because that
+entry point re-runs Sonnet vision, which replay must not do (see
+`llm_stub.py`'s module docstring). The extraction is read from the order row
+(DB mode) or the fixture's `stub_extraction` (fixture mode) — see
+`models.ReplayTurn.order_extraction` — and fed straight to `_route_extraction`,
+which is pure routing over an already-decided extraction.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from app.domain.conversation import ConversationState
+from app.domain.order import OrderExtraction
+from app.domain.tenant import Tenant as TenantConfig
+from app.providers.whatsapp import InboundMessage
+from app.services.inbound import InboundService, _Decision
+
+from .models import Decision, ReplayTurn, Snapshot
+
+
+class _ForbiddenSessionmaker:
+    """`InboundService.sessionmaker` for replay. Never legitimately called —
+    see the module docstring. Raising here turns a missed side-effect path
+    into a loud crash instead of a silent read (or, worse, a silent write)
+    against whatever database happens to be configured."""
+
+    def __call__(self):
+        raise RuntimeError(
+            "replay: InboundService attempted to open a live DB session; "
+            "only ReplayOrderStore-backed reads are permitted during _decide "
+            "(see brain_today.py)"
+        )
+
+
+async def _forbidden_write_order(*_args, **_kwargs):
+    raise RuntimeError(
+        "replay: write_order was invoked; this can only happen from "
+        "process_labwin_create, which replay never calls"
+    )
+
+
+class ReplayOrderStore:
+    """In-memory stand-in for the one thing `_decide`'s reachable code reads
+    back from Postgres: the most recent order's raw extraction for this
+    conversation. Populated when an "extraction_outcome" turn runs; read by
+    the shadowed `_latest_extraction` / `_latest_order_id`.
+
+    `order_id` is a fresh UUID per record — nothing ever persists it, it only
+    has to be non-None so `_decide_confirmation_text` treats "sí" as
+    resolvable instead of deriving on "no stored order to write".
+    """
+
+    def __init__(self):
+        self._extractions: dict[str, OrderExtraction] = {}
+        self._order_ids: dict[str, uuid.UUID] = {}
+
+    def record(self, conversation_id: str, extraction: OrderExtraction) -> None:
+        self._extractions[conversation_id] = extraction
+        self._order_ids[conversation_id] = uuid.uuid4()
+
+    async def latest_extraction(self, conversation_id) -> OrderExtraction | None:
+        return self._extractions.get(str(conversation_id))
+
+    async def latest_order_id(self, conversation_id) -> uuid.UUID | None:
+        return self._order_ids.get(str(conversation_id))
+
+
+def build_inbound_service(
+    tenant: TenantConfig, knowledge, llm
+) -> tuple[InboundService, ReplayOrderStore]:
+    """One `InboundService` wired for offline replay: real coverage
+    matching, real gates *skip* (no reader wired — see ADR, "gates and
+    knowledge are stubbed"), real staged flow, zero I/O beyond `knowledge`
+    and `llm`, both already side-effect-free by construction."""
+    service = InboundService(
+        sessionmaker=_ForbiddenSessionmaker(),
+        llm=llm,
+        knowledge=knowledge,
+        tenants_by_slug={tenant.id: tenant},
+        extraction=object(),  # only ever truthiness-checked by _decide's image branch
+        patient_lookup=lambda tenant_slug, sede_id, dni: "unavailable",
+        gates_reader=None,  # no LabWin read → gates skipped, never blocking (documented limitation)
+        write_order=_forbidden_write_order,
+        reset_command_enabled=False,
+        gates_report_only=True,
+        # ADR 0029: the Jev/TypeSafe shadow classifier. `handle()` is the
+        # only caller (never `_decide`, which is all this harness invokes),
+        # so this is a defensive statement of intent as much as a functional
+        # one — see the module docstring. Never wire a TypeSafeProvider here.
+        jev=None,
+    )
+    store = ReplayOrderStore()
+    service._latest_extraction = store.latest_extraction  # type: ignore[method-assign]
+    service._latest_order_id = store.latest_order_id  # type: ignore[method-assign]
+    return service, store
+
+
+def _to_decision(raw: _Decision) -> Decision:
+    return Decision(
+        reply_body=raw.reply_body,
+        target_state=raw.target_state.value if raw.target_state is not None else None,
+        context_updates=dict(raw.context_updates),
+        derive=raw.derive,
+        reason=raw.reason,
+    )
+
+
+class TodayDecideBrain:
+    """The Phase 3 `Brain`. See the module docstring for what makes reaching
+    into `InboundService`'s private methods safe here."""
+
+    def __init__(self, service: InboundService, order_store: ReplayOrderStore):
+        self._service = service
+        self._order_store = order_store
+
+    async def decide(self, turn: ReplayTurn, snapshot: Snapshot) -> Decision:
+        # `InboundService`'s private methods type-hint `conversation_id` as
+        # `uuid.UUID`, but nothing on this path calls a UUID-only method on
+        # it (it is only ever `str()`-ed or used as a dict key — see
+        # `ReplayOrderStore`) — Python does not enforce the hint, and a
+        # fixture's conversation id ("fixture-conv1-...") is not a real UUID.
+        # Passed through as-is rather than coerced.
+        conversation_id = snapshot.conversation_id
+        context = dict(snapshot.context)
+
+        if turn.type == "extraction_outcome":
+            if turn.order_extraction is None:
+                return Decision(
+                    reply_body=None,
+                    derive=True,
+                    reason="replay: no extraction data recovered for this photo",
+                )
+            extraction = OrderExtraction.model_validate(turn.order_extraction)
+            self._order_store.record(snapshot.conversation_id, extraction)
+            match = await self._service._match_extracted_insurer(extraction)
+            raw = await self._service._route_extraction(
+                extraction, match, context, snapshot.tenant_slug, conversation_id
+            )
+            return _to_decision(raw)
+
+        message = InboundMessage(
+            wa_message_id=turn.wa_message_id,
+            from_phone="",  # not read by _decide; identity travels via conversation_id
+            phone_number_id="",  # idem
+            type=turn.type,
+            text=turn.text,
+            media_id=turn.media_id,
+        )
+        raw = await self._service._decide(
+            message,
+            ConversationState(snapshot.state),
+            snapshot.history,
+            context,
+            snapshot.tenant_slug,
+            conversation_id,
+        )
+        return _to_decision(raw)

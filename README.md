@@ -88,6 +88,58 @@ Two things to know:
 
 While a local app runs against the staging database, **two outbox consumers share one queue**: yours and the deployed staging one. `FOR UPDATE SKIP LOCKED` hands each item to whichever claims it first, which is safe but confusing when debugging — an item you enqueue locally may be delivered inside the Railway container, and its logs are the ones to read. Stop the local app when debugging outbox behaviour.
 
+## Replay (offline conversation replay)
+
+`scripts/replay/` (entry point: `python -m scripts.replay`) reruns real or
+fixture conversations turn by turn against today's `InboundService._decide`
+with every side effect stubbed — no outbox rows, no WhatsApp, no LabWin, no
+S3, and by default no Anthropic call either — and prints
+`old_reply | new_reply | old_state → new_state | context delta` per turn to
+Markdown and CSV, plus a same/different/derives/re-asked-slots summary. See
+[ADR 0031](docs/adr/0031-replay-tool.md) for the design and
+`scripts/replay/models.py` for the `Brain` seam later increments swap in.
+
+No database needed at all:
+
+```bash
+python -m scripts.replay --fixture --out /tmp/replay/fixture-run
+```
+
+Replays the three reference conversations from the mostrador plan plus the
+real "no tengo orden" thread, from `scripts/replay/fixtures/` (phone numbers
+redacted; no real staging data). Prints a summary line and writes
+`fixture-run.md` / `.csv` / `.summary.csv`.
+
+Against a real tenant's conversations, from **`REPLAY_DATABASE_URL`** — a
+separate env var from this project's own `DATABASE_URL`, on purpose:
+
+```bash
+REPLAY_DATABASE_URL=postgresql://replay_ro:...@host/db \
+  python -m scripts.replay --tenant galizia --since 2026-09-01 --until 2026-09-19 \
+  --out /tmp/replay/staging-run --llm live --unmask
+```
+
+- **Point `REPLAY_DATABASE_URL` at a read-only role.** The tool opens the
+  session with `default_transaction_read_only=on` and refuses to run if
+  Postgres does not confirm it — but a role with write grants is still a
+  role you should not hand to a script, defense in depth is not a substitute
+  for the grant being right. **Never point it at staging's normal app role,
+  and never at this project's own `DATABASE_URL`.** This Cloud Agent VM
+  cannot reach staging at all; run this from a laptop with network access to
+  a read-only staging role, or against local Postgres for a smoke test (see
+  the ADR's "Testing" notes for exactly how to seed one).
+- `--llm off` (default) never calls Anthropic — a small deterministic stub
+  stands in, good enough to exercise the pipeline, not good enough to match
+  what the real model said historically (those turns show up "unknown" in
+  the summary, not "same"/"different"). `--llm cached` replays a
+  `--proposals-cache` JSON dump. `--llm live` calls the real `LLMProvider`
+  for text turns only — never vision; a photo's extraction is always read
+  from the order row (or the fixture), never re-run.
+- `--unmask` disables digit masking (DNI, phone numbers) in the output.
+  Local use only — never for output that leaves the machine.
+- `--format md|csv|both` (default `both`), `--limit` caps how many
+  conversations DB mode loads in one run (default 200).
+
 ## Environments (Railway)
 
 Project `labo-agent`; each environment has its own app service and Postgres instance.
