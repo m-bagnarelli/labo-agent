@@ -32,7 +32,9 @@ labo-agent/
 │   │   └── handoff.py           # DERIVADO_HUMANO / CONTROLADO_POR_HUMANO / return
 │   ├── repositories/            # Postgres access, one class per aggregate
 │   ├── workers/                 # Outbox consumer (no retention purge exists yet)
-│   └── admin/                   # /admin/* API + SPA static mount (ADR 0027)
+│   └── admin/                   # /admin/* API + SPA static mount (ADR 0027).
+                                 # Cookie login is operators per tenant (ADR 0028);
+                                 # bearer ADMIN_API_TOKEN is a superuser.
 ├── admin-ui/                    # Operator console (Vite/React). Built into app/admin/static.
 ├── mock_labwin/                 # FastAPI server mimicking the Biodata API (invented data)
 ├── migrations/                  # Alembic

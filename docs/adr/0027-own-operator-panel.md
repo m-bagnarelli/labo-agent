@@ -39,6 +39,10 @@ browser never holds `ADMIN_API_TOKEN`; the JS bundle never contains
 credentials. `Authorization: Bearer ADMIN_API_TOKEN` remains accepted on
 `/admin/*` for scripts. Per-operator identity remains the ADR 0007 leftover.
 
+**Amendment 2026-09-17 (ADR 0028).** Login is the `operators` table, not the
+env pair. Env only seeds the demo row. Cookie sessions are scoped to one
+tenant; the bearer is unchanged (superuser).
+
 **4. Visual and honesty rules the API already implied.** Light default; dark
 toggle remembered in `localStorage` (first visit with no stored choice is
 light). Wordmark and titles use IBM Plex Sans, not a display face. Three
@@ -56,10 +60,12 @@ este estado”. Poll list ~5s / open thread ~3s. Browser notification on new
 
 ## Consequences
 
-- Operators use `/admin-ui/` on staging. Login fails closed until
-  `ADMIN_API_TOKEN`, `ADMIN_UI_USERNAME`, and `ADMIN_UI_PASSWORD` are set in
-  that environment — the form cannot invent credentials.
+- Operators use `/admin-ui/` on staging. Cookie login fails closed until
+  `ADMIN_API_TOKEN` is set **and** at least one `operators` row exists
+  (ADR 0028). `ADMIN_UI_*` only seed the LAB DEMO operator on
+  `seed_tenants`; they are not the login check. The form cannot invent
+  credentials.
 - A Python-only boot without the Vite build still serves `/health` and
   `/admin/*`; the SPA mount is skipped if `index.html` is missing.
-- Bearer `ADMIN_API_TOKEN` remains a valid `/admin/*` credential for scripts;
-  the SPA must not send it.
+- Bearer `ADMIN_API_TOKEN` remains a valid `/admin/*` credential for scripts
+  and sees every tenant; the SPA must not send it.

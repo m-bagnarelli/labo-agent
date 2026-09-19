@@ -75,7 +75,11 @@ class ConversationRepository:
         return result.scalar_one()
 
     async def list_with_last_message(
-        self, state: str | None, limit: int, offset: int
+        self,
+        state: str | None,
+        limit: int,
+        offset: int,
+        tenant_id: uuid.UUID | None = None,
     ) -> list[QueueRow]:
         """Admin panel's main table: conversations newest-activity-first, each
         paired with everything the operator queue renders — most recent
@@ -84,7 +88,8 @@ class ConversationRepository:
 
         All of it in one query via LATERAL joins: the panel lists hundreds of
         conversations, so an N+1 here would be felt. `state` filters by exact
-        FSM state.
+        FSM state. `tenant_id` scopes the queue to one laboratory (SPA cookie);
+        omit it for the bearer superuser.
         """
         last_message = (
             select(Message.content, Message.created_at)
@@ -127,6 +132,8 @@ class ConversationRepository:
         )
         if state:
             stmt = stmt.where(Conversation.state == state)
+        if tenant_id is not None:
+            stmt = stmt.where(Conversation.tenant_id == tenant_id)
         result = await self._session.execute(stmt)
         return [
             QueueRow(
@@ -140,7 +147,9 @@ class ConversationRepository:
             for row in result.all()
         ]
 
-    async def get_dossier(self, conversation_id: uuid.UUID) -> Dossier | None:
+    async def get_dossier(
+        self, conversation_id: uuid.UUID, tenant_id: uuid.UUID | None = None
+    ) -> Dossier | None:
         """Everything the dossier panel renders for one conversation: sede, the
         latest order and, when that order's last LabWin write failed, the
         error it returned. None when the conversation does not exist."""
@@ -149,6 +158,8 @@ class ConversationRepository:
             .outerjoin(Sede, Sede.id == Conversation.sede_id)
             .where(Conversation.id == conversation_id)
         )
+        if tenant_id is not None:
+            stmt = stmt.where(Conversation.tenant_id == tenant_id)
         row = (await self._session.execute(stmt)).first()
         if row is None:
             return None
