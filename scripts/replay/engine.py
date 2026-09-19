@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 
 from app.domain.conversation import ConversationState, can_transition
 from app.services.handoff import DERIVATION_REPLY
+from app.services.inbound import HUMAN_STATES
 
 from .models import Brain, Decision, OldReply, ReplayTurn, Snapshot
 
@@ -58,6 +59,30 @@ async def replay_conversation(
     results: list[TurnResult] = []
 
     for turn in turns:
+        # Mirrors handle()'s HUMAN_STATES gate exactly: once a real
+        # conversation lands in DERIVADO_HUMANO or CONTROLADO_POR_HUMANO,
+        # every later turn is persisted-and-silenced, never routed through
+        # _decide at all — a human owns it now. A fixture/DB turn that comes
+        # after a derive (e.g. a patient still typing after being handed
+        # off) must not be misread as "the pipeline replied differently";
+        # it never reached the pipeline, then or now.
+        if state in {s.value for s in HUMAN_STATES}:
+            old = old_replies.get(turn.wa_message_id)
+            results.append(
+                TurnResult(
+                    turn=turn,
+                    patient_text=_display_text(turn),
+                    old_reply=old.text if old else None,
+                    old_reply_note=old.note if old else None,
+                    new_reply=None,
+                    new_state=state,
+                    derived=True,
+                    reason="silenced: a human already owns this conversation",
+                    context_delta={},
+                )
+            )
+            continue
+
         snapshot = Snapshot(
             state=state,
             context=dict(context),

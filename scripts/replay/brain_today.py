@@ -1,10 +1,18 @@
 """`TodayDecideBrain`: the Phase 3 `Brain` wrapping `InboundService._decide`.
 
 This is the one module that reaches into `app/services/inbound.py`'s private
-surface (`_decide`, `_route_extraction`, `_match_extracted_insurer`,
-`_latest_extraction`, `_latest_order_id`) — by design, since the whole point
-of Phase 3 is running *today's* pipeline exactly as it stands, not a copy of
-it. `app/services/inbound.py` itself is never modified.
+surface (`_decide`, `_maybe_interpret_turn`, `_route_extraction`,
+`_match_extracted_insurer`, `_latest_extraction`, `_latest_order_id`) — by
+design, since the whole point of Phase 3 is running *today's* pipeline
+exactly as it stands, not a copy of it. `app/services/inbound.py` itself is
+never modified.
+
+`_maybe_interpret_turn` (ADR 0030) is called explicitly, once per text turn,
+before `_decide` — mirroring exactly how `handle()` sequences the two — so
+the `TurnProposal` it returns reaches `_decide`'s `proposal` parameter the
+same way it does in production. `_maybe_interpret_turn` already skips
+non-text turns, `IN_FLIGHT_STATES`, and injection attempts on its own;
+nothing here duplicates that.
 
 Two things make that reach safe:
 
@@ -155,6 +163,11 @@ class TodayDecideBrain:
         # Passed through as-is rather than coerced.
         conversation_id = snapshot.conversation_id
         context = dict(snapshot.context)
+        if self._service._llm is not None:
+            # `StubLLM` keys its cache lookup off this attribute (llm_stub.py);
+            # a real `LLMProvider` (--llm live) has no use for it and setting
+            # it is a harmless no-op on any plain Python object.
+            self._service._llm.current_wa_message_id = turn.wa_message_id
 
         if turn.type == "extraction_outcome":
             if turn.order_extraction is None:
@@ -179,12 +192,21 @@ class TodayDecideBrain:
             text=turn.text,
             media_id=turn.media_id,
         )
+        state = ConversationState(snapshot.state)
+        # ADR 0030: one structured read of the turn before _decide routes it.
+        # `_maybe_interpret_turn` already skips non-text turns, in-flight
+        # states and injection attempts on its own — reused as-is rather than
+        # duplicated here.
+        proposal = await self._service._maybe_interpret_turn(
+            message, state, snapshot.history, snapshot.tenant_slug, conversation_id
+        )
         raw = await self._service._decide(
             message,
-            ConversationState(snapshot.state),
+            state,
             snapshot.history,
             context,
             snapshot.tenant_slug,
             conversation_id,
+            proposal,
         )
         return _to_decision(raw)

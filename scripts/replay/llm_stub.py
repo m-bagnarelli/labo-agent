@@ -1,10 +1,12 @@
 """The `--llm live|cached|off` seam.
 
-`InboundService._decide` reaches its LLM through two methods —
-`converse` (general chat, `_decide_text`) and `classify_deviation`
-(mid-step questions, `_answer_deviation`) — and needs nothing else from it.
-Anything with those two async methods, returning `LLMReply` /
-`DeviationReply`-shaped objects, can stand in.
+`InboundService._decide`'s reachable code reaches its LLM through three
+methods: `interpret_turn` (the structured turn read, `_maybe_interpret_turn`,
+ADR 0030), `converse` (general chat, `_decide_text`), and
+`classify_deviation` (mid-step questions, `_answer_deviation`). Anything
+with those three async methods, returning `TurnProposal` / `LLMReply` /
+`DeviationReply`-shaped objects, can stand in — `StubLLM` below is replay's
+one implementation, covering both `off` and `cached`.
 
 Vision (`extract_order`) is not part of this seam on purpose: replay never
 re-runs Sonnet against a photo. The order's own extraction is read from the
@@ -19,9 +21,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import structlog
+
 from app.domain.tenant import Tenant as TenantConfig
+from app.domain.turn import ProposedAction, TurnEntities, TurnIntent, TurnProposal
 from app.providers.knowledge import normalize
 from app.providers.llm import DeviationReply, LLMReply
+
+log = structlog.get_logger(__name__)
 
 # A handful of topics with nothing to do with a laboratory — enough to
 # exercise the fuera_de_alcance branch offline without a model. Not meant to
@@ -30,20 +37,88 @@ _OFF_TOPIC_HINTS = ("clima", "futbol", "dolar", "partido", "elecciones", "pelicu
 _HUMAN_HINTS = ("hablar con alguien", "una persona", "un humano", "un operador", "quiero hablar")
 
 
-class StubLLM:
-    """Deterministic, offline stand-in for `LLMProvider` (`--llm off`,
-    the default).
+# A neutral TurnProposal: no intent read, no entities, no action proposed.
+# `_interpreter_reads_no_order` (has_order is False) is the only thing
+# `_decide` consults from a proposal today, and this never sets it — the
+# stub takes no position rather than a wrong one. Constructed fresh per call
+# (Pydantic models are mutable enough to not share by accident, but there is
+# no reason to risk it).
+def _neutral_turn_proposal() -> TurnProposal:
+    return TurnProposal(
+        intent=TurnIntent.OTHER, entities=TurnEntities(), proposed_action=ProposedAction.NONE
+    )
 
-    Small keyword rules, not a model: good enough to keep `_decide_text`
-    and `_answer_deviation` exercising real code paths without a network
-    call, not good enough to match what Haiku actually said in a historical
-    conversation — that gap is exactly what `--llm live` is for, and the
-    replay output says so explicitly when a turn went through this stub
-    (see `engine.py`'s `llm_stubbed` flag on `_decide_text` turns).
+
+class StubLLM:
+    """Deterministic, offline stand-in for `LLMProvider`. Backs both
+    `--llm off` (the default, `cache=None`) and `--llm cached` (`cache` is
+    the parsed `--proposals-cache` file, `strict=True`).
+
+    Cache-miss behaviour is the only difference between the two modes: `off`
+    silently falls back to a small keyword heuristic (`converse`) or a
+    neutral stub (`interpret_turn`, `classify_deviation`); `cached` does the
+    same but logs `replay.llm_cache_miss` first, so a cache built for one
+    conversation and reused for another shows exactly which turns it does
+    not cover, instead of silently degrading to the same fallback with no
+    signal that it happened.
+
+    Neither mode is good enough to match what Haiku actually said in a real
+    historical turn — that gap is exactly what `--llm live` is for. Fixture
+    turns whose ground truth depends on it are marked `old_reply: null` with
+    a note (see `fixture_source.py`), and the summary counts them "unknown".
+
+    Cache file shape (`--proposals-cache`), one entry per turn that has one,
+    any subset of the three kinds present::
+
+        {
+          "<wa_message_id>": {
+            "interpret_turn": {"intent": "...", "entities": {...}, "proposed_action": "..."},
+            "converse": {"intent": "...", "insurer_mention": null, "reply_text": "..."},
+            "classify_deviation": {"deviation_kind": "pregunta", "reply_text": "..."}
+          }
+        }
     """
 
-    def __init__(self, tenant: TenantConfig | None = None):
+    def __init__(
+        self,
+        tenant: TenantConfig | None = None,
+        cache: dict[str, dict] | None = None,
+        strict: bool = False,
+    ):
         self._tenant = tenant
+        self._cache = cache or {}
+        self._strict = strict
+        # Set by the caller (TodayDecideBrain.decide) before each turn, so a
+        # cache lookup can be attributed to the right wa_message_id without
+        # changing these methods' signatures — they must match LLMProvider's.
+        self.current_wa_message_id: str | None = None
+
+    def _lookup(self, kind: str) -> dict | None:
+        entry = (self._cache.get(self.current_wa_message_id or "") or {}).get(kind)
+        if entry is not None:
+            return entry
+        if self._strict and self._cache:
+            log.warning(
+                "replay.llm_cache_miss", wa_message_id=self.current_wa_message_id, kind=kind
+            )
+        return None
+
+    async def interpret_turn(
+        self,
+        system: str,
+        history: list[dict],
+        user_message: str,
+        conversation_id: str | None = None,
+        tenant_id: str | None = None,
+    ) -> TurnProposal:
+        entry = self._lookup("interpret_turn")
+        if entry is not None:
+            return TurnProposal(
+                intent=entry["intent"],
+                entities=TurnEntities.model_validate(entry.get("entities") or {}),
+                proposed_action=entry.get("proposed_action", ProposedAction.NONE.value),
+            )
+        return _neutral_turn_proposal()
 
     async def converse(
         self,
@@ -53,6 +128,13 @@ class StubLLM:
         conversation_id: str | None = None,
         tenant_id: str | None = None,
     ) -> LLMReply:
+        entry = self._lookup("converse")
+        if entry is not None:
+            return LLMReply(
+                intent=entry["intent"],
+                insurer_mention=entry.get("insurer_mention"),
+                reply_text=entry["reply_text"],
+            )
         query = normalize(user_message)
         if any(hint in query for hint in _HUMAN_HINTS):
             return LLMReply(intent="pedir_humano", insurer_mention=None, reply_text="")
@@ -84,10 +166,15 @@ class StubLLM:
         conversation_id: str | None = None,
         tenant_id: str | None = None,
     ) -> DeviationReply:
-        # The stub never answers a mid-step deviation — that is `_decide`'s
-        # own "unavailable" path (see `_answer_deviation`'s docstring: every
-        # failure here degrades to exactly the flow's pre-existing behaviour,
-        # never worse). --llm live is required to see a deviation answered.
+        entry = self._lookup("classify_deviation")
+        if entry is not None:
+            return DeviationReply(
+                kind=entry["deviation_kind"], reply_text=entry.get("reply_text", "")
+            )
+        # The stub never answers a mid-step deviation on its own — that is
+        # `_answer_deviation`'s own "unavailable" path (see its docstring:
+        # every failure here degrades to exactly the flow's pre-existing
+        # behaviour, never worse). --llm live is required to see one answered.
         return DeviationReply(kind="otro", reply_text="")
 
     def _sede_hours_reply(self, query: str) -> str | None:
@@ -101,71 +188,21 @@ class StubLLM:
         return None
 
 
-class CachedLLM:
-    """`--llm cached`: replays `LLMReply`/`DeviationReply` recorded ahead of
-    time in a JSON file, keyed by `wa_message_id`, falling back to `StubLLM`
-    for any turn missing from the cache.
-
-    There is nowhere to read a cache *from* yet: `turn.proposal` (the
-    Phase 1 structured read of every text turn) is not logged anywhere
-    persistent in today's code (grep confirms it — see the Phase 3 ADR).
-    This mode exists so that the day it is, `--proposals-cache` only needs a
-    dump of those log lines in this shape, not a new flag or a new code path
-    here.
-
-    Cache file shape::
-
-        {
-          "<wa_message_id>": {"kind": "converse", "intent": ..., "insurer_mention": ..., "reply_text": ...},
-          "<wa_message_id>": {"kind": "classify_deviation", "kind_": ..., "reply_text": ...}
-        }
-    """
-
-    def __init__(self, cache_path: Path | None, tenant: TenantConfig | None = None):
-        self._entries: dict[str, dict] = {}
-        if cache_path is not None:
-            self._entries = json.loads(cache_path.read_text(encoding="utf-8"))
-        self._fallback = StubLLM(tenant)
-        # Set by the engine before each call so a cache hit/miss can be
-        # attributed to the right wa_message_id without changing this
-        # class's method signatures (they must match LLMProvider's).
-        self.current_wa_message_id: str | None = None
-        self.last_call_was_cached = False
-
-    async def converse(self, system, history, user_message, conversation_id=None, tenant_id=None):
-        entry = self._entries.get(self.current_wa_message_id or "")
-        if entry is not None and entry.get("kind") == "converse":
-            self.last_call_was_cached = True
-            return LLMReply(
-                intent=entry["intent"],
-                insurer_mention=entry.get("insurer_mention"),
-                reply_text=entry["reply_text"],
-            )
-        self.last_call_was_cached = False
-        return await self._fallback.converse(
-            system, history, user_message, conversation_id, tenant_id
-        )
-
-    async def classify_deviation(self, system, user_message, conversation_id=None, tenant_id=None):
-        entry = self._entries.get(self.current_wa_message_id or "")
-        if entry is not None and entry.get("kind") == "classify_deviation":
-            self.last_call_was_cached = True
-            return DeviationReply(kind=entry["kind_"], reply_text=entry["reply_text"])
-        self.last_call_was_cached = False
-        return await self._fallback.classify_deviation(
-            system, user_message, conversation_id, tenant_id
-        )
+def _load_cache(path: Path | None) -> dict[str, dict]:
+    if path is None:
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def build_llm(mode: str, *, tenant: TenantConfig | None, proposals_cache: Path | None):
     """`mode` is one of "off" | "cached" | "live". Live constructs the real
     `LLMProvider` from `Settings` (requires `ANTHROPIC_API_KEY`) — the one
     path in this module that makes a network call, and only for text turns
-    (`converse` / `classify_deviation`), never vision."""
+    (`interpret_turn` / `converse` / `classify_deviation`), never vision."""
     if mode == "off":
-        return StubLLM(tenant)
+        return StubLLM(tenant, cache=_load_cache(proposals_cache), strict=False)
     if mode == "cached":
-        return CachedLLM(proposals_cache, tenant)
+        return StubLLM(tenant, cache=_load_cache(proposals_cache), strict=True)
     if mode == "live":
         from app.config import get_settings
         from app.providers.llm import LLMProvider

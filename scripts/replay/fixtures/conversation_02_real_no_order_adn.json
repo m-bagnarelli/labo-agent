@@ -1,6 +1,6 @@
 {
   "id": "fixture-conv2-real-no-order-adn",
-  "description": "Reference conversation 2 (mostrador-implementation-plan.md \u00a74): the *real* staging thread quoted verbatim in the plan -- \"me tengo que hacer un an\u00e1lisis de sangre\" -> \"no tengo orden, es para un adn\" -> \"x mi cuenta\". This is the exact thread that motivated ADR 0029 (mostrador increment 0, merged after this fixture was first written): turn 2's old_reply is what the code actually sent back then -- ORDER_INVITE_REPLY, because 'tengo orden' is a substring of 'no tengo orden' and detect_order_intent had no negation check. Replaying it now against the current, fixed code is expected to come back 'different': detect_order_negation vetoes the invite and the turn falls through to general chat instead. Under --llm off (the default) that fallback is StubLLM's generic reply, not the ADR 0029 prompt fix's intended pedir_humano derive -- --llm live is required to see that. Kept in the fixture set specifically so a future regression (the veto silently stops firing) shows up as 'same' again instead of going unnoticed.",
+  "description": "Reference conversation 2 (mostrador-implementation-plan.md \u00a74): the *real* staging thread quoted verbatim in the plan -- \"me tengo que hacer un an\u00e1lisis de sangre\" -> \"no tengo orden, es para un adn\" -> \"x mi cuenta\". This is the exact thread that motivated ADR 0029 (mostrador increment 0). Turn 2's old_reply is what the code actually sent back then, before the fix -- ORDER_INVITE_REPLY, because 'tengo orden' is a substring of 'no tengo orden' and detect_order_intent had no negation check. As of increment 1 (ADR 0030, merged after this fixture was first written) the sin-orden branch runs before the ESPERANDO_ORDEN/order-intent checks and derives outright with ORDER_SIN_ORDEN_REPLY -- replaying now is expected to show turn 2 'different' (an improvement: a clear handoff instead of a wrong photo invite) and turn 3 silenced (a human already owns the conversation from turn 2 on, same as handle()'s HUMAN_STATES gate). Kept in the fixture set so a future regression (the veto silently stops firing, or the sin-orden branch stops deriving) shows up as 'same' again instead of going unnoticed.",
   "source": "authored-from-plan-section-4-real-thread",
   "wa_phone_redacted": "549•••••••••2",
   "final_old_state": "CONSULTA_GENERAL",
@@ -40,14 +40,14 @@
       "type": "text",
       "text": "No tengo orden, es para un ADN",
       "old_reply": "Con gusto. Mandame una foto de la orden y te confirmo la cobertura. Procur\u00e1 que se vea completa, con buena luz y sin sombras.",
-      "old_reply_note": "What the code actually sent at the time this thread happened (pre-ADR-0029): 'tengo orden' is a substring of the normalized text, so detect_order_intent returned True despite the negation (ORDER_INVITE_REPLY). ADR 0029's detect_order_negation now vetoes this -- replay is expected to show 'different' here, not 'same'; 'same' would mean the fix regressed."
+      "old_reply_note": "What the code actually sent at the time this thread happened (pre-ADR-0029): 'tengo orden' is a substring of the normalized text, so detect_order_intent returned True despite the negation (ORDER_INVITE_REPLY). As of ADR 0030 the sin-orden branch derives outright with ORDER_SIN_ORDEN_REPLY before that check even runs -- replay is expected to show 'different' here, not 'same'; 'same' would mean both fixes regressed."
     },
     {
       "wa_message_id": "fixture-c2-3",
       "type": "text",
       "text": "Por mi cuenta, particular",
       "old_reply": null,
-      "old_reply_note": "Historically state was ESPERANDO_ORDEN (from the pre-fix bug above) and this fell through to general chat. Post-fix the state is CONSULTA_GENERAL instead, same code path (_decide_text). LLM-authored reply either way; not reproducible offline without --llm live."
+      "old_reply_note": "Historically (pre-fix) state was ESPERANDO_ORDEN and this fell through to general chat. As of ADR 0030 turn 2 already derives, so this turn is silenced (HUMAN_STATES) both then and now -- new_reply is expected to be empty, not an LLM reply."
     }
   ]
 }
