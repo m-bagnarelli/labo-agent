@@ -74,7 +74,7 @@ from app.services.coverage import InsurerMatch, match_candidate, match_insurer
 from app.services.gates import GatesReport, GatesUnavailable, run_gates
 from app.services.handoff import derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
-from app.services.order_intent import detect_order_intent
+from app.services.order_intent import detect_order_intent, detect_order_negation
 from app.services.preparation import preparation_note
 from app.services.reset import ResetCounts, reset_conversation
 from app.services.security import SECURITY_REPLY, detect_injection
@@ -924,16 +924,23 @@ class InboundService:
             # patient — treat it as a normal turn and return to general chat
             # (a new order announcement will re-invite the photo).
             return await self._decide_text(message.text, history, tenant_slug, conversation_id)
-        if state in (
-            ConversationState.INICIO,
-            ConversationState.CONSULTA_GENERAL,
-        ) and detect_order_intent(message.text):
-            # The patient announces a medical order: invite the photo and
-            # wait for it (deterministic — the LLM never decides transitions).
-            return _Decision(
-                reply_body=ORDER_INVITE_REPLY,
-                target_state=ConversationState.ESPERANDO_ORDEN,
-            )
+        if state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL):
+            if detect_order_negation(message.text):
+                # "No tengo orden" vetoes the photo invite outright, even
+                # though `detect_order_intent` already guards against it
+                # internally (increment 0 — see docs/adr/0029). Checked here
+                # too so this router can never send ORDER_INVITE_REPLY on a
+                # negation regardless of how that helper evolves; falls
+                # through to the Haiku turn, which derives with the handoff
+                # tone instead of asking for a photo (consulta_general.py).
+                pass
+            elif detect_order_intent(message.text):
+                # The patient announces a medical order: invite the photo and
+                # wait for it (deterministic — the LLM never decides transitions).
+                return _Decision(
+                    reply_body=ORDER_INVITE_REPLY,
+                    target_state=ConversationState.ESPERANDO_ORDEN,
+                )
         if state not in LLM_STATES:
             # Only the F4 payment states reach this today (every other state is
             # routed above). Be safe until they are wired: hand off.
