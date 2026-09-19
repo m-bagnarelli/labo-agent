@@ -38,7 +38,7 @@ labo-agent/
 ├── admin-ui/                    # Operator console (Vite/React). Built into app/admin/static.
 ├── mock_labwin/                 # FastAPI server mimicking the Biodata API (invented data)
 ├── migrations/                  # Alembic
-├── tests/
+├── tests/                       # deleted 2026-08-22; restore from 67a454e
 └── docs/
 ```
 

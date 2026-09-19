@@ -52,7 +52,7 @@ Increments:
 
 Rebuild of the F1 operator panel against a Claude Design mock: a dense
 three-pane console — queue prioritised by waiting time, thread with distinct identity
-per sender (patient / bot / operator), and a dossier showing the extracted order.
+per sender (patient / agent / operator), and a dossier showing the extracted order.
 Replaces the generic shadcn-styled list with something that answers the operator's
 actual question: *who do I attend first, and why is it stuck?*
 
@@ -80,9 +80,12 @@ Increments:
    queue sorted by `state_changed_at` with `DERIVADO_HUMANO` ≠ `labwin_failed`;
    thread with three identities and signed media JSON; dossier paints
    extraction, omits gates when `validated_data` is null, shows
-   `labwin_backend` / `labwin_write_status`. Agent workflow on this tree:
-   Modern Web Guidance (Baseline 2024) before UI/CSS/JS; React Doctor after
-   React edits (`npm run doctor` in `admin-ui/`).
+   `labwin_backend` / `labwin_write_status`. Composer (textarea + Enviar)
+   is disabled until `CONTROLADO_POR_HUMANO`; `POST .../messages` still
+   accepts a human message without takeover (scripts/Bearer). Agent
+   workflow on this tree: Modern Web Guidance (Baseline 2024) before
+   UI/CSS/JS; React Doctor after React edits (`npm run doctor` in
+   `admin-ui/`).
 
 **Deliberately not built (amended ADR 0023):** patient history still has no
 table. Gate findings now persist to `orders.validated_data` and the dossier
@@ -388,6 +391,14 @@ BRISTOL's code" hypotheses, checked):
   protocols are numbered from 990001. The dossier exposes
   `labwin_backend=mock`, `labwin_write_status` and `validated_data`.
   Patient-facing copy does not mention the mock.
+- **2026-09-17 — mock ObraSoc seeded from sheet Mutual codes.**
+  `mock_labwin/data.json` ObraSoc has a row for every coverage-sheet
+  `Código Mutual` that does not collide with an existing `Numero` (84
+  added; 13 seed rows kept). Staging gates can match OSDE 69, ASE MEDIFE
+  11, PAMI UGL 2729, etc. BRISTOL stays 77 and OSMEBA is 78 (sheet cells
+  still empty — filling `Código LabWin` is a sheet edit). IOMA Mutual=1
+  is not added: `Numero` 1 remains PARTICULAR; IOMA stays 23. Production
+  / `DRY_RUN` untouched.
 
 ☐ **Leftover — live on staging only (cannot be done from this VM):**
 - api → `mock-labwin.railway.internal` health 200 (`"service":
