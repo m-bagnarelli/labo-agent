@@ -42,6 +42,13 @@ The LLM proposes, this service disposes: intents, insurer mentions and the
 raw extraction coming back from the models are inputs to deterministic code;
 coverage conditions are quoted verbatim from the sheet, appended by code,
 never rewritten.
+
+Since ADR 0030 every patient text turn is also read once into a `TurnProposal`
+(`interpret_turn`) before the routing below runs. It is logged on every turn
+and acted on in exactly one place — the sin-orden branch — so the interpreter
+can be judged on real traffic before anything else is built on it. Jev sees
+the same turn in the background and still only writes a log line, now with
+the agreement between the two labels on it.
 """
 
 import asyncio
@@ -56,9 +63,11 @@ from app.domain.conversation import ConversationState, can_transition
 from app.domain.order import OrderExtraction, OrderStatus
 from app.domain.tenant import Sede as SedeConfig
 from app.domain.tenant import Tenant as TenantConfig
+from app.domain.turn import TurnProposal
 from app.models import Conversation, LabwinWrite, Order, OutboxItem
 from app.prompts.consulta_general import build_system_prompt
 from app.prompts.deviation import build_deviation_prompt
+from app.prompts.turn import build_turn_prompt
 from app.providers.knowledge import CoverageEntry, normalize
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.whatsapp import InboundMessage
@@ -95,6 +104,11 @@ HUMAN_STATES = frozenset(
 LLM_STATES = frozenset(
     {ConversationState.INICIO, ConversationState.CONSULTA_GENERAL, ConversationState.CONFIRMADA}
 )
+# Work is already running for this conversation (vision, or the LabWin write)
+# and its outcome will arrive from the outbox worker. A text turn here gets a
+# fixed acknowledgement whatever it says, so interpreting it would buy nothing
+# and only add latency for a patient who is already waiting (ADR 0030).
+IN_FLIGHT_STATES = frozenset({ConversationState.EXTRAYENDO, ConversationState.CARGANDO_LABWIN})
 
 # Reserved for F4 (payments): no route below reaches them, so they are excluded
 # from the source sets rather than declared with speculative edges.
@@ -278,6 +292,14 @@ ORDER_EXTRACTING_REPLY = "Estoy leyendo la orden. En un momento te confirmo."
 ORDER_INVITE_REPLY = (
     "Con gusto. Mandame una foto de la orden y te confirmo la cobertura. "
     "Procurá que se vea completa, con buena luz y sin sombras."
+)
+# No medical order: never ask for a photo they do not have, and do not write
+# LabWin off a chat alone yet. A person picks it up with what the patient
+# already said (ADR 0030). The sin-orden path that collects the practices and
+# writes LabWin on its own is a later phase of the mostrador plan.
+ORDER_SIN_ORDEN_REPLY = (
+    "Entendido, sin orden médica también te podemos atender. "
+    "Te va a contactar una persona del laboratorio para coordinar cómo seguimos."
 )
 ORDER_RESEND_REPLY = (
     "No llegué a leer bien la orden. ¿Podés mandarla de nuevo, de frente y con buena luz?"
@@ -575,6 +597,21 @@ def _merged(context: dict, updates: dict) -> dict:
 _HAIKU_TEXT_STATES = LLM_STATES | {ConversationState.ESPERANDO_ORDEN}
 
 
+def _says_no_order(proposal: TurnProposal | None, text: str) -> bool:
+    """Whether this turn says the patient has no medical order.
+
+    Two readings, either of which is enough (ADR 0030): the interpreter's
+    `has_order`, and `detect_order_negation`, the phrase list that has to
+    stand on its own whenever the interpreter is unavailable or misses it. The
+    phrase list only matches explicit shapes ("no tengo orden", "x mi
+    cuenta"), so keeping it as a second opinion adds no false positives and
+    keeps the ADR 0029 veto alive with the interpreter switched off.
+    """
+    if proposal is not None and proposal.entities.has_order is False:
+        return True
+    return detect_order_negation(text)
+
+
 def _decision_code_path(state: ConversationState, decision: "_Decision") -> str:
     """Best-effort label for what `_decide` actually did with this turn.
 
@@ -713,9 +750,16 @@ class InboundService:
             logger.info("inbound.silenced", state=state.value)
             return True
 
+        # One structured read of the turn before anything routes on it
+        # (ADR 0030). None whenever it does not apply or the call failed, and
+        # every branch below still works without it.
+        proposal = await self._maybe_interpret_turn(
+            message, state, history, tenant_slug, conversation_id
+        )
+
         try:
             decision = await self._decide(
-                message, state, history, context, tenant_slug, conversation_id
+                message, state, history, context, tenant_slug, conversation_id, proposal
             )
         except Exception as exc:
             # `_decide` promises never to raise, and on 2026-08-22 it did: a
@@ -739,6 +783,7 @@ class InboundService:
                 state=state,
                 context=context,
                 decision=decision,
+                proposal=proposal,
             )
 
         # Tx2 — re-check state under the lock, transition + enqueue atomically.
@@ -755,6 +800,7 @@ class InboundService:
         state: ConversationState,
         context: dict,
         decision: "_Decision",
+        proposal: TurnProposal | None = None,
     ) -> None:
         """Fire the shadow classification without awaiting it. Kept as a
         strong-referenced task on `self._jev_tasks` (discarded on completion)
@@ -769,6 +815,7 @@ class InboundService:
                 state=state,
                 context=context,
                 decision=decision,
+                proposal=proposal,
             )
         )
         self._jev_tasks.add(task)
@@ -782,13 +829,23 @@ class InboundService:
         state: ConversationState,
         context: dict,
         decision: "_Decision",
+        proposal: TurnProposal | None = None,
     ) -> None:
         """Shadow classification for one text turn (increment 0). Runs
         concurrently with Tx2 — by the time this resolves the patient may
         already have their reply. Zero effect on the reply or the FSM: only
         logs `jev.shadow` comparing Jev's label to what the code path did.
         `TypeSafeProvider.classify_turn` already swallows its own failures
-        and returns None; nothing here can raise into the caller."""
+        and returns None; nothing here can raise into the caller.
+
+        Since ADR 0030 the line also carries the interpreter's own label and
+        whether the two agree. That number is the point of running Jev in
+        shadow at all: promoting it to anything else is a later decision, and
+        this is the evidence it will be made on. `turn_intent` is null where
+        there was no interpretation to compare against (interpreter not wired,
+        an in-flight state, an injection attempt, or a failed call) — which is
+        itself worth counting.
+        """
         pending_slot = context.get("pending_question")
         result = await self._jev.classify_turn(
             message_text=text,
@@ -798,6 +855,7 @@ class InboundService:
         )
         if result is None:
             return
+        turn_intent = proposal.intent.value if proposal is not None else None
         log.info(
             "jev.shadow",
             conversation_id=str(conversation_id),
@@ -808,7 +866,73 @@ class InboundService:
             jev_probabilities=result.intent_probabilities,
             jev_confidence=result.intent_confidence,
             jev_no_order=result.no_order_probability,
+            turn_intent=turn_intent,
+            agrees=None if turn_intent is None else result.intent_choice == turn_intent,
         )
+
+    async def _maybe_interpret_turn(
+        self,
+        message: InboundMessage,
+        state: ConversationState,
+        history: list[dict],
+        tenant_slug: str,
+        conversation_id: uuid.UUID,
+    ) -> TurnProposal | None:
+        """Read this turn once, or decide it is not worth reading (ADR 0030).
+
+        Skipped for anything that is not patient text, for the in-flight
+        states whose reply is fixed, and for an injection attempt — ADR 0008
+        answers those with a canned refusal *without ever calling a model*,
+        and an interpreter call would break that promise.
+        """
+        if message.type != "text" or not message.text:
+            return None
+        if state in IN_FLIGHT_STATES:
+            return None
+        if detect_injection(message.text):
+            return None
+        return await self._interpret_turn(
+            message.text, history, state, tenant_slug, conversation_id
+        )
+
+    async def _interpret_turn(
+        self,
+        text: str,
+        history: list[dict],
+        state: ConversationState,
+        tenant_slug: str,
+        conversation_id: uuid.UUID,
+    ) -> TurnProposal | None:
+        """One `interpret_turn` call, logged as `turn.proposal` with digit
+        runs masked.
+
+        Returns None — never raises, never derives — when the interpreter is
+        not wired or the call fails: every route below still stands on the
+        deterministic extractors that carried them before this existed.
+        """
+        tenant_config = self._tenants_by_slug.get(tenant_slug)
+        if self._llm is None or tenant_config is None:
+            return None
+        try:
+            proposal = await self._llm.interpret_turn(
+                build_turn_prompt(tenant_config, state),
+                history,
+                text,
+                conversation_id=str(conversation_id),
+                tenant_id=tenant_config.id,
+            )
+        except Exception as exc:  # noqa: BLE001 — reading a turn must never become a new way to fail the patient
+            log.warning(
+                "turn.interpret_failed", conversation_id=str(conversation_id), error=str(exc)
+            )
+            return None
+        log.info(
+            "turn.proposal",
+            conversation_id=str(conversation_id),
+            state=state.value,
+            **proposal.masked_fields(),
+        )
+        return proposal
 
     def _is_reset_command(self, message: InboundMessage) -> bool:
         if not self._reset_command_enabled or message.type != "text":
@@ -977,9 +1101,15 @@ class InboundService:
         context: dict,
         tenant_slug: str,
         conversation_id: uuid.UUID,
+        proposal: TurnProposal | None = None,
     ) -> _Decision:
         """Route by message type and state. Never raises: any failure becomes
-        a derivation so the patient always gets an answer."""
+        a derivation so the patient always gets an answer.
+
+        `proposal` is this turn's `TurnProposal` (ADR 0030), or None when
+        there is none to read. Exactly one branch consults it — the sin-orden
+        one — and every branch works with it absent.
+        """
         if message.type == "image":
             if message.media_id and self._extraction is not None:
                 # First beat: ack now, and enqueue the durable extraction
@@ -1042,22 +1172,30 @@ class InboundService:
             # The write is in flight (outbox worker): never strand the patient
             # mid-write — acknowledge and stay; the outcome arrives shortly.
             return _Decision(reply_body=ORDER_WRITE_START_REPLY)
+        if state in (
+            ConversationState.INICIO,
+            ConversationState.CONSULTA_GENERAL,
+            ConversationState.ESPERANDO_ORDEN,
+        ):
+            if _says_no_order(proposal, message.text):
+                # The sin-orden branch (ADR 0030). Increment 0 vetoed the
+                # photo invite here and left the derivation to Haiku's intent;
+                # now the router owns both, on the interpreter's reading as
+                # well as the phrase list — so "me lo hago por mi cuenta,
+                # nadie me lo pidió" lands here too, and the patient gets the
+                # same answer whether or not the prompt cooperates.
+                return _Decision(
+                    reply_body=ORDER_SIN_ORDEN_REPLY,
+                    derive=True,
+                    reason="estudio_sin_orden",
+                )
         if state == ConversationState.ESPERANDO_ORDEN:
             # Waiting for the order photo but got text: never strand the
             # patient — treat it as a normal turn and return to general chat
             # (a new order announcement will re-invite the photo).
             return await self._decide_text(message.text, history, tenant_slug, conversation_id)
         if state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL):
-            if detect_order_negation(message.text):
-                # "No tengo orden" vetoes the photo invite outright, even
-                # though `detect_order_intent` already guards against it
-                # internally (increment 0 — see docs/adr/0029). Checked here
-                # too so this router can never send ORDER_INVITE_REPLY on a
-                # negation regardless of how that helper evolves; falls
-                # through to the Haiku turn, which derives with the handoff
-                # tone instead of asking for a photo (consulta_general.py).
-                pass
-            elif detect_order_intent(message.text):
+            if detect_order_intent(message.text):
                 # The patient announces a medical order: invite the photo and
                 # wait for it (deterministic — the LLM never decides transitions).
                 return _Decision(
