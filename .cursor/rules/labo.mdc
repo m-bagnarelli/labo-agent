@@ -22,5 +22,4 @@ alwaysApply: true
 ## Cómo trabajar un ticket
 - Incrementos chicos. Ante duda de diseño, preguntá antes de implementar.
 - Tocá solo los archivos del camino del ticket. No “limpiar” el repo.
-- Al cerrar: actualizá `AGENTS.md` (Estado actual) y ADR/roadmap si hubo decisión no trivial.
-- Vision de órdenes: `claude-sonnet-4-5` hasta pedido explícito de migrar.
+- Al cerrar: un renglón puntero en `AGENTS.md` (Estado actual) + checkbox en `docs/roadmap.md`; ADR si hubo decisión no trivial.

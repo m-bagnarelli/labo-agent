@@ -478,9 +478,7 @@ async def take_control_endpoint(
     async with sessionmaker() as session, session.begin():
         conversations = ConversationRepository(session)
         await conversations.acquire_lock(conversation_id)
-        conversation = await _get_conversation_or_404(
-            session, conversation_id, principal.tenant_id
-        )
+        conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
         try:
             await take_control(session, conversation)
         except InvalidTransition as exc:
@@ -498,9 +496,7 @@ async def return_control_endpoint(
     async with sessionmaker() as session, session.begin():
         conversations = ConversationRepository(session)
         await conversations.acquire_lock(conversation_id)
-        conversation = await _get_conversation_or_404(
-            session, conversation_id, principal.tenant_id
-        )
+        conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
         try:
             await return_control(session, conversation)
         except InvalidTransition as exc:
@@ -519,9 +515,7 @@ async def write_as_human(
     (the sent message is logged as outbound once the worker delivers it)."""
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
-        conversation = await _get_conversation_or_404(
-            session, conversation_id, principal.tenant_id
-        )
+        conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
         await enqueue_reply(session, conversation, body.body, source="human")
         state = conversation.state
     log.info("admin.message_written", conversation_id=str(conversation_id))

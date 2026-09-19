@@ -1,7 +1,9 @@
 # ADR 0027 — Own the operator panel
 
 **Date:** 2026-09-17 · **Status:** accepted · **Amended:** 2026-09-17
-(cutover: hosted F1 console retired) · **Amends:** ADR 0007 (client of
+(cutover: hosted F1 console retired) · **Login superseded:** see
+[ADR 0028](0028-operators-per-tenant.md) (`operators` table; the env-pair
+login in this ADR's body is historical) · **Amends:** ADR 0007 (client of
 `messages.source`), ADR 0014 (read surface), ADR 0015 (watch patterns + image
 build)
 
