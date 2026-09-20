@@ -384,6 +384,8 @@ def _hours(payload: dict) -> str:
 
 
 def _coverage_quote(payload: dict) -> str:
+    if payload.get("scope") == "practice":
+        return _coverage_practice_quote(payload)
     name = payload.get("name")
     conditions = payload.get("conditions_text") or ""
     if not name:
@@ -392,6 +394,21 @@ def _coverage_quote(payload: dict) -> str:
     if conditions:
         body += f"\n\n{conditions}"
     return body
+
+
+def _coverage_practice_quote(payload: dict) -> str:
+    name = payload.get("name") or ""
+    practice = payload.get("practice") or ""
+    verdict = payload.get("verdict")
+    if verdict == "covered":
+        return f"Sí, {name} cubre el estudio de {practice}."
+    if verdict == "conditioned":
+        excerpt = (payload.get("excerpt") or "").strip()
+        lead = f"{name} lo tiene condicionado:"
+        if excerpt:
+            return f"{lead}\n{excerpt}"
+        return lead
+    return COVERAGE_UNKNOWN
 
 
 async def _general(

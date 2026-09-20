@@ -9,8 +9,8 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
 - **Fase:** F3 en curso (incrementos 1–3 code-complete, sin suite). F0–F2 cerradas. Panel operador `/admin-ui/` cerrado (ADR 0027/0028).
-- **Último ADR:** 0035 — mostrador fase 6: `return_control` retoma el pedido abierto (`COLLECTING`/`READY`/`EXTRACTING`/`WRITING`); `DONE` si ya hubo alta; `INICIO` si el papel es `HUMAN`/`NONE` o no está. Sin auto-retomar desde `DERIVADO_HUMANO`. Jev sigue en sombra: `scripts/jev_agreement.py` + `docs/jev-shadow-report.md` (números pendientes de tráfico).
-- **ADR previo:** 0034 — tabla `requests`, FSM colapsada, alta sin orden (incluye particular).
+- **Último ADR:** 0036 — FAQ cobertura por práctica: con estudio + obra social nombrados, `decide()` resuelve vía planilla (`coverage_practice.py`) y cita solo la fila condicionada o un sí acotado; sin interpretar → `DERIVADO_HUMANO`. Pregunta solo de obra social sigue con el `conditions_text` completo.
+- **ADR previo:** 0035 — mostrador fase 6: `return_control` retoma el pedido abierto (`COLLECTING`/`READY`/`EXTRACTING`/`WRITING`); `DONE` si ya hubo alta; `INICIO` si el papel es `HUMAN`/`NONE` o no está. Sin auto-retomar desde `DERIVADO_HUMANO`. Jev sigue en sombra: `scripts/jev_agreement.py` + `docs/jev-shadow-report.md` (números pendientes de tráfico).
 - **Mostrador redesign (plan aprobado 2026-09-19):** incrementos 0–2, 1.5/replay y Phase 6 cerrados (ADR 0029–0035). Pendiente: 0.5 (fuera de horario/retomar).
 - **Staging:** `DRY_RUN=false` contra `mock_labwin` (ADR 0021). Producción sigue `DRY_RUN=true` y desconectada (ADR 0015).
 - **Camino feliz demo (ADR 0023):** estructuralmente completable (OSDE 69). **Huecos vivos:** BRISTOL/OSMEBA sin código en la planilla; e2e WhatsApp→mock no verificado en vivo; T6/D3 y T7 (`DERIVADO_HUMANO` sin salida).
