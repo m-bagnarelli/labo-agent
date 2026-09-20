@@ -65,6 +65,7 @@ from app.domain.conversation import ConversationState
 from app.domain.order import OrderExtraction
 from app.domain.tenant import Tenant as TenantConfig
 from app.providers.whatsapp import InboundMessage
+from app.services.gates import GateTables
 from app.services.inbound import InboundService, _Decision
 
 from .models import Decision, ReplayTurn, Snapshot
@@ -91,6 +92,27 @@ async def _forbidden_write_order(*_args, **_kwargs):
     )
 
 
+async def _fixture_gates(_tenant_slug: str) -> GateTables:
+    """Nomen + ObraSoc rows the fixtures need. Replay never hits LabWin.
+
+    Includes ADN (fixture 2, sin-orden) plus the photo-path practices so
+    wiring the reader does not turn a happy-path extraction into a gate
+    failure. PARTICULAR and OSDE 69 cover the two write kinds.
+    """
+    return GateTables(
+        nomen=[
+            {"Nombre": "ADN", "Abrev": "ADN", "Codigo": "9001"},
+            {"Nombre": "Glucemia", "Abrev": "GLU", "Codigo": "1010"},
+            {"Nombre": "Hemograma", "Abrev": "HEM", "Codigo": "1001"},
+        ],
+        obrasoc=[
+            {"Nombre": "PARTICULAR", "Numero": "999"},
+            {"Nombre": "OSDE", "Numero": "69"},
+        ],
+        medicos=[],
+    )
+
+
 class ReplayOrderStore:
     """In-memory stand-in for the one thing `_decide`'s reachable code reads
     back from Postgres: the most recent order's raw extraction for this
@@ -98,7 +120,7 @@ class ReplayOrderStore:
     the shadowed `_latest_extraction` / `_latest_order_id`.
 
     `order_id` is a fresh UUID per record — nothing ever persists it, it only
-    has to be non-None so `decide()` treats a "sí" on CONFIRMANDO_ALTA as
+    has to be non-None so `decide()` treats a "sí" on READY as
     resolvable instead of deriving on "no stored order to write".
     """
 
@@ -131,10 +153,10 @@ def build_inbound_service(
         tenants_by_slug={tenant.id: tenant},
         extraction=object(),  # only ever truthiness-checked by _decide's image branch
         patient_lookup=lambda tenant_slug, sede_id, dni: "unavailable",
-        gates_reader=None,  # no LabWin read → gates skipped, never blocking (documented limitation)
+        gates_reader=_fixture_gates,
         write_order=_forbidden_write_order,
         reset_command_enabled=False,
-        gates_report_only=True,
+        gates_report_only=False,
         # ADR 0029: the Jev/TypeSafe shadow classifier. `handle()` is the
         # only caller (never `_decide`, which is all this harness invokes),
         # so this is a defensive statement of intent as much as a functional
@@ -154,6 +176,7 @@ def _to_decision(raw: _Decision) -> Decision:
         context_updates=dict(raw.context_updates),
         derive=raw.derive,
         reason=raw.reason,
+        effects=tuple(item_type for item_type, _payload in raw.outbox_items),
     )
 
 

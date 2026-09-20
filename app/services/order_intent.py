@@ -2,7 +2,7 @@
 
 The LLM proposes, the code disposes (AGENTS.md principle 1): whether a message
 announces a medical order — and should therefore invite the patient to upload
-a photo and move to ESPERANDO_ORDEN — is decided here by curated patterns,
+a photo and open an order_photo request — is decided here by curated patterns,
 never by the model. Mirrors the approach of app/services/security.py.
 
 Patterns are deliberately small and conservative: a false positive hijacks a
@@ -103,8 +103,8 @@ def detect_order_negation(text: str) -> bool:
 
 def detect_order_intent(text: str) -> bool:
     """Whether the message announces a medical order the patient wants to
-    upload. Deterministic; used to invite the photo and move to
-    ESPERANDO_ORDEN.
+    upload. Deterministic; used to invite the photo and open an
+    order_photo request.
 
     Checks the negation veto first: "no tengo orden" contains "tengo orden"
     verbatim, so without this the photo invite fired on the exact patient it

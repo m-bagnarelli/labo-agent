@@ -250,6 +250,17 @@ class OrderOut(BaseModel):
     created_at: datetime
 
 
+class RequestOut(BaseModel):
+    """The durable paper (ADR 0034). Slots keep `{value, source, at}`."""
+
+    id: uuid.UUID | None = None
+    status: str
+    kind: str | None = None
+    slots: dict
+    needed: list[str] = []
+    confirm: str = "pending"
+
+
 class ConversationDetailOut(BaseModel):
     id: uuid.UUID
     wa_phone: str
@@ -259,6 +270,7 @@ class ConversationDetailOut(BaseModel):
     state_changed_at: datetime | None
     sede_name: str | None
     order: OrderOut | None
+    request: RequestOut | None = None
     # Set only when the last LabWin write for this order failed.
     labwin_error: str | None
     # Last write's audit status: success | failed | dry_run. Null if nothing
@@ -357,7 +369,8 @@ def _labwin_backend(settings, sede_url: str | None) -> str:
 async def get_conversation(
     conversation_id: uuid.UUID, request: Request, principal: AdminUser
 ) -> ConversationDetailOut:
-    """The dossier panel: conversation, sede and the latest order's extraction.
+    """The dossier panel: conversation, sede, the latest request form
+    (status, kind, slots with sources, needed) and the latest order.
 
     Gate findings travel as `order.validated_data` once F3.2 has run; until
     then the field is null and the panel must not invent a pass. Patient
@@ -371,6 +384,17 @@ async def get_conversation(
     if dossier is None:
         raise HTTPException(status_code=404, detail="conversation not found")
     conversation, order = dossier.conversation, dossier.order
+    request_out = None
+    if dossier.request is not None:
+        row = dossier.request
+        request_out = RequestOut(
+            id=row.id,
+            status=row.status,
+            kind=row.kind,
+            slots=row.slots or {},
+            needed=list(row.needed or []),
+            confirm=row.confirm,
+        )
     return ConversationDetailOut(
         id=conversation.id,
         wa_phone=conversation.wa_phone,
@@ -392,6 +416,7 @@ async def get_conversation(
             if order is not None
             else None
         ),
+        request=request_out,
         labwin_error=dossier.labwin_error,
         labwin_write_status=dossier.labwin_write_status,
         labwin_backend=_labwin_backend(request.app.state.settings, dossier.labwin_base_url),

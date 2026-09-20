@@ -7,7 +7,7 @@ turns an act into a patient-facing sentence. The model never picks an act
 code has already chosen that act.
 
 The catalog is closed on purpose. A new shape is added only when today's
-router cannot be expressed without it; wizard states stay until Phase 5.
+router cannot be expressed without it.
 """
 
 from __future__ import annotations
@@ -15,9 +15,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-# Slots the wizard still asks by name. `correction` is "sede or DNI?" after a
-# declined confirmation, not a value of its own.
-Slot = Literal["sede", "dni", "insurer", "correction"]
+# Slots the desk asks by name. `correction` is "sede or DNI?" after a
+# declined confirmation, not a value of its own. `practices` is the
+# sin-orden path (chat → Nomen).
+Slot = Literal["sede", "dni", "insurer", "correction", "practices"]
 AskMode = Literal["open", "confirm_inferred"]
 FaqKind = Literal["hours", "coverage", "prep", "general"]
 WaitingKind = Literal["extracting", "writing"]
@@ -34,6 +35,7 @@ HandoffKind = Literal[
     "gates_failed",
     "gates_unavailable",
     "insurer_unknown",
+    "unmatched_practice",
     "correction_give_up",
     "confirm_declined",
     "write_failed",
@@ -80,6 +82,7 @@ class ConfirmList:
     unread_count: int = 0
     unclear: bool = False
     note: str | None = None
+    from_order: bool = True
 
 
 @dataclass(frozen=True)

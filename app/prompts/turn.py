@@ -17,20 +17,17 @@ from app.domain.tenant import Tenant
 
 # What the desk is waiting for in each state, in the terms the interpreter
 # needs. Coarse on purpose: the state name itself never reaches the model, so
-# a state rename is not a prompt change, and the wizard states this phase
-# still runs under are described by the question they ask.
+# a state rename is not a prompt change. Request-status states are described
+# by the question they currently wait on.
 _WAITING_FOR: dict[ConversationState, str] = {
     ConversationState.INICIO: "Nada todavía: la conversación recién empieza.",
-    ConversationState.CONSULTA_GENERAL: "Nada puntual: es una charla abierta.",
-    ConversationState.ESPERANDO_ORDEN: "La foto de la orden médica.",
-    ConversationState.VERIFICANDO_COBERTURA: (
-        "Con qué obra social o prepaga se atiende, o si va como particular."
+    ConversationState.COLLECTING: (
+        "Un dato del pedido: el estudio, la obra social o particular, la sede o el DNI."
     ),
-    ConversationState.ELIGIENDO_SEDE: "En qué sede se va a atender.",
-    ConversationState.PIDIENDO_DATOS: "El número de DNI.",
-    ConversationState.CONFIRMANDO_ALTA: "Que confirme el alta con un sí o un no.",
-    ConversationState.CORRIGIENDO_DATOS: "Qué dato quiere corregir.",
-    ConversationState.CONFIRMADA: "Nada: el alta ya se hizo.",
+    ConversationState.EXTRACTING: "Nada: estamos leyendo la foto de la orden.",
+    ConversationState.READY: "Que confirme el alta con un sí o un no.",
+    ConversationState.WRITING: "Nada: estamos registrando la orden.",
+    ConversationState.DONE: "Nada: el alta ya se hizo.",
 }
 _WAITING_FOR_UNKNOWN = "Nada puntual."
 

@@ -30,7 +30,7 @@ export function groupQueue(rows: ConversationOut[]): QueueGroup[] {
     if (row.state === "DERIVADO_HUMANO" && row.labwin_failed) labwin.push(row);
     else if (row.state === "DERIVADO_HUMANO") human.push(row);
     else if (row.state === "CONTROLADO_POR_HUMANO") taken.push(row);
-    else if (row.state === "CONFIRMADA") done.push(row);
+    else if (row.state === "DONE") done.push(row);
     else open.push(row);
   }
 

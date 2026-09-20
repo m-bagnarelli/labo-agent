@@ -146,15 +146,24 @@ def _match_doctor(extraction: OrderExtraction, medicos_rows: list[dict]):
 
 def run_gates(
     extraction: OrderExtraction,
-    coverage_entry: CoverageEntry,
+    coverage_entry: CoverageEntry | None,
     *,
     nomen_rows: list[dict],
     obrasoc_rows: list[dict],
     medicos_rows: list[dict],
+    particular: bool = False,
+    skip_doctor: bool = False,
+    skip_photo_order: bool = False,
 ) -> GatesReport:
     """Validate an interpreted order against the LabWin tables. `critical`
     means the flow must not write (or continue toward a write): the conversation
-    derives to a human."""
+    derives to a human.
+
+    `particular=True` skips the ObraSoc match against a coverage-sheet entry
+    and looks up PARTICULAR by name instead. `skip_doctor=True` is the
+    sin-orden path (ADR 0034): there is no stamp to match. `skip_photo_order`
+    skips the sheet's "acepta foto" check (sin-orden and particular writes).
+    """
     findings: list[dict] = []
     critical = False
 
@@ -190,72 +199,111 @@ def run_gates(
             }
         )
 
-    mutual, insurer_status = _match_insurer(coverage_entry, obrasoc_rows)
-    if insurer_status == "missing_labwin_code":
+    if particular:
+        mutual = None
+        insurer_status = "particular"
+        for row in obrasoc_rows:
+            if _norm(row.get("Nombre")) in {"particular", "particulares"}:
+                mutual = row
+                insurer_status = "matched"
+                break
+        mutual_out = {
+            "obrasoc_numero": mutual.get("Numero") if mutual is not None else None,
+            "name": mutual.get("Nombre") if mutual is not None else "PARTICULAR",
+            "labwin_code": None,
+            "status": insurer_status,
+        }
+    elif coverage_entry is None:
         critical = True
         findings.append(
             {
                 "item": "insurer",
                 "level": "critical",
-                "detail": (
-                    f"{coverage_entry.name} has no labwin_code "
-                    "(sheet Código LabWin and Código Mutual are empty)"
-                ),
+                "detail": "no coverage entry to match against ObraSoc",
             }
         )
-    elif insurer_status == "not_found":
-        critical = True
-        findings.append(
-            {
-                "item": "insurer",
-                "level": "critical",
-                "detail": f"labwin_code {coverage_entry.labwin_code} not found in ObraSoc",
-            }
-        )
-    mutual_out = {
-        "obrasoc_numero": mutual.get("Numero") if mutual is not None else None,
-        "name": mutual.get("Nombre") if mutual is not None else None,
-        "labwin_code": coverage_entry.labwin_code,
-        "status": insurer_status,
-    }
+        mutual_out = {
+            "obrasoc_numero": None,
+            "name": None,
+            "labwin_code": None,
+            "status": "missing",
+        }
+    else:
+        mutual, insurer_status = _match_insurer(coverage_entry, obrasoc_rows)
+        if insurer_status == "missing_labwin_code":
+            critical = True
+            findings.append(
+                {
+                    "item": "insurer",
+                    "level": "critical",
+                    "detail": (
+                        f"{coverage_entry.name} has no labwin_code "
+                        "(sheet Código LabWin and Código Mutual are empty)"
+                    ),
+                }
+            )
+        elif insurer_status == "not_found":
+            critical = True
+            findings.append(
+                {
+                    "item": "insurer",
+                    "level": "critical",
+                    "detail": f"labwin_code {coverage_entry.labwin_code} not found in ObraSoc",
+                }
+            )
+        mutual_out = {
+            "obrasoc_numero": mutual.get("Numero") if mutual is not None else None,
+            "name": mutual.get("Nombre") if mutual is not None else None,
+            "labwin_code": coverage_entry.labwin_code,
+            "status": insurer_status,
+        }
 
-    if not coverage_entry.accepts_photo_order:
-        critical = True
-        findings.append(
-            {
-                "item": "photo_order",
-                "level": "critical",
-                "detail": f"{coverage_entry.name} does not accept photo orders",
-            }
-        )
+        if not skip_photo_order and not coverage_entry.accepts_photo_order:
+            critical = True
+            findings.append(
+                {
+                    "item": "photo_order",
+                    "level": "critical",
+                    "detail": f"{coverage_entry.name} does not accept photo orders",
+                }
+            )
 
-    doctor, doctor_status = _match_doctor(extraction, medicos_rows)
-    if doctor_status == "not_found":
-        findings.append(
-            {
-                "item": "doctor",
-                "level": "warn",
-                "detail": f"doctor {extraction.doctor_name!r} not found in Medicos",
-            }
-        )
-    elif doctor_status == "ambiguous":
-        findings.append(
-            {
-                "item": "doctor",
-                "level": "warn",
-                "detail": f"doctor {extraction.doctor_name!r} matches several Medicos rows",
-            }
-        )
+    if skip_doctor:
+        doctor = None
+        doctor_status = "skipped"
+    else:
+        doctor, doctor_status = _match_doctor(extraction, medicos_rows)
+        if doctor_status == "not_found":
+            findings.append(
+                {
+                    "item": "doctor",
+                    "level": "warn",
+                    "detail": f"doctor {extraction.doctor_name!r} not found in Medicos",
+                }
+            )
+        elif doctor_status == "ambiguous":
+            findings.append(
+                {
+                    "item": "doctor",
+                    "level": "warn",
+                    "detail": f"doctor {extraction.doctor_name!r} matches several Medicos rows",
+                }
+            )
+
+    photo_accepted = True
+    if coverage_entry is not None and not skip_photo_order and not particular:
+        photo_accepted = coverage_entry.accepts_photo_order
 
     validated_data = {
         "mutual": mutual_out,
         "practices": practices_out,
         "doctor": {
-            "name": extraction.doctor_name,
+            "name": None if skip_doctor else extraction.doctor_name,
             "num_medico": doctor.get("Numero") if doctor is not None else None,
             "status": doctor_status,
         },
-        "photo_order_accepted": coverage_entry.accepts_photo_order,
+        "photo_order_accepted": photo_accepted,
+        "particular": particular,
         "report": findings,
     }
     return GatesReport(critical=critical, validated_data=validated_data, findings=findings)

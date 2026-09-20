@@ -3,6 +3,7 @@ import { DossierExtraction } from "./DossierExtraction";
 import { DossierGates } from "./DossierGates";
 import { DossierHeader, LabwinError } from "./DossierHeader";
 import { DossierOrder } from "./DossierOrder";
+import { DossierRequest } from "./DossierRequest";
 
 type Props = {
   detail: ConversationDetailOut | null;
@@ -24,6 +25,7 @@ export function DossierPane({ detail }: Props) {
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l border-(--line) bg-(--bg)">
       <DossierHeader detail={detail} />
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
+      <DossierRequest request={detail.request ?? null} />
       <DossierOrder order={detail.order} />
       {extraction ? <DossierExtraction extraction={extraction} /> : null}
       {validated ? <DossierGates data={validated} /> : null}

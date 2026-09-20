@@ -28,20 +28,23 @@ def build_pacientes_payload(
     validated_data: dict,
     context: dict,
     wa_phone: str,
+    include_doctor: bool = True,
 ) -> dict:
-    """The `POST /Pacientes` body for one confirmed order."""
+    """The `POST /Pacientes` body for one confirmed order.
+
+    `include_doctor=False` is the sin-orden path (ADR 0034): there is no
+    referring physician to send.
+    """
     mutual = validated_data.get("mutual") or {}
     practices = [p for p in (validated_data.get("practices") or []) if p.get("abbreviation")]
     doctor = validated_data.get("doctor") or {}
     dni = context.get("order_document_number") or extraction.document_number
-    return {
+    payload = {
         "Table": "Pacientes",
         "HClin": dni,
         "Nombre": extraction.patient_full_name,
         "FNacim": extraction.birth_date,
         "Mutual": mutual.get("obrasoc_numero"),
-        "Medico": extraction.doctor_name,
-        "NumMedico": doctor.get("num_medico"),
         "Carnet": extraction.credential_number,
         "Telefono": wa_phone,
         "Determinaciones": [
@@ -54,3 +57,10 @@ def build_pacientes_payload(
             for p in practices
         ],
     }
+    if include_doctor:
+        payload["Medico"] = extraction.doctor_name
+        payload["NumMedico"] = doctor.get("num_medico")
+    else:
+        payload["Medico"] = None
+        payload["NumMedico"] = None
+    return payload

@@ -24,11 +24,12 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from app.domain.conversation import ConversationState
 from app.domain.order import OrderStatus
+from app.domain.request import ConfirmStatus, RequestStatus
 
 
 class Base(DeclarativeBase):
@@ -154,6 +155,40 @@ class Order(Base):
     # Reserved for F4 (payments) — never populated before then.
     payment_status: Mapped[str | None] = mapped_column(String(32))
     invoice_ref: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class Request(Base):
+    """One study intake (photo path or sin-orden). The durable paper.
+
+    Status mirrors `conversations.state` for the request-status values
+    (COLLECTING / EXTRACTING / READY / WRITING / DONE); HUMAN maps to
+    `DERIVADO_HUMANO`. Wizard conversation states are gone (ADR 0034).
+    """
+
+    __tablename__ = "requests"
+    __table_args__ = (
+        Index("ix_requests_conversation_id", "conversation_id"),
+        Index(
+            "ux_requests_one_open",
+            "conversation_id",
+            unique=True,
+            postgresql_where=text("status NOT IN ('DONE', 'NONE', 'HUMAN')"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"))
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    status: Mapped[str] = mapped_column(String(32), default=RequestStatus.NONE.value)
+    kind: Mapped[str | None] = mapped_column(String(32))
+    slots: Mapped[dict] = mapped_column(JSONB, default=dict)
+    needed: Mapped[list] = mapped_column(ARRAY(Text), default=list)
+    confirm: Mapped[str] = mapped_column(String(16), default=ConfirmStatus.PENDING.value)
+    order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id"))
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False

@@ -28,7 +28,7 @@ from app.providers.typesafe import TypeSafeProvider
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
 from app.services.extraction import ExtractionService
 from app.services.gates import GateTables
-from app.services.inbound import InboundService, assert_router_edges_are_declared
+from app.services.inbound import InboundService, assert_acts_declared
 from app.workers.outbox import OutboxWorker
 
 log = structlog.get_logger(__name__)
@@ -40,7 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Before anything else: the inbound router and the FSM table must agree.
     # They drifted apart silently for two phases (ADR 0017); a failed deploy is
     # the cheap way to find out, a corrupted conversation is the expensive one.
-    assert_router_edges_are_declared()
+    assert_acts_declared()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

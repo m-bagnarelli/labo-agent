@@ -81,6 +81,21 @@ export type OrderOut = {
   created_at: string;
 };
 
+export type RequestSlot = {
+  value: unknown;
+  source: "stated" | "inferred" | "from_order" | string;
+  at?: string | null;
+};
+
+export type RequestOut = {
+  id: string | null;
+  status: string;
+  kind: string | null;
+  slots: Record<string, RequestSlot>;
+  needed: string[];
+  confirm: string;
+};
+
 export type ConversationDetailOut = {
   id: string;
   wa_phone: string;
@@ -90,6 +105,7 @@ export type ConversationDetailOut = {
   state_changed_at: string | null;
   sede_name: string | null;
   order: OrderOut | null;
+  request?: RequestOut | null;
   labwin_error: string | null;
   labwin_write_status: LabwinWriteStatus | null;
   labwin_backend: LabwinBackend;

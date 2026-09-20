@@ -6,10 +6,10 @@ const STATE_FILTERS = [
   { value: "", label: "Todas" },
   { value: "DERIVADO_HUMANO", label: "Derivadas" },
   { value: "CONTROLADO_POR_HUMANO", label: "Tomadas" },
-  { value: "EXTRAYENDO", label: "Extrayendo" },
-  { value: "ELIGIENDO_SEDE", label: "Eligiendo sede" },
-  { value: "CONFIRMANDO_ALTA", label: "Confirmando" },
-  { value: "CONFIRMADA", label: "Confirmadas" },
+  { value: "EXTRACTING", label: "Extrayendo" },
+  { value: "COLLECTING", label: "Juntando datos" },
+  { value: "READY", label: "Confirmando" },
+  { value: "DONE", label: "Confirmadas" },
 ];
 
 type Props = {

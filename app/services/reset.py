@@ -14,7 +14,7 @@ lives behind an environment flag:
 
 The purge order is strict — no foreign key in this schema declares
 ON DELETE CASCADE, so children must go before parents:
-outbox → labwin_writes → orders → messages → conversation update.
+outbox → labwin_writes → requests → orders → messages → conversation update.
 
 The `conversations` row itself is updated in place, not deleted: the outbox
 worker's `append_outbound` has an FK to it, so deleting the row would break the
@@ -33,6 +33,7 @@ from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.orders import OrderRepository
 from app.repositories.outbox import OutboxRepository
+from app.repositories.requests import RequestRepository
 from app.services.handoff import enqueue_reply
 
 # Addressed to a tester, not a patient, but the agent speaks one language.
@@ -44,6 +45,7 @@ class ResetCounts(NamedTuple):
 
     outbox: int
     labwin_writes: int
+    requests: int
     orders: int
     messages: int
 
@@ -63,9 +65,13 @@ async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
 
     # Before enqueue_reply, or the purge takes the confirmation with it.
     outbox_deleted = await OutboxRepository(session).delete_for_conversation(conversation_id)
+    # requests.order_id → orders, so the request rows have to go before
+    # OrderRepository drops the order (and its labwin_writes).
+    requests_deleted = await RequestRepository(session).delete_for_conversation(conversation_id)
     writes_deleted, orders_deleted = await OrderRepository(session).delete_for_conversation(
         conversation_id
     )
+
     messages_deleted = await MessageRepository(session).delete_for_conversation(conversation_id)
 
     await conversations.set_state(conversation, ConversationState.INICIO.value)
@@ -83,6 +89,7 @@ async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
     return ResetCounts(
         outbox=outbox_deleted,
         labwin_writes=writes_deleted,
+        requests=requests_deleted,
         orders=orders_deleted,
         messages=messages_deleted,
     )
