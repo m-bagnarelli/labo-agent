@@ -43,8 +43,10 @@ def redact_debug_text(text: str | None) -> str | None:
 def dump_debug_json(value: Any) -> str:
     """Serialize model JSON without walking digit runs.
 
-    Redacting the dumped text turned ``0.54`` into ``[num].[num]``. Scores
-    stay numbers; ``patient_text`` is the field that carries ``[num]``.
+    Never pass this through ``redact_digit_runs``: that turned ``0.54``
+    into ``[num].[num]`` and the dossier parsed every Jev score as 0.
+    ``patient_text`` (and Haiku prompts that embed it) are the fields
+    that carry ``[num]``.
     """
     return clip_debug_text(json.dumps(value, ensure_ascii=False, indent=2, default=str)) or ""
 
@@ -85,23 +87,28 @@ def jev_payload(
     response = None
     choice = None
     confidence = None
+    probabilities = None
+    no_order = None
     if result is not None:
-        response = dump_debug_json(
-            {
-                "choice": result.intent_choice,
-                "probabilities": result.intent_probabilities,
-                "confidence": result.intent_confidence,
-                "no_order": result.no_order_probability,
-            }
-        )
+        scores = {
+            "choice": result.intent_choice,
+            "probabilities": result.intent_probabilities,
+            "confidence": result.intent_confidence,
+            "no_order": result.no_order_probability,
+        }
+        response = dump_debug_json(scores)
         choice = result.intent_choice
         confidence = result.intent_confidence
+        probabilities = result.intent_probabilities
+        no_order = result.no_order_probability
     return {
         "status": status,
         "prompt": dump_debug_json(prompt) if prompt is not None else None,
         "response": response,
         "choice": choice,
         "confidence": confidence,
+        "probabilities": probabilities,
+        "no_order": no_order,
         "error": clip_debug_text(error),
     }
 

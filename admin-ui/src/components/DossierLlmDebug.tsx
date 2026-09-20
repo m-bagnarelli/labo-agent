@@ -225,35 +225,60 @@ function JevPanel({ call }: { call: LlmCallOut }) {
       </h3>
       {empty ? <p className="mt-2 text-sm text-(--text-muted)">{empty}</p> : null}
       {scores.confidence != null || scores.noOrder != null ? (
-        <ul className="jev-meta-chips">
+        <dl className="jev-score-meta">
           {scores.confidence != null ? (
-            <li>
-              <span className="jev-chip-label">confianza</span>
-              <span className="jev-chip-pct">{formatPct(scores.confidence)}</span>
-            </li>
+            <div>
+              <dt>Confianza</dt>
+              <dd className="tabular font-mono">{formatPct(scores.confidence)}</dd>
+            </div>
           ) : null}
           {scores.noOrder != null ? (
-            <li>
-              <span className="jev-chip-label">sin orden: {formatPct(scores.noOrder)}</span>
-            </li>
+            <div>
+              <dt>Sin orden</dt>
+              <dd className="tabular font-mono">{formatPct(scores.noOrder)}</dd>
+            </div>
           ) : null}
-        </ul>
+        </dl>
       ) : null}
       {scores.rows.length > 0 ? (
-        <ul className="jev-choice-chips" aria-label="Choice">
-          {scores.rows.map((row) => {
-            const winner = row.id === scores.choice;
-            return (
-              <li key={row.id} className={winner ? "is-winner" : undefined} aria-current={winner ? "true" : undefined}>
-                <span className="jev-chip-label">{row.label}</span>
-                <span className="jev-chip-pct">{formatPct(row.p)}</span>
-                {winner ? <span className="sr-only"> ganadora</span> : null}
-              </li>
-            );
-          })}
-        </ul>
+        <table className="jev-score-rows">
+          <caption>Choice</caption>
+          <thead>
+            <tr>
+              <th scope="col">Criterio</th>
+              <th scope="col">
+                <span className="sr-only">Distribución</span>
+              </th>
+              <th scope="col">%</th>
+            </tr>
+          </thead>
+          <tbody>
+            {scores.rows.map((row) => {
+              const winner = row.id === scores.choice;
+              const unit = asUnitProbability(row.p);
+              return (
+                <tr
+                  key={row.id}
+                  className={winner ? "is-winner" : undefined}
+                  aria-current={winner ? "true" : undefined}
+                >
+                  <th scope="row">
+                    {row.label}
+                    {winner ? <span className="sr-only"> ganadora</span> : null}
+                  </th>
+                  <td>
+                    <span className="jev-score-bar" aria-hidden="true">
+                      <span style={{ inlineSize: `${unit * 100}%` }} />
+                    </span>
+                  </td>
+                  <td className="tabular font-mono">{formatPct(row.p)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       ) : null}
-      <RawFold label="JSON crudo" text={call.response} />
+      <RawFold label="JSON crudo" text={jevRawJson(call, scores)} />
       <RawFold label="Prompt" text={call.prompt} />
     </article>
   );
@@ -329,7 +354,7 @@ function jevEmptyCopy(call: LlmCallOut): string | null {
 }
 
 /** Choice ids as title case with spaces: `horarios_request` → Horarios Request. */
-function choiceChipLabel(id: string): string {
+function choiceRowLabel(id: string): string {
   return id
     .split("_")
     .filter((part) => part.length > 0)
@@ -364,12 +389,20 @@ function parseJev(call: LlmCallOut): {
   noOrder: number | null;
   rows: { id: string; label: string; p: number }[];
 } {
-  const parsed = parseObject(call.response);
+  const parsed = parseObject(call.response?.includes("[num]") ? null : call.response);
   const choice =
-    (typeof parsed?.choice === "string" && parsed.choice) || call.choice || null;
-  const confidence = asNumber(parsed?.confidence) ?? call.confidence ?? null;
-  const noOrder = asNumber(parsed?.no_order);
-  const found = asNumberMap(parsed?.probabilities);
+    (typeof call.choice === "string" && call.choice) ||
+    (typeof parsed?.choice === "string" && parsed.choice) ||
+    null;
+  const confidence = asNumber(call.confidence) ?? asNumber(parsed?.confidence);
+  const noOrder = asNumber(call.no_order) ?? asNumber(parsed?.no_order);
+  const found = {
+    ...asNumberMap(parsed?.probabilities),
+    ...asNumberMap(call.probabilities),
+  };
+  if (Object.keys(found).length === 0 && choice && confidence != null) {
+    found[choice] = confidence;
+  }
   const hasScores =
     Object.keys(found).length > 0 || choice != null || confidence != null || call.status === "ok";
   if (!hasScores) {
@@ -381,7 +414,7 @@ function parseJev(call: LlmCallOut): {
   const rows = [...ids]
     .map((id) => ({
       id,
-      label: choiceChipLabel(id),
+      label: choiceRowLabel(id),
       p: found[id] ?? 0,
     }))
     .sort(
@@ -391,6 +424,29 @@ function parseJev(call: LlmCallOut): {
         a.label.localeCompare(b.label, "en"),
     );
   return { choice, confidence, noOrder, rows };
+}
+
+function jevRawJson(
+  call: LlmCallOut,
+  scores: ReturnType<typeof parseJev>,
+): string | null {
+  const stored = call.response?.includes("[num]") ? null : call.response;
+  if (stored) return stored;
+  if (!scores.choice && scores.confidence == null && scores.noOrder == null && scores.rows.length === 0) {
+    return null;
+  }
+  const probabilities: Record<string, number> = {};
+  for (const row of scores.rows) probabilities[row.id] = row.p;
+  return JSON.stringify(
+    {
+      choice: scores.choice,
+      probabilities,
+      confidence: scores.confidence,
+      no_order: scores.noOrder,
+    },
+    null,
+    2,
+  );
 }
 
 function parseHaiku(call: LlmCallOut): {
@@ -446,7 +502,12 @@ function parseObject(text?: string | null): Record<string, unknown> | null {
 }
 
 function asNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "" && !value.includes("[num]")) {
+    const n = Number(value);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
 }
 
 function asNumberMap(value: unknown): Record<string, number> {

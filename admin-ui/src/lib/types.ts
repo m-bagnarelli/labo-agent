@@ -126,6 +126,8 @@ export type LlmCallOut = {
   error?: string | null;
   choice?: string | null;
   confidence?: number | null;
+  probabilities?: Record<string, number> | null;
+  no_order?: number | null;
 };
 
 export type LlmTurnOut = {
