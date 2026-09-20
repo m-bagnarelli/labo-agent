@@ -466,8 +466,8 @@ classifier depending on the numbers. Increments 0 and 0.5 can run before the res
    bugs fixed on the way: a chat-typed DNI was never persisted to
    `order_document_number` (found by the increment 1.5 replay), and the
    confirmation reached on the photo's own turn listed no practices.
-   **Still pending:** the sin-orden intake that *uses* `match_practices` (that
-   is increment 2's write path — it has no caller yet).
+   **Still pending:** none of the capture half — the sin-orden *write* landed
+   in increment 2 / Phase 5 (ADR 0034).
 4. ☑ **Increment 1.5** (ADR 0031) — `scripts/replay/` (entry point
    `python -m scripts.replay`) reconstructs conversations turn by turn from
    `messages`/`conversations`/`orders` (a **read-only** `REPLAY_DATABASE_URL`,
@@ -493,14 +493,13 @@ classifier depending on the numbers. Increments 0 and 0.5 can run before the res
    reach staging; DB mode is exercised against local Postgres with a
    hand-seeded conversation. No automated tests (project rule) — see the
    ADR's "Testing" notes for what was verified manually.
-5. ◐ Increment 2 — **Phase 4 done (ADR 0033):** `decide()` + `DialogueAct` +
-   `render()`. One pure policy function; templates for confirmation / handoff
-   / invite / quotes / waiting / slots; Haiku only for small talk, given the
-   act. Confirmation lists practices + sede + DNI last 4 (`···1234`), amending
-   ADR 0025. Wizard state names kept. Replay `--fixture --llm off` against
-   `DecideBrain`: photo happy path no new derives; Wilde-hours-then-photo
-   still a sede yes/no, not the open question. **Still pending (Phase 5):**
-   the `requests` table, seven states, per-state allowed acts, sin-orden write.
+5. ☑ Increment 2 — **Phase 4 (ADR 0033) + Phase 5 (ADR 0034):** `decide()` +
+   `DialogueAct` + `render()`, then the `requests` table, seven wizard states
+   collapsed, `ALLOWED_ACTS` + `assert_acts_declared()` boot gate, and
+   sin-orden write (including particular; doctor skipped for that kind only).
+   Replay `--fixture --llm off`: photo happy path no lost derives; fixture 2
+   (ADN, no order, particular) enqueues `labwin_create_order` after
+   confirmation; “Wilde o Quilmes” stays needed.
 6. ☐ Increment 3 — returning control resumes the request where it was; Jev moves
    to guard or primary classifier per the shadow numbers.
 

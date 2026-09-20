@@ -55,6 +55,8 @@ from .llm_stub import build_llm
 from .metrics import ConversationMetrics, build_run_summary, summarize_conversation
 from .report import ConversationReport, write_csv, write_markdown, write_summary_csv
 
+_FIXTURE_PROPOSALS = Path(__file__).parent / "fixtures" / "proposals_reference.json"
+
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -152,6 +154,7 @@ async def _run_fixture_mode(
     if not fixtures:
         raise SystemExit("no fixtures found under scripts/replay/fixtures/")
     knowledge = FixtureKnowledgeProvider()
+    proposals_cache = args.proposals_cache or _FIXTURE_PROPOSALS
     reports: list[ConversationReport] = []
     metrics: list[ConversationMetrics] = []
     for fixture in fixtures:
@@ -159,7 +162,7 @@ async def _run_fixture_mode(
             fixture.tenant_config,
             knowledge,
             args.llm,
-            args.proposals_cache,
+            proposals_cache,
             fixture.conversation_id,
             fixture.tenant_slug,
             fixture.turns,
@@ -270,7 +273,8 @@ async def _amain(args: argparse.Namespace) -> None:
         f"\nconversations={summary.conversations} turns={summary.turns} "
         f"same={summary.same} different={summary.different} unknown={summary.unknown} "
         f"new_derives={summary.new_derives} lost_derives={summary.lost_derives} "
-        f"re_asked_slots={summary.re_asked_slots}"
+        f"re_asked_slots={summary.re_asked_slots} "
+        f"enqueue_writes={summary.enqueue_writes}"
     )
 
 

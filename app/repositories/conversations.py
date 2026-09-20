@@ -10,7 +10,7 @@ from sqlalchemy import select, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Conversation, LabwinWrite, Message, Order, Sede
+from app.models import Conversation, LabwinWrite, Message, Order, Request, Sede
 
 
 class QueueRow(NamedTuple):
@@ -37,6 +37,7 @@ class Dossier(NamedTuple):
     # write hit mock_labwin rather than the laboratory (ADR 0023).
     labwin_write_status: str | None
     labwin_base_url: str | None
+    request: Request | None
 
 
 def _write_error(write: LabwinWrite) -> str:
@@ -151,8 +152,9 @@ class ConversationRepository:
         self, conversation_id: uuid.UUID, tenant_id: uuid.UUID | None = None
     ) -> Dossier | None:
         """Everything the dossier panel renders for one conversation: sede, the
-        latest order and, when that order's last LabWin write failed, the
-        error it returned. None when the conversation does not exist."""
+        latest order, the open (or latest) request form, and, when that order's
+        last LabWin write failed, the error it returned. None when the
+        conversation does not exist."""
         stmt = (
             select(Conversation, Sede.name)
             .outerjoin(Sede, Sede.id == Conversation.sede_id)
@@ -170,6 +172,15 @@ class ConversationRepository:
                 select(Order)
                 .where(Order.conversation_id == conversation_id)
                 .order_by(Order.created_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
+        request = (
+            await self._session.execute(
+                select(Request)
+                .where(Request.conversation_id == conversation_id)
+                .order_by(Request.created_at.desc(), Request.id.desc())
                 .limit(1)
             )
         ).scalar_one_or_none()
@@ -201,6 +212,7 @@ class ConversationRepository:
             labwin_error=labwin_error,
             labwin_write_status=labwin_write_status,
             labwin_base_url=labwin_base_url,
+            request=request,
         )
 
     async def set_state(self, conversation: Conversation, state: str) -> None:

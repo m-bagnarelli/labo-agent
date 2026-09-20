@@ -47,19 +47,40 @@ Layering rule: `domain` imports nothing from the app; `providers` talk to one ex
 ## Conversation FSM (minimum states)
 
 ```
-INICIO → CONSULTA_GENERAL | ESPERANDO_ORDEN → EXTRAYENDO → VERIFICANDO_COBERTURA
-       → ELIGIENDO_SEDE → PIDIENDO_DATOS → CONFIRMANDO_ALTA → CARGANDO_LABWIN → CONFIRMADA
+INICIO → COLLECTING → EXTRACTING → READY → WRITING → DONE
 ```
 
-One state, one question (ADR 0019). Note the order: **sede is asked before the DNI**, so `ELIGIENDO_SEDE` precedes `PIDIENDO_DATOS` despite what the names suggest. That is the one thing about the flow you cannot read off the state names.
+Conversation state is the request's status (ADR 0034). General chat is
+`INICIO` (no open request) or `DONE` (a write already landed). Wizard names
+(`ESPERANDO_ORDEN`, `ELIGIENDO_SEDE`, `CONFIRMANDO_ALTA`, …) were mapped away;
+the paper is the `requests` row. Sede is still asked before the DNI — that
+order lives in `decide()._advance_flow`, not in the state name.
 
-That line is the happy path, not the whole graph. Three families of edge do not appear in it and are load-bearing: the extraction outcome can settle the coverage on its own and jump from `EXTRAYENDO` straight to `ELIGIENDO_SEDE`, `PIDIENDO_DATOS`, or even `CONFIRMANDO_ALTA` when a returning patient still has sede and DNI in context; a new photo restarts extraction from **every** state that can still receive one, `CONFIRMADA` included; and declining the confirmation goes to `CORRIGIENDO_DATOS` and back into the chain (ADR 0020).
+A photo restarts extraction from every state that can still receive one,
+`DONE` included. Declining the confirmation asks which field to correct and
+returns to `COLLECTING`. A second photo while `EXTRACTING` is acked and
+ignored.
 
-Cross-cutting states reachable from anywhere: `DERIVADO_HUMANO` (universal safety net), `CONTROLADO_POR_HUMANO` (operator took over; the LLM stays silent until control is returned). Reserved for F4: `ESPERANDO_PAGO`, `PAGO_CONFIRMADO`.
+Cross-cutting states reachable from anywhere: `DERIVADO_HUMANO` (universal
+safety net), `CONTROLADO_POR_HUMANO` (operator took over; the LLM stays
+silent until control is returned). Reserved for F4: `ESPERANDO_PAGO`,
+`PAGO_CONFIRMADO`. `return_control` currently lands on `INICIO`; Phase 6
+resumes `COLLECTING`/`READY` from the request.
 
-**`DERIVADO_HUMANO` is a one-way door.** Everything the patient writes afterwards is `inbound.silenced`, which is correct while an operator is watching the panel and strands them when nobody is. Roadmap T6/D3 and T7 are the fixes.
+**`DERIVADO_HUMANO` is a one-way door.** Everything the patient writes
+afterwards is `inbound.silenced`, which is correct while an operator is
+watching the panel and strands them when nobody is. Roadmap T6/D3 and T7
+are the fixes.
 
-State lives in `conversations.state` and only there. Valid transitions are encoded in `app/domain/conversation.py`, and they are **authoritative**: a transition the table does not declare derives the conversation to a human rather than being skipped while the reply goes out anyway (ADR 0017 — the previous behaviour let the router and the table disagree silently for two phases). Because the table and the router are two artifacts that can drift, `ROUTER_ROUTES` in `app/services/inbound.py` declares every transition the router emits and `assert_router_edges_are_declared()` runs in `create_app`: **the app refuses to boot when they disagree.** Adding a `target_state` means declaring its route.
+State lives in `conversations.state` and only there. Valid transitions are
+encoded in `app/domain/conversation.py`, and they are **authoritative**: a
+transition the table does not declare derives the conversation to a human
+rather than being skipped while the reply goes out anyway (ADR 0017).
+`ALLOWED_ACTS` declares every dialogue act `decide()` may apply in a given
+status, and `assert_acts_declared()` runs in `create_app`: **the app
+refuses to boot when the policy can emit an act the table does not allow**
+(ADR 0034, same spirit as the old `ROUTER_ROUTES` gate). `_apply_decision`
+fails closed on a disallowed act.
 
 ## Knowledge bases (Google Drive/Sheets, no DB mirror)
 

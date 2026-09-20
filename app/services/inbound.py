@@ -34,9 +34,9 @@ KnowledgeUnavailable, ExtractionError, anything — degrades to
 DERIVADO_HUMANO with a fixed message; no input leaves a patient without an
 answer (F1 exit criterion). Transitions are part of that guarantee: a target
 the FSM does not declare reachable derives too, rather than replying from a
-state that never moved (ADR 0017). `ROUTER_ROUTES` below declares every
-transition this module emits, and the app refuses to boot if the FSM table
-disagrees.
+state that never moved (ADR 0017). `ALLOWED_ACTS` declares every dialogue
+act this module may apply in a given status, and the app refuses to boot if
+`decide()` can emit an act the table does not allow (ADR 0034).
 
 The LLM proposes, this service disposes: intents, insurer mentions and the
 raw extraction coming back from the models are inputs to deterministic code;
@@ -45,11 +45,9 @@ never rewritten.
 
 Since ADR 0030 every patient text turn is also read once into a `TurnProposal`
 (`interpret_turn`) before the routing below runs. It is logged on every turn
-so the interpreter can be judged on real traffic, and the only thing it
-changes today is the sin-orden turn: it vetoes the photo invite and tells the
-Haiku prompt what it read, while the derivation stays with the deterministic
-phrase list. Jev sees the same turn in the background and still only writes a
-log line, now with the agreement between the two labels on it.
+so the interpreter can be judged on real traffic. Sin-orden is a first-class
+request kind (ADR 0034): it writes LabWin after confirmation, including
+particular; unmatched practices derive.
 
 Since ADR 0032 those entities are also *kept*. Every text turn runs through
 `services/validators.py` and whatever survives is written to the scratchpad
@@ -58,10 +56,12 @@ source it came from.
 
 Since ADR 0033 the router is `interpret → validate/merge → decide → render →
 apply`. `decide()` (app/services/turn.py) is the policy: it returns
-`DialogueAct`s and a wizard state target. `render()` (app/services/render.py)
+`DialogueAct`s and a request-status target. `render()` (app/services/render.py)
 turns those acts into copy — templates for confirmation, handoff, invites and
 quotes; Haiku only for small talk, and even then it receives the act. The
-model never chooses what to do.
+model never chooses what to do. ADR 0034 collapsed the wizard states onto
+the `requests` row; `_apply_decision` fails closed on an act not allowed in
+the current status.
 """
 
 import asyncio
@@ -71,8 +71,15 @@ from dataclasses import dataclass, field, replace
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.domain.conversation import ConversationState, can_transition
+from app.domain.conversation import ALLOWED_ACTS, ConversationState, act_allowed, can_transition
 from app.domain.order import OrderExtraction, OrderStatus
+from app.domain.request import (
+    REQUEST_CONTEXT_KEY,
+    RequestForm,
+    RequestKind,
+    RequestStatus,
+    load_request,
+)
 from app.domain.scratchpad import (
     SCRATCHPAD_KEY,
     FactSource,
@@ -96,6 +103,7 @@ from app.repositories.outbox import (
     OUTBOX_TYPE_ORDER_EXTRACT,
     OutboxRepository,
 )
+from app.repositories.requests import RequestRepository
 from app.repositories.tenants import TenantRepository
 from app.services.coverage import InsurerMatch, match_insurer
 from app.services.handoff import derive_to_human, enqueue_reply
@@ -105,6 +113,7 @@ from app.services.render import ORDER_INVITE_REPLY, render
 from app.services.reset import ResetCounts, reset_conversation
 from app.services.security import SECURITY_REPLY, detect_injection
 from app.services.turn import (
+    DECLARED_POLICY_ACTS,
     Gates,
     Knowledge,
     PolicyDecision,
@@ -129,158 +138,48 @@ HUMAN_STATES = frozenset(
     {ConversationState.DERIVADO_HUMANO, ConversationState.CONTROLADO_POR_HUMANO}
 )
 # States where a text message enters the general-query LLM loop.
-LLM_STATES = frozenset(
-    {ConversationState.INICIO, ConversationState.CONSULTA_GENERAL, ConversationState.CONFIRMADA}
-)
+LLM_STATES = frozenset({ConversationState.INICIO, ConversationState.DONE})
 # Work is already running for this conversation (vision, or the LabWin write)
 # and its outcome will arrive from the outbox worker. A text turn here gets a
 # fixed acknowledgement whatever it says, so interpreting it would buy nothing
 # and only add latency for a patient who is already waiting (ADR 0030).
-IN_FLIGHT_STATES = frozenset({ConversationState.EXTRAYENDO, ConversationState.CARGANDO_LABWIN})
+IN_FLIGHT_STATES = frozenset({ConversationState.EXTRACTING, ConversationState.WRITING})
 
-# Reserved for F4 (payments): no route below reaches them, so they are excluded
-# from the source sets rather than declared with speculative edges.
+# Reserved for F4 (payments): no route reaches them.
 _UNWIRED_STATES = frozenset({ConversationState.ESPERANDO_PAGO, ConversationState.PAGO_CONFIRMADO})
-# A photo is routed before any state check, so it can land in any state the
-# pipeline still owns (HUMAN_STATES return earlier and never reach a decision).
-_PHOTO_SOURCES = frozenset(ConversationState) - HUMAN_STATES - _UNWIRED_STATES
-
-# Every (state a decision is applied in → target) this router can emit, and the
-# reason it exists. `assert_router_edges_are_declared()` checks all of them
-# against the FSM table at boot and refuses to start on a mismatch.
-#
-# This table exists because the router and app/domain/conversation.py drifted
-# apart silently for two phases: seven routes — the main happy path among them —
-# targeted states the FSM declared unreachable, and the transition was skipped
-# while the reply went out anyway. Adding a `target_state` anywhere in this
-# module means adding its route here (ADR 0017).
-ROUTER_ROUTES: tuple[tuple[str, frozenset, frozenset], ...] = (
-    (
-        "photo ack: any inbound image starts the extraction pipeline",
-        _PHOTO_SOURCES,
-        frozenset({ConversationState.EXTRAYENDO}),
-    ),
-    (
-        "order announcement invites the photo",
-        frozenset({ConversationState.INICIO, ConversationState.CONSULTA_GENERAL}),
-        frozenset({ConversationState.ESPERANDO_ORDEN}),
-    ),
-    (
-        "general-query LLM turn",
-        LLM_STATES | {ConversationState.ESPERANDO_ORDEN},
-        frozenset({ConversationState.CONSULTA_GENERAL}),
-    ),
-    (
-        "extraction outcome: retake, insurer ask, or the deterministic chain",
-        frozenset({ConversationState.EXTRAYENDO}),
-        frozenset(
-            {
-                ConversationState.CONSULTA_GENERAL,
-                ConversationState.VERIFICANDO_COBERTURA,
-                ConversationState.ELIGIENDO_SEDE,
-                ConversationState.PIDIENDO_DATOS,
-                # Returning patient: sede and DNI still in context, so the chain
-                # skips both and asks the confirmation straight away.
-                ConversationState.CONFIRMANDO_ALTA,
-            }
-        ),
-    ),
-    (
-        "coverage answer settles and advances the chain",
-        frozenset({ConversationState.VERIFICANDO_COBERTURA}),
-        frozenset(
-            {
-                ConversationState.VERIFICANDO_COBERTURA,
-                ConversationState.ELIGIENDO_SEDE,
-                ConversationState.PIDIENDO_DATOS,
-                ConversationState.CONFIRMANDO_ALTA,
-                ConversationState.CONSULTA_GENERAL,
-            }
-        ),
-    ),
-    (
-        "dni answer advances the chain",
-        frozenset({ConversationState.PIDIENDO_DATOS}),
-        frozenset(
-            {
-                ConversationState.PIDIENDO_DATOS,
-                ConversationState.CONFIRMANDO_ALTA,
-                ConversationState.CONSULTA_GENERAL,
-            }
-        ),
-    ),
-    (
-        "sede answer advances the chain",
-        frozenset({ConversationState.ELIGIENDO_SEDE}),
-        frozenset(
-            {
-                ConversationState.ELIGIENDO_SEDE,
-                ConversationState.PIDIENDO_DATOS,
-                ConversationState.CONFIRMANDO_ALTA,
-                ConversationState.CONSULTA_GENERAL,
-            }
-        ),
-    ),
-    (
-        "write confirmation: yes charges the write, no offers a correction",
-        frozenset({ConversationState.CONFIRMANDO_ALTA}),
-        frozenset(
-            {
-                ConversationState.CONFIRMANDO_ALTA,
-                ConversationState.CARGANDO_LABWIN,
-                ConversationState.CORRIGIENDO_DATOS,
-                ConversationState.CONSULTA_GENERAL,
-            }
-        ),
-    ),
-    (
-        "correction pick sends the flow back to the field named",
-        frozenset({ConversationState.CORRIGIENDO_DATOS}),
-        frozenset(
-            {
-                ConversationState.CORRIGIENDO_DATOS,
-                ConversationState.ELIGIENDO_SEDE,
-                ConversationState.PIDIENDO_DATOS,
-                ConversationState.CONSULTA_GENERAL,
-            }
-        ),
-    ),
-    (
-        "labwin write outcome",
-        frozenset({ConversationState.CARGANDO_LABWIN}),
-        frozenset({ConversationState.CONFIRMADA}),
-    ),
-)
 
 
-def undeclared_router_edges() -> list[tuple[str, ConversationState, ConversationState]]:
-    """Routes this module can emit that the FSM table does not allow.
+def undeclared_policy_acts() -> list[tuple[ConversationState, str]]:
+    """Acts `decide()` declares it can emit that `ALLOWED_ACTS` does not allow.
 
     Empty is the only healthy answer. Anything here would, at runtime, derive a
-    patient mid-flow (ADR 0017) instead of doing what the route intends.
+    patient mid-flow (ADR 0017/0034) instead of doing what the policy intends.
     """
-    return [
-        (label, source, target)
-        for label, sources, targets in ROUTER_ROUTES
-        for source in sorted(sources)
-        for target in sorted(targets)
-        if not can_transition(source, target)
-    ]
+    missing: list[tuple[ConversationState, str]] = []
+    for state, acts in DECLARED_POLICY_ACTS.items():
+        allowed = ALLOWED_ACTS.get(state, frozenset())
+        for act_type in sorted(acts, key=lambda t: t.__name__):
+            if act_type not in allowed:
+                missing.append((state, act_type.__name__))
+    return missing
 
 
-def assert_router_edges_are_declared() -> None:
-    """Boot gate: refuse to start when the router and the FSM table disagree.
+def assert_acts_declared() -> None:
+    """Boot gate: refuse to start when `decide()` can emit an act the status
+    table does not allow.
 
     Loud at deploy time beats silent in a conversation. Called from
-    `create_app`; a failure here means either the table is missing an edge or a
-    route was added that should not exist.
+    `create_app`. Replaces `assert_router_edges_are_declared` (ADR 0017)
+    now that wizard edges are gone (ADR 0034).
     """
-    undeclared = undeclared_router_edges()
+    undeclared = undeclared_policy_acts()
     if undeclared:
-        detail = ", ".join(
-            f"{source.value} -> {target.value} ({label})" for label, source, target in undeclared
-        )
-        raise RuntimeError(f"router emits transitions the FSM does not declare: {detail}")
+        detail = ", ".join(f"{state.value}:{name}" for state, name in undeclared)
+        raise RuntimeError(f"decide() can emit acts ALLOWED_ACTS does not allow: {detail}")
+
+
+# Kept as a name `create_app` / old imports can call; same gate.
+assert_router_edges_are_declared = assert_acts_declared
 
 
 # Patient-facing copy lives in app/services/render.py (ADR 0033). The names
@@ -307,6 +206,9 @@ class _Decision:
     # F3.2: validated data (gate outcome) to persist on the order row in the
     # same transaction as the state change.
     order_validated_data: dict | None = None
+    acts: tuple = ()
+    request: RequestForm | None = None
+    synthetic_extraction: dict | None = None
 
 
 def _merged(context: dict, updates: dict) -> dict:
@@ -320,14 +222,15 @@ def _merged(context: dict, updates: dict) -> dict:
 # `conversations.context`. Written by `decide()`; capture still needs the key
 # name to clear it on a new photo (imported from app.services.turn).
 
-# Which state is *asking* for each scratchpad field. A value that arrives
-# while the desk is waiting for it is an answer, and an answer is `stated`
-# whatever else the interpreter made of the turn.
-_QUESTION_STATE: dict[str, ConversationState] = {
-    "sede": ConversationState.ELIGIENDO_SEDE,
-    "dni": ConversationState.PIDIENDO_DATOS,
-    "insurer": ConversationState.VERIFICANDO_COBERTURA,
-    "particular": ConversationState.VERIFICANDO_COBERTURA,
+# Which pending question is *asking* for each scratchpad field. A value that
+# arrives while the desk is waiting for it is an answer, and an answer is
+# `stated` whatever else the interpreter made of the turn.
+_QUESTION_PENDING: dict[str, str] = {
+    "sede": "sede",
+    "dni": "dni",
+    "insurer": "obra_social",
+    "particular": "obra_social",
+    "practices": "practices",
 }
 
 # A fact that shows up inside a question of the patient's is `inferred`:
@@ -362,7 +265,7 @@ class _TurnCapture:
 
 # States whose text answer used to go through the Haiku conversational turn.
 # Still used to label `jev.shadow` (`_decision_code_path`).
-_HAIKU_TEXT_STATES = LLM_STATES | {ConversationState.ESPERANDO_ORDEN}
+_HAIKU_TEXT_STATES = LLM_STATES | {ConversationState.COLLECTING}
 
 
 def _decision_code_path(state: ConversationState, decision: "_Decision") -> str:
@@ -380,20 +283,14 @@ def _decision_code_path(state: ConversationState, decision: "_Decision") -> str:
         return "order_invite"
     if state in _HAIKU_TEXT_STATES:
         return "haiku_converse"
-    if state == ConversationState.EXTRAYENDO:
+    if state == ConversationState.EXTRACTING:
         return "extraction_wait"
-    if state == ConversationState.CARGANDO_LABWIN:
+    if state == ConversationState.WRITING:
         return "labwin_write_wait"
-    if state == ConversationState.VERIFICANDO_COBERTURA:
-        return "coverage_answer"
-    if state == ConversationState.PIDIENDO_DATOS:
-        return "dni_answer"
-    if state == ConversationState.ELIGIENDO_SEDE:
-        return "sede_answer"
-    if state == ConversationState.CONFIRMANDO_ALTA:
+    if state == ConversationState.COLLECTING:
+        return "collecting"
+    if state == ConversationState.READY:
         return "confirmation_answer"
-    if state == ConversationState.CORRIGIENDO_DATOS:
-        return "correction_answer"
     return f"other:{state.value}"
 
 
@@ -767,7 +664,13 @@ class InboundService:
         changed: set[str] = set()
 
         def keep(field: str, value, *, read_raw: bool = False) -> None:
-            source = self._fact_source(field, state, proposal, read_raw=read_raw)
+            source = self._fact_source(
+                field,
+                state,
+                proposal,
+                read_raw=read_raw,
+                pending_question=context.get("pending_question"),
+            )
             if scratchpad.record(field, value, source, correction=correction):
                 changed.add(field)
 
@@ -821,6 +724,7 @@ class InboundService:
         proposal: TurnProposal | None,
         *,
         read_raw: bool = False,
+        pending_question: str | None = None,
     ) -> FactSource:
         """How much a fact heard in this turn is worth.
 
@@ -830,7 +734,7 @@ class InboundService:
         all we have is a keyword sitting in the raw text. The difference is one
         yes/no later, never a re-ask.
         """
-        if state == _QUESTION_STATE.get(field):
+        if pending_question and pending_question == _QUESTION_PENDING.get(field):
             return FactSource.STATED
         if proposal is None or read_raw:
             return FactSource.INFERRED
@@ -938,6 +842,13 @@ class InboundService:
                     order_wa_message_id,
                     order_extraction.model_dump(),
                 )
+            if decision.synthetic_extraction is not None and order is None:
+                wa_id = order_wa_message_id or (
+                    f"sin-orden:{(decision.request.id if decision.request and decision.request.id else conversation_id)}"
+                )
+                order = await OrderRepository(session).create_or_reuse(
+                    conversation_id, str(wa_id), decision.synthetic_extraction
+                )
             if decision.order_validated_data is not None:
                 # Attach the gate outcome (validated data) to the order in the
                 # same transaction — whether the order was just created here or
@@ -952,34 +863,40 @@ class InboundService:
                 merged.update(decision.context_updates)
                 conversation.context = merged
 
-            blocked = (
-                not decision.derive
-                and decision.target_state is not None
-                and decision.target_state != current
-                and not can_transition(current, decision.target_state)
+            disallowed_acts = [
+                type(act).__name__ for act in decision.acts if not act_allowed(current, act)
+            ]
+            blocked = not decision.derive and (
+                bool(disallowed_acts)
+                or (
+                    decision.target_state is not None
+                    and decision.target_state != current
+                    and not can_transition(current, decision.target_state)
+                )
             )
             if decision.derive or blocked:
                 if blocked:
-                    # Fail closed: an edge the FSM does not declare is a bug in
-                    # the router or in the table, never a state change to skip.
-                    # Sending the reply anyway would ask the patient a question
-                    # the current state cannot answer, and the next message
-                    # would route by a state that no longer matches what we
-                    # asked — the conversation corrupts in silence. Deriving
-                    # keeps the patient answered (AGENTS.md principle 3) and puts the
-                    # case in front of an operator. See ADR 0017.
+                    # Fail closed: an edge the FSM does not declare, or an act
+                    # the status does not allow, is a bug — never a half-applied
+                    # decision (ADR 0017 / ADR 0034).
                     logger.warning(
                         "inbound.invalid_transition",
                         from_state=current.value,
-                        to_state=decision.target_state.value,
-                    )
-                    await derive_to_human(
-                        session,
-                        conversation,
-                        reason=(
-                            f"invalid transition {current.value} -> {decision.target_state.value}"
+                        to_state=(
+                            decision.target_state.value
+                            if decision.target_state is not None
+                            else None
                         ),
+                        disallowed_acts=disallowed_acts or None,
                     )
+                    reason = (
+                        f"disallowed act in {current.value}: {disallowed_acts}"
+                        if disallowed_acts
+                        else (
+                            f"invalid transition {current.value} -> {decision.target_state.value}"
+                        )
+                    )
+                    await derive_to_human(session, conversation, reason=reason)
                 elif decision.reply_body is not None:
                     # The decision carries its own copy (e.g. the coverage
                     # report already says a human takes over): enqueue it and
@@ -997,12 +914,29 @@ class InboundService:
                     )
                 if decision.reply_body is not None:
                     await enqueue_reply(session, conversation, decision.reply_body)
+            if decision.request is not None and decision.request.kind is not None:
+                if order is not None:
+                    decision.request.order_id = order.id
+                if decision.derive or blocked:
+                    decision.request.status = RequestStatus.HUMAN
+                await RequestRepository(session).upsert(
+                    decision.request,
+                    conversation_id=conversation_id,
+                    tenant_id=conversation.tenant_id,
+                )
             if not blocked:
                 # A blocked decision is not trusted enough to fan out its
                 # effects: enqueuing e.g. the extraction pipeline would burn a
                 # vision call whose outcome a derived conversation discards.
                 for outbox_type, outbox_payload in decision.outbox_items:
-                    await OutboxRepository(session).enqueue(outbox_type, outbox_payload)
+                    payload = dict(outbox_payload)
+                    if (
+                        outbox_type == OUTBOX_TYPE_LABWIN_CREATE
+                        and not payload.get("order_id")
+                        and order is not None
+                    ):
+                        payload["order_id"] = str(order.id)
+                    await OutboxRepository(session).enqueue(outbox_type, payload)
             if mark_outbox_done is not None:
                 item = await session.get(OutboxItem, mark_outbox_done)
                 if item is not None:
@@ -1084,6 +1018,7 @@ class InboundService:
             order_id = str(stored_id)
         facts = capture.scratchpad if capture is not None else load_scratchpad(context)
         changed = capture.changed if capture is not None else frozenset()
+        request = await self._latest_request(conversation_id, context)
         form = TurnForm(
             state=state,
             context=context,
@@ -1095,6 +1030,7 @@ class InboundService:
             proposal=proposal,
             facts=facts,
             facts_changed=changed,
+            request=request,
             extraction=extraction,
             insurer_match=insurer_match,
             order_id=order_id,
@@ -1102,6 +1038,16 @@ class InboundService:
             protocol_number=protocol_number,
         )
         policy = decide(proposal, form, knowledge, gates)
+        if (
+            message_type == "image"
+            and state == ConversationState.EXTRACTING
+            and "enqueue_extract" not in policy.effects
+        ):
+            log.info(
+                "inbound.extracting_photo_ignored",
+                conversation_id=str(conversation_id),
+                wa_message_id=wa_message_id,
+            )
         tenant = self._tenants_by_slug.get(tenant_slug)
         reply = await render(
             policy.acts,
@@ -1193,7 +1139,7 @@ class InboundService:
             )
         if "enqueue_write" in policy.effects:
             sede_id = policy.context_updates.get("order_sede_id") or context.get("order_sede_id")
-            if order_id and sede_id:
+            if sede_id:
                 outbox_items.append(
                     (
                         OUTBOX_TYPE_LABWIN_CREATE,
@@ -1206,6 +1152,8 @@ class InboundService:
                     )
                 )
         updates = dict(policy.context_updates)
+        if policy.request is not None and policy.request.kind is not None:
+            updates[REQUEST_CONTEXT_KEY] = policy.request.as_snapshot()
         dni = updates.get("order_document_number")
         sede_id = updates.get("order_sede_id") or context.get("order_sede_id")
         if dni and sede_id and "order_patient_status" not in updates:
@@ -1220,6 +1168,9 @@ class InboundService:
             context_updates=updates,
             outbox_items=outbox_items,
             order_validated_data=policy.order_validated_data,
+            acts=policy.acts,
+            request=policy.request,
+            synthetic_extraction=policy.synthetic_extraction,
         )
 
     # -- post-extraction flow (F2.5, durable since F3.1) ----------------------
@@ -1261,7 +1212,7 @@ class InboundService:
             logger.warning("extraction.failed", error=str(exc))
             decision = await self._run_policy(
                 message_type="extraction_outcome",
-                state=ConversationState.EXTRAYENDO,
+                state=ConversationState.EXTRACTING,
                 context=context,
                 tenant_slug=tenant_slug,
                 conversation_id=conversation_id,
@@ -1296,7 +1247,7 @@ class InboundService:
         the worker *outside* its claim transaction (F3.3, ADR 0011 shape). It
         builds the intake payload from the stored order, executes the write
         (or logs it in dry-run), and applies the outcome atomically: audit in
-        `labwin_writes`, `orders.labwin_numero` + status, FSM → CONFIRMADA,
+        `labwin_writes`, `orders.labwin_numero` + status, FSM → DONE,
         patient-facing reply, and mark the item done.
 
         Failure semantics follow the roadmap: no blind retry — a retryable
@@ -1306,18 +1257,25 @@ class InboundService:
         human with a fixed message (AGENTS.md principle 3) and the item is finished."""
         tenant_slug = payload["tenant_slug"]
         conversation_id = uuid.UUID(payload["conversation_id"])
-        order_id = uuid.UUID(payload["order_id"])
+        raw_order_id = payload.get("order_id")
         sede_id = payload["sede_id"]
         logger = log.bind(
             conversation_id=str(conversation_id),
-            order_id=str(order_id),
+            order_id=str(raw_order_id) if raw_order_id else None,
             outbox_id=outbox_item_id,
         )
 
         async with self._sessionmaker() as session:
-            order = await session.get(Order, order_id)
+            if raw_order_id:
+                order = await session.get(Order, uuid.UUID(str(raw_order_id)))
+            else:
+                order = await OrderRepository(session).latest_for_conversation(conversation_id)
             conversation = await session.get(Conversation, conversation_id)
             sede = await TenantRepository(session).get_sede(tenant_slug, sede_id)
+            request_row = await RequestRepository(session).latest_for_conversation(conversation_id)
+        include_doctor = not (
+            request_row is not None and request_row.kind == RequestKind.ESTUDIO_SIN_ORDEN.value
+        )
         if order is None or conversation is None or sede is None or not order.extraction:
             # Nothing to write: fail the item and derive — a patient must not
             # be stranded waiting on a write that can never run.
@@ -1354,6 +1312,7 @@ class InboundService:
             validated_data=order.validated_data or {},
             context=context,
             wa_phone=conversation.wa_phone,
+            include_doctor=include_doctor,
         )
         tipo_doc = "0"  # DNI — the only document type the flow collects.
         hclin = context.get("order_document_number") or extraction.document_number
@@ -1530,7 +1489,7 @@ class InboundService:
         merged = _merged(context, written)
         decision = await self._run_policy(
             message_type="extraction_outcome",
-            state=ConversationState.EXTRAYENDO,
+            state=ConversationState.EXTRACTING,
             context=merged,
             tenant_slug=tenant_slug,
             conversation_id=conversation_id,
@@ -1557,7 +1516,7 @@ class InboundService:
     ) -> _Decision:
         return await self._run_policy(
             message_type="write_outcome",
-            state=ConversationState.CARGANDO_LABWIN,
+            state=ConversationState.WRITING,
             context=context,
             tenant_slug=tenant_slug,
             conversation_id=conversation_id,
@@ -1588,6 +1547,21 @@ class InboundService:
         async with self._sessionmaker() as session:
             order = await OrderRepository(session).latest_for_conversation(conversation_id)
         return order.id if order is not None else None
+
+    async def _latest_request(self, conversation_id, context: dict | None) -> RequestForm:
+        """The open request, from the table or from the in-memory context
+        carry replay uses (no session)."""
+        carried = load_request((context or {}).get(REQUEST_CONTEXT_KEY))
+        try:
+            async with self._sessionmaker() as session:
+                repo = RequestRepository(session)
+                row = await repo.get_open(conversation_id)
+                if row is None:
+                    row = await repo.latest_for_conversation(conversation_id)
+                form = repo.to_form(row)
+        except Exception:  # noqa: BLE001 — replay has no session; a failed read is an empty paper
+            return carried
+        return form if form.kind is not None else carried
 
     async def _preparation_for(
         self,

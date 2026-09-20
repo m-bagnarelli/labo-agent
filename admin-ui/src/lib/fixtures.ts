@@ -81,7 +81,7 @@ export const DEMO_CONVERSATIONS: ConversationOut[] = [
   {
     id: IDS.sede,
     wa_phone: "5491166677788",
-    state: "ELIGIENDO_SEDE",
+    state: "COLLECTING",
     updated_at: iso(9),
     last_message: "¿A cuál sede te queda mejor? Avellaneda, Lanús o Wilde.",
     last_message_at: iso(9),
@@ -94,7 +94,7 @@ export const DEMO_CONVERSATIONS: ConversationOut[] = [
   {
     id: IDS.extracting,
     wa_phone: "5491199988877",
-    state: "EXTRAYENDO",
+    state: "EXTRACTING",
     updated_at: iso(1),
     last_message: "Recibí la foto, la estoy leyendo.",
     last_message_at: iso(1),
@@ -107,7 +107,7 @@ export const DEMO_CONVERSATIONS: ConversationOut[] = [
   {
     id: IDS.done,
     wa_phone: "5491100112233",
-    state: "CONFIRMADA",
+    state: "DONE",
     updated_at: iso(55),
     last_message: "Quedó registrada. Acercate a Avellaneda en ayunas de 12 horas.",
     last_message_at: iso(55),
@@ -252,7 +252,7 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
   [IDS.sede]: {
     id: IDS.sede,
     wa_phone: "5491166677788",
-    state: "ELIGIENDO_SEDE",
+    state: "COLLECTING",
     created_at: iso(40),
     updated_at: iso(9),
     state_changed_at: iso(11),
@@ -280,11 +280,22 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
     labwin_error: null,
     labwin_write_status: null,
     labwin_backend: "mock",
+    request: {
+      id: "55555555-5555-4555-8555-555555555555",
+      status: "COLLECTING",
+      kind: "order_photo",
+      slots: {
+        practices: { value: ["Lipidograma", "Ácido úrico"], source: "from_order", at: iso(35) },
+        coverage: { value: "OSDE", source: "from_order", at: iso(35) },
+      },
+      needed: ["sede", "dni"],
+      confirm: "pending",
+    },
   },
   [IDS.extracting]: {
     id: IDS.extracting,
     wa_phone: "5491199988877",
-    state: "EXTRAYENDO",
+    state: "EXTRACTING",
     created_at: iso(6),
     updated_at: iso(1),
     state_changed_at: iso(3),
@@ -297,7 +308,7 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
   [IDS.done]: {
     id: IDS.done,
     wa_phone: "5491100112233",
-    state: "CONFIRMADA",
+    state: "DONE",
     created_at: iso(180),
     updated_at: iso(55),
     state_changed_at: iso(55),

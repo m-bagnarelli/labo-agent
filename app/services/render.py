@@ -94,7 +94,16 @@ ORDER_GATES_UNAVAILABLE_REPLY = (
 )
 ORDER_CONFIRM_ASK = "¿Confirmás que registre estos estudios?"
 ORDER_CONFIRM_INVALID = "Necesito que me confirmes con un sí o un no."
+ORDER_ASK_PRACTICES = "¿Qué estudio te querés hacer?"
+ORDER_PRACTICES_INVALID = (
+    "No me quedó claro el estudio. ¿Me decís el nombre, como figura en el nomenclador?"
+)
+ORDER_UNMATCHED_PRACTICE = (
+    "No encuentro ese estudio en el nomenclador. Te derivo con una persona del "
+    "laboratorio para que lo confirme y te contacte."
+)
 ORDER_CONFIRM_LIST_INTRO = "Según la orden, estos son los estudios:"
+ORDER_CONFIRM_LIST_INTRO_CHAT = "Estos son los estudios:"
 ORDER_CONFIRM_UNREAD_ONE = "Un renglón no se llegó a leer. Eso se confirma en el mostrador."
 ORDER_CONFIRM_UNREAD_MANY = "{n} renglones no se llegaron a leer. Eso se confirma en el mostrador."
 ORDER_CONFIRM_SEDE = "Sede: {sede}"
@@ -149,6 +158,7 @@ _HANDOFF_COPY: dict[str, str] = {
     "correction_give_up": ORDER_CORRECT_GIVE_UP,
     "confirm_declined": ORDER_CONFIRM_DECLINED,
     "write_failed": ORDER_WRITE_FAILED_REPLY,
+    "unmatched_practice": ORDER_UNMATCHED_PRACTICE,
 }
 
 
@@ -263,6 +273,8 @@ def _ask_slot(act: AskSlot) -> str:
         return ORDER_NO_INSURER_ASK
     if act.slot == "correction":
         return ORDER_CORRECT_INVALID if act.invalid else ORDER_CORRECT_ASK
+    if act.slot == "practices":
+        return ORDER_PRACTICES_INVALID if act.invalid else ORDER_ASK_PRACTICES
     return ""
 
 
@@ -288,7 +300,8 @@ def _confirm_list(act: ConfirmList) -> str:
     if act.unclear:
         blocks.append(ORDER_CONFIRM_INVALID)
     if act.practices:
-        listed = ORDER_CONFIRM_LIST_INTRO + "\n" + "\n".join(f"• {name}" for name in act.practices)
+        intro = ORDER_CONFIRM_LIST_INTRO if act.from_order else ORDER_CONFIRM_LIST_INTRO_CHAT
+        listed = intro + "\n" + "\n".join(f"• {name}" for name in act.practices)
         blocks.append(listed)
     if act.unread_count == 1:
         blocks.append(ORDER_CONFIRM_UNREAD_ONE)

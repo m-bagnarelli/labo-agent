@@ -54,6 +54,7 @@ class ConversationMetrics:
     re_asked_slots: int = 0
     old_derived: bool = False
     new_derived: bool = False
+    enqueue_writes: int = 0
 
 
 @dataclass
@@ -66,6 +67,7 @@ class RunSummary:
     new_derives: int = 0
     lost_derives: int = 0
     re_asked_slots: int = 0
+    enqueue_writes: int = 0
     per_conversation: list[ConversationMetrics] = field(default_factory=list)
 
 
@@ -101,6 +103,7 @@ def summarize_conversation(
 
     metrics.new_derived = bool(results) and results[-1].new_state == "DERIVADO_HUMANO"
     metrics.old_derived = final_old_state == "DERIVADO_HUMANO"
+    metrics.enqueue_writes = sum(1 for result in results if "labwin_create_order" in result.effects)
     return metrics
 
 
@@ -113,6 +116,7 @@ def build_run_summary(per_conversation: list[ConversationMetrics], turn_count: i
         summary.different += metrics.different
         summary.unknown += metrics.unknown
         summary.re_asked_slots += metrics.re_asked_slots
+        summary.enqueue_writes += metrics.enqueue_writes
         if metrics.new_derived and not metrics.old_derived:
             summary.new_derives += 1
         if metrics.old_derived and not metrics.new_derived:

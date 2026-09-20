@@ -82,12 +82,10 @@ async def take_control(session: AsyncSession, conversation: Conversation) -> Non
 
 async def return_control(session: AsyncSession, conversation: Conversation) -> None:
     """Operator hands the conversation back; the agent resumes in
-    CONSULTA_GENERAL (simple default — any state is reachable from
-    CONTROLADO_POR_HUMANO, but general-query mode is always safe)."""
+    INICIO (Phase 5 default — CONSULTA_GENERAL is gone). Phase 6 will
+    resume COLLECTING/READY from the request row instead."""
     current = ConversationState(conversation.state)
     if current != ConversationState.CONTROLADO_POR_HUMANO:
         raise InvalidTransition(f"return_control from {current}")
-    await ConversationRepository(session).set_state(
-        conversation, ConversationState.CONSULTA_GENERAL.value
-    )
+    await ConversationRepository(session).set_state(conversation, ConversationState.INICIO.value)
     log.info("handoff.returned", conversation_id=str(conversation.id))

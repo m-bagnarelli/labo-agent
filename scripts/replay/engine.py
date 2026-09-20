@@ -31,6 +31,7 @@ class TurnResult:
     derived: bool
     reason: str
     context_delta: dict = field(default_factory=dict)  # key -> (before, after)
+    effects: tuple[str, ...] = ()
 
 
 def _display_text(turn: ReplayTurn) -> str:
@@ -79,6 +80,7 @@ async def replay_conversation(
                     derived=True,
                     reason="silenced: a human already owns this conversation",
                     context_delta={},
+                    effects=(),
                 )
             )
             continue
@@ -143,6 +145,7 @@ async def replay_conversation(
                 derived=derived,
                 reason=decision.reason,
                 context_delta=context_delta,
+                effects=decision.effects,
             )
         )
         state = new_state

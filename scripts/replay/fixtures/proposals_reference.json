@@ -47,15 +47,39 @@
     "interpret_turn": {
       "intent": "estudio_sin_orden",
       "entities": {"practices": ["ADN"], "has_order": false},
-      "proposed_action": "handoff"
+      "proposed_action": "ask_slot"
     }
   },
   "fixture-c2-3": {
     "interpret_turn": {
-      "intent": "estudio_sin_orden",
+      "intent": "fill_slot",
       "entities": {"has_order": false, "particular": true},
-      "proposed_action": "handoff"
+      "proposed_action": "ask_slot"
     }
+  },
+  "fixture-c2-4": {
+    "interpret_turn": {
+      "intent": "fill_slot",
+      "entities": {"sede_mention": "Wilde o Quilmes"},
+      "proposed_action": "ask_slot"
+    }
+  },
+  "fixture-c2-5": {
+    "interpret_turn": {
+      "intent": "fill_slot",
+      "entities": {"sede_mention": "Wilde"},
+      "proposed_action": "ask_slot"
+    }
+  },
+  "fixture-c2-6": {
+    "interpret_turn": {
+      "intent": "fill_slot",
+      "entities": {"dni_candidate": "30111222"},
+      "proposed_action": "ask_slot"
+    }
+  },
+  "fixture-c2-7": {
+    "interpret_turn": {"intent": "confirm", "entities": {}, "proposed_action": "confirm"}
   },
 
   "fixture-c3-1": {

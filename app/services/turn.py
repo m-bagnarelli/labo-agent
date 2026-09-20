@@ -1,13 +1,11 @@
 """The turn policy: proposal + paper → acts. No I/O, no model.
 
-Phase 4 of the mostrador redesign. `decide()` is the only place that chooses
-what happens this turn. Knowledge (coverage rows, gate tables, tenant sedes)
-is passed in already fetched; this module never talks to Sheets, LabWin, or
-Anthropic. The model may have *read* the turn (`TurnProposal`); it does not
-pick the act.
-
-Wizard state names stay (ELIGIENDO_SEDE, PIDIENDO_DATOS, …). Phase 5 is the
-one that collapses them onto `requests.status`.
+Phase 5 of the mostrador redesign. `decide()` is the only place that chooses
+what happens this turn. The durable paper is the request form (ADR 0034);
+wizard conversation states are gone. Knowledge (coverage rows, gate tables,
+tenant sedes) is passed in already fetched; this module never talks to
+Sheets, LabWin, or Anthropic. The model may have *read* the turn
+(`TurnProposal`); it does not pick the act.
 """
 
 from __future__ import annotations
@@ -28,7 +26,14 @@ from app.domain.acts import (
     Waiting,
 )
 from app.domain.conversation import ConversationState
-from app.domain.order import OrderExtraction
+from app.domain.order import ExtractedPractice, OrderExtraction
+from app.domain.request import (
+    ConfirmStatus,
+    RequestForm,
+    RequestKind,
+    RequestStatus,
+    request_from_scratchpad,
+)
 from app.domain.scratchpad import (
     SCRATCHPAD_KEY,
     FactSource,
@@ -43,7 +48,7 @@ from app.services.coverage import InsurerMatch, match_candidate, match_insurer
 from app.services.gates import GatesReport, GateTables, run_gates
 from app.services.order_intent import detect_order_intent, detect_order_negation
 from app.services.security import detect_injection
-from app.services.validators import resolve_insurer
+from app.services.validators import match_practices, resolve_insurer
 
 # How many tries a patient gets at each question before the conversation goes
 # to a person. Per step rather than one constant (ADR 0020).
@@ -116,16 +121,16 @@ _STOP_TOKENS = frozenset(
 
 _DIGIT_RUN_RE = re.compile(r"\d+(?:[. ]\d{3})+|\d+")
 
-LLM_STATES = frozenset(
-    {ConversationState.INICIO, ConversationState.CONSULTA_GENERAL, ConversationState.CONFIRMADA}
-)
+LLM_STATES = frozenset({ConversationState.INICIO, ConversationState.DONE})
 
 
 @dataclass(frozen=True)
 class TurnForm:
-    """What the desk knows this turn. Wizard-era stand-in for the request row
-    (Phase 5). `message_type` is WhatsApp's, plus two synthetic values the
-    outbox handlers use: `extraction_outcome`, `write_outcome`."""
+    """What the desk knows this turn. `request` is the durable paper (ADR
+    0034); `facts` is the scratchpad of anything said before a request
+    existed, still merged in on open. `message_type` is WhatsApp's, plus two
+    synthetic values the outbox handlers use: `extraction_outcome`,
+    `write_outcome`."""
 
     state: ConversationState
     context: dict
@@ -137,6 +142,7 @@ class TurnForm:
     proposal: TurnProposal | None = None
     facts: Scratchpad = field(default_factory=Scratchpad)
     facts_changed: frozenset[str] = field(default_factory=frozenset)
+    request: RequestForm = field(default_factory=RequestForm)
     extraction: OrderExtraction | None = None
     insurer_match: InsurerMatch | None = None
     order_id: str | None = None
@@ -188,6 +194,31 @@ class PolicyDecision:
     reason: str = ""
     context_updates: dict = field(default_factory=dict)
     order_validated_data: dict | None = None
+    request: RequestForm | None = None
+    synthetic_extraction: dict | None = None
+
+
+# What `decide()` can emit in each status. The boot gate
+# `assert_acts_declared` checks this against `ALLOWED_ACTS`. Removing a row
+# from `ALLOWED_ACTS` while this still lists it must refuse to boot.
+DECLARED_POLICY_ACTS: dict[ConversationState, frozenset[type]] = {
+    ConversationState.INICIO: frozenset(
+        {AnswerFaq, AskSlot, ConfirmList, InvitePhoto, AckPhoto, Handoff, Refuse, Closing}
+    ),
+    ConversationState.COLLECTING: frozenset(
+        {AnswerFaq, AskSlot, ConfirmList, InvitePhoto, AckPhoto, Handoff, Refuse, Closing}
+    ),
+    ConversationState.EXTRACTING: frozenset(
+        {Waiting, AckPhoto, InvitePhoto, AskSlot, ConfirmList, Closing, Handoff, Refuse}
+    ),
+    ConversationState.READY: frozenset(
+        {ConfirmList, AskSlot, Waiting, AckPhoto, AnswerFaq, Handoff, Refuse, InvitePhoto}
+    ),
+    ConversationState.WRITING: frozenset({Waiting, Closing, AckPhoto, Handoff, Refuse}),
+    ConversationState.DONE: frozenset(
+        {AnswerFaq, InvitePhoto, AckPhoto, AskSlot, ConfirmList, Closing, Handoff, Refuse}
+    ),
+}
 
 
 def decide(
@@ -202,7 +233,10 @@ def decide(
     if proposal is not None:
         form = replace(form, proposal=proposal)
     try:
-        return _Decide(form, knowledge, gates).run()
+        decision = _Decide(form, knowledge, gates).run()
+        if decision.request is None:
+            decision.request = form.request
+        return decision
     except Exception as exc:  # noqa: BLE001 — fail closed
         return _handoff("generic", f"decide failed: {exc}")
 
@@ -314,44 +348,164 @@ class _Decide:
         self.form = form
         self.knowledge = knowledge
         self.gates = gates
+        self.request = form.request if form.request is not None else RequestForm()
+        if self.request.kind is not None:
+            self.request.merge_scratchpad(form.facts)
+
+    def _stamp(self, decision: PolicyDecision) -> PolicyDecision:
+        if decision.derive and self.request.kind is not None:
+            self.request.status = RequestStatus.HUMAN
+        elif decision.state_target is not None:
+            self._status_for(decision.state_target)
+        if self.request.kind is not None:
+            self.request.compute_needed()
+        decision.request = self.request
+        return decision
+
+    def _status_for(self, state: ConversationState) -> None:
+        mapping = {
+            ConversationState.COLLECTING: RequestStatus.COLLECTING,
+            ConversationState.EXTRACTING: RequestStatus.EXTRACTING,
+            ConversationState.READY: RequestStatus.READY,
+            ConversationState.WRITING: RequestStatus.WRITING,
+            ConversationState.DONE: RequestStatus.DONE,
+            ConversationState.INICIO: RequestStatus.NONE,
+        }
+        if state in mapping and self.request.kind is not None:
+            self.request.status = mapping[state]
+
+    def _child(self, form: TurnForm) -> _Decide:
+        """Continue this turn with an updated form, same paper."""
+        merged = replace(form, request=self.request)
+        child = _Decide(merged, self.knowledge, self.gates)
+        child.request = self.request
+        return child
+
+    def _skip_doctor(self) -> bool:
+        return self.request.kind == RequestKind.ESTUDIO_SIN_ORDEN
+
+    def _skip_photo_order(self) -> bool:
+        return self.request.kind == RequestKind.ESTUDIO_SIN_ORDEN or self.request.is_particular()
 
     def run(self) -> PolicyDecision:
         kind = self.form.message_type
         if kind == "extraction_outcome":
-            return self._extraction_outcome()
+            return self._stamp(self._extraction_outcome())
         if kind == "write_outcome":
-            return self._write_outcome()
+            return self._stamp(self._write_outcome())
         if kind == "image":
-            return self._image()
+            return self._stamp(self._image())
         if kind != "text" or not self.form.text:
-            return PolicyDecision(acts=(Refuse(kind="unsupported"),))
+            return self._stamp(PolicyDecision(acts=(Refuse(kind="unsupported"),)))
         injected = detect_injection(self.form.text)
         if injected:
-            return PolicyDecision(acts=(Refuse(kind="injection"),))
+            return self._stamp(PolicyDecision(acts=(Refuse(kind="injection"),)))
         state = self.form.state
-        if state == ConversationState.VERIFICANDO_COBERTURA:
+        if state == ConversationState.EXTRACTING:
+            return self._stamp(PolicyDecision(acts=(Waiting(kind="extracting"),)))
+        if state == ConversationState.WRITING:
+            return self._stamp(PolicyDecision(acts=(Waiting(kind="writing"),)))
+        if state == ConversationState.READY:
+            return self._stamp(self._confirmation_text())
+        if state == ConversationState.COLLECTING:
+            return self._stamp(self._collecting_text())
+        return self._stamp(self._general_text())
+
+    def _collecting_text(self) -> PolicyDecision:
+        """Slot-filling while a request is open. The pending question is a
+        hint, not a filter: a fact that arrived on the scratchpad this turn
+        still advances the chain."""
+        context = self.form.context
+        pending = context.get("pending_question")
+        if (
+            pending_confirm(context, "insurer") is not None
+            or pending
+            in (
+                "obra_social",
+                "insurer",
+            )
+            or context.get("pending_insurer_candidates")
+        ):
             return self._verifying_text()
-        if state == ConversationState.PIDIENDO_DATOS:
+        if pending_confirm(context, "dni") is not None or pending == "dni":
             return self._datos_text()
-        if state == ConversationState.ELIGIENDO_SEDE:
+        if pending_confirm(context, "sede") is not None or pending == "sede":
             return self._sede_text()
-        if state == ConversationState.CONFIRMANDO_ALTA:
-            return self._confirmation_text()
-        if state == ConversationState.CORRIGIENDO_DATOS:
+        if pending in ("corregir", "correction"):
             return self._correccion_text()
-        if state == ConversationState.EXTRAYENDO:
-            return PolicyDecision(acts=(Waiting(kind="extracting"),))
-        if state == ConversationState.CARGANDO_LABWIN:
-            return PolicyDecision(acts=(Waiting(kind="writing"),))
-        return self._general_text()
+        if pending == "practices":
+            return self._practices_text()
+        if self.request.kind == RequestKind.ORDER_PHOTO and not self.request.practices_list():
+            decision = self._answer_in_general(
+                no_order_hint=self.form.proposal is not None
+                and self.form.proposal.entities.has_order is False
+            )
+            return replace(decision, state_target=ConversationState.COLLECTING)
+        names: list[str] = []
+        if self.form.proposal is not None:
+            names = [n for n in self.form.proposal.entities.practices if n]
+        blocked = self._match_named_practices(names) if names else None
+        if blocked is not None:
+            return blocked
+        if is_particular_reply(self.form.text or "") or (
+            self.form.proposal is not None and self.form.proposal.entities.particular is True
+        ):
+            return self._settle_particular(
+                dni_in_play(self.form.context, self.form.facts), self.form.extraction
+            )
+        return self._advance_flow()
+
+    def _practices_text(self) -> PolicyDecision:
+        proposal = self.form.proposal
+        names = list(proposal.entities.practices) if proposal is not None else []
+        if not names:
+            text = (self.form.text or "").strip()
+            if text and not detect_order_negation(text) and extract_dni(text) is None:
+                names = [text]
+        blocked = self._match_named_practices(names)
+        if blocked is not None:
+            return blocked
+        if self.request.practices_list():
+            return self._advance_flow()
+        asked = self._interleave_faq(
+            pending="¿Qué estudio te querés hacer?",
+            reask=AskSlot(slot="practices", mode="open"),
+            target=ConversationState.COLLECTING,
+        )
+        if asked is not None:
+            return asked
+        attempts = int(self.form.context.get("practice_attempts", 0)) + 1
+        if attempts < MAX_ATTEMPTS["obra_social"]:
+            return PolicyDecision(
+                acts=(AskSlot(slot="practices", mode="open", invalid=True),),
+                state_target=ConversationState.COLLECTING,
+                context_updates={"practice_attempts": attempts},
+            )
+        return _handoff(
+            "unmatched_practice",
+            "practices not resolved after attempts",
+            context_updates={"practice_attempts": 0, "pending_question": None},
+        )
 
     # -- image / outbox -------------------------------------------------------
 
     def _image(self) -> PolicyDecision:
+        if self.form.state == ConversationState.EXTRACTING:
+            return PolicyDecision(acts=(AckPhoto(),))
         if self.form.media_id and self.knowledge.extraction_wired:
+            if self.request.kind is None:
+                self.request = request_from_scratchpad(
+                    self.form.facts,
+                    kind=RequestKind.ORDER_PHOTO,
+                    status=RequestStatus.EXTRACTING,
+                )
+            else:
+                self.request.kind = RequestKind.ORDER_PHOTO
+                self.request.merge_scratchpad(self.form.facts)
+                self._status_for(ConversationState.EXTRACTING)
             return PolicyDecision(
                 acts=(AckPhoto(),),
-                state_target=ConversationState.EXTRAYENDO,
+                state_target=ConversationState.EXTRACTING,
                 effects=("enqueue_extract",),
                 context_updates={
                     "pending_insurer_candidates": [],
@@ -365,8 +519,10 @@ class _Decide:
         ctx = self.form.context
         if self.form.write_ok is False:
             return _handoff("write_failed", "labwin create order failed")
-        sede = self._sede(ctx.get("order_sede_id"))
+        sede = self._sede(ctx.get("order_sede_id") or self.request.slots.value_of("sede_id"))
         coverage = ctx.get("order_coverage") or {}
+        self.request.confirm = ConfirmStatus.YES
+        self._status_for(ConversationState.DONE)
         return PolicyDecision(
             acts=(
                 Closing(
@@ -380,7 +536,7 @@ class _Decide:
                     opening_hours=sede.opening_hours if sede else None,
                 ),
             ),
-            state_target=ConversationState.CONFIRMADA,
+            state_target=ConversationState.DONE,
         )
 
     def _extraction_outcome(self) -> PolicyDecision:
@@ -395,7 +551,7 @@ class _Decide:
             if attempts < MAX_ATTEMPTS["foto"]:
                 return PolicyDecision(
                     acts=(InvitePhoto(retake=True),),
-                    state_target=ConversationState.CONSULTA_GENERAL,
+                    state_target=ConversationState.COLLECTING,
                     context_updates={"order_photo_attempts": attempts},
                 )
             return _handoff(
@@ -410,13 +566,18 @@ class _Decide:
         scratchpad = self.form.facts
         dni = dni_in_play(context, scratchpad)
         insurer = (extraction.insurer_name or "").strip()
+        if self.request.kind is None:
+            self.request = request_from_scratchpad(
+                scratchpad, kind=RequestKind.ORDER_PHOTO, status=RequestStatus.COLLECTING
+            )
+        self.request.merge_scratchpad(scratchpad)
         if not insurer:
             settled = self._coverage_from_scratchpad(scratchpad, extraction, dni)
             if settled is not None:
                 return settled
             return PolicyDecision(
                 acts=(AskSlot(slot="insurer", mode="open"),),
-                state_target=ConversationState.VERIFICANDO_COBERTURA,
+                state_target=ConversationState.COLLECTING,
                 context_updates={
                     "pending_question": "obra_social",
                     "order_document_number": dni,
@@ -437,7 +598,7 @@ class _Decide:
                         insurer_as_written=insurer,
                     ),
                 ),
-                state_target=ConversationState.VERIFICANDO_COBERTURA,
+                state_target=ConversationState.COLLECTING,
                 context_updates={
                     "pending_insurer_candidates": list(names),
                     "order_document_number": dni,
@@ -462,19 +623,11 @@ class _Decide:
         if entry is not None and fact is not None and fact.source is not FactSource.INFERRED:
             return self._settle_coverage(entry, dni, extraction)
         if scratchpad.value_of("particular", FactSource.STATED) is True:
-            return _handoff(
-                "particular",
-                "patient is particular (stated in chat)",
-                context_updates={
-                    "pending_question": None,
-                    "order_document_number": dni,
-                    "order_photo_attempts": 0,
-                },
-            )
+            return self._settle_particular(dni, extraction)
         if entry is not None:
             return PolicyDecision(
                 acts=(AskSlot(slot="insurer", mode="confirm_inferred", inferred_label=entry.name),),
-                state_target=ConversationState.VERIFICANDO_COBERTURA,
+                state_target=ConversationState.COLLECTING,
                 context_updates={
                     "pending_question": "obra_social",
                     "order_document_number": dni,
@@ -483,6 +636,35 @@ class _Decide:
                 },
             )
         return None
+
+    def _ask_insurer_slot(self, extraction: OrderExtraction | None) -> PolicyDecision:
+        scratchpad = self.form.facts
+        fact = scratchpad.get("insurer")
+        entry = None
+        if fact is not None:
+            entry = resolve_insurer(list(self.knowledge.coverage), str(fact.value))
+        dni = dni_in_play(self.form.context, scratchpad)
+        if entry is not None and fact is not None and fact.source is not FactSource.INFERRED:
+            extraction = extraction or self._extraction_for_gates()
+            if extraction is not None:
+                return self._settle_coverage(entry, dni, extraction)
+        if scratchpad.value_of("particular", FactSource.STATED) is True:
+            return self._settle_particular(dni, extraction)
+        if entry is not None:
+            return PolicyDecision(
+                acts=(AskSlot(slot="insurer", mode="confirm_inferred", inferred_label=entry.name),),
+                state_target=ConversationState.COLLECTING,
+                context_updates={
+                    "pending_question": "obra_social",
+                    PENDING_CONFIRM_KEY: {"field": "insurer", "value": entry.name},
+                    "deviation_count": 0,
+                },
+            )
+        return PolicyDecision(
+            acts=(AskSlot(slot="insurer", mode="open"),),
+            state_target=ConversationState.COLLECTING,
+            context_updates={"pending_question": "obra_social", "deviation_count": 0},
+        )
 
     # -- coverage settlement + gates ------------------------------------------
 
@@ -497,6 +679,9 @@ class _Decide:
             "pending_insurer_candidates": [],
             PENDING_CONFIRM_KEY: None,
         }
+        self.request.slots.record("coverage", entry.name, FactSource.STATED)
+        self.request.slots.record("particular", False, FactSource.STATED)
+        extraction = extraction or self._extraction_for_gates()
         report: GatesReport | None = None
         if self.gates.unavailable:
             if not self.gates.report_only:
@@ -510,6 +695,8 @@ class _Decide:
                 nomen_rows=self.gates.tables.nomen,
                 obrasoc_rows=self.gates.tables.obrasoc,
                 medicos_rows=self.gates.tables.medicos,
+                skip_doctor=self._skip_doctor(),
+                skip_photo_order=self._skip_photo_order(),
             )
             if report.critical and not self.gates.report_only:
                 return PolicyDecision(
@@ -523,10 +710,10 @@ class _Decide:
                     context_updates=persistence,
                     order_validated_data=report.validated_data,
                 )
+        if report is not None:
+            persistence["order_validated_data"] = report.validated_data
         merged_form = replace(self.form, context={**self.form.context, **persistence})
-        decision = _Decide(merged_form, self.knowledge, self.gates)._advance_flow(
-            extraction=extraction
-        )
+        decision = self._child(merged_form)._advance_flow(extraction=extraction)
         combined = dict(persistence)
         combined.update(decision.context_updates)
         return PolicyDecision(
@@ -539,6 +726,125 @@ class _Decide:
             order_validated_data=report.validated_data if report is not None else None,
         )
 
+    def _settle_particular(
+        self, dni: str | None, extraction: OrderExtraction | None
+    ) -> PolicyDecision:
+        persistence = {
+            "order_coverage": {"name": "PARTICULAR", "particular": True},
+            "order_document_number": dni,
+            "order_photo_attempts": 0,
+            "pending_question": None,
+            "pending_insurer_candidates": [],
+            PENDING_CONFIRM_KEY: None,
+        }
+        self.request.slots.record("particular", True, FactSource.STATED)
+        extraction = extraction or self._extraction_for_gates()
+        report: GatesReport | None = None
+        if self.gates.unavailable:
+            if not self.gates.report_only:
+                return _handoff(
+                    "gates_unavailable", "gate tables unavailable", context_updates=persistence
+                )
+        elif self.gates.tables is not None and extraction is not None and extraction.practices:
+            report = run_gates(
+                extraction,
+                None,
+                nomen_rows=self.gates.tables.nomen,
+                obrasoc_rows=self.gates.tables.obrasoc,
+                medicos_rows=self.gates.tables.medicos,
+                particular=True,
+                skip_doctor=self._skip_doctor(),
+                skip_photo_order=True,
+            )
+            if report.critical and not self.gates.report_only:
+                return PolicyDecision(
+                    acts=(
+                        Handoff(
+                            reason=f"critical gate finding: {report.findings}", kind="gates_failed"
+                        ),
+                    ),
+                    derive=True,
+                    reason=f"critical gate finding: {report.findings}",
+                    context_updates=persistence,
+                    order_validated_data=report.validated_data,
+                )
+        if report is not None:
+            persistence["order_validated_data"] = report.validated_data
+        merged_form = replace(self.form, context={**self.form.context, **persistence})
+        decision = self._child(merged_form)._advance_flow(extraction=extraction)
+        combined = dict(persistence)
+        combined.update(decision.context_updates)
+        return PolicyDecision(
+            acts=decision.acts,
+            state_target=decision.state_target,
+            effects=decision.effects,
+            derive=decision.derive,
+            reason=decision.reason,
+            context_updates=combined,
+            order_validated_data=report.validated_data if report is not None else None,
+        )
+
+    def _extraction_for_gates(self) -> OrderExtraction | None:
+        if self.form.extraction is not None:
+            return self.form.extraction
+        practices: list[ExtractedPractice] = []
+        for item in self.request.slots.value_of("practices") or []:
+            if isinstance(item, str) and item.strip():
+                practices.append(ExtractedPractice(name=item.strip()))
+            elif isinstance(item, dict):
+                name = (item.get("name") or item.get("as_written") or "").strip()
+                if name:
+                    practices.append(
+                        ExtractedPractice(name=name, abbreviation=item.get("abbreviation"))
+                    )
+        if not practices:
+            return None
+        dni = self.request.slots.value_of("dni") or self.form.context.get("order_document_number")
+        return OrderExtraction(
+            is_medical_order=self.request.kind != RequestKind.ESTUDIO_SIN_ORDEN,
+            document_number=str(dni) if dni else None,
+            practices=practices,
+        )
+
+    def _synthetic_extraction_dump(self) -> dict | None:
+        extraction = self._extraction_for_gates()
+        return extraction.model_dump() if extraction is not None else None
+
+    def _match_named_practices(self, names: list[str]) -> PolicyDecision | None:
+        """Match chat-named studies to Nomen. None means they landed on the
+        paper (or there is nothing to match yet). A decision is a handoff."""
+        cleaned = [n.strip() for n in names if n and str(n).strip()]
+        if not cleaned:
+            return None
+        if self.gates.unavailable and not self.gates.report_only:
+            return _handoff("gates_unavailable", "gate tables unavailable")
+        if self.gates.tables is None:
+            self.request.slots.record("practices", cleaned, FactSource.STATED)
+            return None
+        matches = match_practices(cleaned, self.gates.tables.nomen)
+        if matches.unmatched:
+            return _handoff(
+                "unmatched_practice",
+                "practice not found in Nomen",
+                dossier={
+                    "unmatched": list(matches.unmatched),
+                    "matched": [m.as_written for m in matches.matched],
+                },
+            )
+        if not matches.matched:
+            return None
+        value = [
+            {
+                "as_written": m.as_written,
+                "abbreviation": m.abbreviation,
+                "codigo": m.codigo,
+                "name": m.name,
+            }
+            for m in matches.matched
+        ]
+        self.request.slots.record("practices", value, FactSource.STATED)
+        return None
+
     # -- wizard text answers --------------------------------------------------
 
     def _verifying_text(self) -> PolicyDecision:
@@ -546,22 +852,23 @@ class _Decide:
         context = self.form.context
         extraction = self.form.extraction
         pending = pending_confirm(context, "insurer")
+        extraction = extraction or self._extraction_for_gates()
         if pending is not None:
             answer = normalize(text)
             if answer in _CONFIRM_YES:
                 entry = resolve_insurer(list(self.knowledge.coverage), str(pending))
                 if entry is not None:
-                    if extraction is None:
-                        return _handoff(
-                            "generic",
-                            "no stored extraction to run gates",
+                    if extraction is None or not extraction.practices:
+                        return PolicyDecision(
+                            acts=(AskSlot(slot="practices", mode="open"),),
+                            state_target=ConversationState.COLLECTING,
                             context_updates={
-                                "pending_question": None,
-                                "pending_insurer_candidates": [],
+                                "pending_question": "practices",
+                                PENDING_CONFIRM_KEY: None,
                             },
                         )
                     cleared = replace(self.form, context={**context, PENDING_CONFIRM_KEY: None})
-                    return _Decide(cleared, self.knowledge, self.gates)._settle_coverage(
+                    return self._child(cleared)._settle_coverage(
                         entry, dni_in_play(cleared.context, cleared.facts), extraction
                     )
             if answer in _CONFIRM_NO:
@@ -569,7 +876,7 @@ class _Decide:
                 scratchpad.forget("insurer")
                 return PolicyDecision(
                     acts=(AskSlot(slot="insurer", mode="open"),),
-                    state_target=ConversationState.VERIFICANDO_COBERTURA,
+                    state_target=ConversationState.COLLECTING,
                     context_updates={
                         "pending_question": "obra_social",
                         PENDING_CONFIRM_KEY: None,
@@ -585,8 +892,12 @@ class _Decide:
             candidate_entries = [by_name[name] for name in candidates if name in by_name]
             entry = match_candidate(candidate_entries, text)
             if entry is not None:
-                if extraction is None:
-                    return _handoff("generic", "no stored extraction to run gates")
+                if extraction is None or not extraction.practices:
+                    return PolicyDecision(
+                        acts=(AskSlot(slot="practices", mode="open"),),
+                        state_target=ConversationState.COLLECTING,
+                        context_updates={"pending_question": "practices"},
+                    )
                 return self._settle_coverage(
                     entry, dni_in_play(context, self.form.facts), extraction
                 )
@@ -597,7 +908,7 @@ class _Decide:
                     candidates=tuple(e.name for e in candidate_entries),
                     insurer_as_written=text,
                 ),
-                target=ConversationState.VERIFICANDO_COBERTURA,
+                target=ConversationState.COLLECTING,
             )
             if asked is not None:
                 return asked
@@ -611,7 +922,7 @@ class _Decide:
                             insurer_as_written=text,
                         ),
                     ),
-                    state_target=ConversationState.VERIFICANDO_COBERTURA,
+                    state_target=ConversationState.COLLECTING,
                     context_updates={"candidate_attempts": attempts},
                 )
             return _handoff(
@@ -625,17 +936,17 @@ class _Decide:
             )
 
         if is_particular_reply(text):
-            return _handoff(
-                "particular",
-                "patient is particular",
-                context_updates={"pending_question": None},
-            )
+            return self._settle_particular(dni_in_play(context, self.form.facts), extraction)
         if self.knowledge.coverage_unavailable:
             return _handoff("generic", "coverage unavailable")
         match = match_insurer(list(self.knowledge.coverage), text)
         if match is not None and match.entry is not None:
-            if extraction is None:
-                return _handoff("generic", "no stored extraction to run gates")
+            if extraction is None or not extraction.practices:
+                return PolicyDecision(
+                    acts=(AskSlot(slot="practices", mode="open"),),
+                    state_target=ConversationState.COLLECTING,
+                    context_updates={"pending_question": "practices"},
+                )
             return self._settle_coverage(
                 match.entry, dni_in_play(context, self.form.facts), extraction
             )
@@ -643,7 +954,7 @@ class _Decide:
             names = tuple(e.name for e in match.candidates)
             return PolicyDecision(
                 acts=(AskSlot(slot="insurer", candidates=names, insurer_as_written=text),),
-                state_target=ConversationState.VERIFICANDO_COBERTURA,
+                state_target=ConversationState.COLLECTING,
                 context_updates={
                     "pending_insurer_candidates": list(names),
                     "candidate_attempts": 0,
@@ -670,7 +981,7 @@ class _Decide:
                 scratchpad.forget("dni")
                 return PolicyDecision(
                     acts=(AskSlot(slot="dni", mode="open"),),
-                    state_target=ConversationState.PIDIENDO_DATOS,
+                    state_target=ConversationState.COLLECTING,
                     context_updates={
                         "pending_question": "dni",
                         PENDING_CONFIRM_KEY: None,
@@ -682,7 +993,7 @@ class _Decide:
             asked = self._interleave_faq(
                 pending="¿Me pasás tu DNI?",
                 reask=AskSlot(slot="dni", mode="open"),
-                target=ConversationState.PIDIENDO_DATOS,
+                target=ConversationState.COLLECTING,
             )
             if asked is not None:
                 return asked
@@ -690,7 +1001,7 @@ class _Decide:
             if attempts < MAX_ATTEMPTS["dni"]:
                 return PolicyDecision(
                     acts=(AskSlot(slot="dni", mode="open", invalid=True),),
-                    state_target=ConversationState.PIDIENDO_DATOS,
+                    state_target=ConversationState.COLLECTING,
                     context_updates={"dni_attempts": attempts},
                 )
             return _handoff(
@@ -714,7 +1025,8 @@ class _Decide:
             context={**self.form.context, **given},
             facts=scratchpad,
         )
-        decision = _Decide(merged, self.knowledge, self.gates)._after_dni(sede_id, dni)
+        self.request.slots.record("dni", dni, FactSource.STATED, correction=True)
+        decision = self._child(merged)._after_dni(sede_id, dni)
         return replace(decision, context_updates={**given, **decision.context_updates})
 
     def _sede_text(self) -> PolicyDecision:
@@ -731,7 +1043,7 @@ class _Decide:
                 scratchpad.forget("sede")
                 return PolicyDecision(
                     acts=(AskSlot(slot="sede", mode="open", sede_names=self._sedes_names()),),
-                    state_target=ConversationState.ELIGIENDO_SEDE,
+                    state_target=ConversationState.COLLECTING,
                     context_updates={
                         "pending_question": "sede",
                         PENDING_CONFIRM_KEY: None,
@@ -743,7 +1055,7 @@ class _Decide:
             asked = self._interleave_faq(
                 pending="¿En qué sede te atendés?",
                 reask=AskSlot(slot="sede", mode="open", sede_names=self._sedes_names()),
-                target=ConversationState.ELIGIENDO_SEDE,
+                target=ConversationState.COLLECTING,
             )
             if asked is not None:
                 return asked
@@ -755,7 +1067,7 @@ class _Decide:
                             slot="sede", mode="open", invalid=True, sede_names=self._sedes_names()
                         ),
                     ),
-                    state_target=ConversationState.ELIGIENDO_SEDE,
+                    state_target=ConversationState.COLLECTING,
                     context_updates={"sede_attempts": attempts},
                 )
             return _handoff(
@@ -775,7 +1087,8 @@ class _Decide:
             SCRATCHPAD_KEY: scratchpad.as_context(),
         }
         merged = replace(self.form, context={**self.form.context, **chosen}, facts=scratchpad)
-        decision = _Decide(merged, self.knowledge, self.gates)._advance_flow()
+        self.request.slots.record("sede_id", sede.id, FactSource.STATED, correction=True)
+        decision = self._child(merged)._advance_flow()
         return replace(decision, context_updates={**chosen, **decision.context_updates})
 
     def _confirmation_text(self) -> PolicyDecision:
@@ -784,24 +1097,37 @@ class _Decide:
         extraction = self.form.extraction
         q = normalize(text)
         if q in _CONFIRM_YES:
-            order_id = self.form.order_id
-            sede_id = context.get("order_sede_id")
-            if order_id is None or sede_id is None:
+            sede_id = context.get("order_sede_id") or self.request.slots.value_of("sede_id")
+            if sede_id is None:
                 return _handoff(
                     "generic",
-                    "no stored order to write",
+                    "no stored sede to write",
                     context_updates={"pending_question": None},
                 )
+            order_id = self.form.order_id
+            synthetic = None
+            if order_id is None:
+                synthetic = self._synthetic_extraction_dump()
+                if synthetic is None:
+                    return _handoff(
+                        "generic",
+                        "no stored order to write",
+                        context_updates={"pending_question": None},
+                    )
+            self.request.confirm = ConfirmStatus.YES
+            self._status_for(ConversationState.WRITING)
             return PolicyDecision(
                 acts=(Waiting(kind="writing"),),
-                state_target=ConversationState.CARGANDO_LABWIN,
+                state_target=ConversationState.WRITING,
                 effects=("enqueue_write",),
-                context_updates={"pending_question": None},
+                context_updates={"pending_question": None, "order_sede_id": sede_id},
+                synthetic_extraction=synthetic,
+                order_validated_data=context.get("order_validated_data"),
             )
         if q in _CONFIRM_NO:
             return PolicyDecision(
                 acts=(AskSlot(slot="correction", mode="open"),),
-                state_target=ConversationState.CORRIGIENDO_DATOS,
+                state_target=ConversationState.COLLECTING,
                 context_updates={"confirm_attempts": 0, "correct_attempts": 0},
             )
         moved = self.form.stated_now("sede")
@@ -812,7 +1138,7 @@ class _Decide:
                 confirm = replace(confirm, note=f"Listo, te anoto en {sede.name}.")
                 return PolicyDecision(
                     acts=(confirm,),
-                    state_target=ConversationState.CONFIRMANDO_ALTA,
+                    state_target=ConversationState.READY,
                     context_updates={
                         "order_sede_id": sede.id,
                         "confirm_attempts": 0,
@@ -822,7 +1148,7 @@ class _Decide:
         asked = self._interleave_faq(
             pending="¿Confirmo el alta?",
             reask=self._confirm_list(extraction),
-            target=ConversationState.CONFIRMANDO_ALTA,
+            target=ConversationState.READY,
         )
         if asked is not None:
             return asked
@@ -830,7 +1156,7 @@ class _Decide:
         if attempts < MAX_ATTEMPTS["confirmar"]:
             return PolicyDecision(
                 acts=(self._confirm_list(extraction, unclear=True),),
-                state_target=ConversationState.CONFIRMANDO_ALTA,
+                state_target=ConversationState.READY,
                 context_updates={"confirm_attempts": attempts},
             )
         return _handoff(
@@ -847,7 +1173,7 @@ class _Decide:
             asked = self._interleave_faq(
                 pending="¿Qué querrías cambiar: la sede o el DNI?",
                 reask=AskSlot(slot="correction", mode="open"),
-                target=ConversationState.CORRIGIENDO_DATOS,
+                target=ConversationState.COLLECTING,
             )
             if asked is not None:
                 return asked
@@ -855,7 +1181,7 @@ class _Decide:
             if attempts < MAX_ATTEMPTS["corregir"]:
                 return PolicyDecision(
                     acts=(AskSlot(slot="correction", mode="open", invalid=True),),
-                    state_target=ConversationState.CORRIGIENDO_DATOS,
+                    state_target=ConversationState.COLLECTING,
                     context_updates={"correct_attempts": attempts},
                 )
             return _handoff(
@@ -873,7 +1199,12 @@ class _Decide:
             SCRATCHPAD_KEY: scratchpad.as_context(),
         }
         merged = replace(self.form, context={**context, **dropped}, facts=scratchpad)
-        decision = _Decide(merged, self.knowledge, self.gates)._advance_flow()
+        if field == "sede":
+            self.request.slots.forget("sede_id")
+        else:
+            self.request.slots.forget("dni")
+        self.request.confirm = ConfirmStatus.PENDING
+        decision = self._child(merged)._advance_flow()
         return replace(decision, context_updates={**dropped, **decision.context_updates})
 
     # -- chain: sede → dni → confirm ------------------------------------------
@@ -881,8 +1212,30 @@ class _Decide:
     def _advance_flow(self, extraction: OrderExtraction | None = None) -> PolicyDecision:
         context = self.form.context
         scratchpad = self.form.facts
+        self.request.merge_scratchpad(scratchpad)
+        if context.get("order_sede_id") and self.request.slots.value_of("sede_id") is None:
+            self.request.slots.record("sede_id", context["order_sede_id"], FactSource.STATED)
+        if context.get("order_document_number") and self.request.slots.value_of("dni") is None:
+            self.request.slots.record(
+                "dni", context["order_document_number"], FactSource.FROM_ORDER
+            )
+        needed = self.request.compute_needed()
+        if "practices" in needed:
+            if self.request.kind == RequestKind.ORDER_PHOTO:
+                return PolicyDecision(
+                    acts=(InvitePhoto(),),
+                    state_target=ConversationState.COLLECTING,
+                    context_updates={"pending_question": "foto", "deviation_count": 0},
+                )
+            return PolicyDecision(
+                acts=(AskSlot(slot="practices", mode="open"),),
+                state_target=ConversationState.COLLECTING,
+                context_updates={"pending_question": "practices", "deviation_count": 0},
+            )
+        if "insurer" in needed:
+            return self._ask_insurer_slot(extraction)
         filled: dict = {}
-        sede_id = context.get("order_sede_id")
+        sede_id = context.get("order_sede_id") or self.request.slots.value_of("sede_id")
         if sede_id is None:
             remembered = self._remembered_sede(scratchpad)
             if remembered is not None:
@@ -896,7 +1249,7 @@ class _Decide:
                                 inferred_label=sede.name,
                             ),
                         ),
-                        state_target=ConversationState.ELIGIENDO_SEDE,
+                        state_target=ConversationState.COLLECTING,
                         context_updates={
                             "pending_question": "sede",
                             "deviation_count": 0,
@@ -908,7 +1261,7 @@ class _Decide:
         if sede_id is None:
             return PolicyDecision(
                 acts=(AskSlot(slot="sede", mode="open", sede_names=self._sedes_names()),),
-                state_target=ConversationState.ELIGIENDO_SEDE,
+                state_target=ConversationState.COLLECTING,
                 context_updates={
                     "pending_question": "sede",
                     "deviation_count": 0,
@@ -922,7 +1275,7 @@ class _Decide:
                 last4 = dni_last4(str(inferred)) or "????"
                 return PolicyDecision(
                     acts=(AskSlot(slot="dni", mode="confirm_inferred", inferred_label=last4),),
-                    state_target=ConversationState.PIDIENDO_DATOS,
+                    state_target=ConversationState.COLLECTING,
                     context_updates={
                         "pending_question": "dni",
                         "order_sede_id": sede_id,
@@ -933,7 +1286,7 @@ class _Decide:
                 )
             return PolicyDecision(
                 acts=(AskSlot(slot="dni", mode="open"),),
-                state_target=ConversationState.PIDIENDO_DATOS,
+                state_target=ConversationState.COLLECTING,
                 context_updates={
                     "pending_question": "dni",
                     "order_sede_id": sede_id,
@@ -967,11 +1320,13 @@ class _Decide:
             "deviation_count": 0,
         }
         if self.knowledge.write_path_wired:
+            self.request.confirm = ConfirmStatus.PENDING
+            self._status_for(ConversationState.READY)
             return PolicyDecision(
                 acts=(
                     self._confirm_list(extraction, sede_name=sede.name if sede else None, dni=dni),
                 ),
-                state_target=ConversationState.CONFIRMANDO_ALTA,
+                state_target=ConversationState.READY,
                 context_updates={**context_updates, "pending_question": "confirmar"},
             )
         coverage = self.form.context.get("order_coverage") or {}
@@ -987,7 +1342,7 @@ class _Decide:
                     opening_hours=sede.opening_hours if sede else None,
                 ),
             ),
-            state_target=ConversationState.CONSULTA_GENERAL,
+            state_target=ConversationState.INICIO,
             context_updates=context_updates,
         )
 
@@ -1004,20 +1359,29 @@ class _Decide:
             for practice in (extraction.practices if extraction is not None else [])
             if practice.name and practice.name.strip()
         )
+        from_order = True
         unread = 0
         if extraction is not None:
             unread = int(extraction.unread_practice_count or 0)
+        if not names:
+            names = tuple(self.request.practices_list())
+            from_order = self.request.kind != RequestKind.ESTUDIO_SIN_ORDEN
         if sede_name is None:
-            sede = self._sede(self.form.context.get("order_sede_id"))
+            sede = self._sede(
+                self.form.context.get("order_sede_id") or self.request.slots.value_of("sede_id")
+            )
             sede_name = sede.name if sede else None
         if dni is None:
-            dni = dni_in_play(self.form.context, self.form.facts)
+            dni = dni_in_play(self.form.context, self.form.facts) or self.request.slots.value_of(
+                "dni"
+            )
         return ConfirmList(
             practices=names,
             sede=sede_name,
             dni_last4=dni_last4(dni),
             unread_count=unread,
             unclear=unclear,
+            from_order=from_order,
         )
 
     # -- general chat ---------------------------------------------------------
@@ -1027,51 +1391,73 @@ class _Decide:
         state = self.form.state
         proposal = self.form.proposal
         no_order_hint = proposal is not None and proposal.entities.has_order is False
-        if state in (
-            ConversationState.INICIO,
-            ConversationState.CONSULTA_GENERAL,
-            ConversationState.ESPERANDO_ORDEN,
-        ) and detect_order_negation(text):
-            return _handoff("sin_orden", "estudio_sin_orden")
-        if state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL):
+        wants_sin_orden = detect_order_negation(text) or (
+            proposal is not None
+            and (
+                proposal.intent == TurnIntent.ESTUDIO_SIN_ORDEN
+                or (proposal.entities.has_order is False and bool(proposal.entities.practices))
+            )
+        )
+        if (
+            state
+            in (ConversationState.INICIO, ConversationState.DONE, ConversationState.COLLECTING)
+            and wants_sin_orden
+        ):
+            return self._open_sin_orden()
+        if state in (ConversationState.INICIO, ConversationState.DONE):
             if detect_order_intent(text) and not no_order_hint:
+                self.request = request_from_scratchpad(
+                    self.form.facts,
+                    kind=RequestKind.ORDER_PHOTO,
+                    status=RequestStatus.COLLECTING,
+                )
                 return PolicyDecision(
                     acts=(InvitePhoto(),),
-                    state_target=ConversationState.ESPERANDO_ORDEN,
+                    state_target=ConversationState.COLLECTING,
                 )
-        if state not in LLM_STATES and state != ConversationState.ESPERANDO_ORDEN:
+        if state not in LLM_STATES and state != ConversationState.COLLECTING:
             return _handoff("generic", f"unexpected state {state}")
         if self.knowledge.tenant is None:
             return _handoff("generic", "llm or tenant config not available")
         return self._answer_in_general(no_order_hint=no_order_hint)
 
+    def _open_sin_orden(self) -> PolicyDecision:
+        self.request = request_from_scratchpad(
+            self.form.facts,
+            kind=RequestKind.ESTUDIO_SIN_ORDEN,
+            status=RequestStatus.COLLECTING,
+        )
+        names = self.request.practices_list()
+        if self.form.proposal is not None:
+            names = list(self.form.proposal.entities.practices) or names
+        blocked = self._match_named_practices(names)
+        if blocked is not None:
+            return blocked
+        particular = self.form.facts.value_of("particular", FactSource.STATED) is True
+        if self.form.proposal is not None and self.form.proposal.entities.particular is True:
+            particular = True
+        if particular or is_particular_reply(self.form.text or ""):
+            return self._settle_particular(dni_in_play(self.form.context, self.form.facts), None)
+        return self._advance_flow()
+
     def _answer_in_general(self, *, no_order_hint: bool) -> PolicyDecision:
         proposal = self.form.proposal
         intent = proposal.intent if proposal is not None else None
+        stay = (
+            ConversationState.DONE
+            if self.form.state == ConversationState.DONE
+            else ConversationState.INICIO
+        )
         if intent == TurnIntent.HUMAN:
             return _handoff("generic", "llm intent pedir_humano")
         if intent == TurnIntent.OUT_OF_SCOPE:
-            return PolicyDecision(
-                acts=(Refuse(kind="out_of_scope"),),
-                state_target=ConversationState.CONSULTA_GENERAL,
-            )
+            return PolicyDecision(acts=(Refuse(kind="out_of_scope"),), state_target=stay)
         if intent == TurnIntent.FAQ_HOURS:
-            return PolicyDecision(
-                acts=(self._hours_faq(),),
-                state_target=ConversationState.CONSULTA_GENERAL,
-            )
+            return PolicyDecision(acts=(self._hours_faq(),), state_target=stay)
         if intent == TurnIntent.FAQ_COVERAGE:
-            return PolicyDecision(
-                acts=(self._coverage_faq(),),
-                state_target=ConversationState.CONSULTA_GENERAL,
-            )
+            return PolicyDecision(acts=(self._coverage_faq(),), state_target=stay)
         if intent == TurnIntent.FAQ_PREP:
-            return PolicyDecision(
-                acts=(self._prep_faq(),),
-                state_target=ConversationState.CONSULTA_GENERAL,
-            )
-        # No proposal, or OTHER / FILL_SLOT / CONFIRM in a chat state: small talk.
-        # The phrase-list invite already ran; remaining text is Haiku's to phrase.
+            return PolicyDecision(acts=(self._prep_faq(),), state_target=stay)
         return PolicyDecision(
             acts=(
                 AnswerFaq(
@@ -1082,7 +1468,7 @@ class _Decide:
                     },
                 ),
             ),
-            state_target=ConversationState.CONSULTA_GENERAL,
+            state_target=stay,
         )
 
     def _hours_faq(self) -> AnswerFaq:

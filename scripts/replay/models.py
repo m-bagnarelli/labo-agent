@@ -11,7 +11,9 @@ implementation is needed.
 pipeline carries: exactly what a decision needs to be recomputed offline,
 with no session, no lock, no outbox. `Decision` is the matching narrow
 subset of what a decision produces — enough to render a reply, move the
-simulated FSM, and diff context, nothing that implies a side effect.
+simulated FSM, and diff context, plus the outbox *types* the brain would
+have enqueued (`effects`) so a Phase 5 write can be asserted without a
+real LabWin POST.
 """
 
 from __future__ import annotations
@@ -80,6 +82,10 @@ class Decision:
     context_updates: dict = field(default_factory=dict)
     derive: bool = False
     reason: str = ""
+    # Outbox types the production path would enqueue (`order_extract`,
+    # `labwin_create_order`). Never executed here; listed so a replay can
+    # assert a write was decided.
+    effects: tuple[str, ...] = ()
 
 
 @runtime_checkable

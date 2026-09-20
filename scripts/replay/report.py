@@ -53,9 +53,9 @@ def write_markdown(
             lines.append(f"> {conv.description}")
         lines.append("")
         lines.append(
-            "| # | patient | old_reply | new_reply | old_state → new_state | context delta |"
+            "| # | patient | old_reply | new_reply | old_state → new_state | effects | context delta |"
         )
-        lines.append("|---|---|---|---|---|---|")
+        lines.append("|---|---|---|---|---|---|---|")
         state_trace = "INICIO"
         for i, result in enumerate(conv.results, start=1):
             patient = maybe_redact(result.patient_text, unmask=unmask)
@@ -70,9 +70,10 @@ def write_markdown(
                 new_cell += f" *(derivado: {result.reason})*" if result.reason else " *(derivado)*"
             transition = f"{state_trace} → {result.new_state}"
             state_trace = result.new_state
+            effects = _fmt_cell(", ".join(result.effects) or None)
             delta = _fmt_cell(_fmt_delta(result.context_delta) or None)
             lines.append(
-                f"| {i} | {_fmt_cell(patient)} | {old_cell} | {new_cell} | {transition} | {delta} |"
+                f"| {i} | {_fmt_cell(patient)} | {old_cell} | {new_cell} | {transition} | {effects} | {delta} |"
             )
         lines.append("")
 
@@ -87,6 +88,9 @@ def write_markdown(
     lines.append(f"- Lost derives (derived before, does not derive now): {summary.lost_derives}")
     lines.append(
         f"- Re-asked slots (sede/DNI asked again after the patient already gave it): {summary.re_asked_slots}"
+    )
+    lines.append(
+        f"- Enqueue writes (`labwin_create_order` decided, never POSTed): {summary.enqueue_writes}"
     )
     lines.append("")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -108,6 +112,7 @@ def write_csv(path: Path, conversations: list[ConversationReport], *, unmask: bo
                 "new_state",
                 "derived",
                 "reason",
+                "effects",
                 "context_delta",
             ]
         )
@@ -127,6 +132,7 @@ def write_csv(path: Path, conversations: list[ConversationReport], *, unmask: bo
                         result.new_state,
                         result.derived,
                         result.reason,
+                        ",".join(result.effects),
                         _fmt_delta(result.context_delta),
                     ]
                 )
@@ -144,6 +150,7 @@ def write_summary_csv(path: Path, summary: RunSummary) -> None:
                 "re_asked_slots",
                 "old_derived",
                 "new_derived",
+                "enqueue_writes",
             ]
         )
         for metrics in summary.per_conversation:
@@ -156,6 +163,7 @@ def write_summary_csv(path: Path, summary: RunSummary) -> None:
                     metrics.re_asked_slots,
                     metrics.old_derived,
                     metrics.new_derived,
+                    metrics.enqueue_writes,
                 ]
             )
         writer.writerow([])
@@ -168,7 +176,9 @@ def write_summary_csv(path: Path, summary: RunSummary) -> None:
                 summary.re_asked_slots,
                 "",
                 "",
+                summary.enqueue_writes,
             ]
         )
         writer.writerow(["new_derives", summary.new_derives])
         writer.writerow(["lost_derives", summary.lost_derives])
+        writer.writerow(["enqueue_writes", summary.enqueue_writes])
