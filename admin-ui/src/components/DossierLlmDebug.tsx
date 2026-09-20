@@ -161,17 +161,15 @@ export function DossierLlmDebug({ turns }: Props) {
 }
 
 function TurnCard({ turn, startOpen }: { turn: LlmTurnOut; startOpen: boolean }) {
-  const detailsRef = useRef<HTMLDetailsElement>(null);
-  const initiallyOpen = useRef(startOpen);
-  useEffect(() => {
-    if (detailsRef.current && initiallyOpen.current) {
-      detailsRef.current.open = true;
-    }
-  }, []);
+  const [expanded, setExpanded] = useState(startOpen);
   const excerpt = turn.patient_text?.trim() || "turno de texto";
   return (
     <li>
-      <details ref={detailsRef} className="llm-debug-turn rounded-md border border-(--line) bg-(--bg)">
+      <details
+        className="llm-debug-turn rounded-md border border-(--line) bg-(--bg)"
+        open={expanded}
+        onToggle={(event) => setExpanded(event.currentTarget.open)}
+      >
         <summary className="cursor-pointer px-4 py-3">
           <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-(--text-faint)">
             {formatClock(turn.created_at)}
