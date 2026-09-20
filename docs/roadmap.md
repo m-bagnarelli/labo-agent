@@ -4,7 +4,7 @@ Each phase ends with its exit criteria met and **review with Mariano before movi
 
 Status legend: ☐ pending · ◐ in progress · ☑ done
 
-**Live track (2026-09-20):** the **mostrador** redesign (ADR 0029–0037) — `interpret_turn` → validators/scratchpad → `decide()` → `render()` → apply; collapsed FSM (`INICIO` / `COLLECTING` / `EXTRACTING` / `READY` / `WRITING` / `DONE` + human states + reserved F4); durable paper in `requests`; boot gate `ALLOWED_ACTS` + `assert_acts_declared()`. F3 and `docs/phases/` are historical context, not the current plan.
+**Live track (2026-09-20):** the **mostrador** redesign (ADR 0029–0038) — `interpret_turn` → validators/scratchpad → `decide()` → `render()` → apply; collapsed FSM (`INICIO` / `COLLECTING` / `EXTRACTING` / `READY` / `WRITING` / `DONE` + human states + reserved F4); durable paper in `requests`; boot gate `ALLOWED_ACTS` + `assert_acts_declared()`. F3 and `docs/phases/` are historical context, not the current plan.
 
 ---
 
@@ -44,7 +44,7 @@ Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps 
 
 ---
 
-## ◐ Mostrador redesign (live track — ADR 0029–0037)
+## ◐ Mostrador redesign (live track — ADR 0029–0038)
 
 Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_RUN=false` against `mock_labwin` (ADR 0021).
 
@@ -58,8 +58,9 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | 3 | `return_control` resumes open request (ADR 0035) | ☑ |
 | — | Practice-scoped coverage FAQ when study + insurer named (ADR 0036) | ☑ |
 | — | Match-before-claim: Nomen before “hacemos X”; “no tengo orden” is a slot, not a practice; categories are not practices (ADR 0037) | ☑ |
+| — | Jev Choice = message kind, not “no order” (ADR 0038; still shadow) | ☑ |
 
-**Jev:** stays in shadow (`scripts/jev_agreement.py`, `docs/jev-shadow-report.md`). Promotion to guard is a later decision, not this sprint.
+**Jev:** stays in shadow (`scripts/jev_agreement.py`, `docs/jev-shadow-report.md`). Choice catalog is message kind (ADR 0038); `estudio_sin_orden` is not a Choice option. Promotion to guard is a later decision, not this sprint.
 
 **Operator console:** `/admin-ui/` on main; see Operator panel above.
 

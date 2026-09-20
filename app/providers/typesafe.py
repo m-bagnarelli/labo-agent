@@ -40,35 +40,82 @@ DEFAULT_TIMEOUT_SECONDS = 2.0
 _DIGIT_RUN_RE = re.compile(r"\d+(?:[. ]\d{3})+|\d+")
 _DIGIT_PLACEHOLDER = "[num]"
 
-# Closed catalog (the approved plan, §5 "Jev (TypeSafe)"): one label per turn
-# kind the mostrador redesign cares about, plus the mandatory `other`. Adding
-# a label here is a product decision coordinated with Mariano, not a config
-# change — this list is the contract with the shadow-agreement analysis.
+# Closed Choice catalog (ADR 0038): *kind of message*, plus the mandatory
+# `other`. Not whether they have a medical order (that is the Noul below /
+# the has_order slot) and not a study type or category. `estudio_sin_orden`
+# is not a Choice option. Adding a label here is a product decision
+# coordinated with Mariano — this list is the contract with the
+# shadow-agreement analysis.
 _INTENT_CRITERIA: dict[str, str | None] = {
-    "faq_hours": "El paciente pregunta horarios, direcciones o cómo llegar a una sede.",
-    "faq_coverage": (
-        "El paciente pregunta si trabajan con una obra social o prepaga, o por sus "
-        "condiciones de cobertura."
+    "horarios_request": (
+        "The patient is asking about opening hours, addresses, or how to get to a branch."
     ),
-    "faq_prep": "El paciente pregunta cómo prepararse para un estudio (ayuno, indicaciones).",
-    "order_photo": "El paciente dice que tiene una orden médica y la va a mandar o ya la mandó.",
-    "estudio_sin_orden": (
-        "El paciente quiere hacerse un estudio pero no tiene orden médica, o dice que "
-        "es por su cuenta / particular."
+    "cobertura_request": (
+        "The patient is asking whether the lab works with a given insurer or prepaga, "
+        "or about coverage conditions. Not a request to have a study done."
+    ),
+    "prep_request": (
+        "The patient is asking how to prepare for a study (fasting, water, prior "
+        "instructions). Not a request to have the study done."
+    ),
+    "orden_request": (
+        "The patient wants to send a medical order, says they have one, or is sending "
+        "or about to send the order photo."
+    ),
+    "estudio_request": (
+        "The patient wants to have a named study done. Having or not having a medical "
+        "order does not change this label. Do not pick this only because they said they "
+        "have no order. Do not treat a category phrase as a catalog study type."
     ),
     "fill_slot": (
-        "El paciente está respondiendo un dato puntual que se le pidió (obra social, sede, DNI)."
+        "The patient is answering a specific datum they were asked (insurer, branch, DNI)."
     ),
-    "confirm": "El paciente confirma o rechaza algo que se le preguntó (sí/no).",
-    "human": "El paciente pide hablar con una persona, o está molesto.",
-    "out_of_scope": "El mensaje no tiene nada que ver con el laboratorio.",
-    "other": "Ninguna de las anteriores: un saludo, algo ininteligible, u otra cosa.",
+    "confirm": "The patient confirms or rejects something they were asked (yes/no).",
+    "human": "The patient asks to talk to a person, or is upset.",
+    "out_of_scope": "The message has nothing to do with the laboratory.",
+    "other": "None of the above: a greeting, something unintelligible, or something else.",
 }
 
-_NO_ORDER_INSTRUCTIONS = (
-    "El paciente afirma explícitamente que no tiene, o no cuenta con, una orden médica "
-    "(por ejemplo: la niega, dice que no se la dieron, o que va por su cuenta)."
+_INTENT_INSTRUCTIONS = (
+    "What kind of WhatsApp message is this, from a patient writing to a clinical "
+    "laboratory in Argentina. Classify the speech act of THIS message. Do not "
+    "classify whether they have a medical order — that is a separate question. "
+    "Do not classify a study type or category: phrases like 'análisis de sangre' "
+    "are not kinds of message, and 'no tengo orden' / 'sin orden' / 'por mi cuenta' "
+    "are not kinds of message. If they are offering or sending the order photo, "
+    "prefer orden_request over estudio_request."
 )
+
+_NO_ORDER_INSTRUCTIONS = (
+    "Did the patient explicitly say they have no medical order? Yes if they deny "
+    "having one, say they were not given one, or that they are going on their own "
+    "('no tengo orden', 'sin orden', 'no me dieron orden', 'por mi cuenta'). This "
+    "is independent of what kind of message it is — a study request, a slot answer, "
+    "or anything else can still be a yes."
+)
+
+# Haiku TurnIntent (ADR 0030) still uses the increment-0 names and may still
+# emit `estudio_sin_orden`. Agreement maps those onto this Choice catalog
+# (ADR 0038). Identity is implied for labels already in the Jev catalog;
+# old `jev.shadow` lines (faq_hours vs faq_hours) canonicalize on both sides.
+HAIKU_INTENT_TO_JEV: dict[str, str] = {
+    "faq_hours": "horarios_request",
+    "faq_coverage": "cobertura_request",
+    "faq_prep": "prep_request",
+    "order_photo": "orden_request",
+    "estudio_sin_orden": "estudio_request",
+}
+
+
+def canonical_jev_choice(label: str) -> str:
+    """Map a Haiku TurnIntent (or an increment-0 Jev label) onto the current
+    Choice catalog. Unknown labels pass through so a new name is not lost."""
+    return HAIKU_INTENT_TO_JEV.get(label, label)
+
+
+def choices_agree(jev_choice: str, turn_intent: str) -> bool:
+    """True when both labels name the same message kind after canonicalization."""
+    return canonical_jev_choice(jev_choice) == canonical_jev_choice(turn_intent)
 
 
 def redact_digit_runs(text: str) -> str:
@@ -129,10 +176,7 @@ class TypeSafeProvider:
             "questions": {
                 "intent": {
                     "type": "choice",
-                    "instructions": (
-                        "Qué tipo de turno es este mensaje de un paciente en el WhatsApp "
-                        "de un laboratorio de análisis clínicos."
-                    ),
+                    "instructions": _INTENT_INSTRUCTIONS,
                     "criteria": _INTENT_CRITERIA,
                 },
                 "no_order": {
