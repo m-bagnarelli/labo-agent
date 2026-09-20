@@ -17,10 +17,11 @@ HTTP to them, no logic is duplicated here.
 
 import hashlib
 import hmac
+import json
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -272,6 +273,8 @@ class LlmCallOut(BaseModel):
     error: str | None = None
     choice: str | None = None
     confidence: float | None = None
+    probabilities: dict[str, float] | None = None
+    no_order: float | None = None
 
 
 class LlmTurnOut(BaseModel):
@@ -306,7 +309,8 @@ class ConversationDetailOut(BaseModel):
     # shown to the patient — operator dossier only (ADR 0023).
     labwin_backend: str = "lab"
     # Per-turn Haiku/Jev prompt+response (ADR 0039). Empty when no text turn
-    # has been logged yet. Digits are already redacted; never includes tokens.
+    # has been logged yet. ``patient_text`` (and Haiku prompts that embed it)
+    # redact digit runs as ``[num]``. Jev scores stay floats. Never tokens.
     llm_turns: list[LlmTurnOut] = []
 
 
@@ -418,18 +422,77 @@ def _labwin_backend(settings, sede_url: str | None) -> str:
     return "lab"
 
 
-def _llm_call_out(payload: dict | None) -> LlmCallOut:
+def _as_float(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
+def _as_float_map(value: Any) -> dict[str, float]:
+    if not isinstance(value, dict):
+        return {}
+    out: dict[str, float] = {}
+    for key, item in value.items():
+        number = _as_float(item)
+        if number is not None:
+            out[str(key)] = number
+    return out
+
+
+def _parse_json_object(text: Any) -> dict | None:
+    if not isinstance(text, str) or "[num]" in text:
+        return None
+    try:
+        value = json.loads(text)
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _llm_call_out(payload: dict | None, *, jev: bool = False) -> LlmCallOut:
     data = payload if isinstance(payload, dict) else {}
-    confidence = data.get("confidence")
+    parsed = _parse_json_object(data.get("response")) if jev else None
+    probabilities = _as_float_map(data.get("probabilities"))
+    if not probabilities and parsed is not None:
+        probabilities = _as_float_map(parsed.get("probabilities"))
+    no_order = _as_float(data.get("no_order"))
+    if no_order is None and parsed is not None:
+        no_order = _as_float(parsed.get("no_order"))
+    confidence = _as_float(data.get("confidence"))
+    if confidence is None and parsed is not None:
+        confidence = _as_float(parsed.get("confidence"))
+    choice = data.get("choice")
+    if not isinstance(choice, str) or not choice:
+        parsed_choice = parsed.get("choice") if parsed is not None else None
+        choice = parsed_choice if isinstance(parsed_choice, str) and parsed_choice else None
+    response = data.get("response") if isinstance(data.get("response"), str) else None
+    if jev:
+        if probabilities or no_order is not None or confidence is not None or choice:
+            if not probabilities and choice is not None and confidence is not None:
+                probabilities = {choice: confidence}
+            response = json.dumps(
+                {
+                    "choice": choice,
+                    "probabilities": probabilities,
+                    "confidence": confidence,
+                    "no_order": no_order,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        elif isinstance(response, str) and "[num]" in response:
+            response = None
     return LlmCallOut(
         status=str(data.get("status") or "skipped"),
         call=data.get("call"),
         prompt=data.get("prompt"),
-        response=data.get("response"),
+        response=response,
         reason=data.get("reason"),
         error=data.get("error"),
-        choice=data.get("choice"),
-        confidence=confidence if isinstance(confidence, int | float) else None,
+        choice=choice,
+        confidence=confidence,
+        probabilities=probabilities or None,
+        no_order=no_order,
     )
 
 
@@ -443,7 +506,7 @@ def _llm_turn_out(row) -> LlmTurnOut:
         patient_text=row.patient_text,
         haiku=_llm_call_out(haiku),
         haiku_render=_llm_call_out(render) if render is not None else None,
-        jev=_llm_call_out(row.jev if isinstance(row.jev, dict) else {}),
+        jev=_llm_call_out(row.jev if isinstance(row.jev, dict) else {}, jev=True),
     )
 
 
@@ -453,7 +516,9 @@ async def get_conversation(
 ) -> ConversationDetailOut:
     """The dossier panel: conversation, sede, the latest request form
     (status, kind, slots with sources, needed), the latest order, and the
-    redacted Haiku/Jev prompt+response for recent text turns (ADR 0039).
+    Haiku/Jev prompt+response for recent text turns (ADR 0039). Jev scores
+    are floats; only ``patient_text`` (and Haiku prompts that embed it)
+    redact digit runs.
 
     Gate findings travel as `order.validated_data` once F3.2 has run; until
     then the field is null and the panel must not invent a pass. Patient
