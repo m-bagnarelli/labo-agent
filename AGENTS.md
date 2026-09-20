@@ -8,7 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
-- **2026-09-20:** Camino vivo = mostrador (ADR 0029–0036): incrementos 0–3 + FAQ cobertura por práctica cerrados; pendiente 0.5 (fuera de horario). F3 y `docs/phases/` son históricos — no hay wizard en curso. Último ADR 0036. Panel `/admin-ui/` con polish #30–#31 en main. Staging `DRY_RUN=false` vs `mock_labwin`; producción desconectada. Huecos: e2e WhatsApp→mock, BRISTOL/OSMEBA, T6/D3, T7. Sin suite; guard `assert_acts_declared()`. Detalle: `docs/roadmap.md`.
+- **2026-09-20:** Camino vivo = mostrador (ADR 0029–0037): incrementos 0–3 + FAQ cobertura por práctica + match-before-claim (Nomen antes de afirmar un estudio; “no tengo orden” es casillero, no práctica; categorías como “análisis de sangre” no van a Nomen). Pendiente 0.5 (fuera de horario). F3 y `docs/phases/` son históricos — no hay wizard en curso. Último ADR 0037. Panel `/admin-ui/` con polish #30–#31 en main. Staging `DRY_RUN=false` vs `mock_labwin`; producción desconectada. Huecos: e2e WhatsApp→mock, BRISTOL/OSMEBA, T6/D3, T7. Sin suite; guard `assert_acts_declared()`. Detalle: `docs/roadmap.md`.
 - **WhatsApp staging:** número de negocio LAB DEMO (no el test de Meta). `/reset` en no-producción (ADR 0016).
 - **Deploys:** push a `main` → staging; pre-deploy = Alembic + `seed_tenants` (ADR 0015).
 
