@@ -4,7 +4,7 @@ Each phase ends with its exit criteria met and **review with Mariano before movi
 
 Status legend: ☐ pending · ◐ in progress · ☑ done
 
-**Live track (2026-09-20):** the **mostrador** redesign (ADR 0029–0039) — `interpret_turn` → validators/scratchpad → `decide()` → `render()` → apply; collapsed FSM (`INICIO` / `COLLECTING` / `EXTRACTING` / `READY` / `WRITING` / `DONE` + human states + reserved F4); durable paper in `requests`; boot gate `ALLOWED_ACTS` + `assert_acts_declared()`. F3 and `docs/phases/` are historical context, not the current plan.
+**Live track (2026-09-20):** the **mostrador** redesign (ADR 0029–0040) — `interpret_turn` → validators/scratchpad → `decide()` → `render()` → apply; collapsed FSM (`INICIO` / `COLLECTING` / `EXTRACTING` / `READY` / `WRITING` / `DONE` + human states + reserved F4); durable paper in `requests`; boot gate `ALLOWED_ACTS` + `assert_acts_declared()`. F3 and `docs/phases/` are historical context, not the current plan.
 
 ---
 
@@ -44,7 +44,7 @@ Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps 
 
 ---
 
-## ◐ Mostrador redesign (live track — ADR 0029–0039)
+## ◐ Mostrador redesign (live track — ADR 0029–0040)
 
 Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_RUN=false` against `mock_labwin` (ADR 0021).
 
@@ -57,6 +57,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | 2 | `decide()` / `render()` / `DialogueAct`; `requests` table; collapsed FSM; `ALLOWED_ACTS` boot gate; sin-orden write (ADR 0033–0034) | ☑ |
 | 3 | `return_control` resumes open request (ADR 0035) | ☑ |
 | — | Practice-scoped coverage FAQ when study + insurer named (ADR 0036) | ☑ |
+| — | Insurer-only FAQ is accept yes/no; never dump `conditions_text` (ADR 0040) | ☑ |
 | — | Operator dossier: Haiku + Jev prompt/response per turn (ADR 0039) | ☑ |
 | — | Operator dossier: large Haiku/Jev `<dialog>` + Jev scores as % (not `[num]`) | ☑ |
 | — | Match-before-claim: Nomen before “hacemos X”; “no tengo orden” is a slot, not a practice; categories are not practices (ADR 0037) | ☑ |

@@ -1,6 +1,7 @@
 # ADR 0036 — Practice-scoped coverage FAQ
 
-**Date:** 2026-09-20 · **Status:** accepted
+**Date:** 2026-09-20 · **Status:** accepted · **Amended by:** ADR 0040 (insurer-only
+payload no longer quotes `conditions_text`)
 
 ## Context
 
