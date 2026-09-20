@@ -51,7 +51,7 @@ export function QueuePane({
     <aside className="flex h-full min-h-0 flex-col border-r border-(--line) bg-(--bg)">
       <header className="border-b border-(--line) px-4 py-4">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-sans text-lg font-semibold">Hilos</h2>
+          <h2 className="font-sans text-lg font-semibold">Conversaciones</h2>
           <p className="font-mono text-[11px] text-(--text-faint)">{visible.length}</p>
         </div>
         {showCounts ? (
