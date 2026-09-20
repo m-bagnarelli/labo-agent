@@ -162,6 +162,88 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
     labwin_error: null,
     labwin_write_status: null,
     labwin_backend: "mock",
+    llm_turns: [
+      {
+        id: "dbg-h-1",
+        inbound_message_id: "m-h-5",
+        created_at: iso(50),
+        patient_text: "Sí, y también pedían TSH. No sé si se ve.",
+        haiku: {
+          status: "ok",
+          call: "interpret_turn",
+          prompt:
+            "Trabajás en el WhatsApp de LAB DEMO...\n\n---\n\nConversación hasta ahora:\nPaciente: Hola, tengo una orden para análisis\n\nMensaje nuevo del paciente:\nSí, y también pedían TSH. No sé si se ve.",
+          response: JSON.stringify(
+            {
+              intent: "fill_slot",
+              entities: {
+                practices: ["TSH"],
+                sede_mention: null,
+                dni_candidate: null,
+                insurer_mention: null,
+                has_order: true,
+                particular: null,
+                correction: false,
+              },
+              proposed_action: "ask_slot",
+            },
+            null,
+            2,
+          ),
+        },
+        jev: {
+          status: "ok",
+          prompt: JSON.stringify(
+            {
+              state: {
+                message: "Sí, y también pedían TSH. No sé si se ve.",
+                conversation_state: "COLLECTING",
+              },
+              model: "jev-latest",
+              questions: { intent: { type: "choice" }, no_order: { type: "noul" } },
+            },
+            null,
+            2,
+          ),
+          response: JSON.stringify(
+            {
+              choice: "fill_slot",
+              probabilities: { fill_slot: 0.81, other: 0.09 },
+              confidence: 0.81,
+              no_order: 0.02,
+            },
+            null,
+            2,
+          ),
+          choice: "fill_slot",
+          confidence: 0.81,
+        },
+      },
+      {
+        id: "dbg-h-0",
+        inbound_message_id: "m-h-1",
+        created_at: iso(78),
+        patient_text: "Hola, tengo una orden para análisis",
+        haiku: {
+          status: "ok",
+          call: "interpret_turn",
+          prompt: "…\nMensaje nuevo del paciente:\nHola, tengo una orden para análisis",
+          response: JSON.stringify({ intent: "order_photo", proposed_action: "invite_photo" }, null, 2),
+        },
+        jev: {
+          status: "timeout",
+          prompt: JSON.stringify(
+            {
+              state: { message: "Hola, tengo una orden para análisis", conversation_state: "INICIO" },
+            },
+            null,
+            2,
+          ),
+          response: null,
+          error: "TimeoutException('timed out')",
+        },
+      },
+    ],
   },
   [IDS.labwin]: {
     id: IDS.labwin,
@@ -303,6 +385,21 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
       needed: ["sede", "dni"],
       confirm: "pending",
     },
+    llm_turns: [
+      {
+        id: "dbg-s-1",
+        inbound_message_id: "m-s-pending",
+        created_at: iso(8),
+        patient_text: "Avellaneda, DNI [num]",
+        haiku: {
+          status: "ok",
+          call: "interpret_turn",
+          prompt: "Mensaje nuevo del paciente:\nAvellaneda, DNI [num]",
+          response: JSON.stringify({ intent: "fill_slot", proposed_action: "ask_slot" }, null, 2),
+        },
+        jev: { status: "pending", prompt: null, response: null },
+      },
+    ],
   },
   [IDS.extracting]: {
     id: IDS.extracting,
@@ -316,6 +413,7 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
     labwin_error: null,
     labwin_write_status: null,
     labwin_backend: "mock",
+    llm_turns: [],
   },
   [IDS.done]: {
     id: IDS.done,

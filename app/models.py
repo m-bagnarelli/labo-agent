@@ -138,6 +138,32 @@ class Message(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class TurnDebug(Base):
+    """Redacted Haiku/Jev prompt+response for one inbound text turn (ADR 0038).
+
+    Separate from `messages` because that table is append-only and Jev
+    finishes after the inbound row is committed. `/reset` deletes these
+    before messages (FK to `messages.id`).
+    """
+
+    __tablename__ = "turn_debug"
+    __table_args__ = (
+        Index("ix_turn_debug_conversation_created", "conversation_id", "created_at"),
+        UniqueConstraint("inbound_message_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"))
+    inbound_message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("messages.id"))
+    patient_text: Mapped[str | None] = mapped_column(Text)
+    haiku: Mapped[dict] = mapped_column(JSONB, default=dict)
+    jev: Mapped[dict] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
 class Order(Base):
     __tablename__ = "orders"
 

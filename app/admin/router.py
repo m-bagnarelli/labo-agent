@@ -261,6 +261,31 @@ class RequestOut(BaseModel):
     confirm: str = "pending"
 
 
+class LlmCallOut(BaseModel):
+    """One Haiku (or Jev) prompt/response block for the dossier (ADR 0038)."""
+
+    status: str
+    call: str | None = None
+    prompt: str | None = None
+    response: str | None = None
+    reason: str | None = None
+    error: str | None = None
+    choice: str | None = None
+    confidence: float | None = None
+
+
+class LlmTurnOut(BaseModel):
+    """One inbound text turn's Haiku + Jev debug payload. Newest first."""
+
+    id: uuid.UUID
+    inbound_message_id: uuid.UUID
+    created_at: datetime
+    patient_text: str | None = None
+    haiku: LlmCallOut
+    haiku_render: LlmCallOut | None = None
+    jev: LlmCallOut
+
+
 class ConversationDetailOut(BaseModel):
     id: uuid.UUID
     wa_phone: str
@@ -280,6 +305,9 @@ class ConversationDetailOut(BaseModel):
     # / any tenant file that points at it). `lab` = a laboratory host. Never
     # shown to the patient — operator dossier only (ADR 0023).
     labwin_backend: str = "lab"
+    # Per-turn Haiku/Jev prompt+response (ADR 0038). Empty when no text turn
+    # has been logged yet. Digits are already redacted; never includes tokens.
+    llm_turns: list[LlmTurnOut] = []
 
 
 class WriteMessageIn(BaseModel):
@@ -390,12 +418,42 @@ def _labwin_backend(settings, sede_url: str | None) -> str:
     return "lab"
 
 
+def _llm_call_out(payload: dict | None) -> LlmCallOut:
+    data = payload if isinstance(payload, dict) else {}
+    confidence = data.get("confidence")
+    return LlmCallOut(
+        status=str(data.get("status") or "skipped"),
+        call=data.get("call"),
+        prompt=data.get("prompt"),
+        response=data.get("response"),
+        reason=data.get("reason"),
+        error=data.get("error"),
+        choice=data.get("choice"),
+        confidence=confidence if isinstance(confidence, int | float) else None,
+    )
+
+
+def _llm_turn_out(row) -> LlmTurnOut:
+    haiku = row.haiku if isinstance(row.haiku, dict) else {}
+    render = haiku.get("render") if isinstance(haiku.get("render"), dict) else None
+    return LlmTurnOut(
+        id=row.id,
+        inbound_message_id=row.inbound_message_id,
+        created_at=row.created_at,
+        patient_text=row.patient_text,
+        haiku=_llm_call_out(haiku),
+        haiku_render=_llm_call_out(render) if render is not None else None,
+        jev=_llm_call_out(row.jev if isinstance(row.jev, dict) else {}),
+    )
+
+
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetailOut)
 async def get_conversation(
     conversation_id: uuid.UUID, request: Request, principal: AdminUser
 ) -> ConversationDetailOut:
     """The dossier panel: conversation, sede, the latest request form
-    (status, kind, slots with sources, needed) and the latest order.
+    (status, kind, slots with sources, needed), the latest order, and the
+    redacted Haiku/Jev prompt+response for recent text turns (ADR 0038).
 
     Gate findings travel as `order.validated_data` once F3.2 has run; until
     then the field is null and the panel must not invent a pass. Patient
@@ -445,6 +503,7 @@ async def get_conversation(
         labwin_error=dossier.labwin_error,
         labwin_write_status=dossier.labwin_write_status,
         labwin_backend=_labwin_backend(request.app.state.settings, dossier.labwin_base_url),
+        llm_turns=[_llm_turn_out(row) for row in dossier.llm_turns],
     )
 
 
