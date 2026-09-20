@@ -15,7 +15,7 @@ Every method swallows its own failures (timeout, non-2xx, malformed body) and
 returns a `JevShadowCall` with `result=None` instead of raising: this is a
 shadow call, and it must never be able to delay or fail a patient reply. The
 caller also bounds this with an `asyncio.create_task` it never awaits before
-replying (AGENTS.md principle 3). The dossier (ADR 0038) needs the failed
+replying (AGENTS.md principle 3). The dossier (ADR 0039) needs the failed
 attempt's prompt so a timeout is not mistaken for a Haiku miss.
 
 Only redacted message text plus a coarse state name and pending-slot name
@@ -93,7 +93,7 @@ class JevShadowResult:
 
 @dataclass(frozen=True)
 class JevShadowCall:
-    """One HTTP attempt, including failures (ADR 0038).
+    """One HTTP attempt, including failures (ADR 0039).
 
     `prompt` is the JSON body — never the bearer token. `result` is None
     when the call timed out or did not parse; `timed_out` distinguishes a

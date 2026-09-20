@@ -1,4 +1,4 @@
-"""Persist redacted Haiku/Jev prompts for the operator dossier (ADR 0038).
+"""Persist redacted Haiku/Jev prompts for the operator dossier (ADR 0039).
 
 Never raises into the inbound pipeline: a debug write must not fail a patient
 reply. Digit runs are redacted with the same helper Jev uses before the

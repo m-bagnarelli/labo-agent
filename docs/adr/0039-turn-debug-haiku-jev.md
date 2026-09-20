@@ -1,4 +1,4 @@
-# ADR 0038 — Persist Haiku/Jev prompts on the turn, not Langfuse
+# ADR 0039 — Persist Haiku/Jev prompts on the turn, not Langfuse
 
 **Date:** 2026-09-20 · **Status:** accepted
 
@@ -12,6 +12,9 @@ turn had nothing to show.
 
 `messages` is append-only: Jev is fire-and-forget *after* Tx1 commits
 the inbound row, so the prompt cannot live on that row.
+
+ADR 0038 is the Jev Choice catalog (message kind) on PR #35. This
+decision is the operator read surface, not that catalog.
 
 ## Decision
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 
 import type { LlmCallOut, LlmTurnOut } from "../lib/types";
 import { formatClock } from "../lib/time";
@@ -30,17 +30,17 @@ export function DossierLlmDebug({ turns }: Props) {
 }
 
 function TurnCard({ turn, open }: { turn: LlmTurnOut; open: boolean }) {
-  const [expanded, setExpanded] = useState(open);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const startOpen = useRef(open);
+  useEffect(() => {
+    if (detailsRef.current && startOpen.current) {
+      detailsRef.current.open = true;
+    }
+  }, []);
   const excerpt = turn.patient_text?.trim() || "turno de texto";
   return (
     <li>
-      <details
-        className="llm-debug-turn rounded-md border border-(--line) bg-(--bg-raised)"
-        open={expanded}
-        onToggle={(event) => {
-          setExpanded(event.currentTarget.open);
-        }}
-      >
+      <details ref={detailsRef} className="llm-debug-turn rounded-md border border-(--line) bg-(--bg-raised)">
         <summary className="cursor-pointer px-3 py-2">
           <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-(--text-faint)">
             {formatClock(turn.created_at)}

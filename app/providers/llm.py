@@ -359,7 +359,7 @@ def _transcript(history: list[dict]) -> str:
 def interpret_prompt_text(system: str, history: list[dict], user_message: str) -> str:
     """The exact user payload `interpret_turn` sends, plus the system prompt.
 
-    Used by the operator debug dossier (ADR 0038) so the panel shows what
+    Used by the operator debug dossier (ADR 0039) so the panel shows what
     Haiku actually saw without reconstructing it by hand.
     """
     content = (

@@ -1,4 +1,4 @@
-"""Per-turn Haiku/Jev debug payloads for the operator dossier (ADR 0038).
+"""Per-turn Haiku/Jev debug payloads for the operator dossier (ADR 0039).
 
 Messages stay append-only: Jev finishes after Tx1, so this table is the
 updatable record. `/reset` deletes the rows before messages (FK).

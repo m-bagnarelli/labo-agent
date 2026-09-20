@@ -1,4 +1,4 @@
-"""turn_debug table for operator Haiku/Jev prompts (ADR 0038)
+"""turn_debug table for operator Haiku/Jev prompts (ADR 0039)
 
 Langfuse keeps traces; the operator dossier cannot query it. One row per
 inbound text turn holds the redacted Haiku and Jev prompt/response so staging

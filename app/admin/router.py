@@ -262,7 +262,7 @@ class RequestOut(BaseModel):
 
 
 class LlmCallOut(BaseModel):
-    """One Haiku (or Jev) prompt/response block for the dossier (ADR 0038)."""
+    """One Haiku (or Jev) prompt/response block for the dossier (ADR 0039)."""
 
     status: str
     call: str | None = None
@@ -305,7 +305,7 @@ class ConversationDetailOut(BaseModel):
     # / any tenant file that points at it). `lab` = a laboratory host. Never
     # shown to the patient — operator dossier only (ADR 0023).
     labwin_backend: str = "lab"
-    # Per-turn Haiku/Jev prompt+response (ADR 0038). Empty when no text turn
+    # Per-turn Haiku/Jev prompt+response (ADR 0039). Empty when no text turn
     # has been logged yet. Digits are already redacted; never includes tokens.
     llm_turns: list[LlmTurnOut] = []
 
@@ -453,7 +453,7 @@ async def get_conversation(
 ) -> ConversationDetailOut:
     """The dossier panel: conversation, sede, the latest request form
     (status, kind, slots with sources, needed), the latest order, and the
-    redacted Haiku/Jev prompt+response for recent text turns (ADR 0038).
+    redacted Haiku/Jev prompt+response for recent text turns (ADR 0039).
 
     Gate findings travel as `order.validated_data` once F3.2 has run; until
     then the field is null and the panel must not invent a pass. Patient

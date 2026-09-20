@@ -8,8 +8,8 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
-- **2026-09-20:** Expediente del hilo abierto muestra Haiku y Jev (prompt + respuesta por turno, ADR 0038) en `/admin-ui/`. Persistido en `turn_debug`, no Langfuse; dígitos como `[num]`. Jev sigue en shadow.
-- **2026-09-20:** Camino vivo = mostrador (ADR 0029–0038): incrementos 0–3 + FAQ cobertura por práctica + match-before-claim (ADR 0037). Pendiente 0.5 (fuera de horario). F3 y `docs/phases/` son históricos. Panel `/admin-ui/` con polish #30–#31 en main. Staging `DRY_RUN=false` vs `mock_labwin`. Huecos: e2e WhatsApp→mock, BRISTOL/OSMEBA, T6/D3, T7. Detalle: `docs/roadmap.md`.
+- **2026-09-20:** Expediente del hilo abierto muestra Haiku y Jev (prompt + respuesta por turno, ADR 0039) en `/admin-ui/`. Persistido en `turn_debug`, no Langfuse; dígitos como `[num]`. Jev sigue en shadow.
+- **2026-09-20:** Camino vivo = mostrador (ADR 0029–0039): incrementos 0–3 + FAQ cobertura por práctica + match-before-claim (ADR 0037). ADR 0038 = catálogo Jev Choice (PR #35, shadow). Pendiente 0.5 (fuera de horario). F3 y `docs/phases/` son históricos. Panel `/admin-ui/` con polish #30–#31 en main. Staging `DRY_RUN=false` vs `mock_labwin`. Huecos: e2e WhatsApp→mock, BRISTOL/OSMEBA, T6/D3, T7. Detalle: `docs/roadmap.md`.
 - **WhatsApp staging:** número de negocio LAB DEMO (no el test de Meta). `/reset` en no-producción (ADR 0016).
 - **Deploys:** push a `main` → staging; pre-deploy = Alembic + `seed_tenants` (ADR 0015).
 
