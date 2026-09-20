@@ -15,6 +15,8 @@ const SOURCE_LABELS: Record<string, string> = {
   from_order: "de la orden",
 };
 
+const OPEN_STATUSES = new Set(["COLLECTING", "EXTRACTING", "READY", "WRITING"]);
+
 function slotValue(slot: RequestSlot): string {
   const value = slot.value;
   if (value == null) return "—";
@@ -62,6 +64,7 @@ export function DossierRequest({ request }: Props) {
       <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-(--text-faint)">Pedido</p>
       <p className="mt-1 text-xs text-(--text-muted)">
         {request.status}
+        {OPEN_STATUSES.has(request.status) ? " · abierto" : ""}
         {request.kind ? ` · ${request.kind.replaceAll("_", " ")}` : ""}
         {request.confirm !== "pending" ? ` · confirm ${request.confirm}` : ""}
       </p>

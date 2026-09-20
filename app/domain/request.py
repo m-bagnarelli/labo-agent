@@ -17,6 +17,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError
 
+from app.domain.conversation import ConversationState
 from app.domain.scratchpad import FIELDS, Fact, FactSource, Scratchpad
 
 # Key under conversations.context used only as a replay/in-memory carry of the
@@ -44,6 +45,38 @@ class ConfirmStatus(StrEnum):
     PENDING = "pending"
     YES = "yes"
     NO = "no"
+
+
+# Intake still in flight. `handoff.return_control` resumes these instead of
+# dropping the conversation into general chat (ADR 0035). HUMAN / NONE are
+# closed papers; DONE is a finished alta.
+OPEN_REQUEST_STATUSES = frozenset(
+    {
+        RequestStatus.COLLECTING,
+        RequestStatus.EXTRACTING,
+        RequestStatus.READY,
+        RequestStatus.WRITING,
+    }
+)
+
+
+def resume_conversation_state(form: RequestForm | None) -> ConversationState:
+    """Where the agent continues after an operator returns the thread.
+
+    Open intake statuses map 1:1 onto conversation state so the next
+    `decide()` re-issues `AskSlot` / `ConfirmList` / `Waiting` instead of
+    treating the turn as a cold start. A DONE request (the alta already
+    landed) stays DONE. HUMAN, NONE, or a missing paper go to INICIO — a
+    derive does not auto-resume without a new operator action that leaves
+    the request open.
+    """
+    if form is None:
+        return ConversationState.INICIO
+    if form.status in OPEN_REQUEST_STATUSES:
+        return ConversationState(form.status.value)
+    if form.status == RequestStatus.DONE:
+        return ConversationState.DONE
+    return ConversationState.INICIO
 
 
 # Scratchpad field → request slot. `sede` is stored as the resolved sede id.

@@ -22,7 +22,7 @@ Fill in `.env`:
 - `WA_*` — the Meta credentials (see below).
 - `ADMIN_API_TOKEN` — shared bearer still accepted on `/admin/*` (scripts; sees every tenant). Also the HMAC key for the SPA session cookie.
 - `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` — seed the demo operator for LAB DEMO (`galizia`) during `python -m scripts.seed_tenants`. Empty skips that seed. Login is the `operators` table, not these vars. Never commit real values.
-- `TYPESAFE_API_KEY` (optional) — enables the Jev shadow classifier ([ADR 0029](docs/adr/0029-jev-shadow-and-order-negation-veto.md)); empty disables it. `TYPESAFE_BASE_URL` / `JEV_SHADOW_ENABLED` are optional overrides. Shadow only: it never changes a reply or a state.
+- `TYPESAFE_API_KEY` (optional) — enables the Jev shadow classifier ([ADR 0029](docs/adr/0029-jev-shadow-and-order-negation-veto.md)); empty disables it. `TYPESAFE_BASE_URL` / `JEV_SHADOW_ENABLED` are optional overrides. Shadow only: it never changes a reply or a state. Agreement report: `python -m scripts.jev_agreement` ([docs/jev-shadow-report.md](docs/jev-shadow-report.md), ADR 0035).
 
 Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped. If `ADMIN_UI_*` are set, the same command also upserts the LAB DEMO operator (hashed) into `operators`.
 
@@ -108,8 +108,9 @@ python -m scripts.replay --fixture --out /tmp/replay/fixture-run
 ```
 
 Replays the three reference conversations from the mostrador plan, the real
-"no tengo orden" thread and the phase 2 typed-DNI-vs-OCR case, from
-`scripts/replay/fixtures/` (phone numbers redacted; no real staging data).
+"no tengo orden" thread, the phase 2 typed-DNI-vs-OCR case, and the Phase 6
+take/return fixture, from `scripts/replay/fixtures/` (phone numbers
+redacted; no real staging data).
 Prints a summary line and writes `fixture-run.md` / `.csv` / `.summary.csv`.
 
 Add the interpreter's side of those turns to exercise the scratchpad

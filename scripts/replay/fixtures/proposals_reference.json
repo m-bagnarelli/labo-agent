@@ -143,5 +143,54 @@
   },
   "fixture-c4-5": {
     "interpret_turn": {"intent": "confirm", "entities": {}, "proposed_action": "confirm"}
+  },
+
+  "fixture-c5-1": {
+    "interpret_turn": {
+      "intent": "other",
+      "entities": {"practices": ["análisis de sangre"]},
+      "proposed_action": "none"
+    }
+  },
+  "fixture-c5-2": {
+    "interpret_turn": {
+      "intent": "estudio_sin_orden",
+      "entities": {"practices": ["ADN"], "has_order": false},
+      "proposed_action": "ask_slot"
+    }
+  },
+  "fixture-c5-3": {
+    "interpret_turn": {
+      "intent": "fill_slot",
+      "entities": {"has_order": false, "particular": true},
+      "proposed_action": "ask_slot"
+    }
+  },
+  "fixture-c5-4": {
+    "interpret_turn": {
+      "intent": "fill_slot",
+      "entities": {"sede_mention": "Wilde o Quilmes"},
+      "proposed_action": "ask_slot"
+    }
+  },
+  "fixture-c5-5": {
+    "interpret_turn": {
+      "intent": "fill_slot",
+      "entities": {"sede_mention": "Wilde"},
+      "proposed_action": "ask_slot"
+    }
+  },
+  "fixture-c5-6": {
+    "interpret_turn": {
+      "intent": "fill_slot",
+      "entities": {"dni_candidate": "30111222"},
+      "proposed_action": "ask_slot"
+    }
+  },
+  "fixture-c5-9": {
+    "interpret_turn": {"intent": "other", "entities": {}, "proposed_action": "none"}
+  },
+  "fixture-c5-10": {
+    "interpret_turn": {"intent": "confirm", "entities": {}, "proposed_action": "confirm"}
   }
 }

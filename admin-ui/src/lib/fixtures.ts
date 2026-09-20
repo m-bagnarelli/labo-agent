@@ -248,6 +248,18 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
     labwin_error: null,
     labwin_write_status: null,
     labwin_backend: "mock",
+    request: {
+      id: "66666666-6666-4666-8666-666666666666",
+      status: "COLLECTING",
+      kind: "order_photo",
+      slots: {
+        practices: { value: ["TSH"], source: "from_order", at: iso(85) },
+        coverage: { value: "OSDE", source: "from_order", at: iso(85) },
+        sede_id: { value: "wilde", source: "stated", at: iso(40) },
+      },
+      needed: ["dni"],
+      confirm: "pending",
+    },
   },
   [IDS.sede]: {
     id: IDS.sede,

@@ -54,8 +54,8 @@ reserved payment states:
 General chat is `INICIO` (no open request) or `DONE` (a write already
 landed). `CONSULTA_GENERAL` maps to `INICIO` on upgrade.
 
-`return_control` lands on `INICIO`. Phase 6 will resume `COLLECTING` /
-`READY` from the request row.
+`return_control` used to land on `INICIO`. **ADR 0035** resumes
+`COLLECTING` / `READY` / `EXTRACTING` / `WRITING` from the open request.
 
 **3. `ALLOWED_ACTS[status]` + `assert_acts_declared()` at `create_app`.**
 Replaces `ROUTER_ROUTES` / `assert_router_edges_are_declared` (ADR 0017

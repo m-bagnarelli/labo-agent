@@ -64,8 +64,10 @@ ignored.
 Cross-cutting states reachable from anywhere: `DERIVADO_HUMANO` (universal
 safety net), `CONTROLADO_POR_HUMANO` (operator took over; the LLM stays
 silent until control is returned). Reserved for F4: `ESPERANDO_PAGO`,
-`PAGO_CONFIRMADO`. `return_control` currently lands on `INICIO`; Phase 6
-resumes `COLLECTING`/`READY` from the request.
+`PAGO_CONFIRMADO`. `return_control` resumes the open request's status
+(`COLLECTING` / `READY` / `EXTRACTING` / `WRITING`); a missing, `HUMAN` or
+`NONE` paper lands on `INICIO`, and a finished alta on `DONE` (ADR 0035).
+There is no auto-resume from `DERIVADO_HUMANO` without an operator.
 
 **`DERIVADO_HUMANO` is a one-way door.** Everything the patient writes
 afterwards is `inbound.silenced`, which is correct while an operator is
