@@ -2,7 +2,8 @@
 mostrador redesign — see docs/adr/0031-replay-tool.md).
 
 Rebuilds real (or fixture) conversations turn by turn and runs each turn
-through today's `InboundService._decide` (see `scripts/replay/brain_today.py`)
+through today's `InboundService._decide` — which as of ADR 0033 runs
+`app.services.turn.decide` + `render` (see `scripts/replay/brain_decide.py`)
 with every side effect stubbed: no outbox rows, no WhatsApp, no LabWin, no
 S3, and — unless `--llm live` is given — no Anthropic call either. Prints
 `old_reply | new_reply | old_state → new_state | context delta` per turn to
@@ -24,8 +25,9 @@ Examples:
         python -m scripts.replay --tenant galizia --since 2026-09-01 \\
         --until 2026-09-19 --out /tmp/replay/staging-run --llm live --unmask
 
-See `scripts/replay/models.py` for the `Brain` seam Phase 4/5 swap in without
-touching this file, `engine.py`, or `report.py`.
+See `scripts/replay/models.py` for the `Brain` seam Phase 5 swaps in without
+touching this file, `engine.py`, or `report.py`. Phase 4's `DecideBrain`
+(`brain_decide.py`) is the default: it runs `turn.decide` through inbound.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .brain_today import TodayDecideBrain, build_inbound_service
+from .brain_decide import DecideBrain, build_inbound_service
 from .db_source import (
     ReplayDatabaseError,
     assert_read_only,
@@ -132,14 +134,14 @@ async def _replay_one(
     turns,
     old_replies,
 ):
-    """Builds one throwaway `InboundService` + `TodayDecideBrain` per
+    """Builds one throwaway `InboundService` + `DecideBrain` per
     conversation. Cheap (no I/O in the constructor) and keeps every
     conversation's simulated state fully isolated — no risk of one
     conversation's context leaking into the next by way of a shared
     instance."""
     llm = build_llm(llm_mode, tenant=tenant_config, proposals_cache=proposals_cache)
     service, order_store = build_inbound_service(tenant_config, knowledge, llm)
-    brain = TodayDecideBrain(service, order_store)
+    brain = DecideBrain(service, order_store)
     return await replay_conversation(brain, tenant_slug, conversation_id, turns, old_replies)
 
 
