@@ -1,11 +1,13 @@
 """The replay harness's own data shapes and the `Brain` seam.
 
 Phase 3 replays today's `InboundService._decide` (see `brain_today.py`). Phase
-4 introduces `app/services/turn.py::decide()`; Phase 5 replaces it again once
-`requests` exists. None of that should touch `engine.py`, `report.py` or the
-fixture/DB loaders — only a new `Brain` implementation is needed, because
-every consumer of a turn's outcome depends on this module, never on
-`InboundService` or a future `decide()` directly.
+4's `Phase4DecideBrain` (`brain_decide.py`) is the same wiring after
+`InboundService._decide` became interpret → `app/services/turn.py::decide()` →
+`render()`. Phase 5 replaces it again once `requests` exists. None of that
+should touch `engine.py`, `report.py` or the fixture/DB loaders — only a new
+`Brain` implementation is needed, because every consumer of a turn's outcome
+depends on this module, never on `InboundService` or a future `decide()`
+directly.
 
 `ReplayTurn` and `Snapshot` are a deliberately narrow subset of what the real
 pipeline carries: exactly what a decision needs to be recomputed offline,

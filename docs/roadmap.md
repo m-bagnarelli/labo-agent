@@ -493,9 +493,21 @@ classifier depending on the numbers. Increments 0 and 0.5 can run before the res
    reach staging; DB mode is exercised against local Postgres with a
    hand-seeded conversation. No automated tests (project rule) — see the
    ADR's "Testing" notes for what was verified manually.
-5. ☐ Increment 2 — the request as its own table, seven states, decide → redact,
-   confirmation with sede + partial DNI, per-state allowed actions.
-6. ☐ Increment 3 — returning control resumes the request where it was; Jev moves
+5. ☑ **Phase 4, `decide()` + `DialogueAct` + render** (ADR 0033) — policy is
+   a pure `decide(inp, kn)` (`app/services/turn.py`) that returns a closed
+   `DialogueAct` union; `render()` owns every patient sentence (templates
+   moved out of `inbound.py`; Haiku only for `AnswerFaq` / small talk, and
+   the prompt is given the *act*). Confirmation bubble lists practices + sede
+   + DNI last 4 (`···1234`, amends ADR 0025). Text path is interpret →
+   validate/merge → decide → render → `_apply_decision`; photo and LabWin
+   outbox outcomes go through `decide()` too. Wizard states unchanged; no new
+   `ROUTER_ROUTES` edges. Replay `--fixture --llm off` runs this policy
+   (`scripts/replay/brain_decide.py`). Particular on the photo path is still
+   a handoff (the sin-orden write is Phase 5, not a new "particular → derive"
+   rule).
+6. ☐ Increment 2 — the request as its own table, seven states, per-state
+   allowed actions, sin-orden LabWin write (Phase 5 of the phased plan).
+7. ☐ Increment 3 — returning control resumes the request where it was; Jev moves
    to guard or primary classifier per the shadow numbers.
 
 ## ☐ F4 — Invoice & payment link (design only, implementation deferred)

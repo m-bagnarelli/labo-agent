@@ -58,10 +58,16 @@ source it came from. The questions the flow asks — coverage, sede, DNI —
 consult it first: something `stated` fills the slot and the question is
 skipped, something `inferred` fills it and is confirmed with a yes/no in the
 state that used to ask it openly. No new states, no new router edges.
+
+Since ADR 0033 the router no longer writes the patient sentence itself. A
+text turn is interpret → validate/merge → `services.turn.decide()` (pure
+policy, a list of `DialogueAct`) → `services.render.render()` (templates, or
+Haiku only for FAQ prose) → `_apply_decision`. Photo and outbox outcomes
+(`_route_extraction`, `process_labwin_create`) go through the same `decide()`
+for what the patient hears. Wizard state names stay.
 """
 
 import asyncio
-import re
 import uuid
 from dataclasses import dataclass, field, replace
 
@@ -81,29 +87,43 @@ from app.domain.tenant import Sede as SedeConfig
 from app.domain.tenant import Tenant as TenantConfig
 from app.domain.turn import TurnIntent, TurnProposal
 from app.models import Conversation, LabwinWrite, Order, OutboxItem
-from app.prompts.consulta_general import build_system_prompt
 from app.prompts.deviation import build_deviation_prompt
 from app.prompts.turn import build_turn_prompt
-from app.providers.knowledge import CoverageEntry, normalize
+from app.providers.knowledge import CoverageEntry
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.whatsapp import InboundMessage
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.orders import OrderRepository
 from app.repositories.outbox import (
-    OUTBOX_TYPE_LABWIN_CREATE,
     OUTBOX_TYPE_ORDER_EXTRACT,
     OutboxRepository,
 )
 from app.repositories.tenants import TenantRepository
-from app.services.coverage import InsurerMatch, match_candidate, match_insurer
+from app.services.coverage import InsurerMatch, match_insurer
 from app.services.gates import GatesReport, GatesUnavailable, run_gates
 from app.services.handoff import derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
-from app.services.order_intent import detect_order_intent, detect_order_negation
 from app.services.preparation import preparation_note
+from app.services.render import (
+    ORDER_INVITE_REPLY,
+    render,
+)
 from app.services.reset import ResetCounts, reset_conversation
 from app.services.security import SECURITY_REPLY, detect_injection
+from app.services.turn import (
+    DeviationVerdict,
+    TurnInput,
+    TurnKind,
+    TurnKnowledge,
+    decide,
+    dni_in_play,
+    extract_dni,
+    match_sede,
+    resolved_coverage_entry,
+    should_classify_deviation,
+    unpack_effects,
+)
 from app.services.validators import Ambiguous, resolve_insurer, resolve_sede, validate_dni
 
 log = structlog.get_logger(__name__)
@@ -272,329 +292,21 @@ def assert_router_edges_are_declared() -> None:
         raise RuntimeError(f"router emits transitions the FSM does not declare: {detail}")
 
 
-# How many tries a patient gets at each question before the conversation goes
-# to a person. One number for all of them used to mean two *total* failures —
-# one mistake, one re-ask, out — which was the flow giving up faster than any
-# human would (Mariano, 2026-08-22).
-#
-# Per step rather than one constant so a step can be tuned without touching the
-# branches. The photo keeps two: a third unreadable photo rarely reads better,
-# and each retry costs a vision call and asks the patient to shoot again.
-MAX_ATTEMPTS: dict[str, int] = {
-    "foto": 2,
-    "obra_social": 3,
-    "sede": 3,
-    "dni": 3,
-    "confirmar": 3,
-    "corregir": 3,
-}
-
-# How many questions the patient may ask mid-step before the flow stops
-# answering them for free. Without a ceiling, text the classifier keeps calling
-# a question would loop forever: every turn answers and re-asks, no attempt is
-# ever spent, and nothing ends the conversation.
-MAX_DEVIATIONS = 3
-
-# Patient-facing copy is rioplatense Spanish, in the sober tone of an
-# Argentine laboratory admin — natural and professional, no emojis.
-IMAGE_REPLY = (
-    "Gracias por la imagen, no la pude procesar en este momento. "
-    "Si tenés alguna consulta, escribime por acá."
-)
-UNSUPPORTED_REPLY = (
-    "Por el momento solo puedo leer mensajes de texto. Contame por escrito en qué te puedo ayudar."
-)
-ORDER_ACK_REPLY = "Recibí la foto, gracias. Estoy revisando la orden y en un momento te confirmo."
-ORDER_EXTRACTING_REPLY = "Estoy leyendo la orden. En un momento te confirmo."
-ORDER_INVITE_REPLY = (
-    "Con gusto. Mandame una foto de la orden y te confirmo la cobertura. "
-    "Procurá que se vea completa, con buena luz y sin sombras."
-)
-# No medical order: never ask for a photo they do not have, and do not write
-# LabWin off a chat alone yet. A person picks it up with what the patient
-# already said (ADR 0030). The sin-orden path that collects the practices and
-# writes LabWin on its own is a later phase of the mostrador plan.
-ORDER_SIN_ORDEN_REPLY = (
-    "Entendido, sin orden médica también te podemos atender. "
-    "Te va a contactar una persona del laboratorio para coordinar cómo seguimos."
-)
-ORDER_RESEND_REPLY = (
-    "No llegué a leer bien la orden. ¿Podés mandarla de nuevo, de frente y con buena luz?"
-)
-ORDER_UNREADABLE_REPLY = (
-    "Sigo sin poder leer la orden. Te derivo con una persona del laboratorio para que "
-    "te ayude con el alta."
-)
-ORDER_PIPELINE_FAILURE_REPLY = (
-    "No pude procesar la foto. Te derivo con una persona del laboratorio para que te ayude."
-)
-ORDER_NO_INSURER_ASK = (
-    "En la orden no figura la obra social. ¿Tenés obra social o prepaga? "
-    "Si te atendés como particular, también lo gestionamos."
-)
-ORDER_PARTICULAR_REPLY = (
-    "Entendido. Te va a contactar una persona del laboratorio para pasarte los valores "
-    "y coordinar el alta."
-)
-ORDER_ASK_DNI = "¿Me pasás tu DNI para verificar tus datos?"
-ORDER_DNI_INVALID = "No me quedó claro el DNI. ¿Podés escribirlo solo en números, de 7 u 8 dígitos?"
-ORDER_DNI_GIVE_UP = (
-    "Sigo sin poder identificar el DNI. Te derivo con una persona del laboratorio "
-    "para que te ayude."
-)
-ORDER_ASK_SEDE = "¿En qué sede te atendés? {sedes}."
-# ADR 0032 — what the patient let slip before we asked. Something they said
-# outright is used without a word; something we only *inferred* (they asked
-# about a sede, they mentioned an obra social in a question) is put to them as
-# a yes/no, because asking about the hours in Wilde is not choosing Wilde.
-#
-# "que me mencionaste" rather than the plan's "como me preguntaste": the fact
-# is inferred whenever it turned up somewhere other than an answer, which is
-# usually a question of theirs but not always (a raw-text read when the
-# interpreter is down lands here too). Mentioning is true in every case; only
-# asking is not.
-ORDER_SEDE_CONFIRM = "¿Te anoto en {sede}, que me mencionaste?"
-ORDER_SEDE_CHANGED = "Listo, te anoto en {sede}."
-ORDER_INSURER_CONFIRM = "¿Te anoto con {insurer}, que me mencionaste?"
-ORDER_DNI_CONFIRM = "¿Te anoto con el DNI terminado en {last4}?"
-ORDER_SEDE_INVALID = "No me quedó clara la sede. {sedes}."
-ORDER_SEDE_GIVE_UP = (
-    "Sigo sin poder identificar la sede. Te derivo con una persona del "
-    "laboratorio para que te ayude."
-)
-CANDIDATE_UNRESOLVED_REPLY = (
-    "No logro identificar cuál es tu cobertura. Se lo paso a una persona del "
-    "laboratorio para que lo confirme y te contacte."
-)
-ORDER_GATES_FAILED_REPLY = (
-    "Revisé la orden y encontré algo que necesita verificación antes del alta. "
-    "Se lo paso a una persona del laboratorio para que lo revise y te contacte."
-)
-ORDER_GATES_UNAVAILABLE_REPLY = (
-    "No puedo validar la orden en este momento. Te derivo con una persona "
-    "del laboratorio para que te ayude."
-)
-# F3.3 / ADR 0025 — confirmation before the write. The practice list is
-# shown; name, stamp and diagnosis stay off the message. The full text is
-# assembled by `_confirmation_copy`.
-ORDER_CONFIRM_ASK = "¿Confirmás que registre estos estudios?"
-ORDER_CONFIRM_INVALID = "Necesito que me confirmes con un sí o un no."
-ORDER_CONFIRM_LIST_INTRO = "Según la orden, estos son los estudios:"
-ORDER_CONFIRM_UNREAD_ONE = "Un renglón no se llegó a leer. Eso se confirma en el mostrador."
-ORDER_CONFIRM_UNREAD_MANY = "{n} renglones no se llegaron a leer. Eso se confirma en el mostrador."
-OUT_OF_SCOPE_REPLY = (
-    "Con eso no te puedo ayudar. Sí puedo responderte sobre horarios, sedes, obras "
-    "sociales y órdenes de análisis. ¿Te sirve algo de eso?"
-)
-ORDER_CORRECT_ASK = "Por supuesto. ¿Qué necesitás corregir: la sede o el DNI?"
-ORDER_CORRECT_INVALID = "No me quedó claro. ¿Qué necesitás corregir: la sede o el DNI?"
-ORDER_CORRECT_GIVE_UP = (
-    "No logro identificar qué necesitás corregir. Te derivo con una persona del "
-    "laboratorio para que te ayude."
-)
-ORDER_CONFIRM_DECLINED = (
-    "Entendido. Se lo paso a una persona del laboratorio para que te ayude con el alta."
-)
-ORDER_WRITE_START_REPLY = "Estoy registrando la orden. En un momento te confirmo."
-# The order really reached LabWin and came back with a protocol number.
-ORDER_REGISTERED_PREFIX = "Tu orden quedó registrada"
-# Nothing was written (dry-run, or the F2 read-only closing): say what is true
-# — the order is interpreted and the patient can come in — without claiming a
-# registration that never happened.
-ORDER_PREPARED_PREFIX = "Ya tengo todo listo para tu orden"
-ORDER_WRITE_FAILED_REPLY = (
-    "No pude registrar la orden en el sistema. Te derivo con una persona del "
-    "laboratorio para que te ayude."
-)
-
-# Write confirmation (F3.3): normalized (accent-insensitive) yes/no tokens.
-_CONFIRM_YES = frozenset(
-    {
-        "si",
-        "sí",
-        "dale",
-        "dale que si",
-        "ok",
-        "okey",
-        "confirmo",
-        "confirmado",
-        "de acuerdo",
-        "adelante",
-        "perfecto",
-        "listo",
-        "buenisimo",
-        "genial",
-    }
-)
-_CONFIRM_NO = frozenset(
-    {
-        "no",
-        "no dale",
-        "no, gracias",
-        "no gracias",
-        "no quiero",
-        "parate",
-        "no me interesa",
-        "dejalo",
-        "no, no",
-    }
-)
-
-
-def _coverage_dict(entry: CoverageEntry) -> dict:
-    """Coverage fields kept in context to build the closing message."""
-    return {
-        "name": entry.name,
-        "conditions_text": entry.conditions_text,
-        "requires_authorization": entry.requires_authorization,
-        "order_validity_days": entry.order_validity_days,
-    }
-
-
-# One run of digits, tolerating the dots or spaces Argentines write as thousand
-# separators *inside* a single number ("30.123.456"). Runs are delimited by any
-# other character, which is what keeps a date and a time apart.
-_DIGIT_RUN_RE = re.compile(r"\d+(?:[. ]\d{3})+|\d+")
+# Patient-facing copy lives in app/services/render.py (ADR 0033). Re-exported
+# names that other modules (the replay metrics, the Jev shadow label) still
+# import from here keep their old path so this phase does not churn them.
+# `extract_dni` / `match_sede` are the same functions, now in turn.py.
 
 
 def _extraction_needs_retake(extraction: OrderExtraction) -> bool:
     """Whether a successful vision call still failed the photo-read criterion.
 
     What matters on the order is the practices (ADR 0024). A usable read is a
-    medical order with at least one extracted practice. `is_medical_order=false`
-    and an empty practice list share the photo-retake budget (`MAX_ATTEMPTS
-    ["foto"]`, then human). Missing or illegible identity is not a retake:
-    the staged flow already asks for insurer, sede and DNI when they are
-    absent. Pipeline exceptions never reach here — they derive immediately.
+    medical order with at least one extracted practice. Missing or illegible
+    identity is not a retake: the staged flow already asks for insurer, sede
+    and DNI when they are absent. Pipeline exceptions never reach here.
     """
     return not extraction.is_medical_order or not extraction.practices
-
-
-def _extract_dni(text: str) -> str | None:
-    """A 6–9 digit document number out of free text (Argentine DNI is 7–8; 6
-    covers the oldest patients, 9 is slack).
-
-    The digits must be *contiguous*. The previous version concatenated every
-    digit in the message, so "¿puedo ir el 12/03 a las 7:30?" parsed as the DNI
-    1203730 — and that number became the patient's HClin, the identity key of
-    the LabWin record. A message with two plausible numbers (a document and a
-    phone, say) is ambiguous and returns None so the flow asks again rather
-    than guessing which one the patient meant.
-    """
-    candidates = set()
-    for run in _DIGIT_RUN_RE.findall(text):
-        digits = "".join(c for c in run if c.isdigit())
-        if 6 <= len(digits) <= 9:
-            candidates.add(digits)
-    if len(candidates) == 1:
-        return candidates.pop()
-    return None
-
-
-def _is_particular_reply(text: str) -> bool:
-    """The patient answered 'no obra social / soy particular'."""
-    q = normalize(text)
-    if "particular" in q:
-        return True
-    if q in ("no", "ninguna", "ninguna obra social", "ninguna prepaga", "sin obra social"):
-        return True
-    return ("no tengo" in q or "no cuento con" in q) and any(
-        word in q for word in ("obra", "social", "prepaga", "cobertura")
-    )
-
-
-_STOP_TOKENS = frozenset(
-    {
-        "sede",
-        "de",
-        "datos",
-        "prueba",
-        "la",
-        "el",
-        "en",
-        "me",
-        "atendo",
-        "atender",
-        "voy",
-        "a",
-        "sucursal",
-        "por",
-    }
-)
-
-
-def _match_sede(query: str, sedes: list[SedeConfig]) -> SedeConfig | None:
-    """Resolve a free-text answer against the tenant's sedes by their
-    distinctive name tokens ("la del centro" → Sede Centro). Ambiguous or
-    unknown answers return None (the patient is asked again, then handed off)."""
-    q = normalize(query)
-    hits = []
-    for sede in sedes:
-        tokens = {
-            t
-            for t in normalize(sede.name).replace("(", " ").replace(")", " ").split()
-            if t not in _STOP_TOKENS
-        }
-        if any(token in q for token in tokens):
-            hits.append(sede)
-    return hits[0] if len(hits) == 1 else None
-
-
-def _match_correction(text: str) -> str | None:
-    """Which field the patient named after declining the alta.
-
-    Only sede and dni are on offer, so this stays a keyword match rather than a
-    matcher of its own. Naming both, or neither, returns None and the question
-    is asked again — guessing here would send them to re-answer something that
-    was already right.
-    """
-    q = normalize(text)
-    wants_sede = any(word in q for word in ("sede", "sucursal", "lugar", "direccion"))
-    wants_dni = any(word in q for word in ("dni", "documento", "numero de documento"))
-    if wants_sede and not wants_dni:
-        return "sede"
-    if wants_dni and not wants_sede:
-        return "dni"
-    return None
-
-
-def _candidate_question(insurer_as_written: str, candidates) -> str:
-    lines = [
-        f"No me quedó claro cuál es tu obra social en la orden (dice {insurer_as_written!r}). ¿Cuál es?"
-    ]
-    lines += [f"• {entry.name}" for entry in candidates]
-    lines.append("Respondeme con el nombre tal como figura en tu credencial.")
-    return "\n".join(lines)
-
-
-def _confirmation_copy(extraction: OrderExtraction | None, *, unclear: bool = False) -> str:
-    """The write-confirmation message: practices the patient is approving.
-
-    Name, stamp and diagnosis stay off the message (ADR 0010 / 0013 still
-    hold for those). Unread lines are named as unread, not guessed, and are
-    not on the list being confirmed (ADR 0025).
-    """
-    names = [
-        practice.name.strip()
-        for practice in (extraction.practices if extraction is not None else [])
-        if practice.name and practice.name.strip()
-    ]
-    unread = 0
-    if extraction is not None:
-        unread = int(extraction.unread_practice_count or 0)
-
-    blocks: list[str] = []
-    if unclear:
-        blocks.append(ORDER_CONFIRM_INVALID)
-    if names:
-        listed = ORDER_CONFIRM_LIST_INTRO + "\n" + "\n".join(f"• {name}" for name in names)
-        blocks.append(listed)
-    if unread == 1:
-        blocks.append(ORDER_CONFIRM_UNREAD_ONE)
-    elif unread > 1:
-        blocks.append(ORDER_CONFIRM_UNREAD_MANY.format(n=unread))
-    blocks.append(ORDER_CONFIRM_ASK)
-    return "\n\n".join(blocks)
 
 
 @dataclass(frozen=True)
@@ -623,13 +335,6 @@ def _merged(context: dict, updates: dict) -> dict:
     return merged
 
 
-# The yes/no the flow is waiting on for a fact it inferred rather than was
-# told: `{"field": "sede" | "dni" | "insurer", "value": ...}` under
-# `conversations.context`. It rides in the state that asks that question
-# (ELIGIENDO_SEDE, PIDIENDO_DATOS, VERIFICANDO_COBERTURA) rather than in a
-# state of its own — the mostrador plan adds no FSM states before phase 5.
-PENDING_CONFIRM_KEY = "pending_confirm"
-
 # Which state is *asking* for each scratchpad field. A value that arrives
 # while the desk is waiting for it is an answer, and an answer is `stated`
 # whatever else the interpreter made of the turn.
@@ -644,24 +349,6 @@ _QUESTION_STATE: dict[str, ConversationState] = {
 # "¿hasta qué hora abren en Wilde?" says where they are looking, not where
 # they will come.
 _FAQ_INTENTS = frozenset({TurnIntent.FAQ_HOURS, TurnIntent.FAQ_COVERAGE, TurnIntent.FAQ_PREP})
-
-
-def _pending_confirm(context: dict, field: str):
-    """The value awaiting a yes/no for `field`, or None."""
-    pending = context.get(PENDING_CONFIRM_KEY) or {}
-    if not isinstance(pending, dict) or pending.get("field") != field:
-        return None
-    return pending.get("value")
-
-
-def _dni_in_play(context: dict, scratchpad: Scratchpad) -> str | None:
-    """The document the flow should use.
-
-    What the patient typed beats what the photo said (propuesta §3.5): OCR of
-    a handwritten document number is the least reliable reading in the
-    pipeline, and the patient is looking at their own DNI while they type it.
-    """
-    return scratchpad.value_of("dni", FactSource.STATED) or context.get("order_document_number")
 
 
 @dataclass(frozen=True)
@@ -688,24 +375,6 @@ class _TurnCapture:
         return fact.value if fact is not None and fact.source is FactSource.STATED else None
 
 
-# States whose text answer goes through `_decide_text` (the Haiku
-# conversational turn) rather than a structured-flow step.
-_HAIKU_TEXT_STATES = LLM_STATES | {ConversationState.ESPERANDO_ORDEN}
-
-
-def _interpreter_reads_no_order(proposal: TurnProposal | None) -> bool:
-    """Whether the turn interpreter read this message as "I have no order".
-
-    Kept apart from `detect_order_negation` on purpose (ADR 0030): the phrase
-    list matches words the patient demonstrably wrote and is trusted to
-    derive; this is a model's reading of them and is only ever a hint for the
-    Haiku turn. A wrong phrase match is a bug we can see and fix; a wrong
-    reading is a bad turn, and a bad turn must not cost a patient a handoff
-    they cannot come back from.
-    """
-    return proposal is not None and proposal.entities.has_order is False
-
-
 def _decision_code_path(state: ConversationState, decision: "_Decision") -> str:
     """Best-effort label for what `_decide` actually did with this turn.
 
@@ -719,7 +388,7 @@ def _decision_code_path(state: ConversationState, decision: "_Decision") -> str:
         return "derive"
     if decision.reply_body == ORDER_INVITE_REPLY:
         return "order_invite"
-    if state in _HAIKU_TEXT_STATES:
+    if state in LLM_STATES | {ConversationState.ESPERANDO_ORDEN}:
         return "haiku_converse"
     if state == ConversationState.EXTRAYENDO:
         return "extraction_wait"
@@ -1185,7 +854,8 @@ class InboundService:
 
         Best-effort on purpose: this only ever decides whether a question can
         be skipped. The coverage that reaches the gates is still settled by
-        `_settle_coverage`, against the sheet, in the same turn as the write.
+        `services.turn._settle_coverage`, against the sheet, in the same turn
+        as the write.
         """
         if self._knowledge is None:
             return None
@@ -1366,124 +1036,230 @@ class InboundService:
         proposal: TurnProposal | None = None,
         capture: "_TurnCapture | None" = None,
     ) -> _Decision:
-        """Route by message type and state. Never raises: any failure becomes
-        a derivation so the patient always gets an answer.
+        """Interpret is done; this gathers knowledge, calls `decide()`, renders.
 
-        `proposal` is this turn's `TurnProposal` (ADR 0030), or None when
-        there is none to read. Exactly one branch consults it — the sin-orden
-        one — and every branch works with it absent.
-
-        `capture` is what this turn wrote on the scratchpad (ADR 0032). The
-        scratchpad itself already reached the branches through `context`; this
-        is only for the branches that need to know a fact arrived *now*, which
-        today is the confirmation reading "mejor en Quilmes" as a correction.
+        Never raises: any failure becomes a derivation so the patient always
+        gets an answer. The model never chooses the act — `TurnProposal` is
+        data, `decide()` is policy, `render()` is copy.
         """
-        if message.type == "image":
-            if message.media_id and self._extraction is not None:
-                # First beat: ack now, and enqueue the durable extraction
-                # pipeline in the same transaction (F3.1). The worker runs it
-                # outside any transaction and applies the outcome atomically;
-                # the context snapshot travels in the payload so routing sees
-                # the state the photo arrived in. Any pending disambiguation
-                # is superseded by the new photo.
-                return _Decision(
-                    reply_body=ORDER_ACK_REPLY,
-                    target_state=ConversationState.EXTRAYENDO,
-                    context_updates={
-                        "pending_insurer_candidates": [],
-                        "pending_question": None,
-                        PENDING_CONFIRM_KEY: None,
-                    },
-                    outbox_items=[
-                        (
-                            OUTBOX_TYPE_ORDER_EXTRACT,
-                            {
-                                "tenant_slug": tenant_slug,
-                                "conversation_id": str(conversation_id),
-                                "wa_message_id": message.wa_message_id,
-                                "media_id": message.media_id,
-                                "context": context,
-                            },
-                        )
-                    ],
+        try:
+            injected = None
+            if message.type == "text" and message.text:
+                injected = detect_injection(message.text)
+                if injected:
+                    log.warning("security.injection_detected", category=injected)
+            kind = TurnKind.TEXT
+            if message.type == "image":
+                kind = TurnKind.IMAGE
+            inp = TurnInput(
+                kind=kind,
+                state=state,
+                context=context,
+                tenant_slug=tenant_slug,
+                conversation_id=str(conversation_id),
+                text=message.text if message.type == "text" else None,
+                media_id=message.media_id if message.type == "image" else None,
+                proposal=proposal,
+                stated_sede_now=capture.stated_now("sede") if capture is not None else None,
+                injection_category=injected,
+            )
+            light = (
+                kind is TurnKind.IMAGE
+                or injected
+                or message.type not in ("text", "image")
+                or state in IN_FLIGHT_STATES
+            )
+            if light:
+                kn = TurnKnowledge(
+                    tenant=self._tenants_by_slug.get(tenant_slug),
+                    extraction_wired=self._extraction is not None,
+                    write_wired=self._write_order is not None,
+                    gates_report_only=self._gates_report_only,
+                    llm_wired=self._llm is not None,
                 )
-            # Media pipeline not configured (e.g. local without a bucket).
-            return _Decision(reply_body=IMAGE_REPLY)
-        if message.type != "text" or not message.text:
-            return _Decision(reply_body=UNSUPPORTED_REPLY)
-        injected = detect_injection(message.text)
-        if injected:
-            # Prompt-injection attempt: answer a fixed refusal without ever
-            # calling the LLM, and never escalate (ADR 0008).
-            log.warning("security.injection_detected", category=injected)
-            return _Decision(reply_body=SECURITY_REPLY)
-        if state == ConversationState.VERIFICANDO_COBERTURA:
-            return await self._decide_verifying_text(
-                message.text, context, tenant_slug, conversation_id
+            else:
+                kn = await self._knowledge_for(inp, tenant_slug, conversation_id)
+            policy = decide(inp, kn)
+            return await self._materialize(
+                policy, tenant_slug, history, inp.text, conversation_id, message, context
             )
-        if state == ConversationState.PIDIENDO_DATOS:
-            return await self._decide_datos_text(
-                message.text, context, tenant_slug, conversation_id
+        except Exception as exc:  # noqa: BLE001 — universal safety net (AGENTS.md principle 3)
+            log.warning(
+                "inbound.decide_failed", conversation_id=str(conversation_id), error=str(exc)
             )
-        if state == ConversationState.ELIGIENDO_SEDE:
-            return await self._decide_sede_text(message.text, context, tenant_slug, conversation_id)
-        if state == ConversationState.CONFIRMANDO_ALTA:
-            return await self._decide_confirmation_text(
-                message.text, context, tenant_slug, conversation_id, capture
+            return _Decision(reply_body=None, derive=True, reason=f"decide failed: {exc}")
+
+    async def _knowledge_for(
+        self,
+        inp: TurnInput,
+        tenant_slug: str,
+        conversation_id,
+        *,
+        extraction: OrderExtraction | None = None,
+        insurer_match: InsurerMatch | None = None,
+    ) -> TurnKnowledge:
+        """Lookups `decide()` is not allowed to make. Failures degrade to
+        empty/unavailable rather than raising — `decide()` fail-closes."""
+        tenant = self._tenants_by_slug.get(tenant_slug)
+        kn = TurnKnowledge(
+            tenant=tenant,
+            extraction_wired=self._extraction is not None,
+            write_wired=self._write_order is not None,
+            gates_report_only=self._gates_report_only,
+            llm_wired=self._llm is not None,
+            insurer_match=insurer_match,
+            extraction=extraction,
+        )
+        if self._knowledge is not None:
+            try:
+                kn.coverage_entries = await self._knowledge.list_coverage()
+            except Exception as exc:  # noqa: BLE001 — Sheets down is not a lost turn
+                log.warning("turn.coverage_unavailable", error=str(exc))
+                kn.coverage_unavailable = True
+                kn.coverage_entries = None
+        else:
+            kn.coverage_entries = []
+
+        if kn.extraction is None and conversation_id is not None:
+            kn.extraction = await self._latest_extraction(conversation_id)
+        if conversation_id is not None:
+            kn.order_id = await self._latest_order_id(conversation_id)
+
+        entry = resolved_coverage_entry(inp, kn)
+        kn.settled_entry = entry
+        if entry is not None and kn.extraction is not None:
+            try:
+                kn.gates_report = await self._run_gates(tenant_slug, kn.extraction, entry)
+            except GatesUnavailable:
+                kn.gates_unavailable = True
+
+        pad = load_scratchpad(inp.context)
+        dni = extract_dni(inp.text) if inp.text else None
+        dni = dni or dni_in_play(inp.context, pad)
+        sede_id = inp.context.get("order_sede_id")
+        if inp.text and tenant is not None:
+            matched = match_sede(inp.text, list(tenant.sedes))
+            if matched is not None:
+                sede_id = sede_id or matched.id
+        remembered = pad.get("sede")
+        if sede_id is None and remembered is not None:
+            sede_id = remembered.value
+        if dni and sede_id:
+            kn.patient_status = await self._patient_status(tenant_slug, sede_id, dni)
+        kn.preparation = await self._preparation_for(conversation_id)
+
+        if should_classify_deviation(inp, kn):
+            kn.deviation = await self._classify_deviation(
+                inp.text or "", tenant_slug, conversation_id, inp.state
             )
-        if state == ConversationState.CORRIGIENDO_DATOS:
-            return await self._decide_correccion_text(
-                message.text, context, tenant_slug, conversation_id
+        return kn
+
+    async def _classify_deviation(
+        self, text: str, tenant_slug: str, conversation_id, state: ConversationState
+    ) -> DeviationVerdict | None:
+        """Mid-step classifier (I/O). `decide()` only reads the verdict."""
+        if self._llm is None:
+            return None
+        tenant_config = self._tenants_by_slug.get(tenant_slug)
+        if tenant_config is None:
+            return None
+        pending = {
+            ConversationState.PIDIENDO_DATOS: "¿Me pasás tu DNI?",
+            ConversationState.ELIGIENDO_SEDE: "¿En qué sede te atendés?",
+            ConversationState.CONFIRMANDO_ALTA: "¿Confirmo el alta?",
+            ConversationState.CORRIGIENDO_DATOS: "¿Qué querrías cambiar: la sede o el DNI?",
+            ConversationState.VERIFICANDO_COBERTURA: "¿Cuál de estas es tu obra social?",
+        }.get(state, "la pregunta pendiente")
+        try:
+            verdict = await self._llm.classify_deviation(
+                build_deviation_prompt(tenant_config, pending),
+                text,
+                conversation_id=str(conversation_id),
+                tenant_id=tenant_slug,
             )
-        if state == ConversationState.EXTRAYENDO:
-            # Vision is in flight (seconds): a patient who writes "gracias" while
-            # waiting must not end the automated flow. Acknowledge and stay; the
-            # extraction outcome arrives from the worker.
-            return _Decision(reply_body=ORDER_EXTRACTING_REPLY)
-        if state == ConversationState.CARGANDO_LABWIN:
-            # The write is in flight (outbox worker): never strand the patient
-            # mid-write — acknowledge and stay; the outcome arrives shortly.
-            return _Decision(reply_body=ORDER_WRITE_START_REPLY)
-        # The sin-orden branch, in the two halves ADR 0030 keeps apart. The
-        # phrase list matches words the patient wrote and is trusted to
-        # derive; the interpreter's reading only steers the Haiku turn, so a
-        # misread costs one clarifying question instead of a handoff the
-        # patient cannot come back from.
-        no_order_hint = _interpreter_reads_no_order(proposal)
-        if state in (
-            ConversationState.INICIO,
-            ConversationState.CONSULTA_GENERAL,
-            ConversationState.ESPERANDO_ORDEN,
-        ) and detect_order_negation(message.text):
-            return _Decision(
-                reply_body=ORDER_SIN_ORDEN_REPLY,
-                derive=True,
-                reason="estudio_sin_orden",
-            )
-        if state == ConversationState.ESPERANDO_ORDEN:
-            # Waiting for the order photo but got text: never strand the
-            # patient — treat it as a normal turn and return to general chat
-            # (a new order announcement will re-invite the photo).
-            return await self._decide_text(
-                message.text, history, tenant_slug, conversation_id, no_order_hint=no_order_hint
-            )
-        if state in (ConversationState.INICIO, ConversationState.CONSULTA_GENERAL):
-            if detect_order_intent(message.text) and not no_order_hint:
-                # The patient announces a medical order: invite the photo and
-                # wait for it (deterministic — the LLM never decides
-                # transitions). The hint vetoes the invite without deciding
-                # anything else: asking for a photo is the one answer that is
-                # certainly wrong for a patient who has no order.
-                return _Decision(
-                    reply_body=ORDER_INVITE_REPLY,
-                    target_state=ConversationState.ESPERANDO_ORDEN,
-                )
-        if state not in LLM_STATES:
-            # Only the F4 payment states reach this today (every other state is
-            # routed above). Be safe until they are wired: hand off.
-            return _Decision(reply_body=None, derive=True, reason=f"unexpected state {state}")
-        return await self._decide_text(
-            message.text, history, tenant_slug, conversation_id, no_order_hint=no_order_hint
+        except Exception as exc:  # noqa: BLE001 — never worse than not asking
+            log.warning("deviation.unavailable", error=str(exc))
+            return None
+        return DeviationVerdict(kind=verdict.kind, reply_text=verdict.reply_text or "")
+
+    async def _materialize(
+        self,
+        policy,
+        tenant_slug: str,
+        history: list[dict],
+        user_text: str | None,
+        conversation_id,
+        message: InboundMessage | None,
+        context: dict,
+    ) -> _Decision:
+        tenant = self._tenants_by_slug.get(tenant_slug)
+        log.info(
+            "turn.decision",
+            conversation_id=str(conversation_id) if conversation_id is not None else None,
+            acts=[type(act).__name__ for act in policy.acts],
+            target=policy.state_target.value if policy.state_target else None,
+            derive=policy.derive,
+            reason=policy.reason or None,
+        )
+        reply = await render(
+            policy.acts,
+            tenant,
+            llm=self._llm,
+            history=history,
+            user_text=user_text,
+            conversation_id=str(conversation_id) if conversation_id is not None else None,
+        )
+        context_updates, outbox, validated = unpack_effects(policy)
+        filled: list[tuple[str, dict]] = []
+        for outbox_type, payload in outbox:
+            body = dict(payload)
+            if outbox_type == OUTBOX_TYPE_ORDER_EXTRACT and message is not None:
+                body["wa_message_id"] = message.wa_message_id
+                body["context"] = context
+                body["tenant_slug"] = tenant_slug
+                body["conversation_id"] = str(conversation_id)
+                if message.media_id:
+                    body["media_id"] = message.media_id
+            filled.append((outbox_type, body))
+        return _Decision(
+            reply_body=reply,
+            target_state=policy.state_target,
+            derive=policy.derive,
+            reason=policy.reason,
+            context_updates=context_updates,
+            outbox_items=filled,
+            order_validated_data=validated,
+        )
+
+    async def _labwin_outcome_decision(
+        self,
+        *,
+        tenant_slug: str,
+        conversation_id,
+        context: dict,
+        status: str,
+        numero: str | None = None,
+        reason: str | None = None,
+    ) -> _Decision:
+        inp = TurnInput(
+            kind=TurnKind.LABWIN,
+            state=ConversationState.CARGANDO_LABWIN,
+            context=context,
+            tenant_slug=tenant_slug,
+            conversation_id=str(conversation_id),
+            labwin_status=status,
+            labwin_numero=numero,
+            failure_reason=reason,
+        )
+        kn = TurnKnowledge(
+            tenant=self._tenants_by_slug.get(tenant_slug),
+            write_wired=self._write_order is not None,
+            extraction_wired=self._extraction is not None,
+            preparation=context.get("order_preparation"),
+        )
+        policy = decide(inp, kn)
+        return await self._materialize(
+            policy, tenant_slug, [], None, conversation_id, None, context
         )
 
     # -- post-extraction flow (F2.5, durable since F3.1) ----------------------
@@ -1523,10 +1299,24 @@ class InboundService:
             )
         except Exception as exc:  # noqa: BLE001 — universal safety net (AGENTS.md principle 3)
             logger.warning("extraction.failed", error=str(exc))
-            decision = _Decision(
-                reply_body=ORDER_PIPELINE_FAILURE_REPLY,
-                derive=True,
-                reason=f"order pipeline failed: {exc}",
+            inp = TurnInput(
+                kind=TurnKind.EXTRACTION,
+                state=ConversationState.EXTRAYENDO,
+                context=context,
+                tenant_slug=tenant_slug,
+                conversation_id=str(conversation_id),
+                failure_reason=f"order pipeline failed: {exc}",
+            )
+            policy = decide(
+                inp,
+                TurnKnowledge(
+                    tenant=self._tenants_by_slug.get(tenant_slug),
+                    extraction_wired=self._extraction is not None,
+                    write_wired=self._write_order is not None,
+                ),
+            )
+            decision = await self._materialize(
+                policy, tenant_slug, [], None, conversation_id, None, context
             )
         return await self._apply_decision(
             conversation_id,
@@ -1576,9 +1366,12 @@ class InboundService:
             # Nothing to write: fail the item and derive — a patient must not
             # be stranded waiting on a write that can never run.
             logger.warning("labwin_create.missing_references")
-            decision = _Decision(
-                reply_body=ORDER_WRITE_FAILED_REPLY,
-                derive=True,
+            context = dict(conversation.context or {}) if conversation is not None else {}
+            decision = await self._labwin_outcome_decision(
+                tenant_slug=tenant_slug,
+                conversation_id=conversation_id,
+                context=context,
+                status="missing",
                 reason="order, conversation or sede not found for write",
             )
             return await self._apply_decision(
@@ -1589,9 +1382,11 @@ class InboundService:
             extraction = OrderExtraction.model_validate(order.extraction)
         except Exception as exc:  # noqa: BLE001 — stored data should validate
             logger.warning("labwin_create.invalid_extraction", error=str(exc))
-            decision = _Decision(
-                reply_body=ORDER_WRITE_FAILED_REPLY,
-                derive=True,
+            decision = await self._labwin_outcome_decision(
+                tenant_slug=tenant_slug,
+                conversation_id=conversation_id,
+                context=dict(conversation.context or {}),
+                status="failed",
                 reason=f"stored extraction invalid: {exc}",
             )
             return await self._apply_decision(
@@ -1620,9 +1415,11 @@ class InboundService:
                 "status_code": None,
                 "status": "dry_run",
             }
-            decision = _Decision(
-                reply_body=_closing_text(context, self._sede(tenant_slug, sede_id)),
-                target_state=ConversationState.CONFIRMADA,
+            decision = await self._labwin_outcome_decision(
+                tenant_slug=tenant_slug,
+                conversation_id=conversation_id,
+                context=context,
+                status="dry_run",
             )
             return await self._apply_decision(
                 conversation_id,
@@ -1658,9 +1455,11 @@ class InboundService:
                 "status_code": None,
                 "status": "failed",
             }
-            decision = _Decision(
-                reply_body=ORDER_WRITE_FAILED_REPLY,
-                derive=True,
+            decision = await self._labwin_outcome_decision(
+                tenant_slug=tenant_slug,
+                conversation_id=conversation_id,
+                context=context,
+                status="failed",
                 reason=f"labwin create order failed: {exc}",
             )
             return await self._apply_decision(
@@ -1683,9 +1482,11 @@ class InboundService:
                 "status_code": None,
                 "status": "failed",
             }
-            decision = _Decision(
-                reply_body=ORDER_WRITE_FAILED_REPLY,
-                derive=True,
+            decision = await self._labwin_outcome_decision(
+                tenant_slug=tenant_slug,
+                conversation_id=conversation_id,
+                context=context,
+                status="failed",
                 reason=f"labwin create order failed: {exc}",
             )
             return await self._apply_decision(
@@ -1708,9 +1509,12 @@ class InboundService:
             "status_code": 200,
             "status": "success",
         }
-        decision = _Decision(
-            reply_body=_closing_text(context, self._sede(tenant_slug, sede_id), numero=numero),
-            target_state=ConversationState.CONFIRMADA,
+        decision = await self._labwin_outcome_decision(
+            tenant_slug=tenant_slug,
+            conversation_id=conversation_id,
+            context=context,
+            status="success",
+            numero=numero,
         )
         return await self._apply_decision(
             conversation_id,
@@ -1746,253 +1550,53 @@ class InboundService:
         conversation_id: uuid.UUID,
     ) -> _Decision:
         """First step after a successful extraction: retake, insurer ask or the
-        flow chain. Pure routing; identity is never recited here.
+        flow chain. Merge (from_order on the scratchpad) then `decide()`.
 
         A photo is a read when it is a medical order with at least one
         practice. Identity missing or listed in `illegible_fields` is asked
-        later by the staged flow, not by a reshoot (ADR 0024). Practices
-        that were read are listed at confirmation (ADR 0025).
-
-        What the order says is written on the scratchpad as `from_order`
-        before any of it is routed on (ADR 0032), so the precedence between
-        paper and chat is decided in one place instead of at each branch.
+        later by the staged flow, not by a reshoot (ADR 0024).
         """
-        unreadable = _extraction_needs_retake(extraction)
-        if unreadable:
-            attempts = int(context.get("order_photo_attempts", 0)) + 1
-            if attempts < MAX_ATTEMPTS["foto"]:
-                return _Decision(
-                    reply_body=ORDER_RESEND_REPLY,
-                    target_state=ConversationState.CONSULTA_GENERAL,
-                    context_updates={"order_photo_attempts": attempts},
-                )
-            return _Decision(
-                reply_body=ORDER_UNREADABLE_REPLY,
-                derive=True,
-                reason="order photo unreadable after 2 attempts",
-                context_updates={"order_photo_attempts": 0},
+        written: dict = {}
+        if not _extraction_needs_retake(extraction):
+            scratchpad = load_scratchpad(context)
+            scratchpad.record(
+                "dni", extract_dni(extraction.document_number or ""), FactSource.FROM_ORDER
             )
-
-        scratchpad = load_scratchpad(context)
-        scratchpad.record(
-            "dni", _extract_dni(extraction.document_number or ""), FactSource.FROM_ORDER
+            scratchpad.record(
+                "practices",
+                [p.name.strip() for p in extraction.practices if p.name and p.name.strip()],
+                FactSource.FROM_ORDER,
+            )
+            scratchpad.record("has_order", True, FactSource.FROM_ORDER)
+            written = {SCRATCHPAD_KEY: scratchpad.as_context()}
+            context = _merged(context, written)
+        inp = TurnInput(
+            kind=TurnKind.EXTRACTION,
+            state=ConversationState.EXTRAYENDO,
+            context=context,
+            tenant_slug=tenant_slug,
+            conversation_id=str(conversation_id),
         )
-        scratchpad.record(
-            "practices",
-            [p.name.strip() for p in extraction.practices if p.name and p.name.strip()],
-            FactSource.FROM_ORDER,
-        )
-        scratchpad.record("has_order", True, FactSource.FROM_ORDER)
-        written = {SCRATCHPAD_KEY: scratchpad.as_context()}
-        decision = await self._route_read_order(
-            extraction, match, _merged(context, written), tenant_slug, conversation_id
+        if _extraction_needs_retake(extraction):
+            kn = TurnKnowledge(
+                tenant=self._tenants_by_slug.get(tenant_slug),
+                extraction_wired=self._extraction is not None,
+                write_wired=self._write_order is not None,
+                extraction=extraction,
+            )
+        else:
+            kn = await self._knowledge_for(
+                inp,
+                tenant_slug,
+                conversation_id,
+                extraction=extraction,
+                insurer_match=match,
+            )
+        policy = decide(inp, kn)
+        decision = await self._materialize(
+            policy, tenant_slug, [], None, conversation_id, None, context
         )
         return replace(decision, context_updates={**written, **decision.context_updates})
-
-    async def _route_read_order(
-        self,
-        extraction: OrderExtraction,
-        match: InsurerMatch | None,
-        context: dict,
-        tenant_slug: str,
-        conversation_id: uuid.UUID,
-    ) -> _Decision:
-        """The routing itself, once the order has been read and written down:
-        coverage from the order, from the scratchpad, or asked."""
-        scratchpad = load_scratchpad(context)
-        # Typed beats OCR, and beats it here rather than three branches later:
-        # everything downstream reads `order_document_number`.
-        dni = _dni_in_play(context, scratchpad)
-        insurer = (extraction.insurer_name or "").strip()
-        if not insurer:
-            settled = await self._coverage_from_scratchpad(
-                scratchpad, extraction, context, tenant_slug, conversation_id, dni
-            )
-            if settled is not None:
-                return settled
-            return _Decision(
-                reply_body=ORDER_NO_INSURER_ASK,
-                target_state=ConversationState.VERIFICANDO_COBERTURA,
-                context_updates={
-                    "pending_question": "obra_social",
-                    "order_document_number": dni,
-                    "order_photo_attempts": 0,
-                },
-            )
-        if match is not None and match.entry is not None:
-            return await self._settle_coverage(
-                tenant_slug, conversation_id, context, match.entry, dni, extraction
-            )
-        if match is not None and match.candidates:
-            return _Decision(
-                reply_body=_candidate_question(insurer, match.candidates),
-                target_state=ConversationState.VERIFICANDO_COBERTURA,
-                context_updates={
-                    "pending_insurer_candidates": [e.name for e in match.candidates],
-                    "order_document_number": dni,
-                    "order_photo_attempts": 0,
-                    "candidate_attempts": 0,
-                },
-            )
-        return _Decision(
-            reply_body=(
-                f"La orden menciona {insurer!r}, pero no figura entre las coberturas "
-                f"con las que trabajamos. Se lo paso a una persona del laboratorio para "
-                f"que lo verifique y te contacte."
-            ),
-            derive=True,
-            reason="insurer not found in coverage sheet",
-            context_updates={"order_photo_attempts": 0},
-        )
-
-    async def _coverage_from_scratchpad(
-        self,
-        scratchpad: Scratchpad,
-        extraction: OrderExtraction,
-        context: dict,
-        tenant_slug: str,
-        conversation_id: uuid.UUID,
-        dni: str | None,
-    ) -> _Decision | None:
-        """The coverage question, answered off the scratchpad when the patient
-        has already answered it in chat. None = still worth asking.
-
-        How they pay is a thing about today, not about the paper, so the chat
-        always wins here (propuesta §3.5) — which is why this runs exactly
-        where the order named no insurer.
-        """
-        fact = scratchpad.get("insurer")
-        entry = None
-        if fact is not None:
-            entry = await self._coverage_entry(fact.value)
-        if entry is not None and fact.source is not FactSource.INFERRED:
-            log.info(
-                "scratchpad.coverage_reused",
-                conversation_id=str(conversation_id),
-                source=fact.source.value,
-            )
-            return await self._settle_coverage(
-                tenant_slug, conversation_id, context, entry, dni, extraction
-            )
-        if scratchpad.value_of("particular", FactSource.STATED) is True:
-            # Same outcome as answering "particular" to the question: a person
-            # quotes the price. The difference is that they are not asked to
-            # say it twice.
-            return _Decision(
-                reply_body=ORDER_PARTICULAR_REPLY,
-                derive=True,
-                reason="patient is particular (stated in chat)",
-                context_updates={
-                    "pending_question": None,
-                    "order_document_number": dni,
-                    "order_photo_attempts": 0,
-                },
-            )
-        if entry is not None:
-            return _Decision(
-                reply_body=ORDER_INSURER_CONFIRM.format(insurer=entry.name),
-                target_state=ConversationState.VERIFICANDO_COBERTURA,
-                context_updates={
-                    "pending_question": "obra_social",
-                    "order_document_number": dni,
-                    "order_photo_attempts": 0,
-                    PENDING_CONFIRM_KEY: {"field": "insurer", "value": entry.name},
-                },
-            )
-        return None
-
-    # -- coverage settlement + gates (F3.2) -----------------------------------
-
-    async def _settle_coverage_with_stored_order(
-        self, tenant_slug: str, conversation_id: uuid.UUID, context: dict, entry: CoverageEntry
-    ) -> _Decision:
-        """Coverage settled from the *text* path (the patient named the insurer
-        or picked a candidate): read the order the extraction persisted and
-        settle against it."""
-        extraction = await self._latest_extraction(conversation_id)
-        if extraction is None:
-            return _Decision(
-                reply_body=None,
-                derive=True,
-                reason="no stored extraction to run gates",
-                context_updates={"pending_question": None, "pending_insurer_candidates": []},
-            )
-        return await self._settle_coverage(
-            tenant_slug,
-            conversation_id,
-            context,
-            entry,
-            _dni_in_play(context, load_scratchpad(context)),
-            extraction,
-        )
-
-    async def _settle_coverage(
-        self,
-        tenant_slug: str,
-        conversation_id: uuid.UUID,
-        context: dict,
-        entry: CoverageEntry,
-        dni: str | None,
-        extraction: OrderExtraction,
-    ) -> _Decision:
-        """Coverage is resolved (an insurer entry matched): run the pre-write
-        gates against Nomen/ObraSoc/Medicos, persist the settlement facts, and
-        advance the deterministic flow. A critical finding or an unavailable
-        gate table derives to a human — unless the gates are report-only, in
-        which case the finding is recorded and the flow continues (see
-        `_gates_report_only`). The gate outcome travels as
-        `order_validated_data` so the order row records it either way."""
-        persistence = {
-            "order_coverage": _coverage_dict(entry),
-            "order_document_number": dni,
-            "order_photo_attempts": 0,
-            "pending_question": None,
-            "pending_insurer_candidates": [],
-            PENDING_CONFIRM_KEY: None,
-        }
-        report: GatesReport | None = None
-        try:
-            report = await self._run_gates(tenant_slug, extraction, entry)
-        except GatesUnavailable:
-            if not self._gates_report_only:
-                log.warning("gates.unavailable", tenant_slug=tenant_slug)
-                return _Decision(
-                    reply_body=ORDER_GATES_UNAVAILABLE_REPLY,
-                    derive=True,
-                    reason="gate tables unavailable",
-                    context_updates=persistence,
-                )
-            log.warning("gates.unavailable_report_only", tenant_slug=tenant_slug)
-        if report is not None and report.critical:
-            log.warning(
-                "gates.critical",
-                tenant_slug=tenant_slug,
-                findings=report.findings,
-                report_only=self._gates_report_only,
-            )
-            if not self._gates_report_only:
-                return _Decision(
-                    reply_body=ORDER_GATES_FAILED_REPLY,
-                    derive=True,
-                    reason=f"critical gate finding: {report.findings}",
-                    context_updates=persistence,
-                    order_validated_data=report.validated_data,
-                )
-        merged = _merged(context, persistence)
-        decision = await self._advance_flow(
-            tenant_slug, merged, conversation_id, extraction=extraction
-        )
-        combined = dict(persistence)
-        combined.update(decision.context_updates)
-        return _Decision(
-            reply_body=decision.reply_body,
-            target_state=decision.target_state,
-            derive=decision.derive,
-            reason=decision.reason,
-            context_updates=combined,
-            outbox_items=decision.outbox_items,
-            order_validated_data=report.validated_data if report is not None else None,
-        )
 
     async def _run_gates(
         self, tenant_slug: str, extraction: OrderExtraction, entry: CoverageEntry
@@ -2042,661 +1646,11 @@ class InboundService:
         except Exception:  # noqa: BLE001 — stored data should validate; treat as absent
             return None
 
-    async def _decide_verifying_text(
-        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
-    ) -> _Decision:
-        """Text while the coverage is being settled: the 'do you have an
-        insurer?' answer, the candidate pick, or the yes/no on a coverage the
-        patient mentioned earlier (ADR 0032)."""
-        pending = _pending_confirm(context, "insurer")
-        if pending is not None:
-            answer = normalize(text)
-            if answer in _CONFIRM_YES:
-                entry = await self._coverage_entry(str(pending))
-                if entry is not None:
-                    return await self._settle_coverage_with_stored_order(
-                        tenant_slug,
-                        conversation_id,
-                        _merged(context, {PENDING_CONFIRM_KEY: None}),
-                        entry,
-                    )
-            if answer in _CONFIRM_NO:
-                scratchpad = load_scratchpad(context)
-                scratchpad.forget("insurer")
-                return _Decision(
-                    reply_body=ORDER_NO_INSURER_ASK,
-                    target_state=ConversationState.VERIFICANDO_COBERTURA,
-                    context_updates={
-                        "pending_question": "obra_social",
-                        PENDING_CONFIRM_KEY: None,
-                        SCRATCHPAD_KEY: scratchpad.as_context(),
-                    },
-                )
-
-        candidates = context.get("pending_insurer_candidates") or []
-        if candidates:
-            try:
-                entries = await self._knowledge.list_coverage() if self._knowledge else []
-            except Exception as exc:  # noqa: BLE001 — Sheets down with expired cache
-                return _Decision(
-                    reply_body=None,
-                    derive=True,
-                    reason=f"coverage unavailable during disambiguation: {exc}",
-                )
-            # Keep the order we showed them: "la primera" only means anything
-            # against the list as it was printed.
-            by_name = {e.name: e for e in entries}
-            candidate_entries = [by_name[name] for name in candidates if name in by_name]
-            entry = match_candidate(candidate_entries, text)
-            if entry is not None:
-                return await self._settle_coverage_with_stored_order(
-                    tenant_slug, conversation_id, context, entry
-                )
-            asked = await self._answer_deviation(
-                text,
-                context,
-                tenant_slug,
-                conversation_id,
-                pending="¿Cuál de estas es tu obra social?",
-                reask=_candidate_question(text, candidate_entries),
-                target_state=ConversationState.VERIFICANDO_COBERTURA,
-            )
-            if asked is not None:
-                return asked
-            attempts = int(context.get("candidate_attempts", 0)) + 1
-            if attempts < MAX_ATTEMPTS["obra_social"]:
-                # Until 2026-08-22 this branch derived on the first miss — the
-                # only step in the flow with no second chance, and the one where
-                # the patient is picking from a list we wrote.
-                return _Decision(
-                    reply_body=_candidate_question(text, candidate_entries),
-                    target_state=ConversationState.VERIFICANDO_COBERTURA,
-                    context_updates={"candidate_attempts": attempts},
-                )
-            return _Decision(
-                reply_body=CANDIDATE_UNRESOLVED_REPLY,
-                derive=True,
-                reason="candidate not resolved after 3 attempts",
-                context_updates={
-                    "pending_insurer_candidates": [],
-                    "pending_question": None,
-                    "candidate_attempts": 0,
-                },
-            )
-
-        if _is_particular_reply(text):
-            return _Decision(
-                reply_body=ORDER_PARTICULAR_REPLY,
-                derive=True,
-                reason="patient is particular",
-                context_updates={"pending_question": None},
-            )
-        try:
-            entries = await self._knowledge.list_coverage() if self._knowledge else []
-        except Exception as exc:  # noqa: BLE001 — Sheets down with expired cache
-            return _Decision(reply_body=None, derive=True, reason=f"coverage unavailable: {exc}")
-        match = match_insurer(entries, text)
-        if match is not None and match.entry is not None:
-            return await self._settle_coverage_with_stored_order(
-                tenant_slug, conversation_id, context, match.entry
-            )
-        if match is not None and match.candidates:
-            return _Decision(
-                reply_body=_candidate_question(text, match.candidates),
-                target_state=ConversationState.VERIFICANDO_COBERTURA,
-                context_updates={
-                    "pending_insurer_candidates": [e.name for e in match.candidates],
-                    "candidate_attempts": 0,
-                },
-            )
-        return _Decision(
-            reply_body=(
-                f"{text!r} no figura entre las coberturas con las que trabajamos. "
-                f"Se lo paso a una persona del laboratorio para que lo verifique y "
-                f"te contacte."
-            ),
-            derive=True,
-            reason="insurer not found in coverage sheet",
-            context_updates={"pending_question": None},
-        )
-
-    async def _decide_datos_text(
-        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
-    ) -> _Decision:
-        """Text while PIDIENDO_DATOS: the patient's DNI.
-
-        The question may be a yes/no on a document we only inferred (ADR 0032),
-        shown by its last four digits — enough for the patient to recognise
-        their own, not enough for the number to travel in a message they did
-        not write. A `no`, or another number, replaces it.
-        """
-        sede_id = context.get("order_sede_id")
-        pending = _pending_confirm(context, "dni")
-        if pending is not None:
-            answer = normalize(text)
-            if answer in _CONFIRM_YES:
-                return await self._accept_dni(
-                    tenant_slug, context, conversation_id, sede_id, str(pending)
-                )
-            if answer in _CONFIRM_NO:
-                scratchpad = load_scratchpad(context)
-                scratchpad.forget("dni")
-                return _Decision(
-                    reply_body=ORDER_ASK_DNI,
-                    target_state=ConversationState.PIDIENDO_DATOS,
-                    context_updates={
-                        "pending_question": "dni",
-                        PENDING_CONFIRM_KEY: None,
-                        SCRATCHPAD_KEY: scratchpad.as_context(),
-                    },
-                )
-
-        dni = _extract_dni(text)
-        if dni is None:
-            asked = await self._answer_deviation(
-                text,
-                context,
-                tenant_slug,
-                conversation_id,
-                pending="¿Me pasás tu DNI?",
-                reask=ORDER_ASK_DNI,
-                target_state=ConversationState.PIDIENDO_DATOS,
-            )
-            if asked is not None:
-                return asked
-            attempts = int(context.get("dni_attempts", 0)) + 1
-            if attempts < MAX_ATTEMPTS["dni"]:
-                return _Decision(
-                    reply_body=ORDER_DNI_INVALID,
-                    target_state=ConversationState.PIDIENDO_DATOS,
-                    context_updates={"dni_attempts": attempts},
-                )
-            return _Decision(
-                reply_body=ORDER_DNI_GIVE_UP,
-                derive=True,
-                reason="dni not resolved after 2 attempts",
-                context_updates={"dni_attempts": 0, "pending_question": None},
-            )
-        return await self._accept_dni(tenant_slug, context, conversation_id, sede_id, dni)
-
-    async def _accept_dni(
-        self,
-        tenant_slug: str,
-        context: dict,
-        conversation_id: uuid.UUID,
-        sede_id,
-        dni: str,
-    ) -> _Decision:
-        """The document the patient typed: on the paper as `stated`, which is
-        what makes it outrank the photo from here on, and in the context, which
-        is what makes it survive the turn."""
-        scratchpad = load_scratchpad(context)
-        scratchpad.record("dni", dni, FactSource.STATED, correction=True)
-        given = {
-            "order_document_number": dni,
-            "dni_attempts": 0,
-            PENDING_CONFIRM_KEY: None,
-            SCRATCHPAD_KEY: scratchpad.as_context(),
-        }
-        decision = await self._after_dni(
-            tenant_slug, _merged(context, given), sede_id, dni, conversation_id
-        )
-        return replace(decision, context_updates={**given, **decision.context_updates})
-
-    async def _decide_sede_text(
-        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
-    ) -> _Decision:
-        """Text while ELIGIENDO_SEDE: which branch the patient attends.
-
-        Until the split this shared a state with the write confirmation and the
-        two were told apart by `pending_question`; the state says it now.
-
-        Since ADR 0032 the question may be a yes/no ("¿Te anoto en Wilde, que
-        me mencionaste?") rather than the open one. A `sí` takes the inferred
-        sede, a `no` drops it and asks openly, and naming another sede replaces
-        it through the ordinary matching below — which is the same three
-        answers the open question accepts, in the same state.
-        """
-        pending = _pending_confirm(context, "sede")
-        if pending is not None:
-            answer = normalize(text)
-            confirmed = self._sede(tenant_slug, pending)
-            if answer in _CONFIRM_YES and confirmed is not None:
-                return await self._accept_sede(tenant_slug, context, conversation_id, confirmed)
-            if answer in _CONFIRM_NO:
-                scratchpad = load_scratchpad(context)
-                scratchpad.forget("sede")
-                return _Decision(
-                    reply_body=ORDER_ASK_SEDE.format(sedes=self._sedes_names(tenant_slug)),
-                    target_state=ConversationState.ELIGIENDO_SEDE,
-                    context_updates={
-                        "pending_question": "sede",
-                        PENDING_CONFIRM_KEY: None,
-                        SCRATCHPAD_KEY: scratchpad.as_context(),
-                    },
-                )
-
-        sede = _match_sede(text, self._tenant_sedes(tenant_slug))
-        if sede is None:
-            sedes = self._sedes_names(tenant_slug)
-            asked = await self._answer_deviation(
-                text,
-                context,
-                tenant_slug,
-                conversation_id,
-                pending="¿En qué sede te atendés?",
-                reask=ORDER_ASK_SEDE.format(sedes=sedes),
-                target_state=ConversationState.ELIGIENDO_SEDE,
-            )
-            if asked is not None:
-                return asked
-            attempts = int(context.get("sede_attempts", 0)) + 1
-            if attempts < MAX_ATTEMPTS["sede"]:
-                return _Decision(
-                    reply_body=ORDER_SEDE_INVALID.format(sedes=self._sedes_names(tenant_slug)),
-                    target_state=ConversationState.ELIGIENDO_SEDE,
-                    context_updates={"sede_attempts": attempts},
-                )
-            return _Decision(
-                reply_body=ORDER_SEDE_GIVE_UP,
-                derive=True,
-                reason="sede not resolved after 2 attempts",
-                context_updates={"sede_attempts": 0, "pending_question": None},
-            )
-        return await self._accept_sede(tenant_slug, context, conversation_id, sede)
-
-    async def _accept_sede(
-        self,
-        tenant_slug: str,
-        context: dict,
-        conversation_id: uuid.UUID,
-        sede: SedeConfig,
-    ) -> _Decision:
-        """The patient chose (or confirmed) a sede: record it as theirs and
-        carry on with the chain. Written to the scratchpad as `stated` so no
-        later step — a correction, a second order — treats it as a guess
-        again."""
-        scratchpad = load_scratchpad(context)
-        scratchpad.record("sede", sede.id, FactSource.STATED, correction=True)
-        chosen = {
-            "order_sede_id": sede.id,
-            "sede_attempts": 0,
-            PENDING_CONFIRM_KEY: None,
-            SCRATCHPAD_KEY: scratchpad.as_context(),
-        }
-        decision = await self._advance_flow(tenant_slug, _merged(context, chosen), conversation_id)
-        return replace(decision, context_updates={**chosen, **decision.context_updates})
-
-    async def _decide_confirmation_text(
-        self,
-        text: str,
-        context: dict,
-        tenant_slug: str,
-        conversation_id: uuid.UUID,
-        capture: "_TurnCapture | None" = None,
-    ) -> _Decision:
-        """The F3.3 write confirmation. Yes enqueues the durable
-        `labwin_create_order` write. The message lists the extracted
-        practices; identity and diagnosis stay off it (ADR 0025).
-
-        'No' used to derive. It no longer does: a patient who declines the
-        confirmation is almost always trying to fix something, and sending them
-        to the queue answered a question they had not asked. They are offered
-        the two fields they gave us instead (Mariano, 2026-08-22).
-        """
-        extraction = await self._latest_extraction(conversation_id)
-        q = normalize(text)
-        if q in _CONFIRM_YES:
-            order_id = await self._latest_order_id(conversation_id)
-            sede_id = context.get("order_sede_id")
-            if order_id is None or sede_id is None:
-                return _Decision(
-                    reply_body=None,
-                    derive=True,
-                    reason="no stored order to write",
-                    context_updates={"pending_question": None},
-                )
-            return _Decision(
-                reply_body=ORDER_WRITE_START_REPLY,
-                target_state=ConversationState.CARGANDO_LABWIN,
-                context_updates={"pending_question": None},
-                outbox_items=[
-                    (
-                        OUTBOX_TYPE_LABWIN_CREATE,
-                        {
-                            "tenant_slug": tenant_slug,
-                            "conversation_id": str(conversation_id),
-                            "order_id": str(order_id),
-                            "sede_id": sede_id,
-                        },
-                    )
-                ],
-            )
-        if q in _CONFIRM_NO:
-            return _Decision(
-                reply_body=ORDER_CORRECT_ASK,
-                target_state=ConversationState.CORRIGIENDO_DATOS,
-                context_updates={"confirm_attempts": 0, "correct_attempts": 0},
-            )
-        # "Mejor en Quilmes" is neither a yes nor a no: it is the correction
-        # the yes/no menu exists to reach, said directly (ADR 0032). Only the
-        # sede moves — the document and the practices are not what they
-        # corrected — and the confirmation is shown again with the new branch.
-        moved = capture.stated_now("sede") if capture is not None else None
-        if moved is not None and moved != context.get("order_sede_id"):
-            sede = self._sede(tenant_slug, moved)
-            if sede is not None:
-                return _Decision(
-                    reply_body=(
-                        f"{ORDER_SEDE_CHANGED.format(sede=sede.name)}\n\n"
-                        f"{_confirmation_copy(extraction)}"
-                    ),
-                    target_state=ConversationState.CONFIRMANDO_ALTA,
-                    context_updates={
-                        "order_sede_id": sede.id,
-                        "confirm_attempts": 0,
-                        PENDING_CONFIRM_KEY: None,
-                    },
-                )
-        asked = await self._answer_deviation(
-            text,
-            context,
-            tenant_slug,
-            conversation_id,
-            pending="¿Confirmo el alta?",
-            reask=_confirmation_copy(extraction),
-            target_state=ConversationState.CONFIRMANDO_ALTA,
-        )
-        if asked is not None:
-            return asked
-        # Unclear answer: ask again, then give up and derive.
-        attempts = int(context.get("confirm_attempts", 0)) + 1
-        if attempts < MAX_ATTEMPTS["confirmar"]:
-            return _Decision(
-                reply_body=_confirmation_copy(extraction, unclear=True),
-                target_state=ConversationState.CONFIRMANDO_ALTA,
-                context_updates={"confirm_attempts": attempts},
-            )
-        return _Decision(
-            reply_body=ORDER_CONFIRM_DECLINED,
-            derive=True,
-            reason="write confirmation unclear after 3 attempts",
-            context_updates={"pending_question": None, "confirm_attempts": 0},
-        )
-
-    async def _answer_deviation(
-        self,
-        text: str,
-        context: dict,
-        tenant_slug: str,
-        conversation_id: uuid.UUID,
-        *,
-        pending: str,
-        reask: str,
-        target_state: ConversationState,
-    ) -> _Decision | None:
-        """The patient said something other than the answer. If it was a
-        question — one this laboratory can answer, or one it cannot — reply and
-        re-ask without spending an attempt. None means it was a failed attempt
-        at the answer, and the caller counts it exactly as it did before.
-
-        Off topic costs no attempt either, which mirrors what the general chat
-        does with the same message: "¿cuántos grados hace?" is not the patient
-        failing to give us their DNI, it is the patient asking about the
-        weather. Both kinds draw from the same ceiling, so neither can loop.
-
-        Every failure path returns None on purpose. This branch can only add
-        answers: if the classifier is missing, unavailable, unparsable or over
-        its ceiling, the flow behaves exactly as it did before it existed.
-        Deriving from here would make asking a question *worse* than it was.
-        """
-        if self._llm is None:
-            return None
-        tenant_config = self._tenants_by_slug.get(tenant_slug)
-        if tenant_config is None:
-            return None
-        asked = int(context.get("deviation_count", 0))
-        if asked >= MAX_DEVIATIONS:
-            return None
-        try:
-            verdict = await self._llm.classify_deviation(
-                build_deviation_prompt(tenant_config, pending),
-                text,
-                conversation_id=str(conversation_id),
-                tenant_id=tenant_slug,
-            )
-        except Exception as exc:  # noqa: BLE001 — never worse than not asking
-            log.warning("deviation.unavailable", error=str(exc))
-            return None
-        if verdict.kind not in ("pregunta", "fuera_de_alcance"):
-            return None
-        if not verdict.reply_text.strip():
-            return None
-        log.info("deviation.answered", pending=pending, kind=verdict.kind, asked=asked + 1)
-        # The answer is the model's; the pending question is ours, verbatim.
-        return _Decision(
-            reply_body=f"{verdict.reply_text.strip()}\n\n{reask}",
-            target_state=target_state,
-            context_updates={"deviation_count": asked + 1},
-        )
-
-    async def _decide_correccion_text(
-        self, text: str, context: dict, tenant_slug: str, conversation_id: uuid.UUID
-    ) -> _Decision:
-        """Which field the patient wants to fix, after declining the alta.
-
-        Only the two they gave us are on offer. Changing the obra social would
-        re-run the coverage match and the gates, so the order could still end up
-        derived after we made them choose — out of scope on purpose
-        (Mariano, 2026-08-22); naming it here derives, as before.
-
-        The field is cleared and `_advance_flow` is left to notice it is missing.
-        That way the correction re-enters the same chain everyone else walks,
-        and it climbs back to the confirmation on its own.
-
-        Clearing it means clearing it off the scratchpad too (ADR 0032). The
-        first cut of phase 2 only cleared the context key, so the chain read
-        the sede straight back off the paper, skipped the question the patient
-        had just asked for, and drove into a transition the FSM does not
-        declare — the patient asked to fix their sede and got a handoff. The
-        replay caught it (fixture 3, turn "La sede"). A field named here is
-        the patient telling us that what we hold is wrong, which is exactly
-        when a remembered fact must be forgotten.
-        """
-        field = _match_correction(text)
-        if field is None:
-            asked = await self._answer_deviation(
-                text,
-                context,
-                tenant_slug,
-                conversation_id,
-                pending="¿Qué querrías cambiar: la sede o el DNI?",
-                reask=ORDER_CORRECT_ASK,
-                target_state=ConversationState.CORRIGIENDO_DATOS,
-            )
-            if asked is not None:
-                return asked
-            attempts = int(context.get("correct_attempts", 0)) + 1
-            if attempts < MAX_ATTEMPTS["corregir"]:
-                return _Decision(
-                    reply_body=ORDER_CORRECT_INVALID,
-                    target_state=ConversationState.CORRIGIENDO_DATOS,
-                    context_updates={"correct_attempts": attempts},
-                )
-            return _Decision(
-                reply_body=ORDER_CORRECT_GIVE_UP,
-                derive=True,
-                reason="correction field not resolved after 3 attempts",
-                context_updates={"correct_attempts": 0, "pending_question": None},
-            )
-
-        cleared = {"sede": "order_sede_id", "dni": "order_document_number"}[field]
-        scratchpad = load_scratchpad(context)
-        scratchpad.forget(field)
-        dropped = {
-            cleared: None,
-            "correct_attempts": 0,
-            PENDING_CONFIRM_KEY: None,
-            SCRATCHPAD_KEY: scratchpad.as_context(),
-        }
-        decision = await self._advance_flow(tenant_slug, _merged(context, dropped), conversation_id)
-        # `_advance_flow` reads the dict it is handed but only persists what it
-        # puts in context_updates, so the cleared field has to be carried out
-        # explicitly — otherwise the old value survives in the stored context
-        # and the next pass through the chain skips the question we just asked.
-        return replace(decision, context_updates={**dropped, **decision.context_updates})
-
     async def _latest_order_id(self, conversation_id: uuid.UUID) -> uuid.UUID | None:
         """The id of the most recent order of a conversation, or None."""
         async with self._sessionmaker() as session:
             order = await OrderRepository(session).latest_for_conversation(conversation_id)
         return order.id if order is not None else None
-
-    async def _advance_flow(
-        self,
-        tenant_slug: str,
-        context: dict,
-        conversation_id: uuid.UUID | None = None,
-        extraction: OrderExtraction | None = None,
-    ) -> _Decision:
-        """Next patient-facing step once the coverage is settled:
-        ask sede → ask dni → confirmation (F3.3) or closing. Deterministic;
-        one step per message.
-
-        `extraction` is the order this chain is about, when the caller already
-        holds it. It matters only for the confirmation copy, and only on the
-        path that reaches it in the same turn the photo was read: the order row
-        is written by `_apply_decision`, *after* this runs, so reading it back
-        here would find the previous order or none at all. Every other caller
-        arrives a turn or more later and leaves it None.
-
-        Since ADR 0032 each of those questions is asked only if the scratchpad
-        cannot answer it. A `stated` fact fills the slot and the question is
-        skipped outright; an `inferred` one fills it and is put to the patient
-        as a yes/no in the same state that would have asked openly.
-        """
-        scratchpad = load_scratchpad(context)
-        filled: dict = {}
-
-        sede_id = context.get("order_sede_id")
-        if sede_id is None:
-            remembered = self._remembered_sede(tenant_slug, scratchpad)
-            if remembered is not None:
-                sede, source = remembered
-                if source is FactSource.INFERRED:
-                    return _Decision(
-                        reply_body=ORDER_SEDE_CONFIRM.format(sede=sede.name),
-                        target_state=ConversationState.ELIGIENDO_SEDE,
-                        context_updates={
-                            "pending_question": "sede",
-                            "deviation_count": 0,
-                            PENDING_CONFIRM_KEY: {"field": "sede", "value": sede.id},
-                        },
-                    )
-                sede_id = sede.id
-                filled["order_sede_id"] = sede.id
-        if sede_id is None:
-            return _Decision(
-                reply_body=ORDER_ASK_SEDE.format(sedes=self._sedes_names(tenant_slug)),
-                target_state=ConversationState.ELIGIENDO_SEDE,
-                context_updates={
-                    "pending_question": "sede",
-                    "deviation_count": 0,
-                    PENDING_CONFIRM_KEY: None,
-                },
-            )
-
-        dni = _dni_in_play(context, scratchpad)
-        if dni is None:
-            inferred = scratchpad.value_of("dni", FactSource.INFERRED)
-            if inferred:
-                return _Decision(
-                    reply_body=ORDER_DNI_CONFIRM.format(last4=str(inferred)[-4:]),
-                    target_state=ConversationState.PIDIENDO_DATOS,
-                    context_updates={
-                        "pending_question": "dni",
-                        "order_sede_id": sede_id,
-                        "deviation_count": 0,
-                        PENDING_CONFIRM_KEY: {"field": "dni", "value": inferred},
-                        **filled,
-                    },
-                )
-            return _Decision(
-                reply_body=ORDER_ASK_DNI,
-                target_state=ConversationState.PIDIENDO_DATOS,
-                context_updates={
-                    "pending_question": "dni",
-                    "order_sede_id": sede_id,
-                    "deviation_count": 0,
-                    PENDING_CONFIRM_KEY: None,
-                    **filled,
-                },
-            )
-        decision = await self._after_dni(
-            tenant_slug, context, sede_id, dni, conversation_id, extraction=extraction
-        )
-        return replace(decision, context_updates={**filled, **decision.context_updates})
-
-    def _remembered_sede(
-        self, tenant_slug: str, scratchpad: Scratchpad
-    ) -> tuple[SedeConfig, FactSource] | None:
-        """The sede on the scratchpad, if it is still one of this tenant's."""
-        fact = scratchpad.get("sede")
-        if fact is None:
-            return None
-        sede = self._sede(tenant_slug, fact.value)
-        return (sede, fact.source) if sede is not None else None
-
-    async def _after_dni(
-        self,
-        tenant_slug: str,
-        context: dict,
-        sede_id,
-        dni: str,
-        conversation_id: uuid.UUID | None = None,
-        extraction: OrderExtraction | None = None,
-    ) -> _Decision:
-        """Once the patient's document is known: validate against LabWin
-        (best-effort) and, when the write path is wired (F3.3), ask the write
-        confirmation; otherwise close with the read-only 'acercate' message.
-
-        `order_document_number` is persisted here, which it was not until
-        ADR 0032: a DNI the patient *typed* reached this method and was used
-        for the LabWin lookup, but never made it into the context, so the
-        write fell back to whatever the photo said and a sede-only correction
-        re-asked a document already given. Found by the phase 3 replay.
-        """
-        status = await self._patient_status(tenant_slug, sede_id, dni)
-        sede = self._sede(tenant_slug, sede_id)
-        preparation = await self._preparation_for(conversation_id)
-        context_updates = {
-            "order_preparation": preparation,
-            "order_patient_status": status,
-            "order_sede_id": sede_id,
-            "order_document_number": dni,
-            "pending_question": None,
-            "pending_insurer_candidates": [],
-            PENDING_CONFIRM_KEY: None,
-            "order_photo_attempts": 0,
-            "dni_attempts": 0,
-            "sede_attempts": 0,
-            "candidate_attempts": 0,
-            "deviation_count": 0,
-        }
-        if self._write_order is not None:
-            # F3.3: everything gathered — show the practices and confirm the write.
-            if extraction is None and conversation_id is not None:
-                extraction = await self._latest_extraction(conversation_id)
-            return _Decision(
-                reply_body=_confirmation_copy(extraction),
-                target_state=ConversationState.CONFIRMANDO_ALTA,
-                context_updates={**context_updates, "pending_question": "confirmar"},
-            )
-        return _Decision(
-            reply_body=_closing_text(context, sede),
-            target_state=ConversationState.CONSULTA_GENERAL,
-            context_updates=context_updates,
-        )
 
     async def _preparation_for(self, conversation_id: uuid.UUID | None) -> str | None:
         """How the patient has to come, for the practices in their order.
@@ -2757,124 +1711,3 @@ class InboundService:
     def _sede(self, tenant_slug: str, sede_id) -> SedeConfig | None:
         tenant = self._tenants_by_slug.get(tenant_slug)
         return tenant.get_sede(sede_id) if tenant else None
-
-    def _sedes_names(self, tenant_slug: str) -> str:
-        """Comma-separated sede names for a question prompt."""
-        return ", ".join(s.name for s in self._tenant_sedes(tenant_slug))
-
-    # -- general chat ---------------------------------------------------------
-
-    async def _decide_text(
-        self,
-        text: str,
-        history: list[dict],
-        tenant_slug: str,
-        conversation_id: uuid.UUID,
-        no_order_hint: bool = False,
-    ) -> _Decision:
-        """The Haiku conversational turn.
-
-        `no_order_hint` says the interpreter read this message as "I have no
-        medical order" without the phrase list agreeing (ADR 0030). It reaches
-        the model as a reading, not a fact, and its only hard effect is that
-        this turn does not ask for the photo of an order the patient may not
-        have. Whether to ask or to derive stays with the prompt, which already
-        has a rule for each.
-        """
-        try:
-            tenant_config = self._tenants_by_slug.get(tenant_slug)
-            if self._llm is None or tenant_config is None:
-                return _Decision(
-                    reply_body=None,
-                    derive=True,
-                    reason="llm or tenant config not available",
-                )
-
-            insurer_names = None
-            if self._knowledge is not None:
-                # KnowledgeUnavailable propagates to the except: never invent.
-                insurer_names = await self._knowledge.list_insurers()
-
-            system = build_system_prompt(tenant_config, insurer_names, no_order_hint=no_order_hint)
-            proposal = await self._llm.converse(
-                system,
-                history,
-                text,
-                conversation_id=str(conversation_id),
-                tenant_id=tenant_config.id,
-            )
-
-            # The LLM proposes; from here on deterministic code disposes.
-            if proposal.intent == "pedir_humano":
-                return _Decision(reply_body=None, derive=True, reason="llm intent pedir_humano")
-            if proposal.intent == "fuera_de_alcance":
-                # Off topic is not a reason to fetch a person. Until 2026-08-22
-                # both collapsed into pedir_humano, so "¿cuántos grados hace?"
-                # sent the conversation to DERIVADO_HUMANO — and from there the
-                # patient's next, perfectly valid question was met with silence.
-                # Decline, stay put, keep waiting.
-                log.info("inbound.out_of_scope", conversation_id=str(conversation_id))
-                return _Decision(
-                    reply_body=proposal.reply_text or OUT_OF_SCOPE_REPLY,
-                    target_state=ConversationState.CONSULTA_GENERAL,
-                )
-
-            body = proposal.reply_text
-            if proposal.insurer_mention and self._knowledge is not None:
-                entry = await self._knowledge.get_coverage(proposal.insurer_mention)
-                if entry is not None and entry.conditions_text:
-                    # Curated content, quoted verbatim — appended by code.
-                    body = f"{proposal.reply_text}\n\n{entry.conditions_text}"
-            return _Decision(reply_body=body, target_state=ConversationState.CONSULTA_GENERAL)
-        except Exception as exc:  # noqa: BLE001 — universal safety net (AGENTS.md principle 3):
-            # any unexpected failure must end in a human handoff, never a crash.
-            log.warning(
-                "inbound.decide_failed", conversation_id=str(conversation_id), error=str(exc)
-            )
-            return _Decision(reply_body=None, derive=True, reason=f"decide failed: {exc}")
-
-
-def _closing_text(context: dict, sede: SedeConfig | None, numero: str | None = None) -> str:
-    """The final message: no patient data recited back, just what the patient
-    needs — sede, coverage conditions verbatim, and how to proceed.
-
-    `numero` is the LabWin protocol number, present only when the order was
-    really created. Without it nothing was written (dry-run, or the F2
-    read-only closing), and the copy must not claim a registration the
-    laboratory's system never received.
-
-    Emphasis is WhatsApp's `*bold*`, not Markdown's `**bold**` — the curated
-    coverage text in the sheet is already written that way, and the asterisks
-    of the other syntax reach the patient as literal characters.
-    """
-    coverage = context.get("order_coverage") or {}
-    sede_name = sede.name if sede else "(sede pendiente)"
-    if numero:
-        lines = [f"{ORDER_REGISTERED_PREFIX} en *{sede_name}* con el número *{numero}*."]
-    else:
-        lines = [f"{ORDER_PREPARED_PREFIX} en *{sede_name}*."]
-    if coverage.get("name"):
-        lines.append(f"Te confirmo la cobertura: *{coverage['name']}*.")
-    body = "\n".join(lines)
-    if coverage.get("conditions_text"):
-        body += f"\n\n{coverage['conditions_text']}"
-    extras = []
-    if coverage.get("requires_authorization"):
-        extras.append("Requiere autorización previa.")
-    if coverage.get("order_validity_days"):
-        extras.append(f"Vigencia de la orden: {coverage['order_validity_days']} días.")
-    if extras:
-        body += "\n\n" + "\n".join(extras)
-    preparation = context.get("order_preparation")
-    if preparation:
-        # Verbatim from the studies sheet, assembled by code — the model never
-        # writes preparation instructions (AGENTS.md principle 4).
-        body += f"\n\n{preparation}"
-    if sede and sede.opening_hours:
-        body += (
-            f"\n\nTe esperamos en el horario de {sede.opening_hours}. "
-            "Podés acercarte cuando te resulte cómodo para hacerte los estudios."
-        )
-    else:
-        body += "\n\nPodés acercarte cuando te resulte cómodo para hacerte los estudios."
-    return body

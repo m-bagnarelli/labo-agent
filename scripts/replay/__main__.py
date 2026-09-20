@@ -2,7 +2,7 @@
 mostrador redesign — see docs/adr/0031-replay-tool.md).
 
 Rebuilds real (or fixture) conversations turn by turn and runs each turn
-through today's `InboundService._decide` (see `scripts/replay/brain_today.py`)
+through Phase 4's `decide()` / `render()` (see `scripts/replay/brain_decide.py`)
 with every side effect stubbed: no outbox rows, no WhatsApp, no LabWin, no
 S3, and — unless `--llm live` is given — no Anthropic call either. Prints
 `old_reply | new_reply | old_state → new_state | context delta` per turn to
@@ -35,7 +35,7 @@ import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .brain_today import TodayDecideBrain, build_inbound_service
+from .brain_decide import Phase4DecideBrain, build_inbound_service
 from .db_source import (
     ReplayDatabaseError,
     assert_read_only,
@@ -95,7 +95,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     llm.add_argument(
         "--proposals-cache",
         type=Path,
-        help="JSON cache for --llm cached (see llm_stub.CachedLLM).",
+        help=(
+            "JSON cache for --llm cached/off (see llm_stub.CachedLLM). "
+            "In --fixture mode, defaults to scripts/replay/fixtures/proposals_reference.json "
+            "so --llm off still carries the authored TurnProposal entities Phase 2 needs."
+        ),
     )
 
     out = parser.add_argument_group("output")
@@ -132,20 +136,24 @@ async def _replay_one(
     turns,
     old_replies,
 ):
-    """Builds one throwaway `InboundService` + `TodayDecideBrain` per
+    """Builds one throwaway `InboundService` + `Phase4DecideBrain` per
     conversation. Cheap (no I/O in the constructor) and keeps every
     conversation's simulated state fully isolated — no risk of one
     conversation's context leaking into the next by way of a shared
     instance."""
     llm = build_llm(llm_mode, tenant=tenant_config, proposals_cache=proposals_cache)
     service, order_store = build_inbound_service(tenant_config, knowledge, llm)
-    brain = TodayDecideBrain(service, order_store)
+    brain = Phase4DecideBrain(service, order_store)
     return await replay_conversation(brain, tenant_slug, conversation_id, turns, old_replies)
 
 
 async def _run_fixture_mode(
     args: argparse.Namespace,
 ) -> tuple[list[ConversationReport], list[ConversationMetrics]]:
+    if args.proposals_cache is None:
+        default_cache = Path(__file__).resolve().parent / "fixtures" / "proposals_reference.json"
+        if default_cache.is_file():
+            args.proposals_cache = default_cache
     fixtures = load_all_fixtures()
     if not fixtures:
         raise SystemExit("no fixtures found under scripts/replay/fixtures/")
