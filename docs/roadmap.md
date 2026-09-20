@@ -4,7 +4,7 @@ Each phase ends with its exit criteria met and **review with Mariano before movi
 
 Status legend: ☐ pending · ◐ in progress · ☑ done
 
-**Live track (2026-09-20):** the **mostrador** redesign (ADR 0029–0040) — `interpret_turn` → validators/scratchpad → `decide()` → `render()` → apply; collapsed FSM (`INICIO` / `COLLECTING` / `EXTRACTING` / `READY` / `WRITING` / `DONE` + human states + reserved F4); durable paper in `requests`; boot gate `ALLOWED_ACTS` + `assert_acts_declared()`. F3 and `docs/phases/` are historical context, not the current plan.
+**Live track (2026-09-20):** the **mostrador** redesign (ADR 0029–0042) — `interpret_turn` → validators/scratchpad → `decide()` → `render()` → apply; collapsed FSM (`INICIO` / `COLLECTING` / `EXTRACTING` / `READY` / `WRITING` / `DONE` + human states + reserved F4); durable paper in `requests`; boot gate `ALLOWED_ACTS` + `assert_acts_declared()`. F3 and `docs/phases/` are historical context, not the current plan.
 
 ---
 
@@ -44,7 +44,7 @@ Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps 
 
 ---
 
-## ◐ Mostrador redesign (live track — ADR 0029–0040)
+## ◐ Mostrador redesign (live track — ADR 0029–0042)
 
 Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_RUN=false` against `mock_labwin` (ADR 0021).
 
@@ -63,6 +63,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Operator dossier: Jev Choice rows from TypeSafe `probabilities` (full map, not confidence-on-winner); `cobertura_request` in the payload; no Noul (ADR 0041; still shadow) | ☑ |
 | — | Match-before-claim: Nomen before “hacemos X”; “no tengo orden” is a slot, not a practice; categories are not practices (ADR 0037) | ☑ |
 | — | Jev Choice = message kind, not “no order” (ADR 0038; still shadow) | ☑ |
+| — | Dual hours + named study: weekday-filtered hours, save the name, stay INICIO; drop `detect_order_intent`; photo from Haiku `order_photo` + code (ADR 0042; Jev still shadow) | ☑ |
 
 **Jev:** stays in shadow (`scripts/jev_agreement.py`, `docs/jev-shadow-report.md`). Choice catalog is message kind (ADR 0038); `estudio_sin_orden` is not a Choice option. Shadow call is Choice only (ADR 0041: no Noul; `has_order` is a code slot). Promotion to guard is a later decision, not this sprint.
 

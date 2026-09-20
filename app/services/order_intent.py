@@ -1,31 +1,23 @@
-"""Deterministic detection of order-upload intent in patient text.
+"""Deterministic detection of order-negation in patient text.
 
-The LLM proposes, the code disposes (AGENTS.md principle 1): whether a message
-announces a medical order — and should therefore invite the patient to upload
-a photo and open an order_photo request — is decided here by curated patterns,
-never by the model. Mirrors the approach of app/services/security.py.
+The LLM proposes, the code disposes (AGENTS.md principle 1). Whether the
+patient said they do **not** have a medical order is a code slot (ADR 0029,
+ADR 0042): a small curated list, never the model. That veto still wins over
+a photo invite.
 
-Patterns are deliberately small and conservative: a false positive hijacks a
-legitimate small-talk turn, so the real staging conversations are the negative
-test fixtures.
-
-`detect_order_negation` is the increment-0 fix for the bug that started the
-mostrador redesign (see docs/adr/0029-jev-shadow-and-order-negation-veto.md):
-"tengo orden" is a substring of "no tengo orden", so the photo invite used to
-fire on a patient who had just said they had no order. The negation check
-always wins over `_ORDER_PHRASES`, even when both would otherwise match the
-same message.
+The positive phrase dictionary that used to *invite* the photo
+(`detect_order_intent`, `_ORDER_PHRASES`, `_INTENT_VERBS`) is gone. Haiku
+`TurnIntent.ORDER_PHOTO` plus `decide()` owns that path. Jev stays shadow.
 """
 
 from app.providers.knowledge import normalize
 
 # Complete phrases that state the patient does NOT have a medical order (or is
-# paying out of pocket instead of bringing one). Checked first and always wins
-# over `_ORDER_PHRASES`: "no tengo orden" contains "tengo orden" verbatim, so
-# without this veto the photo invite fired on the exact patient it must not.
-# Deliberately small — "por mi cuenta" and "x mi cuenta" only fire in this
-# context (a message the flow was about to read as an order announcement),
-# not standalone, so the false-positive surface stays narrow.
+# paying out of pocket instead of bringing one). "no tengo orden" contains
+# "tengo orden" verbatim — without this slot, a leftover positive matcher
+# invited a photo of an order the patient had just said they did not have.
+# Deliberately small — "por mi cuenta" and "x mi cuenta" only fire as this
+# slot, not as a standalone greeting.
 _NEGATION_PHRASES = (
     "no tengo orden",
     "no tengo la orden",
@@ -49,52 +41,11 @@ _NEGATION_PHRASES = (
     "x mi cuenta",
 )
 
-# Complete phrases that announce an order to upload, verbatim on the
-# accent-insensitive, case-insensitive, collapsed text.
-_ORDER_PHRASES = (
-    "tengo una orden",
-    "tengo la orden",
-    "tengo orden",
-    "tengo un pedido",
-    "tengo el pedido",
-    "me dieron una orden",
-    "me dieron la orden",
-    "me dieron orden",
-    "me dieron un pedido",
-    "me dieron el pedido",
-    "mandar la orden",
-    "mandar una orden",
-    "mando la orden",
-    "mando una orden",
-    "subir la orden",
-    "subir una orden",
-    "cargar la orden",
-    "cargar una orden",
-    "cargar orden",
-    "orden medica",
-    "pedido medico",
-)
-
-# "hacerme/sacarme/realizarme" must co-occur with a target to count: the
-# patient states they are *doing* the analysis, not asking about it
-# ("¿hacen análisis de orina?" never matches — no intent verb).
-_INTENT_VERBS = ("hacerme", "sacarme", "realizarme")
-_INTENT_TARGETS = (
-    "analisis",
-    "analisis de sangre",
-    "estudios",
-    "estudio",
-    "orden",
-    "pedido",
-    "sangre",
-)
-
 
 def detect_order_negation(text: str) -> bool:
     """Whether the message states the patient does NOT have a medical order
-    (or is paying out of pocket instead). Deterministic; vetoes the photo
-    invite even when `detect_order_intent` would otherwise match the same
-    text — see `_NEGATION_PHRASES`."""
+    (or is paying out of pocket instead). Deterministic code slot; vetoes
+    the photo invite even when Haiku labelled the turn `order_photo`."""
     query = normalize(text)
     if not query:
         return False
@@ -115,27 +66,3 @@ def text_without_order_negation(text: str) -> str:
     for phrase in sorted(_NEGATION_PHRASES, key=len, reverse=True):
         remainder = remainder.replace(phrase, " ")
     return " ".join(remainder.split())
-
-
-def detect_order_intent(text: str) -> bool:
-    """Whether the message announces a medical order the patient wants to
-    upload. Deterministic; used to invite the photo and open an
-    order_photo request.
-
-    Checks the negation veto first: "no tengo orden" contains "tengo orden"
-    verbatim, so without this the photo invite fired on the exact patient it
-    must not (docs/adr/0029-jev-shadow-and-order-negation-veto.md).
-    """
-    query = normalize(text)
-    if not query:
-        return False
-    if detect_order_negation(text):
-        return False
-    for phrase in _ORDER_PHRASES:
-        if phrase in query:
-            return True
-    if any(verb in query for verb in _INTENT_VERBS) and any(
-        target in query for target in _INTENT_TARGETS
-    ):
-        return True
-    return False

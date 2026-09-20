@@ -47,7 +47,8 @@ from app.providers.knowledge import CoverageEntry, normalize
 from app.services.coverage import InsurerMatch, match_candidate, match_insurer
 from app.services.coverage_practice import PracticeCoverageVerdict, evaluate_practice_coverage
 from app.services.gates import GatesReport, GateTables, run_gates
-from app.services.order_intent import detect_order_intent, detect_order_negation
+from app.services.opening_hours import hours_clause_for_day, hours_span, named_weekday
+from app.services.order_intent import detect_order_negation
 from app.services.security import detect_injection
 from app.services.validators import claimed_practice_names, match_practices, resolve_insurer
 
@@ -1419,6 +1420,15 @@ class _Decide:
         state = self.form.state
         proposal = self.form.proposal
         no_order_hint = proposal is not None and proposal.entities.has_order is False
+        stay = (
+            ConversationState.DONE if state == ConversationState.DONE else ConversationState.INICIO
+        )
+        # Dual (ADR 0042): named study + hours/weekday → hours FAQ, keep the
+        # name on the scratchpad, stay INICIO. Not a photo, not sin-orden.
+        if state in (ConversationState.INICIO, ConversationState.DONE) and self._hours_with_study():
+            if self.knowledge.tenant is None:
+                return _handoff("generic", "llm or tenant config not available")
+            return PolicyDecision(acts=(self._hours_faq(),), state_target=stay)
         named = self._practices_named_this_turn()
         wants_sin_orden = detect_order_negation(text) or (
             proposal is not None
@@ -1435,7 +1445,13 @@ class _Decide:
         ):
             return self._open_sin_orden()
         if state in (ConversationState.INICIO, ConversationState.DONE):
-            if detect_order_intent(text) and not no_order_hint:
+            wants_photo = (
+                proposal is not None
+                and proposal.intent == TurnIntent.ORDER_PHOTO
+                and not no_order_hint
+                and not detect_order_negation(text)
+            )
+            if wants_photo:
                 self.request = request_from_scratchpad(
                     self.form.facts,
                     kind=RequestKind.ORDER_PHOTO,
@@ -1483,7 +1499,7 @@ class _Decide:
             return _handoff("generic", "llm intent pedir_humano")
         if intent == TurnIntent.OUT_OF_SCOPE:
             return PolicyDecision(acts=(Refuse(kind="out_of_scope"),), state_target=stay)
-        if intent == TurnIntent.FAQ_HOURS:
+        if intent == TurnIntent.FAQ_HOURS or self._hours_with_study():
             return PolicyDecision(acts=(self._hours_faq(),), state_target=stay)
         if intent == TurnIntent.FAQ_COVERAGE:
             return self._policy_for_coverage_faq(stay)
@@ -1514,6 +1530,32 @@ class _Decide:
             return []
         return claimed_practice_names(list(self.form.proposal.entities.practices))
 
+    def _practices_in_play(self) -> list[str]:
+        """Studies named this turn, else already on the scratchpad/paper.
+
+        Dual hours+study (ADR 0042) must see a name from either place. Saving
+        the string is enough; this is not a Nomen match and does not claim
+        "hacemos X".
+        """
+        names = self._practices_named_this_turn()
+        if names:
+            return names
+        raw = self.form.facts.value_of("practices")
+        if isinstance(raw, list):
+            names = claimed_practice_names([str(n) for n in raw])
+            if names:
+                return names
+        return claimed_practice_names(self.request.practices_list())
+
+    def _hours_with_study(self) -> bool:
+        """Named study + hours question or a weekday. Hours wins; no request."""
+        if not self._practices_in_play():
+            return False
+        proposal = self.form.proposal
+        if proposal is not None and proposal.intent == TurnIntent.FAQ_HOURS:
+            return True
+        return named_weekday(self.form.text or "") is not None
+
     def _answering_pending_slot(self) -> bool:
         """A slot question is on the table. "No tengo orden" then only fills
         `has_order`; it does not open a new sin-orden request (ADR 0037)."""
@@ -1530,6 +1572,9 @@ class _Decide:
         if self.form.proposal is not None:
             mention = self.form.proposal.entities.sede_mention
         sede = match_sede(mention or self.form.text or "", self._sedes())
+        weekday = named_weekday(self.form.text or "")
+        if weekday:
+            return self._hours_faq_for_weekday(weekday, sede)
         if sede is not None:
             return AnswerFaq(
                 kind="hours",
@@ -1537,6 +1582,20 @@ class _Decide:
             )
         rows = [{"sede_name": s.name, "hours": s.opening_hours or ""} for s in self._sedes()]
         return AnswerFaq(kind="hours", payload={"sedes": rows})
+
+    def _hours_faq_for_weekday(self, weekday: str, sede: SedeConfig | None) -> AnswerFaq:
+        """Only sedes whose curated hours include this weekday. Inherit text."""
+        open_rows: list[dict[str, str]] = []
+        for branch in self._sedes():
+            clause = hours_clause_for_day(branch.opening_hours or "", weekday)
+            if clause is None:
+                continue
+            open_rows.append({"sede_name": branch.name, "hours": hours_span(clause) or clause})
+        if sede is not None:
+            narrowed = [row for row in open_rows if row["sede_name"] == sede.name]
+            if narrowed:
+                open_rows = narrowed
+        return AnswerFaq(kind="hours", payload={"weekday": weekday, "sedes": open_rows})
 
     def _policy_for_coverage_faq(
         self,

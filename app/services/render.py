@@ -130,6 +130,9 @@ ORDER_WRITE_FAILED_REPLY = (
 )
 HOURS_ONE = "Atendemos en {sede} en el horario de {hours}."
 HOURS_MISSING = "Todavía no tengo el horario de {sede} cargado. Te lo confirmo en un momento."
+HOURS_WEEKDAY_ONE = "El {weekday} atendemos en {sede} {hours}."
+HOURS_WEEKDAY_NONE = "El {weekday} no atendemos."
+HOURS_WEEKDAY_INTRO = "El {weekday} atendemos en:"
 COVERAGE_ACCEPTED = "Sí, atendemos por {name}."
 COVERAGE_UNKNOWN = (
     "No me queda clara la cobertura. Si me decís la obra social o prepaga te confirmo "
@@ -368,6 +371,9 @@ async def _answer_faq(
 
 
 def _hours(payload: dict) -> str:
+    weekday = (payload.get("weekday") or "").strip()
+    if weekday:
+        return _hours_weekday(weekday, payload)
     if payload.get("sede_name"):
         hours = payload.get("hours") or ""
         if hours:
@@ -377,6 +383,25 @@ def _hours(payload: dict) -> str:
     if not rows:
         return GENERAL_FALLBACK
     lines = ["Horarios:"]
+    for row in rows:
+        hours = row.get("hours") or "(horario pendiente de carga)"
+        lines.append(f"- {row.get('sede_name')}: {hours}")
+    return "\n".join(lines)
+
+
+def _hours_weekday(weekday: str, payload: dict) -> str:
+    """Weekday-filtered hours: only sedes open that day, inherited windows."""
+    rows = payload.get("sedes") or []
+    if not rows:
+        return HOURS_WEEKDAY_NONE.format(weekday=weekday)
+    if len(rows) == 1:
+        row = rows[0]
+        hours = (row.get("hours") or "").strip()
+        sede = row.get("sede_name") or ""
+        if hours:
+            return HOURS_WEEKDAY_ONE.format(weekday=weekday, sede=sede, hours=hours)
+        return HOURS_MISSING.format(sede=sede)
+    lines = [HOURS_WEEKDAY_INTRO.format(weekday=weekday)]
     for row in rows:
         hours = row.get("hours") or "(horario pendiente de carga)"
         lines.append(f"- {row.get('sede_name')}: {hours}")
