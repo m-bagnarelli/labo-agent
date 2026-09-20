@@ -1,8 +1,14 @@
-"""Aggregate Jev shadow agreement vs `turn.proposal` (ADR 0035).
+"""Aggregate Jev shadow agreement vs `turn.proposal` (ADR 0035 / ADR 0038).
 
 Reads structlog JSON lines (`jev.shadow`) from stdin or a file and prints:
 n, agreement rate vs `turn_intent`, confusion by label, low-confidence
 buckets. Digit runs are redacted in the printed output.
+
+Jev Choice is the message-kind catalog (ADR 0038). Haiku `TurnIntent` may
+still emit increment-0 names (`faq_hours`, `estudio_sin_orden`, …). Agreement
+canonicalizes both sides onto Choice before comparing — `estudio_sin_orden`
+maps to `estudio_request` (the "no order" half is Noul / `has_order`, not a
+kind of message). Logged `agrees` is ignored; this script recomputes.
 
 Jev stays in shadow: this script never changes a reply or a state. Promotion
 to a guard (Noul on inviting a photo after no-order, first) is a later
@@ -29,13 +35,17 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, TextIO
 
-# Same catalog Jev and TurnProposal share (ADR 0029 / ADR 0030).
+from app.providers.typesafe import canonical_jev_choice, choices_agree
+
+# Current Jev Choice catalog (ADR 0038). Confusion rows/cols use these after
+# both sides are canonicalized; raw Haiku / increment-0 names still appear
+# in the count lines.
 _LABELS = (
-    "faq_hours",
-    "faq_coverage",
-    "faq_prep",
-    "order_photo",
-    "estudio_sin_orden",
+    "horarios_request",
+    "cobertura_request",
+    "prep_request",
+    "orden_request",
+    "estudio_request",
     "fill_slot",
     "confirm",
     "human",
@@ -123,12 +133,6 @@ def parse_line(line: str) -> dict | None:
     return record
 
 
-def _as_bool(value: Any) -> bool | None:
-    if value is True or value is False:
-        return value
-    return None
-
-
 def _as_float(value: Any) -> float | None:
     if isinstance(value, bool) or value is None:
         return None
@@ -168,22 +172,25 @@ def summarize(records: Iterable[dict]) -> dict:
         if turn:
             turn_labels[turn] += 1
 
-        agreement = _as_bool(record.get("agrees"))
-        if agreement is None and jev is not None and turn is not None:
-            agreement = jev == turn
-
-        if turn is None or jev is None or agreement is None:
+        # Recompute on canonical labels. Logged `agrees` may be from the
+        # increment-0 same-string comparison and would be a false negative
+        # after the catalog split (ADR 0038).
+        compared_this = False
+        agreement = None
+        if jev is None or turn is None:
             uncompared += 1
         else:
+            compared_this = True
             compared += 1
+            agreement = choices_agree(jev, turn)
             if agreement:
                 agrees += 1
-            confusion[(turn, jev)] += 1
+            confusion[(canonical_jev_choice(turn), canonical_jev_choice(jev))] += 1
 
         bucket = _confidence_bucket(_as_float(record.get("jev_confidence")))
         stats = buckets.setdefault(bucket, [0, 0, 0])
         stats[0] += 1
-        if turn is not None and jev is not None and agreement is not None:
+        if compared_this:
             stats[1] += 1
             if agreement:
                 stats[2] += 1
@@ -204,8 +211,8 @@ def summarize(records: Iterable[dict]) -> dict:
 
 def _labels_in_use(summary: dict) -> list[str]:
     seen: set[str] = set(_LABELS)
-    seen.update(summary["jev_labels"])
-    seen.update(summary["turn_labels"])
+    seen.update(canonical_jev_choice(label) for label in summary["jev_labels"])
+    seen.update(canonical_jev_choice(label) for label in summary["turn_labels"])
     extra = sorted(label for label in seen if label not in _LABELS)
     return list(_LABELS) + extra
 
@@ -214,6 +221,10 @@ def format_report(summary: dict) -> str:
     lines: list[str] = []
     lines.append("Jev shadow agreement (vs turn.proposal intent)")
     lines.append("Digits in this report are redacted. Jev does not affect decide().")
+    lines.append(
+        "Agreement maps Haiku / increment-0 names onto Choice "
+        "(estudio_sin_orden→estudio_request, faq_hours→horarios_request, …)."
+    )
     lines.append("")
     lines.append(f"n (jev.shadow lines): {summary['n']}")
     lines.append(f"compared (both labels present): {summary['compared']}")
@@ -224,18 +235,19 @@ def format_report(summary: dict) -> str:
     else:
         lines.append(f"agreement rate: {rate:.1%} ({summary['agrees']}/{summary['compared']})")
     lines.append("")
-    lines.append("Confusion (rows = turn_intent, columns = jev_choice)")
+    lines.append("Confusion (rows = turn_intent canonical, columns = jev_choice canonical)")
     labels = _labels_in_use(summary)
-    # Drop labels that never appear, keep catalog order.
-    used = [
-        label for label in labels if summary["jev_labels"][label] or summary["turn_labels"][label]
-    ]
+    # Drop labels that never appear in the (canonical) confusion, keep catalog order.
+    confusion: Counter[tuple[str, str]] = summary["confusion"]
+    observed = {row for (row, col), n in confusion.items() if n} | {
+        col for (row, col), n in confusion.items() if n
+    }
+    used = [label for label in labels if label in observed]
     if not used:
         lines.append("  (empty — no labels observed)")
     else:
         header = "turn_intent".ljust(20) + "".join(f"{label[:10]:>11}" for label in used)
         lines.append(header)
-        confusion: Counter[tuple[str, str]] = summary["confusion"]
         for row in used:
             cells = "".join(f"{confusion[(row, col)]:>11}" for col in used)
             lines.append(row.ljust(20) + cells)

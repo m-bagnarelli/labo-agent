@@ -94,6 +94,7 @@ from app.models import Conversation, LabwinWrite, Order, OutboxItem
 from app.prompts.turn import build_turn_prompt
 from app.providers.knowledge import CoverageEntry
 from app.providers.labwin import LabWinError, LabWinProvider
+from app.providers.typesafe import choices_agree
 from app.providers.whatsapp import InboundMessage
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
@@ -609,11 +610,13 @@ class InboundService:
         raise into the caller.
 
         Since ADR 0030 the line also carries the interpreter's own label and
-        whether the two agree. That number is the point of running Jev in
-        shadow at all: promoting it to anything else is a later decision, and
-        this is the evidence it will be made on. `turn_intent` is null where
-        there was no interpretation to compare against (interpreter not wired,
-        an in-flight state, an injection attempt, or a failed call) — which is
+        whether the two agree on *message kind* (ADR 0038 canonicalizes Haiku
+        names onto Choice: `estudio_sin_orden` → `estudio_request`, etc.).
+        That number is the point of running Jev in shadow at all: promoting
+        it to anything else is a later decision, and this is the evidence it
+        will be made on. `turn_intent` is null where there was no
+        interpretation to compare against (interpreter not wired, an
+        in-flight state, an injection attempt, or a failed call) — which is
         itself worth counting.
         """
         pending_slot = context.get("pending_question")
@@ -654,7 +657,9 @@ class InboundService:
             jev_confidence=result.intent_confidence,
             jev_no_order=result.no_order_probability,
             turn_intent=turn_intent,
-            agrees=None if turn_intent is None else result.intent_choice == turn_intent,
+            agrees=(
+                None if turn_intent is None else choices_agree(result.intent_choice, turn_intent)
+            ),
         )
 
     async def _maybe_interpret_turn(

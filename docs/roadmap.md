@@ -59,8 +59,9 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Practice-scoped coverage FAQ when study + insurer named (ADR 0036) | ☑ |
 | — | Operator dossier: Haiku + Jev prompt/response per turn (ADR 0039) | ☑ |
 | — | Match-before-claim: Nomen before “hacemos X”; “no tengo orden” is a slot, not a practice; categories are not practices (ADR 0037) | ☑ |
+| — | Jev Choice = message kind, not “no order” (ADR 0038; still shadow) | ☑ |
 
-**Jev:** stays in shadow (`scripts/jev_agreement.py`, `docs/jev-shadow-report.md`). Promotion to guard is a later decision, not this sprint.
+**Jev:** stays in shadow (`scripts/jev_agreement.py`, `docs/jev-shadow-report.md`). Choice catalog is message kind (ADR 0038); `estudio_sin_orden` is not a Choice option. Promotion to guard is a later decision, not this sprint.
 
 **Operator console:** `/admin-ui/` on main; see Operator panel above.
 

@@ -10,9 +10,10 @@ This is the *turn* (this message only), not the *request*: the durable
 request object, with its own status FSM, is a later phase of the mostrador
 redesign and this module does not start it.
 
-The intent catalog is closed and always includes `other`, and it is the same
-catalog the Jev shadow classifier answers with (ADR 0029) — the two labels are
-logged side by side so they can be compared before Jev is given any say.
+The intent catalog is closed and always includes `other`. Jev's Choice catalog
+(ADR 0038) answers the same *question* (kind of message) with different
+identifiers — `estudio_sin_orden` is not a Jev option; agreement maps Haiku
+labels onto Choice before comparing (ADR 0029 still: Jev stays in shadow).
 """
 
 import re
