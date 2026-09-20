@@ -1,9 +1,8 @@
 """Fixture mode: replays authored conversations, no database required at all.
 
-Fixtures live in `scripts/replay/fixtures/conversation_*.json`. Three ship
+Fixtures live in `scripts/replay/fixtures/conversation_*.json`. They ship
 with the tool, mirroring `mostrador-implementation-plan.md` §4's reference
-conversations (see each file's `"description"` for which one and what it is
-meant to show):
+conversations plus later phase checks (see each file's `"description"`):
 
 - `conversation_01_hours_wilde_photo.json` — FAQ, then the happy photo path,
   a mid-DNI deviation, confirmation.
@@ -12,6 +11,8 @@ meant to show):
   the one with a phone number, not a hypothetical.
 - `conversation_03_correction_sede.json` — sede+DNI stated up front, asked
   again anyway (today's known gap; Phase 2 is the fix), then a correction.
+- `conversation_05_return_control.json` — Phase 6: take/return after
+  ConfirmList; resume READY, re-issue confirmation, then write.
 
 None of the three is a verbatim database export — staging is unreachable
 from this environment and no export was provided (see the ADR). Each fixture

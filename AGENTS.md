@@ -9,12 +9,12 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
 - **Fase:** F3 en curso (incrementos 1–3 code-complete, sin suite). F0–F2 cerradas. Panel operador `/admin-ui/` cerrado (ADR 0027/0028).
-- **Último ADR:** 0034 — mostrador fase 5: tabla `requests` (el papel), FSM colapsada a `INICIO`/`COLLECTING`/`EXTRACTING`/`READY`/`WRITING`/`DONE` + humanos + F4, `ALLOWED_ACTS` + `assert_acts_declared()` al boot (espíritu ADR 0017), alta **sin orden** (incluye particular; médico salteado solo en `kind=estudio_sin_orden`). Confirmación Phase 4 se mantiene.
-- **ADR previo:** 0033 — `decide()` + `DialogueAct` + `render()`; confirmación con estudios + sede + DNI `···1234`.
-- **Mostrador redesign (plan aprobado 2026-09-19):** incrementos 0–2 y 1.5/replay cerrados (ADR 0029–0034). Pendientes: 0.5 (fuera de horario/retomar) y Phase 6 (retorno de operador al status del request; Jev).
+- **Último ADR:** 0035 — mostrador fase 6: `return_control` retoma el pedido abierto (`COLLECTING`/`READY`/`EXTRACTING`/`WRITING`); `DONE` si ya hubo alta; `INICIO` si el papel es `HUMAN`/`NONE` o no está. Sin auto-retomar desde `DERIVADO_HUMANO`. Jev sigue en sombra: `scripts/jev_agreement.py` + `docs/jev-shadow-report.md` (números pendientes de tráfico).
+- **ADR previo:** 0034 — tabla `requests`, FSM colapsada, alta sin orden (incluye particular).
+- **Mostrador redesign (plan aprobado 2026-09-19):** incrementos 0–2, 1.5/replay y Phase 6 cerrados (ADR 0029–0035). Pendiente: 0.5 (fuera de horario/retomar).
 - **Staging:** `DRY_RUN=false` contra `mock_labwin` (ADR 0021). Producción sigue `DRY_RUN=true` y desconectada (ADR 0015).
 - **Camino feliz demo (ADR 0023):** estructuralmente completable (OSDE 69). **Huecos vivos:** BRISTOL/OSMEBA sin código en la planilla; e2e WhatsApp→mock no verificado en vivo; T6/D3 y T7 (`DERIVADO_HUMANO` sin salida).
-- **Árbol:** ADR 0017/0018/0019/0020/0034 aplicadas. Suite `tests/` borrada (2026-08-22); único guard runtime: `assert_acts_declared()` (ADR 0034, espíritu 0017).
+- **Árbol:** ADR 0017/0018/0019/0020/0034/0035 aplicadas. Suite `tests/` borrada (2026-08-22); único guard runtime: `assert_acts_declared()` (ADR 0034, espíritu 0017).
 - **WhatsApp staging:** número de negocio LAB DEMO (no el test de Meta). `/reset` en no-producción (ADR 0016).
 - **Deploys:** push a `main` → staging; pre-deploy = Alembic + `seed_tenants` (ADR 0015).
 

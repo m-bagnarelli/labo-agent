@@ -1,0 +1,100 @@
+{
+  "id": "fixture-conv5-return-control",
+  "description": "Phase 6 (ADR 0035): the operator takes and returns the thread after ConfirmList is on screen. Return must land on READY (the open request), not INICIO. The next patient turn re-issues ConfirmList; 'Sí' still enqueues labwin_create_order. Turns 1–6 copy the Phase 5 ADN / particular path so the paper is complete before the panel actions. take_control / return_control are synthetic panel turns — they never go through decide().",
+  "source": "authored-for-phase-6",
+  "wa_phone_redacted": "549•••••••••5",
+  "final_old_state": "CONTROLADO_POR_HUMANO",
+  "tenant": {
+    "id": "labdemo-fixture",
+    "name": "LAB DEMO (fixture)",
+    "wa_phone_number_id": null,
+    "sedes": [
+      {
+        "id": "wilde",
+        "name": "Sede Wilde",
+        "labwin_base_url": "http://stub.invalid",
+        "labwin_bearer_token": null,
+        "address": "Av. Mitre 1234, Wilde",
+        "opening_hours": "lunes a viernes de 7 a 13"
+      },
+      {
+        "id": "quilmes",
+        "name": "Sede Quilmes",
+        "labwin_base_url": "http://stub.invalid",
+        "labwin_bearer_token": null,
+        "address": "Rivadavia 456, Quilmes",
+        "opening_hours": "lunes a viernes de 7 a 18"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "wa_message_id": "fixture-c5-1",
+      "type": "text",
+      "text": "Me tengo que hacer un análisis de sangre",
+      "old_reply": null,
+      "old_reply_note": "Same opening as fixture 2; LLM prose historically, not reproducible offline."
+    },
+    {
+      "wa_message_id": "fixture-c5-2",
+      "type": "text",
+      "text": "No tengo orden, es para un ADN",
+      "old_reply": null,
+      "old_reply_note": "Phase 5 opens estudio_sin_orden. No historical outbound for this authored thread."
+    },
+    {
+      "wa_message_id": "fixture-c5-3",
+      "type": "text",
+      "text": "Por mi cuenta, particular",
+      "old_reply": null,
+      "old_reply_note": "Settles particular, asks sede."
+    },
+    {
+      "wa_message_id": "fixture-c5-4",
+      "type": "text",
+      "text": "Wilde o Quilmes",
+      "old_reply": null,
+      "old_reply_note": "Ambiguous sede stays needed."
+    },
+    {
+      "wa_message_id": "fixture-c5-5",
+      "type": "text",
+      "text": "Wilde",
+      "old_reply": null,
+      "old_reply_note": "Unique sede, then DNI."
+    },
+    {
+      "wa_message_id": "fixture-c5-6",
+      "type": "text",
+      "text": "30111222",
+      "old_reply": null,
+      "old_reply_note": "DNI, then ConfirmList. Operator takes over here."
+    },
+    {
+      "wa_message_id": "fixture-c5-7",
+      "type": "take_control",
+      "old_reply": null,
+      "old_reply_note": "Panel action: no patient-facing reply. Conversation → CONTROLADO_POR_HUMANO; request stays READY."
+    },
+    {
+      "wa_message_id": "fixture-c5-8",
+      "type": "return_control",
+      "old_reply": null,
+      "old_reply_note": "Panel action: no patient-facing reply. ADR 0035 resumes READY from the open request, not INICIO."
+    },
+    {
+      "wa_message_id": "fixture-c5-9",
+      "type": "text",
+      "text": "hola",
+      "old_reply": null,
+      "old_reply_note": "After return, not a cold start: decide() re-issues ConfirmList (unclear) while READY. Landing on INICIO would have been AnswerFaq general instead."
+    },
+    {
+      "wa_message_id": "fixture-c5-10",
+      "type": "text",
+      "text": "Sí",
+      "old_reply": null,
+      "old_reply_note": "Confirmation yes must still enqueue labwin_create_order (READY → WRITING)."
+    }
+  ]
+}

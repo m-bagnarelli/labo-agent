@@ -11,9 +11,11 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.conversation import ConversationState, can_transition
+from app.domain.request import resume_conversation_state
 from app.models import Conversation
 from app.repositories.conversations import ConversationRepository
 from app.repositories.outbox import OUTBOX_TYPE_SEND_TEXT, OutboxRepository
+from app.repositories.requests import RequestRepository
 
 log = structlog.get_logger(__name__)
 
@@ -81,11 +83,26 @@ async def take_control(session: AsyncSession, conversation: Conversation) -> Non
 
 
 async def return_control(session: AsyncSession, conversation: Conversation) -> None:
-    """Operator hands the conversation back; the agent resumes in
-    INICIO (Phase 5 default — CONSULTA_GENERAL is gone). Phase 6 will
-    resume COLLECTING/READY from the request row instead."""
+    """Operator hands the conversation back. The agent resumes on the open
+    request (COLLECTING / READY / EXTRACTING / WRITING) so the next patient
+    turn is not a cold start. A missing, HUMAN or NONE paper lands on
+    INICIO; a DONE alta stays DONE. Does not auto-resume from
+    DERIVADO_HUMANO — the operator has to take the thread first, and a
+    HUMAN request stays closed (ADR 0035)."""
     current = ConversationState(conversation.state)
     if current != ConversationState.CONTROLADO_POR_HUMANO:
         raise InvalidTransition(f"return_control from {current}")
-    await ConversationRepository(session).set_state(conversation, ConversationState.INICIO.value)
-    log.info("handoff.returned", conversation_id=str(conversation.id))
+    repo = RequestRepository(session)
+    row = await repo.get_open(conversation.id)
+    if row is None:
+        row = await repo.latest_for_conversation(conversation.id)
+    form = repo.to_form(row)
+    target = resume_conversation_state(form)
+    await ConversationRepository(session).set_state(conversation, target.value)
+    log.info(
+        "handoff.returned",
+        conversation_id=str(conversation.id),
+        to_state=target.value,
+        request_status=form.status.value,
+        request_id=str(form.id) if form.id else None,
+    )

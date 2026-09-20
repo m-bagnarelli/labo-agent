@@ -25,7 +25,10 @@ from typing import Protocol, runtime_checkable
 # synthetic: it never arrives over WhatsApp, it stands in for the durable
 # `order_extract` outbox item's outcome (ADR 0011), which today's `_decide`
 # does not itself compute (see brain_today.py for why the split exists).
-TurnType = str  # "text" | "image" | "extraction_outcome"
+# "take_control" / "return_control" are panel actions (ADR 0035): they never
+# go through `decide()`; the engine applies `handoff` the same way the admin
+# endpoints do.
+TurnType = str  # "text" | "image" | "extraction_outcome" | "take_control" | "return_control"
 
 
 @dataclass(frozen=True)

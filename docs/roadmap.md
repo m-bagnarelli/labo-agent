@@ -500,8 +500,13 @@ classifier depending on the numbers. Increments 0 and 0.5 can run before the res
    Replay `--fixture --llm off`: photo happy path no lost derives; fixture 2
    (ADN, no order, particular) enqueues `labwin_create_order` after
    confirmation; “Wilde o Quilmes” stays needed.
-6. ☐ Increment 3 — returning control resumes the request where it was; Jev moves
-   to guard or primary classifier per the shadow numbers.
+6. ☑ Increment 3 / **Phase 6** (ADR 0035) — `return_control` resumes the open
+   request (`COLLECTING` / `READY` / `EXTRACTING` / `WRITING`); `DONE` if the
+   alta already landed; `INICIO` if the paper is missing, `NONE`, or `HUMAN`.
+   Next patient turn re-issues `AskSlot` / `ConfirmList` / `Waiting`; no
+   auto-resume from `DERIVADO_HUMANO` without an operator. Jev stays in
+   shadow: `scripts/jev_agreement.py` + `docs/jev-shadow-report.md` (live
+   percentages pending staging logs). Promotion to guard is a later ticket.
 
 ## ☐ F4 — Invoice & payment link (design only, implementation deferred)
 
