@@ -54,12 +54,12 @@ Since ADR 0032 those entities are also *kept*. Every text turn runs through
 (`app/domain/scratchpad.py`, stored under `context["scratchpad"]`), with the
 source it came from.
 
-Since ADR 0033 the router is `interpret → validate/merge → decide → render →
+Since ADR 0033 the router is `interpret → validate/merge → decide → compose →
 apply`. `decide()` (app/services/turn.py) is the policy: it returns
-`DialogueAct`s and a request-status target. `render()` (app/services/render.py)
-turns those acts into copy — templates for confirmation, handoff, invites and
-quotes; Haiku only for small talk, and even then it receives the act. The
-model never chooses what to do. ADR 0034 collapsed the wizard states onto
+`DialogueAct`s, a `ReplyBrief`, and a request-status target. `render()`
+calls Haiku `compose_reply` from that brief and appends inherited sheet/hours
+strings; it does not own wording (ADR 0043). Empty compose derives. The model
+never chooses what to do. ADR 0034 collapsed the wizard states onto
 the `requests` row; `_apply_decision` fails closed on an act not allowed in
 the current status.
 """
@@ -71,6 +71,7 @@ from dataclasses import dataclass, field, replace
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.domain.acts import InvitePhoto, Refuse
 from app.domain.conversation import ALLOWED_ACTS, ConversationState, act_allowed, can_transition
 from app.domain.order import OrderExtraction, OrderStatus
 from app.domain.request import (
@@ -110,7 +111,7 @@ from app.services.coverage import InsurerMatch, match_insurer
 from app.services.handoff import derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
 from app.services.preparation import preparation_note
-from app.services.render import ORDER_INVITE_REPLY, render
+from app.services.render import render
 from app.services.reset import ResetCounts, reset_conversation
 from app.services.security import SECURITY_REPLY, detect_injection
 from app.services.turn import (
@@ -197,10 +198,9 @@ def assert_acts_declared() -> None:
 assert_router_edges_are_declared = assert_acts_declared
 
 
-# Patient-facing copy lives in app/services/render.py (ADR 0033). The names
-# re-exported above stay importable for the replay metrics and for
-# `_decision_code_path`, which compares the rendered invite against the
-# template to label a Jev shadow line.
+# Patient-facing WhatsApp copy is composed from a ReplyBrief (ADR 0043).
+# Injection refusal is the exception: a fixed string in security.py (ADR 0008).
+# `_decision_code_path` labels the Jev shadow line from acts, not from copy.
 
 
 @dataclass(frozen=True)
@@ -290,11 +290,11 @@ def _decision_code_path(state: ConversationState, decision: "_Decision") -> str:
     it can never affect the reply or the FSM. Used only by the Jev shadow log
     (`jev.shadow`) to compare against Jev's own label (increment 0, docs/adr/
     0029-jev-shadow-and-order-negation-veto.md)."""
-    if decision.reply_body == SECURITY_REPLY:
+    if any(isinstance(act, Refuse) and act.kind == "injection" for act in decision.acts):
         return "security_block"
     if decision.derive:
         return "derive"
-    if decision.reply_body == ORDER_INVITE_REPLY:
+    if any(isinstance(act, InvitePhoto) for act in decision.acts):
         return "order_invite"
     if state in _HAIKU_TEXT_STATES:
         return "haiku_converse"
@@ -1172,13 +1172,24 @@ class InboundService:
                 wa_message_id=wa_message_id,
             )
         tenant = self._tenants_by_slug.get(tenant_slug)
-        reply = await render(
-            policy.acts,
-            tenant,
-            llm=self._llm,
-            history=history,
-            conversation_id=str(conversation_id),
-        )
+        if any(isinstance(act, Refuse) and act.kind == "injection" for act in policy.acts):
+            reply = SECURITY_REPLY
+        else:
+            reply = await render(
+                policy.acts,
+                tenant,
+                llm=self._llm,
+                history=history,
+                conversation_id=str(conversation_id),
+                brief=policy.brief,
+            )
+            if not (reply or "").strip():
+                policy = replace(
+                    policy,
+                    derive=True,
+                    reason=policy.reason or "compose_reply empty",
+                )
+                reply = ""
         decision = await self._to_inbound_decision(
             policy,
             reply,

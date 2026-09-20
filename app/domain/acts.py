@@ -1,13 +1,9 @@
 """Dialogue acts: what the desk decided to do this turn.
 
 Phase 4 of the mostrador redesign. `decide()` (app/services/turn.py) is the
-only producer; `render()` (app/services/render.py) is the only consumer that
-turns an act into a patient-facing sentence. The model never picks an act
-(AGENTS.md principle 1) — it may only phrase `AnswerFaq` prose after the
-code has already chosen that act.
-
-The catalog is closed on purpose. A new shape is added only when today's
-router cannot be expressed without it.
+only producer; `compose_reply` writes the WhatsApp line from a `ReplyBrief`
+built from these acts (ADR 0043). The model never picks an act
+(AGENTS.md principle 1).
 """
 
 from __future__ import annotations
@@ -44,15 +40,17 @@ HandoffKind = Literal[
 
 @dataclass(frozen=True)
 class AnswerFaq:
-    """Answer a question. Structured kinds are rendered from `payload`
-    (hours, a coverage quote, a preparation quote); `general` is small talk
-    and is the only kind Haiku is allowed to phrase.
+    """Answer a question. Structured kinds carry facts in `payload`
+    (hours, a coverage verdict, a preparation quote); compose writes the
+    sentence from the ReplyBrief. Inherited sheet/hours strings are appended
+    by code (`cite_verbatim`), never rewritten.
 
     Coverage `payload` shapes:
     - insurer-only: `{name}` — accept yes/no (ADR 0040); never `conditions_text`.
     - practice-scoped: `{scope: "practice", name, practice, verdict, excerpt?}`
       where `verdict` is `covered` or `conditioned`; `decide()` never emits
       this act for an uninterpretable sheet row (those go to `Handoff`).
+      `particular_asked` is set when the patient asked the particular price.
     Hours `payload` shapes:
     - one sede: `{sede_name, hours}` — full inherited `opening_hours`.
     - all sedes: `{sedes: [{sede_name, hours}, ...]}`.
@@ -68,7 +66,7 @@ class AnswerFaq:
 class AskSlot:
     """Ask for one missing fact, or confirm one we only inferred.
 
-    Extra fields exist so today's copy can be reproduced without new act
+    Extra fields exist so today's policy can be expressed without new act
     types: a failed parse (`invalid`), the inferred label for a yes/no, the
     insurer shortlist, the tenant's sede names for the open question.
     """
@@ -93,7 +91,7 @@ class ConfirmList:
     dni_last4: str | None
     unread_count: int = 0
     unclear: bool = False
-    note: str | None = None
+    note: str | None = None  # machine token e.g. "sede_changed"; never Spanish
     from_order: bool = True
 
 
@@ -118,7 +116,7 @@ class Waiting:
 @dataclass(frozen=True)
 class Handoff:
     """Pass the thread to a person. `reason` is the machine label (logs,
-    `derive_to_human`); `kind` selects the patient-facing template; `dossier`
+    `derive_to_human`); `kind` is a fact for compose; `dossier`
     is what the operator should see, never recited back."""
 
     reason: str

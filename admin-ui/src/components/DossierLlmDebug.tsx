@@ -73,7 +73,7 @@ export function DossierLlmDebug({ turns }: Props) {
     <section className="border-b border-(--line) px-4 py-4">
       <h3 className="font-sans text-sm font-semibold">Haiku y Jev</h3>
       <p className="mt-1 text-xs text-(--text-muted)">
-        Prompt y respuesta de cada turno. Jev está en shadow: no decide nada.
+        Interpretación, respuesta al paciente y Jev (shadow) de cada turno. Jev no decide nada.
       </p>
       <p className="mt-2 text-xs text-(--text-muted)">{countLabel}</p>
       <button
@@ -93,10 +93,11 @@ export function DossierLlmDebug({ turns }: Props) {
           <header className="flex shrink-0 items-start justify-between gap-4 border-b border-(--line) px-5 py-4">
             <div>
               <h2 id="llm-debug-title" className="font-sans text-lg font-semibold">
-                Haiku y Jev
+                Haiku, respuesta y Jev
               </h2>
               <p className="mt-1 text-xs text-(--text-muted)">
-                Turnos más nuevos primero. Jev está en shadow: no decide nada.
+                Turnos más nuevos primero. Tres llamadas: interpretación, redacción del WhatsApp,
+                Jev en shadow.
               </p>
             </div>
             <form method="dialog">
@@ -145,11 +146,13 @@ function TurnCard({ turn, startOpen }: { turn: LlmTurnOut; startOpen: boolean })
           <span className="mt-1 block text-sm leading-snug">{clip(excerpt, 140)}</span>
           <span className="mt-2 flex flex-wrap gap-1.5">
             <StatusChip engine="Haiku" call={turn.haiku} />
+            {turn.haiku_render ? <StatusChip engine="Compose" call={turn.haiku_render} /> : null}
             <StatusChip engine="Jev" call={turn.jev} />
           </span>
         </summary>
-        <div className="grid gap-4 border-t border-(--line) px-4 py-4 lg:grid-cols-2">
-          <HaikuPanel call={turn.haiku} extra={turn.haiku_render} />
+        <div className="llm-debug-calls border-t border-(--line) px-4 py-4">
+          <HaikuPanel call={turn.haiku} />
+          <ComposePanel call={turn.haiku_render} />
           <JevPanel call={turn.jev} />
         </div>
       </details>
@@ -157,12 +160,14 @@ function TurnCard({ turn, startOpen }: { turn: LlmTurnOut; startOpen: boolean })
   );
 }
 
-function HaikuPanel({ call, extra }: { call: LlmCallOut; extra?: LlmCallOut | null }) {
+function HaikuPanel({ call }: { call: LlmCallOut }) {
   const empty = haikuEmptyCopy(call);
   const read = parseHaiku(call);
   return (
     <article>
-      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-(--patient)">Haiku</h3>
+      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-(--patient)">
+        Haiku · interpretación
+      </h3>
       {empty ? <p className="mt-2 text-sm text-(--text-muted)">{empty}</p> : null}
       {read.intent || read.proposedAction ? (
         <div className="mt-3">
@@ -188,15 +193,22 @@ function HaikuPanel({ call, extra }: { call: LlmCallOut; extra?: LlmCallOut | nu
       ) : null}
       <RawFold label="JSON crudo" text={call.response} />
       <RawFold label="Prompt" text={call.prompt} />
-      {extra && (extra.prompt || extra.response) ? (
-        <div className="mt-3 border-t border-(--line) pt-3">
-          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-(--text-faint)">
-            Haiku · redacción
-          </p>
-          {extra.response ? <p className="mt-2 text-sm leading-snug">{extra.response}</p> : null}
-          <RawFold label="Prompt de redacción" text={extra.prompt} />
-        </div>
-      ) : null}
+    </article>
+  );
+}
+
+function ComposePanel({ call }: { call?: LlmCallOut | null }) {
+  const empty = composeEmptyCopy(call);
+  const text = call ? composeReplyText(call) : null;
+  return (
+    <article>
+      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-(--ok)">
+        Haiku · respuesta
+      </h3>
+      {empty ? <p className="mt-2 text-sm text-(--text-muted)">{empty}</p> : null}
+      {text ? <p className="mt-2 text-sm leading-snug whitespace-pre-wrap">{text}</p> : null}
+      <RawFold label="JSON crudo" text={call?.response} />
+      <RawFold label="Prompt de redacción" text={call?.prompt} />
     </article>
   );
 }
@@ -278,7 +290,7 @@ function RawFold({ label, text }: { label: string; text?: string | null }) {
   );
 }
 
-function StatusChip({ engine, call }: { engine: "Haiku" | "Jev"; call: LlmCallOut }) {
+function StatusChip({ engine, call }: { engine: "Haiku" | "Jev" | "Compose"; call: LlmCallOut }) {
   return (
     <span className="rounded border border-(--line-strong) px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-(--text-muted)">
       {chipLabel(engine, call)}
@@ -286,7 +298,7 @@ function StatusChip({ engine, call }: { engine: "Haiku" | "Jev"; call: LlmCallOu
   );
 }
 
-function chipLabel(engine: "Haiku" | "Jev", call: LlmCallOut): string {
+function chipLabel(engine: "Haiku" | "Jev" | "Compose", call: LlmCallOut): string {
   if (engine === "Jev") {
     if (call.status === "ok") return "Jev ok";
     if (call.status === "pending") return "Jev pendiente";
@@ -295,10 +307,34 @@ function chipLabel(engine: "Haiku" | "Jev", call: LlmCallOut): string {
     if (call.status === "error") return "Jev error";
     return "Jev";
   }
+  if (engine === "Compose") {
+    if (call.status === "ok") return "Respuesta ok";
+    if (call.status === "error") return "Respuesta error";
+    return "Respuesta";
+  }
   if (call.status === "ok") return "Haiku ok";
   if (call.status === "skipped") return "Haiku no leyó";
   if (call.status === "error") return "Haiku error";
   return "Haiku";
+}
+
+function composeEmptyCopy(call?: LlmCallOut | null): string | null {
+  if (!call) return "Este turno no tuvo redacción de WhatsApp.";
+  if (call.status === "error") {
+    return "Haiku no pudo redactar. El paciente se derivó; no quedó en silencio.";
+  }
+  if (!call.prompt && !call.response) return "No quedó prompt ni texto de la respuesta.";
+  return null;
+}
+
+function composeReplyText(call: LlmCallOut): string | null {
+  const parsed = parseObject(call.response);
+  if (typeof parsed?.reply_text === "string" && parsed.reply_text.trim()) {
+    return parsed.reply_text;
+  }
+  const raw = call.response?.trim();
+  if (raw && !raw.startsWith("{") && !raw.startsWith("[")) return raw;
+  return null;
 }
 
 function haikuEmptyCopy(call: LlmCallOut): string | null {

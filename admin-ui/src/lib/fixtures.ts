@@ -260,6 +260,21 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
             out_of_scope: 0.005,
           },
         },
+        haiku_render: {
+          status: "ok",
+          call: "compose_reply",
+          prompt:
+            "Atendés el WhatsApp de LAB DEMO...\n\n---\n\nMensaje de este paciente:\n'Atienden por swiss medical?'",
+          response: JSON.stringify(
+            {
+              intent: "consulta_general",
+              insurer_mention: null,
+              reply_text: "Sí, atendemos por Swiss Medical.",
+            },
+            null,
+            2,
+          ),
+        },
       },
       {
         id: "dbg-h-2",

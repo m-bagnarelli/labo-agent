@@ -5,7 +5,8 @@ what happens this turn. The durable paper is the request form (ADR 0034);
 wizard conversation states are gone. Knowledge (coverage rows, gate tables,
 tenant sedes) is passed in already fetched; this module never talks to
 Sheets, LabWin, or Anthropic. The model may have *read* the turn
-(`TurnProposal`); it does not pick the act.
+(`TurnProposal`); it does not pick the act. Compose (ADR 0043) writes the
+WhatsApp line from the `ReplyBrief` this module emits.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from app.domain.acts import (
 )
 from app.domain.conversation import ConversationState
 from app.domain.order import ExtractedPractice, OrderExtraction
+from app.domain.reply import ReplyBrief
 from app.domain.request import (
     ConfirmStatus,
     RequestForm,
@@ -44,6 +46,7 @@ from app.domain.tenant import Sede as SedeConfig
 from app.domain.tenant import Tenant as TenantConfig
 from app.domain.turn import TurnIntent, TurnProposal
 from app.providers.knowledge import CoverageEntry, normalize
+from app.services.brief import build_reply_brief
 from app.services.coverage import InsurerMatch, match_candidate, match_insurer
 from app.services.coverage_practice import PracticeCoverageVerdict, evaluate_practice_coverage
 from app.services.gates import GatesReport, GateTables, run_gates
@@ -186,7 +189,7 @@ class Gates:
 
 @dataclass
 class PolicyDecision:
-    """What `decide()` chose. `render()` turns `acts` into the reply body;
+    """What `decide()` chose. `brief` is the facts packet for compose;
     inbound maps `effects` onto outbox items and applies the rest."""
 
     acts: tuple[DialogueAct, ...]
@@ -198,6 +201,7 @@ class PolicyDecision:
     order_validated_data: dict | None = None
     request: RequestForm | None = None
     synthetic_extraction: dict | None = None
+    brief: ReplyBrief | None = None
 
 
 # What `decide()` can emit in each status. The boot gate
@@ -238,9 +242,14 @@ def decide(
         decision = _Decide(form, knowledge, gates).run()
         if decision.request is None:
             decision.request = form.request
-        return decision
     except Exception as exc:  # noqa: BLE001 — fail closed
-        return _handoff("generic", f"decide failed: {exc}")
+        decision = _handoff("generic", f"decide failed: {exc}")
+    decision.brief = build_reply_brief(
+        decision.acts,
+        patient_text=form.text,
+        particular_asked=particular_price_asked(form.text, form.proposal),
+    )
+    return decision
 
 
 def extract_dni(text: str) -> str | None:
@@ -280,6 +289,28 @@ def is_particular_reply(text: str) -> bool:
     return ("no tengo" in q or "no cuento con" in q) and any(
         word in q for word in ("obra", "social", "prepaga", "cobertura")
     )
+
+
+_PRICE_HINTS = ("valor", "precio", "cuanto", "cuesta", "costo", "importe")
+
+
+def particular_price_asked(text: str | None, proposal: TurnProposal | None) -> bool:
+    """True when this message asks what it costs as particular.
+
+    Distinct from `is_particular_reply` (settling how they pay). Haiku's
+    `entities.particular` on a coverage FAQ counts; so do price words plus
+    "particular" in the text. We do not have a price today — the brief
+    carries `particular_price=null`.
+    """
+    q = normalize(text or "")
+    haiku_particular = proposal is not None and proposal.entities.particular is True
+    coverage_faq = proposal is not None and proposal.intent == TurnIntent.FAQ_COVERAGE
+    if coverage_faq and haiku_particular:
+        return True
+    mentions_particular = "particular" in q or haiku_particular
+    if not mentions_particular:
+        return False
+    return any(hint in q for hint in _PRICE_HINTS)
 
 
 def match_correction(text: str) -> str | None:
@@ -1164,7 +1195,7 @@ class _Decide:
             sede = self._sede(moved)
             if sede is not None:
                 confirm = self._confirm_list(extraction, sede_name=sede.name)
-                confirm = replace(confirm, note=f"Listo, te anoto en {sede.name}.")
+                confirm = replace(confirm, note="sede_changed")
                 return PolicyDecision(
                     acts=(confirm,),
                     state_target=ConversationState.READY,
@@ -1613,6 +1644,14 @@ class _Decide:
                 reason=act.reason,
                 context_updates=updates,
             )
+        if isinstance(act, AnswerFaq):
+            act = replace(
+                act,
+                payload={
+                    **act.payload,
+                    "particular_asked": particular_price_asked(self.form.text, self.form.proposal),
+                },
+            )
         return PolicyDecision(acts=(act,), state_target=state_target, context_updates=updates)
 
     def _coverage_faq(self) -> DialogueAct:
@@ -1691,18 +1730,18 @@ class _Decide:
         if entry is None:
             entry = resolve_insurer(list(self.knowledge.coverage), query)
         if entry is None:
-            return _handoff(
-                "generic",
-                "practice coverage FAQ: insurer not resolved",
+            return Handoff(
+                kind="generic",
+                reason="practice coverage FAQ: insurer not resolved",
                 dossier={"mention": insurer_mention, "practices": practice_names},
             )
 
         nomen = self.gates.tables.nomen if self.gates.tables is not None else []
         matches = match_practices(practice_names, nomen)
         if not matches.matched or matches.unmatched:
-            return _handoff(
-                "generic",
-                "practice coverage FAQ: practice not matched in Nomen",
+            return Handoff(
+                kind="generic",
+                reason="practice coverage FAQ: practice not matched in Nomen",
                 dossier={
                     "insurer": entry.name,
                     "practices": practice_names,
@@ -1713,9 +1752,9 @@ class _Decide:
         primary = matches.matched[0]
         outcome = evaluate_practice_coverage(entry, primary)
         if outcome.verdict == PracticeCoverageVerdict.UNKNOWN:
-            return _handoff(
-                "generic",
-                "practice coverage FAQ: conditions_text not interpretable",
+            return Handoff(
+                kind="generic",
+                reason="practice coverage FAQ: conditions_text not interpretable",
                 dossier={
                     "insurer": entry.name,
                     "practice": primary.as_written,

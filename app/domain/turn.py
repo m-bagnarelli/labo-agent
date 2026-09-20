@@ -103,7 +103,7 @@ class TurnProposal(BaseModel):
     """One structured read of one patient text turn.
 
     The interpreter returns **data**, never the sentence the patient will
-    read: patient-facing copy stays with `converse` and the templates.
+    read: patient-facing copy stays with `compose_reply` and the facts packet.
     """
 
     # No Field(...) metadata here on purpose: a description or a default next

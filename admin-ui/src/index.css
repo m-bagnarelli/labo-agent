@@ -118,9 +118,9 @@ textarea {
 
 .llm-debug-dialog {
   inset: 0;
-  width: min(90vw, 80rem);
+  width: min(96vw, 96rem);
   height: 100vh;
-  max-width: 90vw;
+  max-width: 96vw;
   max-height: 100vh;
   margin: 0;
   margin-inline-start: auto;
@@ -147,6 +147,12 @@ textarea {
 
 .llm-debug-turn > summary::-webkit-details-marker {
   color: var(--text-faint);
+}
+
+.llm-debug-calls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: 1rem;
 }
 
 .jev-panel {
