@@ -156,7 +156,7 @@ textarea {
 
 .jev-score-meta {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem 1rem;
   margin: 0.75rem 0 0;
 }
@@ -251,10 +251,6 @@ textarea {
 }
 
 @container jev-panel (inline-size < 22rem) {
-  .jev-score-meta {
-    grid-template-columns: 1fr;
-  }
-
   .jev-score-rows {
     font-size: 0.75rem;
   }

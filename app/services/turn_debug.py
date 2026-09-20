@@ -88,19 +88,18 @@ def jev_payload(
     choice = None
     confidence = None
     probabilities = None
-    no_order = None
     if result is not None:
+        probabilities = {
+            str(key): float(value) for key, value in result.intent_probabilities.items()
+        }
         scores = {
             "choice": result.intent_choice,
-            "probabilities": result.intent_probabilities,
-            "confidence": result.intent_confidence,
-            "no_order": result.no_order_probability,
+            "probabilities": probabilities,
+            "confidence": float(result.intent_confidence),
         }
         response = dump_debug_json(scores)
         choice = result.intent_choice
-        confidence = result.intent_confidence
-        probabilities = result.intent_probabilities
-        no_order = result.no_order_probability
+        confidence = float(result.intent_confidence)
     return {
         "status": status,
         "prompt": dump_debug_json(prompt) if prompt is not None else None,
@@ -108,7 +107,6 @@ def jev_payload(
         "choice": choice,
         "confidence": confidence,
         "probabilities": probabilities,
-        "no_order": no_order,
         "error": clip_debug_text(error),
     }
 

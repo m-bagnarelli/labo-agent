@@ -7,11 +7,11 @@ buckets. Digit runs are redacted in the printed output.
 Jev Choice is the message-kind catalog (ADR 0038). Haiku `TurnIntent` may
 still emit increment-0 names (`faq_hours`, `estudio_sin_orden`, …). Agreement
 canonicalizes both sides onto Choice before comparing — `estudio_sin_orden`
-maps to `estudio_request` (the "no order" half is Noul / `has_order`, not a
-kind of message). Logged `agrees` is ignored; this script recomputes.
+maps to `estudio_request` (the "no order" half is the `has_order` slot, not a
+kind of message; ADR 0041 dropped the Noul). Logged `agrees` is ignored; this script recomputes.
 
 Jev stays in shadow: this script never changes a reply or a state. Promotion
-to a guard (Noul on inviting a photo after no-order, first) is a later
+to a guard (code slot `has_order=false` on inviting a photo, first) is a later
 ticket that needs Mariano's explicit go *and* live numbers.
 
 Examples:

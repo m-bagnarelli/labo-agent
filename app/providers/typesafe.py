@@ -23,6 +23,7 @@ travel to TypeSafe — never photo bytes, the extraction JSON, `validated_data`
 or a raw DNI (docs/typesafe-jev.md "Risks" §1).
 """
 
+import math
 import re
 from dataclasses import dataclass
 
@@ -42,19 +43,24 @@ DEFAULT_TIMEOUT_SECONDS = 2.0
 _DIGIT_RUN_RE = re.compile(r"\d+(?:[. ]\d{3})+|\d+")
 _DIGIT_PLACEHOLDER = "[num]"
 
-# Closed Choice catalog (ADR 0038): *kind of message*, plus the mandatory
-# `other`. Not whether they have a medical order (that is the Noul below /
-# the has_order slot) and not a study type or category. `estudio_sin_orden`
-# is not a Choice option. Adding a label here is a product decision
-# coordinated with Mariano — this list is the contract with the
-# shadow-agreement analysis.
-_INTENT_CRITERIA: dict[str, str | None] = {
+# Closed Choice catalog (ADR 0038 / 0041): *kind of message*, plus the
+# mandatory `other`. These keys are the option ids in the TypeSafe payload
+# Jev actually sees. `cobertura_request` is that id — never
+# `coverage_request`. Not whether they have a medical order (`has_order` is
+# a code slot; there is no Noul and no Choice id for "no order") and not a
+# study type or category. `estudio_sin_orden` is not a Choice option.
+# Adding a label here is a product decision coordinated with Mariano.
+INTENT_CRITERIA: dict[str, str] = {
     "horarios_request": (
         "The patient is asking about opening hours, addresses, or how to get to a branch."
     ),
     "cobertura_request": (
-        "The patient is asking whether the lab works with a given insurer or prepaga, "
-        "or about coverage conditions. Not a request to have a study done."
+        "The patient is asking whether the lab accepts, works with, or covers an "
+        "obra social / prepaga / insurer — with or without a named study. Includes "
+        "atienden / trabajan con / se puede ir por / aceptan plus the insurer. "
+        "Example: 'Atienden por Swiss Medical?'. Also 'trabajan con OSDE', "
+        "'se puede ir por Swiss Medical', 'aceptan IOMA', or coverage conditions "
+        "for a named study. Not a request to have the study done."
     ),
     "prep_request": (
         "The patient is asking how to prepare for a study (fasting, water, prior "
@@ -75,25 +81,25 @@ _INTENT_CRITERIA: dict[str, str | None] = {
     "confirm": "The patient confirms or rejects something they were asked (yes/no).",
     "human": "The patient asks to talk to a person, or is upset.",
     "out_of_scope": "The message has nothing to do with the laboratory.",
-    "other": "None of the above: a greeting, something unintelligible, or something else.",
+    "other": (
+        "Leftover only: a greeting, chitchat, or something unintelligible. "
+        "Not a coverage question — those are cobertura_request "
+        "(e.g. 'Atienden por Swiss Medical?')."
+    ),
 }
 
 _INTENT_INSTRUCTIONS = (
     "What kind of WhatsApp message is this, from a patient writing to a clinical "
-    "laboratory in Argentina. Classify the speech act of THIS message. Do not "
-    "classify whether they have a medical order — that is a separate question. "
-    "Do not classify a study type or category: phrases like 'análisis de sangre' "
-    "are not kinds of message, and 'no tengo orden' / 'sin orden' / 'por mi cuenta' "
-    "are not kinds of message. If they are offering or sending the order photo, "
-    "prefer orden_request over estudio_request."
-)
-
-_NO_ORDER_INSTRUCTIONS = (
-    "Did the patient explicitly say they have no medical order? Yes if they deny "
-    "having one, say they were not given one, or that they are going on their own "
-    "('no tengo orden', 'sin orden', 'no me dieron orden', 'por mi cuenta'). This "
-    "is independent of what kind of message it is — a study request, a slot answer, "
-    "or anything else can still be a yes."
+    "laboratory in Argentina. Classify the speech act of THIS message. "
+    "If they ask whether the lab attends / works with / accepts / covers an "
+    "obra social or prepaga (e.g. 'Atienden por Swiss Medical?', 'trabajan con OSDE', "
+    "'se puede ir por Swiss Medical', 'aceptan IOMA'), that is cobertura_request, "
+    "never other. Do not classify whether they have a medical order — that is a "
+    "code slot, not a kind of message. Do not classify a study type or category: "
+    "phrases like 'análisis de sangre' are not kinds of message, and "
+    "'no tengo orden' / 'sin orden' / 'por mi cuenta' are not kinds of message. "
+    "If they are offering or sending the order photo, prefer orden_request over "
+    "estudio_request."
 )
 
 # Haiku TurnIntent (ADR 0030) still uses the increment-0 names and may still
@@ -127,6 +133,33 @@ def redact_digit_runs(text: str) -> str:
     return _DIGIT_RUN_RE.sub(_DIGIT_PLACEHOLDER, text)
 
 
+def _as_float(value: object) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int | float):
+        number = float(value)
+        return number if math.isfinite(number) else None
+    if isinstance(value, str) and value.strip() != "" and "[num]" not in value:
+        try:
+            number = float(value)
+        except ValueError:
+            return None
+        return number if math.isfinite(number) else None
+    return None
+
+
+def choice_probabilities(value: object) -> dict[str, float]:
+    """Keep every option TypeSafe returned. Never copy confidence onto the winner."""
+    if not isinstance(value, dict):
+        return {}
+    out: dict[str, float] = {}
+    for key, item in value.items():
+        number = _as_float(item)
+        if number is not None:
+            out[str(key)] = number
+    return out
+
+
 @dataclass(frozen=True)
 class JevShadowResult:
     """One shadow classification. Carries no decision — only what Jev
@@ -135,7 +168,6 @@ class JevShadowResult:
     intent_choice: str
     intent_probabilities: dict[str, float]
     intent_confidence: float
-    no_order_probability: float
 
 
 @dataclass(frozen=True)
@@ -179,9 +211,10 @@ class TypeSafeProvider:
         pending_slot: str | None,
         conversation_id: str | None = None,
     ) -> JevShadowCall:
-        """One Choice (turn intent) + one Noul ("no order") over the
-        redacted turn. Always returns a `JevShadowCall` — timeout, non-2xx
-        and malformed body are logged once as a warning and never raised."""
+        """One Choice (turn intent) over the redacted turn. No Noul: whether
+        they have an order is the `has_order` slot in code (ADR 0041). Always
+        returns a `JevShadowCall` — timeout, non-2xx and malformed body are
+        logged once as a warning and never raised."""
         redacted = redact_digit_runs(message_text)
         span = self._start_span(redacted, state, pending_slot, conversation_id)
         body = {
@@ -195,21 +228,18 @@ class TypeSafeProvider:
                 "intent": {
                     "type": "choice",
                     "instructions": _INTENT_INSTRUCTIONS,
-                    "criteria": _INTENT_CRITERIA,
-                },
-                "no_order": {
-                    "type": "noul",
-                    "instructions": _NO_ORDER_INSTRUCTIONS,
+                    "criteria": INTENT_CRITERIA,
                 },
             },
         }
         try:
             data = await self._post(body)
+            intent = data["answers"]["intent"]
+            probabilities = choice_probabilities(intent.get("probabilities"))
             result = JevShadowResult(
-                intent_choice=data["answers"]["intent"]["choice"],
-                intent_probabilities=data["answers"]["intent"]["probabilities"],
-                intent_confidence=data["answers"]["intent"]["confidence"],
-                no_order_probability=data["answers"]["no_order"]["noul"],
+                intent_choice=str(intent["choice"]),
+                intent_probabilities=probabilities,
+                intent_confidence=_as_float(intent.get("confidence")) or 0.0,
             )
         except httpx.TimeoutException as exc:
             log.warning("jev.shadow_call_failed", error=repr(exc))
@@ -273,7 +303,6 @@ class TypeSafeProvider:
                     "choice": result.intent_choice,
                     "probabilities": result.intent_probabilities,
                     "confidence": result.intent_confidence,
-                    "no_order": result.no_order_probability,
                 }
             )
         span.end()

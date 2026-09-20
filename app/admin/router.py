@@ -18,6 +18,7 @@ HTTP to them, no logic is duplicated here.
 import hashlib
 import hmac
 import json
+import math
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
@@ -274,7 +275,6 @@ class LlmCallOut(BaseModel):
     choice: str | None = None
     confidence: float | None = None
     probabilities: dict[str, float] | None = None
-    no_order: float | None = None
 
 
 class LlmTurnOut(BaseModel):
@@ -423,9 +423,18 @@ def _labwin_backend(settings, sede_url: str | None) -> str:
 
 
 def _as_float(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, int | float):
+    if isinstance(value, bool):
         return None
-    return float(value)
+    if isinstance(value, int | float):
+        number = float(value)
+        return number if math.isfinite(number) else None
+    if isinstance(value, str) and value.strip() != "" and "[num]" not in value:
+        try:
+            number = float(value)
+        except ValueError:
+            return None
+        return number if math.isfinite(number) else None
+    return None
 
 
 def _as_float_map(value: Any) -> dict[str, float]:
@@ -452,12 +461,13 @@ def _parse_json_object(text: Any) -> dict | None:
 def _llm_call_out(payload: dict | None, *, jev: bool = False) -> LlmCallOut:
     data = payload if isinstance(payload, dict) else {}
     parsed = _parse_json_object(data.get("response")) if jev else None
-    probabilities = _as_float_map(data.get("probabilities"))
-    if not probabilities and parsed is not None:
-        probabilities = _as_float_map(parsed.get("probabilities"))
-    no_order = _as_float(data.get("no_order"))
-    if no_order is None and parsed is not None:
-        no_order = _as_float(parsed.get("no_order"))
+    jsonb_probabilities = _as_float_map(data.get("probabilities"))
+    parsed_probabilities = _as_float_map(parsed.get("probabilities") if parsed else None)
+    # Keep the real Choice distribution. Never copy confidence onto the winner.
+    if len(jsonb_probabilities) >= len(parsed_probabilities):
+        probabilities = jsonb_probabilities or parsed_probabilities
+    else:
+        probabilities = parsed_probabilities
     confidence = _as_float(data.get("confidence"))
     if confidence is None and parsed is not None:
         confidence = _as_float(parsed.get("confidence"))
@@ -467,21 +477,22 @@ def _llm_call_out(payload: dict | None, *, jev: bool = False) -> LlmCallOut:
         choice = parsed_choice if isinstance(parsed_choice, str) and parsed_choice else None
     response = data.get("response") if isinstance(data.get("response"), str) else None
     if jev:
-        if probabilities or no_order is not None or confidence is not None or choice:
-            if not probabilities and choice is not None and confidence is not None:
-                probabilities = {choice: confidence}
-            response = json.dumps(
-                {
-                    "choice": choice,
-                    "probabilities": probabilities,
-                    "confidence": confidence,
-                    "no_order": no_order,
-                },
-                ensure_ascii=False,
-                indent=2,
-            )
-        elif isinstance(response, str) and "[num]" in response:
+        if isinstance(response, str) and "[num]" in response:
             response = None
+            parsed_probabilities = {}
+        stored_is_tiny = len(parsed_probabilities) <= 1
+        have_full_map = len(probabilities) > 1
+        if response is None or (stored_is_tiny and have_full_map):
+            if probabilities or confidence is not None or choice:
+                response = json.dumps(
+                    {
+                        "choice": choice,
+                        "probabilities": probabilities,
+                        "confidence": confidence,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
     return LlmCallOut(
         status=str(data.get("status") or "skipped"),
         call=data.get("call"),
@@ -492,7 +503,6 @@ def _llm_call_out(payload: dict | None, *, jev: bool = False) -> LlmCallOut:
         choice=choice,
         confidence=confidence,
         probabilities=probabilities or None,
-        no_order=no_order,
     )
 
 
