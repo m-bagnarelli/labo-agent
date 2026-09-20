@@ -1,8 +1,10 @@
-"""Persist redacted Haiku/Jev prompts for the operator dossier (ADR 0039).
+"""Persist Haiku/Jev prompts for the operator dossier (ADR 0039).
 
 Never raises into the inbound pipeline: a debug write must not fail a patient
-reply. Digit runs are redacted with the same helper Jev uses before the
-TypeSafe call. The Authorization header never lands here.
+reply. Digit runs in ``patient_text`` are redacted with the same helper Jev
+uses before the TypeSafe call. Model JSON (Jev scores, Haiku intent/acts) is
+stored as-is so probabilities stay floats. The Authorization header never
+lands here.
 """
 
 from __future__ import annotations
@@ -39,7 +41,12 @@ def redact_debug_text(text: str | None) -> str | None:
 
 
 def dump_debug_json(value: Any) -> str:
-    return redact_debug_text(json.dumps(value, ensure_ascii=False, indent=2, default=str)) or ""
+    """Serialize model JSON without walking digit runs.
+
+    Redacting the dumped text turned ``0.54`` into ``[num].[num]``. Scores
+    stay numbers; ``patient_text`` is the field that carries ``[num]``.
+    """
+    return clip_debug_text(json.dumps(value, ensure_ascii=False, indent=2, default=str)) or ""
 
 
 def haiku_payload(
@@ -58,7 +65,7 @@ def haiku_payload(
     if proposal is not None and hasattr(proposal, "model_dump"):
         response = dump_debug_json(proposal.model_dump(mode="json"))
     elif isinstance(proposal, str):
-        response = redact_debug_text(proposal)
+        response = clip_debug_text(proposal)
     return {
         "status": status,
         "call": "interpret_turn",
@@ -95,7 +102,7 @@ def jev_payload(
         "response": response,
         "choice": choice,
         "confidence": confidence,
-        "error": redact_debug_text(error),
+        "error": clip_debug_text(error),
     }
 
 
@@ -106,13 +113,13 @@ def render_payload(
     if response is not None and hasattr(response, "model_dump"):
         dumped = dump_debug_json(response.model_dump(mode="json"))
     elif isinstance(response, str):
-        dumped = redact_debug_text(response)
+        dumped = clip_debug_text(response)
     return {
         "status": status,
         "call": "converse",
         "prompt": redact_debug_text(prompt),
         "response": dumped,
-        "error": redact_debug_text(error),
+        "error": clip_debug_text(error),
     }
 
 

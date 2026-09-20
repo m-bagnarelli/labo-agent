@@ -164,6 +164,70 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
     labwin_backend: "mock",
     llm_turns: [
       {
+        id: "dbg-h-2",
+        inbound_message_id: "m-h-6",
+        created_at: iso(4),
+        patient_text: "dale amor",
+        haiku: {
+          status: "ok",
+          call: "interpret_turn",
+          prompt:
+            "Trabajás en el WhatsApp de LAB DEMO...\n\n---\n\nMensaje nuevo del paciente:\ndale amor",
+          response: JSON.stringify(
+            {
+              intent: "other",
+              entities: {
+                practices: [],
+                sede_mention: null,
+                dni_candidate: null,
+                insurer_mention: null,
+                has_order: null,
+                particular: null,
+                correction: false,
+              },
+              proposed_action: "none",
+            },
+            null,
+            2,
+          ),
+        },
+        jev: {
+          status: "ok",
+          prompt: JSON.stringify(
+            {
+              state: { message: "dale amor", conversation_state: "COLLECTING" },
+              model: "jev-latest",
+              questions: { intent: { type: "choice" }, no_order: { type: "noul" } },
+            },
+            null,
+            2,
+          ),
+          response: JSON.stringify(
+            {
+              choice: "other",
+              probabilities: {
+                other: 0.54,
+                fill_slot: 0.12,
+                confirm: 0.08,
+                orden_request: 0.06,
+                human: 0.05,
+                estudio_request: 0.04,
+                out_of_scope: 0.04,
+                horarios_request: 0.03,
+                cobertura_request: 0.02,
+                prep_request: 0.02,
+              },
+              confidence: 0.54,
+              no_order: 0.08,
+            },
+            null,
+            2,
+          ),
+          choice: "other",
+          confidence: 0.54,
+        },
+      },
+      {
         id: "dbg-h-1",
         inbound_message_id: "m-h-5",
         created_at: iso(50),
@@ -208,7 +272,18 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
           response: JSON.stringify(
             {
               choice: "fill_slot",
-              probabilities: { fill_slot: 0.81, other: 0.09 },
+              probabilities: {
+                fill_slot: 0.81,
+                other: 0.09,
+                confirm: 0.03,
+                orden_request: 0.02,
+                estudio_request: 0.01,
+                horarios_request: 0.01,
+                cobertura_request: 0.01,
+                prep_request: 0.01,
+                human: 0.005,
+                out_of_scope: 0.005,
+              },
               confidence: 0.81,
               no_order: 0.02,
             },
@@ -228,7 +303,23 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
           status: "ok",
           call: "interpret_turn",
           prompt: "…\nMensaje nuevo del paciente:\nHola, tengo una orden para análisis",
-          response: JSON.stringify({ intent: "order_photo", proposed_action: "invite_photo" }, null, 2),
+          response: JSON.stringify(
+            {
+              intent: "order_photo",
+              entities: {
+                practices: [],
+                sede_mention: null,
+                dni_candidate: null,
+                insurer_mention: null,
+                has_order: true,
+                particular: null,
+                correction: false,
+              },
+              proposed_action: "invite_photo",
+            },
+            null,
+            2,
+          ),
         },
         jev: {
           status: "timeout",

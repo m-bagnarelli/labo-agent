@@ -22,7 +22,7 @@ Vision extraction, insurer matching, staged post-order flow (coverage → sede �
 
 ## ☑ Operator panel (closed 2026-09-17 — ADR 0027/0028; polish on main 2026-09-20)
 
-In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/agent/operator identities, dossier (extraction, gates, LabWin write status, Haiku/Jev prompt+response per turn — ADR 0039). Per-tenant cookie login (`operators` table); bearer `ADMIN_API_TOKEN` is break-glass. Recent polish (#30–#31): Conversaciones view, Lab Demo tenant, sede filter, dossier prefers the open `requests` row.
+In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/agent/operator identities, dossier (extraction, gates, LabWin write status, Haiku/Jev per turn in a large dialog — ADR 0039). Per-tenant cookie login (`operators` table); bearer `ADMIN_API_TOKEN` is break-glass. Recent polish (#30–#31): Conversaciones view, Lab Demo tenant, sede filter, dossier prefers the open `requests` row.
 
 ## ☑ Deploy pipeline (closed — ADR 0015)
 
@@ -59,6 +59,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Practice-scoped coverage FAQ when study + insurer named (ADR 0036) | ☑ |
 | — | Insurer-only FAQ is accept yes/no; never dump `conditions_text` (ADR 0040) | ☑ |
 | — | Operator dossier: Haiku + Jev prompt/response per turn (ADR 0039) | ☑ |
+| — | Operator dossier: large Haiku/Jev `<dialog>` + Jev scores as % (not `[num]`) | ☑ |
 | — | Match-before-claim: Nomen before “hacemos X”; “no tengo orden” is a slot, not a practice; categories are not practices (ADR 0037) | ☑ |
 | — | Jev Choice = message kind, not “no order” (ADR 0038; still shadow) | ☑ |
 

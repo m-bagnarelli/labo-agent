@@ -25,9 +25,10 @@ as the interpreter returns (Jev `pending` or `disabled`); patched when
 `error`). `/reset` deletes these rows before `messages` (FK).
 
 **2. The dossier reads it.** `GET /admin/conversations/{id}` includes
-`llm_turns` (newest first, last 30). Cookie auth unchanged. Digits are
-redacted with `redact_digit_runs` (`[num]`), the same helper Jev uses
-before TypeSafe. Bearer tokens never stored.
+`llm_turns` (newest first, last 30). Cookie auth unchanged. Digit runs in
+`patient_text` are redacted with `redact_digit_runs` (`[num]`). Jev/Haiku
+JSON is stored as numbers and labels — scores are never walked through the
+digit redactor. Bearer tokens never stored.
 
 **3. Langfuse stays.** This is an operator read surface, not a
 replacement for traces. Jev stays in shadow: the panel must not look
