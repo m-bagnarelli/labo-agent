@@ -46,7 +46,14 @@ HandoffKind = Literal[
 class AnswerFaq:
     """Answer a question. Structured kinds are rendered from `payload`
     (hours, a coverage quote, a preparation quote); `general` is small talk
-    and is the only kind Haiku is allowed to phrase."""
+    and is the only kind Haiku is allowed to phrase.
+
+    Coverage `payload` shapes:
+    - insurer-only: `{name, conditions_text}` — full curated blob quoted.
+    - practice-scoped: `{scope: "practice", name, practice, verdict, excerpt?}`
+      where `verdict` is `covered` or `conditioned`; `decide()` never emits
+      this act for an uninterpretable sheet row (those go to `Handoff`).
+    """
 
     kind: FaqKind
     payload: dict[str, Any] = field(default_factory=dict)

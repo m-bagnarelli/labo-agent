@@ -45,6 +45,7 @@ from app.domain.tenant import Tenant as TenantConfig
 from app.domain.turn import TurnIntent, TurnProposal
 from app.providers.knowledge import CoverageEntry, normalize
 from app.services.coverage import InsurerMatch, match_candidate, match_insurer
+from app.services.coverage_practice import PracticeCoverageVerdict, evaluate_practice_coverage
 from app.services.gates import GatesReport, GateTables, run_gates
 from app.services.order_intent import detect_order_intent, detect_order_negation
 from app.services.security import detect_injection
@@ -1455,7 +1456,7 @@ class _Decide:
         if intent == TurnIntent.FAQ_HOURS:
             return PolicyDecision(acts=(self._hours_faq(),), state_target=stay)
         if intent == TurnIntent.FAQ_COVERAGE:
-            return PolicyDecision(acts=(self._coverage_faq(),), state_target=stay)
+            return self._policy_for_coverage_faq(stay)
         if intent == TurnIntent.FAQ_PREP:
             return PolicyDecision(acts=(self._prep_faq(),), state_target=stay)
         return PolicyDecision(
@@ -1484,11 +1485,34 @@ class _Decide:
         rows = [{"sede_name": s.name, "hours": s.opening_hours or ""} for s in self._sedes()]
         return AnswerFaq(kind="hours", payload={"sedes": rows})
 
-    def _coverage_faq(self) -> AnswerFaq:
-        mention = None
-        if self.form.proposal is not None:
-            mention = self.form.proposal.entities.insurer_mention
-        query = mention or (self.form.text or "")
+    def _policy_for_coverage_faq(
+        self,
+        state_target: ConversationState,
+        *,
+        context_updates: dict | None = None,
+    ) -> PolicyDecision:
+        act = self._coverage_faq()
+        updates = context_updates or {}
+        if isinstance(act, Handoff):
+            return PolicyDecision(
+                acts=(act,),
+                state_target=state_target,
+                derive=True,
+                reason=act.reason,
+                context_updates=updates,
+            )
+        return PolicyDecision(acts=(act,), state_target=state_target, context_updates=updates)
+
+    def _coverage_faq(self) -> DialogueAct:
+        practice_names = self._practice_names_for_coverage_faq()
+        insurer_mention = self._insurer_mention_for_coverage_faq()
+        query = insurer_mention or (self.form.text or "")
+
+        if practice_names and self._has_insurer_for_practice_faq(insurer_mention, query):
+            return self._practice_scoped_coverage_faq(
+                practice_names, insurer_mention or query, query
+            )
+
         entry = resolve_insurer(list(self.knowledge.coverage), query)
         if entry is None:
             ctx = self.form.context.get("order_coverage") or {}
@@ -1504,6 +1528,86 @@ class _Decide:
         return AnswerFaq(
             kind="coverage",
             payload={"name": entry.name, "conditions_text": entry.conditions_text or ""},
+        )
+
+    def _practice_names_for_coverage_faq(self) -> list[str]:
+        names: list[str] = []
+        if self.form.proposal is not None:
+            names.extend(n for n in self.form.proposal.entities.practices if n)
+        if not names:
+            names = self.request.practices_list()
+        if not names:
+            raw = self.form.facts.value_of("practices")
+            if isinstance(raw, list):
+                names = [str(n).strip() for n in raw if str(n).strip()]
+        return names
+
+    def _has_insurer_for_practice_faq(self, insurer_mention: str | None, query: str) -> bool:
+        if insurer_mention:
+            return True
+        return resolve_insurer(list(self.knowledge.coverage), query) is not None
+
+    def _insurer_mention_for_coverage_faq(self) -> str | None:
+        if self.form.proposal is not None and self.form.proposal.entities.insurer_mention:
+            return self.form.proposal.entities.insurer_mention
+        fact = self.form.facts.get("insurer")
+        if fact is not None:
+            return str(fact.value)
+        coverage_slot = self.request.slots.value_of("coverage")
+        if coverage_slot:
+            return str(coverage_slot)
+        ctx = self.form.context.get("order_coverage") or {}
+        if ctx.get("name"):
+            return str(ctx.get("name"))
+        return None
+
+    def _practice_scoped_coverage_faq(
+        self, practice_names: list[str], insurer_mention: str, query: str
+    ) -> DialogueAct:
+        entry = resolve_insurer(list(self.knowledge.coverage), insurer_mention)
+        if entry is None:
+            entry = resolve_insurer(list(self.knowledge.coverage), query)
+        if entry is None:
+            return _handoff(
+                "generic",
+                "practice coverage FAQ: insurer not resolved",
+                dossier={"mention": insurer_mention, "practices": practice_names},
+            )
+
+        nomen = self.gates.tables.nomen if self.gates.tables is not None else []
+        matches = match_practices(practice_names, nomen)
+        if not matches.matched or matches.unmatched:
+            return _handoff(
+                "generic",
+                "practice coverage FAQ: practice not matched in Nomen",
+                dossier={
+                    "insurer": entry.name,
+                    "practices": practice_names,
+                    "unmatched": list(matches.unmatched),
+                },
+            )
+
+        primary = matches.matched[0]
+        outcome = evaluate_practice_coverage(entry, primary)
+        if outcome.verdict == PracticeCoverageVerdict.UNKNOWN:
+            return _handoff(
+                "generic",
+                "practice coverage FAQ: conditions_text not interpretable",
+                dossier={
+                    "insurer": entry.name,
+                    "practice": primary.as_written,
+                },
+            )
+
+        return AnswerFaq(
+            kind="coverage",
+            payload={
+                "scope": "practice",
+                "name": entry.name,
+                "practice": primary.as_written,
+                "verdict": outcome.verdict.value,
+                "excerpt": outcome.excerpt,
+            },
         )
 
     def _prep_faq(self) -> AnswerFaq:
@@ -1526,7 +1630,12 @@ class _Decide:
         if proposal.intent == TurnIntent.FAQ_HOURS:
             faq = self._hours_faq()
         elif proposal.intent == TurnIntent.FAQ_COVERAGE:
-            faq = self._coverage_faq()
+            decision = self._policy_for_coverage_faq(
+                target, context_updates={"deviation_count": asked + 1}
+            )
+            if decision.derive:
+                return decision
+            faq = decision.acts[0]
         elif proposal.intent == TurnIntent.FAQ_PREP:
             faq = self._prep_faq()
         elif proposal.intent == TurnIntent.OUT_OF_SCOPE:
