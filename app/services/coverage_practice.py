@@ -55,7 +55,9 @@ def evaluate_practice_coverage(
         return PracticeCoverageResult(PracticeCoverageVerdict.UNKNOWN)
 
     preamble, conditioned_section = _split_conditioned_section(text)
-    conditioned_lines = _extract_conditioned_lines(conditioned_section) if conditioned_section else []
+    conditioned_lines = (
+        _extract_conditioned_lines(conditioned_section) if conditioned_section else []
+    )
     aliases = _practice_aliases(practice)
 
     for line in conditioned_lines:

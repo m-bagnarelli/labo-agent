@@ -1630,7 +1630,9 @@ class _Decide:
         if proposal.intent == TurnIntent.FAQ_HOURS:
             faq = self._hours_faq()
         elif proposal.intent == TurnIntent.FAQ_COVERAGE:
-            decision = self._policy_for_coverage_faq(target, context_updates={"deviation_count": asked + 1})
+            decision = self._policy_for_coverage_faq(
+                target, context_updates={"deviation_count": asked + 1}
+            )
             if decision.derive:
                 return decision
             faq = decision.acts[0]
