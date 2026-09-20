@@ -42,8 +42,6 @@ F3 increments 1–3 shipped the durable extraction pipeline (ADR 0011), gates + 
 
 Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps in `docs/archify/`.
 
-**F3 exit criteria not claimed:** no automated test suite (deleted 2026-08-22); e2e WhatsApp → mock not verified live; BRISTOL/OSMEBA still lack sheet codes — see **Open gaps** below.
-
 ---
 
 ## ◐ Mostrador redesign (live track — ADR 0029–0036)
@@ -68,11 +66,6 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 
 ## Open gaps (still true on main, 2026-09-20)
 
-**Verification**
-
-- ☐ One live WhatsApp photo through full flow on staging: `orders.validated_data`, `labwin_numero` 990001+, `labwin_writes.status=success`, dossier `labwin_backend=mock`. OSDE can close this; Bristol derives until the sheet cell is filled.
-- ☐ BRISTOL / OSMEBA: no `Código LabWin` or `Código Mutual` in the coverage sheet — gate derives (ADR 0023).
-
 **Product / ops**
 
 - ☐ **T6 / D3 — Finalise:** operator action to close a derived case and clear it from the queue (`orders.status` stays `extracted`, `labwin_failed` persists). `return_control` resume is fixed (ADR 0035); exit from `DERIVADO_HUMANO` without an operator is not.
@@ -84,8 +77,6 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 - Advisory lock taken after a stale `conversations.state` read under concurrent messages (audit B7).
 - Slow-item outbox claim not durable at >1 worker (B9).
 - Prompt-injection refusal runs before state routing and can eat closed-question answers (B12).
-
-**Tests:** suite deleted 2026-08-22 (Mariano's call); deferred to end of project. Runtime guard: `assert_acts_declared()` only. Do not treat pytest as running in CI.
 
 ---
 
