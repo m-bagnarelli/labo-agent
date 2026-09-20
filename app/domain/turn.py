@@ -60,9 +60,10 @@ class TurnEntities(BaseModel):
 
     practices: list[str] = Field(
         default_factory=list,
-        description="Estudios o análisis que el paciente nombra en este mensaje, tal como los "
-        "escribió (por ejemplo 'adn', 'hemograma', 'tiroides'). Lista vacía si no nombra "
-        "ninguno. No inventes ni completes estudios que no dijo.",
+        description="Estudios con nombre propio que el paciente nombra en este mensaje, tal "
+        "como los escribió (por ejemplo 'hemograma', 'glucemia', 'TSH'). Lista vacía si no "
+        "nombra ninguno, si solo dice una categoría ('análisis de sangre', 'un análisis') "
+        "o si solo dice que no tiene orden/pedido. No inventes ni completes estudios.",
     )
     sede_mention: str | None = Field(
         default=None,
@@ -81,8 +82,9 @@ class TurnEntities(BaseModel):
     )
     has_order: bool | None = Field(
         default=None,
-        description="true si dice que tiene una orden médica, false si dice que no la tiene o "
-        "que se lo quiere hacer por su cuenta, null si no habla del tema.",
+        description="true si dice que tiene una orden médica o pedido, false si dice que no "
+        "la tiene, que no tiene pedido o que se lo quiere hacer por su cuenta, null si no "
+        "habla del tema. 'no tengo orden' y 'no tengo pedido' van acá, nunca en practices.",
     )
     particular: bool | None = Field(
         default=None,

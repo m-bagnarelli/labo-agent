@@ -26,6 +26,7 @@ from app.domain.tenant import Sede
 from app.providers.knowledge import CoverageEntry, normalize
 from app.services.coverage import InsurerMatch, match_insurer
 from app.services.gates import match_nomen
+from app.services.order_intent import text_without_order_negation
 
 __all__ = [
     "AMBIGUOUS",
@@ -33,6 +34,7 @@ __all__ = [
     "InsurerMatch",
     "MatchedPractice",
     "PracticeMatches",
+    "claimed_practice_names",
     "match_insurer",
     "match_practices",
     "resolve_insurer",
@@ -234,6 +236,118 @@ def resolve_insurer(entries: list[CoverageEntry], mention: str | None) -> Covera
 
 
 # -- practices ----------------------------------------------------------------
+
+# Categories a patient uses when they do not yet have a named study. Exact
+# normalized phrases only — "hemograma" is a practice; "analisis de sangre"
+# is not. ADR 0037: these never become `practices` and never justify "hacemos X".
+_CATEGORY_PRACTICES = frozenset(
+    {
+        "analisis",
+        "un analisis",
+        "el analisis",
+        "los analisis",
+        "analisis de sangre",
+        "un analisis de sangre",
+        "el analisis de sangre",
+        "analisis de orina",
+        "un analisis de orina",
+        "el analisis de orina",
+        "analisis clinico",
+        "analisis clinicos",
+        "un analisis clinico",
+        "estudio",
+        "un estudio",
+        "el estudio",
+        "estudios",
+        "los estudios",
+        "sangre",
+        "orina",
+        "laboratorio",
+        "rutina",
+        "una rutina",
+        "chequeo",
+        "un chequeo",
+    }
+)
+
+# Leftover after stripping "no tengo orden" that is still not a study name.
+_NEGATION_GLUE = frozenset(
+    {
+        "",
+        "es",
+        "para",
+        "es para",
+        "y",
+        "o",
+        "tambien",
+        "lo",
+        "la",
+        "el",
+        "un",
+        "una",
+        "quiero",
+        "quiero hacer",
+        "hacerme",
+        "me quiero hacer",
+        "lo quiero hacer",
+        "x mi cuenta",
+        "por mi cuenta",
+    }
+)
+
+
+def claimed_practice_names(names: list[str] | None) -> list[str]:
+    """Keep only strings that could be a named study.
+
+    Drops categories ("análisis de sangre") and order-negation phrases
+    ("no tengo orden", "no tengo pedido") so they never land on the paper as
+    `practices` and never go to Nomen as if they were one (ADR 0037). A mixed
+    phrase ("no tengo orden, es para un ADN") keeps the leftover study name.
+    """
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in names or []:
+        claim = _practice_claim(raw)
+        if not claim:
+            continue
+        key = normalize(claim)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(claim)
+    return out
+
+
+def _practice_claim(raw: str) -> str | None:
+    name = (raw or "").strip()
+    if not name:
+        return None
+    query = normalize(name)
+    if query in _CATEGORY_PRACTICES:
+        return None
+    remainder = text_without_order_negation(name)
+    if remainder != query:
+        remainder = _strip_claim_glue(remainder)
+        if not remainder or remainder in _CATEGORY_PRACTICES or remainder in _NEGATION_GLUE:
+            return None
+        return remainder
+    return name
+
+
+def _strip_claim_glue(remainder: str) -> str:
+    """Drop punctuation and filler left after removing an order-negation phrase."""
+    prefixes = ("es para ", "para ", "es ", "un ", "una ", "el ", "la ", "lo ")
+    text = remainder
+    changed = True
+    while changed:
+        changed = False
+        text = text.strip(" ,.;:-")
+        for prefix in prefixes:
+            if text.startswith(prefix):
+                text = text[len(prefix) :]
+                changed = True
+                break
+    return " ".join(text.split())
 
 
 @dataclass(frozen=True)
