@@ -130,7 +130,7 @@ ORDER_WRITE_FAILED_REPLY = (
 )
 HOURS_ONE = "Atendemos en {sede} en el horario de {hours}."
 HOURS_MISSING = "Todavía no tengo el horario de {sede} cargado. Te lo confirmo en un momento."
-COVERAGE_NAMED = "Te confirmo la cobertura: *{name}*."
+COVERAGE_ACCEPTED = "Sí, atendemos por {name}."
 COVERAGE_UNKNOWN = (
     "No me queda clara la cobertura. Si me decís la obra social o prepaga te confirmo "
     "si trabajamos con ella."
@@ -387,13 +387,9 @@ def _coverage_quote(payload: dict) -> str:
     if payload.get("scope") == "practice":
         return _coverage_practice_quote(payload)
     name = payload.get("name")
-    conditions = payload.get("conditions_text") or ""
     if not name:
         return COVERAGE_UNKNOWN
-    body = COVERAGE_NAMED.format(name=name)
-    if conditions:
-        body += f"\n\n{conditions}"
-    return body
+    return COVERAGE_ACCEPTED.format(name=name)
 
 
 def _coverage_practice_quote(payload: dict) -> str:

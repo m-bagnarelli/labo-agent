@@ -1566,22 +1566,7 @@ class _Decide:
                 practice_names, insurer_mention or query, query
             )
 
-        entry = resolve_insurer(list(self.knowledge.coverage), query)
-        if entry is None:
-            ctx = self.form.context.get("order_coverage") or {}
-            if ctx.get("name"):
-                return AnswerFaq(
-                    kind="coverage",
-                    payload={
-                        "name": ctx.get("name"),
-                        "conditions_text": ctx.get("conditions_text") or "",
-                    },
-                )
-            return AnswerFaq(kind="coverage", payload={})
-        return AnswerFaq(
-            kind="coverage",
-            payload={"name": entry.name, "conditions_text": entry.conditions_text or ""},
-        )
+        return self._insurer_only_coverage_faq(insurer_mention, query)
 
     def _practice_names_for_coverage_faq(self) -> list[str]:
         names: list[str] = []
@@ -1595,6 +1580,31 @@ class _Decide:
             if isinstance(raw, list):
                 names = claimed_practice_names([str(n) for n in raw])
         return names
+
+    def _insurer_only_coverage_faq(self, insurer_mention: str | None, query: str) -> DialogueAct:
+        """Insurer-only coverage FAQ: accept yes/no, never conditions_text.
+
+        Uses the coverage-row name (ADR 0040). Practice-scoped FAQ is a
+        different path. Ambiguous matches are not guessed; an unmatched
+        named insurer uses the existing insurer_unknown handoff.
+        """
+        if self.knowledge.coverage_unavailable:
+            return Handoff(kind="generic", reason="coverage unavailable")
+
+        match = match_insurer(list(self.knowledge.coverage), query)
+        if match is not None and match.entry is not None:
+            return AnswerFaq(kind="coverage", payload={"name": match.entry.name})
+        if match is not None and match.candidates:
+            return AnswerFaq(kind="coverage", payload={})
+
+        mention = (insurer_mention or "").strip()
+        if mention:
+            return Handoff(
+                kind="insurer_unknown",
+                reason="insurer not found in coverage sheet",
+                dossier={"mention": mention},
+            )
+        return AnswerFaq(kind="coverage", payload={})
 
     def _has_insurer_for_practice_faq(self, insurer_mention: str | None, query: str) -> bool:
         if insurer_mention:

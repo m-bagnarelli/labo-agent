@@ -49,7 +49,7 @@ class AnswerFaq:
     and is the only kind Haiku is allowed to phrase.
 
     Coverage `payload` shapes:
-    - insurer-only: `{name, conditions_text}` — full curated blob quoted.
+    - insurer-only: `{name}` — accept yes/no (ADR 0040); never `conditions_text`.
     - practice-scoped: `{scope: "practice", name, practice, verdict, excerpt?}`
       where `verdict` is `covered` or `conditioned`; `decide()` never emits
       this act for an uninterpretable sheet row (those go to `Handoff`).
