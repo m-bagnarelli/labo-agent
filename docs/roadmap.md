@@ -60,7 +60,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Insurer-only FAQ is accept yes/no; never dump `conditions_text` (ADR 0040) | ☑ |
 | — | Operator dossier: Haiku + Jev prompt/response per turn (ADR 0039) | ☑ |
 | — | Operator dossier: large Haiku/Jev `<dialog>` + Jev scores as % (not `[num]`) | ☑ |
-| — | Operator dossier: Jev Choice chips for every catalog option (title-case ids + %; winner distinct; confianza / sin orden) | ☑ |
+| — | Operator dossier: Jev Choice rows for every catalog option (title-case ids + real %; winner distinct; confianza / sin orden; no chips) | ☑ |
 | — | Match-before-claim: Nomen before “hacemos X”; “no tengo orden” is a slot, not a practice; categories are not practices (ADR 0037) | ☑ |
 | — | Jev Choice = message kind, not “no order” (ADR 0038; still shadow) | ☑ |
 
