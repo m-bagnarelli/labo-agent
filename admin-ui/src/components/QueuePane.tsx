@@ -43,9 +43,6 @@ export function QueuePane({
     return row.sede_name === selectedSede.name;
   });
   const groups = groupQueue(visible);
-  const derivedCount = visible.filter((row) => row.state === "DERIVADO_HUMANO").length;
-  const takenCount = visible.filter((row) => row.state === "CONTROLADO_POR_HUMANO").length;
-  const showCounts = derivedCount > 0 || takenCount > 0;
 
   return (
     <aside className="flex h-full min-h-0 flex-col border-r border-(--line) bg-(--bg)">
@@ -54,13 +51,6 @@ export function QueuePane({
           <h2 className="font-sans text-lg font-semibold">Conversaciones</h2>
           <p className="font-mono text-[11px] text-(--text-faint)">{visible.length}</p>
         </div>
-        {showCounts ? (
-          <p className="mt-1 text-xs text-(--text-muted)">
-            {derivedCount > 0 ? `${derivedCount} derivadas` : null}
-            {derivedCount > 0 && takenCount > 0 ? " · " : null}
-            {takenCount > 0 ? `${takenCount} tomadas` : null}
-          </p>
-        ) : null}
         <label
           htmlFor="queue-search"
           className="mt-3 block text-[10px] font-medium uppercase tracking-[0.16em] text-(--text-faint)"
@@ -87,7 +77,7 @@ export function QueuePane({
           name="sede"
           value={sedeFilter}
           onChange={(event) => onSedeFilter(event.target.value)}
-          className="mt-1 w-full rounded-md border border-(--line) bg-(--bg-raised) px-3 py-2 text-sm outline-none"
+          className="select-field mt-1"
         >
           <option value="">Todas las sedes</option>
           {sedes.map((sede) => (
@@ -107,7 +97,7 @@ export function QueuePane({
           name="state"
           value={stateFilter}
           onChange={(event) => onStateFilter(event.target.value)}
-          className="mt-1 w-full rounded-md border border-(--line) bg-(--bg-raised) px-3 py-2 text-sm outline-none"
+          className="select-field mt-1"
         >
           {STATE_FILTER_OPTIONS.map((option) => (
             <option key={option.value || "all"} value={option.value}>
@@ -122,16 +112,18 @@ export function QueuePane({
         ) : (
           groups.map((group) => (
             <section key={group.id} className="border-b border-(--line)">
-              <div className="sticky top-0 z-10 flex items-center justify-between bg-(--bg) px-4 py-2">
-                <p
-                  className={`font-mono text-[10px] font-semibold uppercase tracking-[0.18em] ${GROUP_TONE[group.id]}`}
-                >
-                  {group.title}
-                </p>
-                <span className="font-mono text-[10px] text-(--text-faint)">{group.rows.length}</span>
+              <div className="sticky top-0 z-10 border-b border-(--line) bg-(--bg-raised) px-4 pb-2.5 pt-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p
+                    className={`text-xs font-semibold uppercase tracking-[0.14em] ${GROUP_TONE[group.id]}`}
+                  >
+                    {group.title}
+                  </p>
+                  <span className="font-mono text-[10px] text-(--text-faint)">{group.rows.length}</span>
+                </div>
+                <p className="mt-1 text-[10px] leading-snug text-(--text-faint)">{group.hint}</p>
               </div>
-              <p className="px-4 pb-2 text-[11px] text-(--text-faint)">{group.hint}</p>
-              <ul>
+              <ul className="pt-1">
                 {group.rows.map((row) => (
                   <QueueRow
                     key={row.id}
