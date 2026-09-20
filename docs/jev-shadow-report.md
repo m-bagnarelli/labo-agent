@@ -40,12 +40,14 @@ python -m scripts.jev_agreement < /tmp/jev-shadow.jsonl
 
 ### From Railway (staging)
 
-This Cloud Agent VM cannot reach Railway logs. From a laptop that is logged
-into the LAB DEMO project:
+This Cloud Agent VM can list the Railway project, but the latest staging
+`api` deploy stream (container boot after Phase 5 #27) had no `jev.shadow`
+lines. From a laptop logged into the LAB DEMO project, pull a longer
+window:
 
 ```bash
-# Adjust the service name if the API is not called "labo-agent".
-railway logs --service labo-agent --environment staging --since 7d --raw \
+# Staging API service is named `api` (project `labo-agent`).
+railway logs --service api --environment staging --since 7d --raw \
   | python -m scripts.jev_agreement
 ```
 
@@ -77,8 +79,12 @@ exist. Empty key → shadow off, nothing to count.
 
 ## Numbers pending live traffic
 
-**Do not invent percentages.** This VM has no staging log access and no
-captured `jev.shadow` dump in the repo. Fill the table after a real export.
+**Do not invent percentages.** This VM listed the Railway project and pulled
+the latest staging `api` deploy logs (container boot after Phase 5 #27,
+2026-09-20 ~02:08Z). That stream had **no** `jev.shadow` lines yet — either
+`TYPESAFE_API_KEY` is unset, or no text turns have landed on this container.
+Historical logs from earlier deploys were not in that stream. Fill the table
+after a real export that actually contains `jev.shadow`.
 
 | Metric | Value |
 |---|---|
@@ -94,7 +100,7 @@ captured `jev.shadow` dump in the repo. Fill the table after a real export.
 Command that produces the table, once logs exist:
 
 ```bash
-railway logs --service labo-agent --environment staging --since 7d --raw \
+railway logs --service api --environment staging --since 7d --raw \
   | python -m scripts.jev_agreement
 ```
 
