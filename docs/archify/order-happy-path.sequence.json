@@ -26,14 +26,14 @@
         "id": "confirm-write",
         "label": "Confirmación y write",
         "focus": ["patient", "api", "postgres", "labwin"],
-        "note": "Sí encola labwin_create_order; POST /Pacientes en mock-labwin."
+        "note": "READY + ConfirmList; sí encola labwin_create_order → DONE."
       }
     ]
   },
   "participants": [
     { "id": "patient", "type": "external", "label": "Paciente", "sublabel": "WhatsApp" },
     { "id": "api", "type": "backend", "label": "api", "sublabel": "inbound + worker" },
-    { "id": "postgres", "type": "database", "label": "Postgres", "sublabel": "outbox" },
+    { "id": "postgres", "type": "database", "label": "Postgres", "sublabel": "requests · outbox" },
     { "id": "s3", "type": "cloud", "label": "S3", "sublabel": "foto original" },
     { "id": "anthropic", "type": "external", "label": "Anthropic", "sublabel": "Sonnet 4.5" },
     { "id": "coverage", "type": "external", "label": "Planilla", "sublabel": "cobertura" },
@@ -58,7 +58,7 @@
       "from": "api",
       "to": "postgres",
       "y": 192,
-      "label": "persist + order_extract + EXTRAYENDO"
+      "label": "requests + order_extract · EXTRACTING"
     },
     {
       "id": "ack-photo",
@@ -119,14 +119,14 @@
       "from": "api",
       "to": "patient",
       "y": 464,
-      "label": "sede y DNI"
+      "label": "COLLECTING · AskSlot (sede, DNI)"
     },
     {
       "id": "data-answers",
       "from": "patient",
       "to": "api",
       "y": 496,
-      "label": "respuestas",
+      "label": "interpret_turn + validators",
       "variant": "return"
     },
     {
@@ -134,7 +134,7 @@
       "from": "api",
       "to": "patient",
       "y": 528,
-      "label": "CONFIRMANDO_ALTA · prácticas",
+      "label": "READY · ConfirmList",
       "variant": "emphasis"
     },
     {
@@ -150,7 +150,7 @@
       "from": "api",
       "to": "postgres",
       "y": 592,
-      "label": "labwin_create_order · CARGANDO_LABWIN"
+      "label": "labwin_create_order · WRITING"
     },
     {
       "id": "post-pacientes",
@@ -165,7 +165,7 @@
       "from": "api",
       "to": "patient",
       "y": 656,
-      "label": "CONFIRMADA · protocolo",
+      "label": "DONE · protocolo",
       "variant": "return"
     }
   ],
@@ -183,7 +183,7 @@
       "title": "Qué ilustra",
       "items": [
         "Un paciente con foto cuyo coverage matchea y pasa gates en staging",
-        "Sede se pregunta antes que el DNI (ADR 0019)",
+        "decide() pide sede antes que DNI; el papel vive en requests.slots",
         "El write real pega a mock-labwin, no a LabWin del laboratorio"
       ]
     },
@@ -192,7 +192,7 @@
       "title": "Durabilidad",
       "items": [
         "order_extract y labwin_create_order corren fuera del claim (ADR 0005 / 0011)",
-        "Outcome atómico: orden + FSM + reply + mark done",
+        "Outcome atómico: request + FSM + reply + mark done",
         "Meta queda fuera del dibujo: el webhook ya terminó en 200"
       ]
     }

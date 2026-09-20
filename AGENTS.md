@@ -17,6 +17,7 @@ Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`
 - **Árbol:** ADR 0017/0018/0019/0020/0034/0035 aplicadas. Suite `tests/` borrada (2026-08-22); único guard runtime: `assert_acts_declared()` (ADR 0034, espíritu 0017).
 - **WhatsApp staging:** número de negocio LAB DEMO (no el test de Meta). `/reset` en no-producción (ADR 0016).
 - **Deploys:** push a `main` → staging; pre-deploy = Alembic + `seed_tenants` (ADR 0015).
+- **Docs Archify (2026-09-20):** `docs/archify/` regenerado post-rediseño mostrador (ADR 0029–0035); F3/`docs/phases/` siguen siendo históricos — el mostrador no es un cierre de fase nueva.
 
 ## Principios no negociables
 

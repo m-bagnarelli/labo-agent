@@ -11,14 +11,14 @@
       {
         "id": "happy-path",
         "label": "Camino feliz",
-        "focus": ["inicio", "extrayendo", "cadena", "confirmando", "cargando", "confirmada"],
-        "note": "Foto → extract → cobertura/sede/DNI → CONFIRMANDO_ALTA → CARGANDO_LABWIN → CONFIRMADA."
+        "focus": ["inicio", "extracting", "collecting", "ready", "writing", "done"],
+        "note": "Foto → EXTRACTING → COLLECTING → READY → WRITING → DONE. El papel vive en requests.status."
       },
       {
         "id": "human-net",
         "label": "Red humana",
-        "focus": ["cadena", "derivado", "controlado", "inicio"],
-        "note": "DERIVADO_HUMANO silencia; take-control → CONTROLADO_POR_HUMANO; return → CONSULTA_GENERAL."
+        "focus": ["collecting", "derivado", "controlado", "ready"],
+        "note": "DERIVADO_HUMANO silencia; take-control → CONTROLADO_POR_HUMANO; return retoma el pedido (ADR 0035)."
       },
       {
         "id": "finalize-proposed",
@@ -39,16 +39,16 @@
       "id": "inicio",
       "type": "start",
       "label": "INICIO",
-      "sublabel": "chat / orden",
+      "sublabel": "sin pedido abierto",
       "lane": "main",
       "col": 0,
       "step": "01",
       "tag": "chat"
     },
     {
-      "id": "extrayendo",
+      "id": "extracting",
       "type": "active",
-      "label": "EXTRAYENDO",
+      "label": "EXTRACTING",
       "sublabel": "order_extract",
       "lane": "main",
       "col": 1,
@@ -56,49 +56,40 @@
       "tag": "visión"
     },
     {
-      "id": "cadena",
+      "id": "collecting",
       "type": "waiting",
-      "label": "cadena datos",
-      "sublabel": "cobertura sede DNI",
+      "label": "COLLECTING",
+      "sublabel": "slots · decide()",
       "lane": "main",
       "col": 2,
       "step": "03",
-      "tag": "código"
+      "tag": "papel"
     },
     {
-      "id": "confirmando",
+      "id": "ready",
       "type": "decision",
-      "label": "CONFIRMANDO",
-      "sublabel": "ALTA · sí / no",
+      "label": "READY",
+      "sublabel": "ConfirmList · sí / no",
       "lane": "main",
       "col": 3,
       "step": "04",
       "tag": "paciente"
     },
     {
-      "id": "confirmada",
+      "id": "done",
       "type": "success",
-      "label": "CONFIRMADA",
-      "sublabel": "protocolo mock",
+      "label": "DONE",
+      "sublabel": "alta · protocolo",
       "lane": "main",
       "col": 4,
       "step": "05",
       "tag": "alta"
     },
     {
-      "id": "corrigiendo",
-      "type": "active",
-      "label": "CORRIGIENDO",
-      "sublabel": "DATOS",
-      "lane": "events",
-      "col": 1,
-      "tag": "paciente"
-    },
-    {
-      "id": "cargando",
+      "id": "writing",
       "type": "waiting",
-      "label": "CARGANDO",
-      "sublabel": "LABWIN",
+      "label": "WRITING",
+      "sublabel": "labwin_create_order",
       "lane": "events",
       "col": 2,
       "tag": "write"
@@ -133,13 +124,13 @@
     }
   ],
   "transitions": [
-    { "id": "photo-starts", "from": "inicio", "to": "extrayendo", "label": "foto" },
-    { "id": "extract-settles", "from": "extrayendo", "to": "cadena", "route": "straight" },
-    { "id": "chain-to-confirm", "from": "cadena", "to": "confirmando", "route": "straight" },
+    { "id": "photo-starts", "from": "inicio", "to": "extracting", "label": "foto" },
+    { "id": "extract-settles", "from": "extracting", "to": "collecting", "route": "straight" },
+    { "id": "chain-to-confirm", "from": "collecting", "to": "ready", "route": "straight" },
     {
       "id": "yes-enqueues-write",
-      "from": "confirmando",
-      "to": "cargando",
+      "from": "ready",
+      "to": "writing",
       "label": "sí",
       "variant": "emphasis",
       "route": "drop",
@@ -147,8 +138,8 @@
     },
     {
       "id": "write-done",
-      "from": "cargando",
-      "to": "confirmada",
+      "from": "writing",
+      "to": "done",
       "variant": "emphasis",
       "fromSide": "top",
       "toSide": "bottom",
@@ -156,28 +147,20 @@
     },
     {
       "id": "no-corrects",
-      "from": "confirmando",
-      "to": "corrigiendo",
+      "from": "ready",
+      "to": "collecting",
       "label": "no",
-      "fromSide": "bottom",
-      "toSide": "top",
-      "route": "straight",
-      "labelDy": 28
-    },
-    {
-      "id": "correct-back",
-      "from": "corrigiendo",
-      "to": "cadena",
       "variant": "dashed"
     },
     {
       "id": "derive-net",
-      "from": "cadena",
+      "from": "collecting",
       "to": "derivado",
       "variant": "security",
       "fromSide": "bottom",
       "toSide": "top",
-      "route": "straight"
+      "route": "straight",
+      "via": [[402, 260], [402, 430]]
     },
     {
       "id": "take-from-derived",
@@ -190,14 +173,14 @@
       "via": [[402, 540], [710, 540]]
     },
     {
-      "id": "return-to-general",
+      "id": "return-resumes",
       "from": "controlado",
-      "to": "inicio",
-      "label": "CONSULTA_GENERAL",
+      "to": "collecting",
+      "label": "resume",
       "variant": "emphasis",
       "fromSide": "bottom",
       "toSide": "bottom",
-      "via": [[710, 560], [20, 560], [20, 210], [94, 210]],
+      "via": [[710, 560], [20, 560], [20, 90], [402, 90]],
       "labelDy": 28
     },
     {
@@ -213,9 +196,9 @@
       "dot": "emerald",
       "title": "Qué corre hoy",
       "items": [
-        "Tabla en conversation.py; el router declara ROUTER_ROUTES; el boot falla si discrepan (ADR 0017)",
-        "Cadena real: VERIFICANDO_COBERTURA → ELIGIENDO_SEDE → PIDIENDO_DATOS (sede antes que DNI)",
-        "CONTROLADO_POR_HUMANO vuelve siempre a CONSULTA_GENERAL (handoff.return_control)"
+        "Estados en conversation.py; ALLOWED_ACTS + assert_acts_declared() al boot (ADR 0034, espíritu 0017)",
+        "requests.status es el papel; conversations.state refleja el pedido abierto",
+        "Pipeline: interpret_turn → validators/scratchpad → decide() → render() → apply"
       ]
     },
     {
@@ -223,8 +206,8 @@
       "title": "Puerta de un solo sentido",
       "items": [
         "HUMAN_STATES: handle() loguea inbound.silenced y no responde",
-        "La tabla permite DERIVADO_HUMANO → INICIO; ningún código de runtime lo usa",
-        "INICIO también cubre CONSULTA_GENERAL y ESPERANDO_ORDEN en este mapa"
+        "return_control retoma COLLECTING/READY/EXTRACTING/WRITING según el pedido (ADR 0035)",
+        "Sin auto-retomar desde DERIVADO_HUMANO sin operador"
       ]
     },
     {
@@ -232,7 +215,7 @@
       "title": "FINALIZE (T6/D3) — proposed / not in code",
       "items": [
         "No hay estado, endpoint ni botón de cierre de caso",
-        "Hoy take-control no termina el ticket; orders.status puede quedar extracted",
+        "Hoy take-control no termina el ticket; requests.status puede quedar HUMAN",
         "No implementar acá: el nodo es solo ilustración del hueco del roadmap"
       ]
     }

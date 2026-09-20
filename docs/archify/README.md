@@ -10,9 +10,9 @@ The Viewer chrome (Legend, search, theme toggle) is English: Archify only locali
 
 | Diagram | JSON | HTML | What it shows |
 |---|---|---|---|
-| Architecture | `staging-runtime.architecture.json` | `staging-runtime.architecture.html` | Meta WhatsApp → api (webhook + inbound + outbox worker in one process) → Postgres; S3; Anthropic; coverage sheet; mock-labwin; `/admin-ui/` → `/admin/*`. Trust boundaries for Railway staging (`DRY_RUN=false`). |
-| Lifecycle | `conversation-fsm.lifecycle.json` | `conversation-fsm.lifecycle.html` | FSM happy path to `CONFIRMADA`; `DERIVADO_HUMANO` + `inbound.silenced`; take/return `CONTROLADO_POR_HUMANO` → `CONSULTA_GENERAL`. **`FINALIZE` is proposed / not in code (roadmap T6/D3).** |
-| Sequence | `order-happy-path.sequence.json` | `order-happy-path.sequence.html` | One happy-path photo: extract → gates → sede/DNI → confirm → `POST /Pacientes`. |
+| Architecture | `staging-runtime.architecture.json` | `staging-runtime.architecture.html` | Meta WhatsApp → api (webhook + inbound + outbox worker in one process) → Postgres (`conversations`, `requests`, outbox); S3; Anthropic; coverage sheet; mock-labwin; `/admin-ui/` → `/admin/*`. Trust boundaries for Railway staging (`DRY_RUN=false`). |
+| Lifecycle | `conversation-fsm.lifecycle.json` | `conversation-fsm.lifecycle.html` | Collapsed FSM: `INICIO` → `COLLECTING` → `EXTRACTING` → `READY` → `WRITING` → `DONE`; `DERIVADO_HUMANO` + `inbound.silenced`; take/return `CONTROLADO_POR_HUMANO` → resume open request (ADR 0035). **`FINALIZE` is proposed / not in code (roadmap T6/D3).** |
+| Sequence | `order-happy-path.sequence.json` | `order-happy-path.sequence.html` | One happy-path photo: extract → gates → `COLLECTING` slots → `READY` ConfirmList → `WRITING` → `POST /Pacientes` → `DONE`. |
 
 Open the HTML in a browser. Dark theme and `signal-flow` are authored; `T` toggles light/dark.
 
@@ -31,14 +31,17 @@ Cursor also loads `~/.agents/skills/`. If `doctor` cannot find the binary, the s
 
 When the runtime changes, **re-read the code**, edit the JSON, then validate/deliver. Do not invent nodes.
 
-1. `app/domain/conversation.py` — `ConversationState`, `VALID_TRANSITIONS`, `CROSS_CUTTING_STATES`
-2. `app/services/inbound.py` — `HUMAN_STATES`, `ROUTER_ROUTES`, `handle()` (`inbound.silenced`), extraction/write outcomes
-3. `app/services/handoff.py` — `derive_to_human`, `take_control`, `return_control` (always → `CONSULTA_GENERAL`)
-4. `app/admin/router.py` — `/admin/*` (take-control, return-control, messages, media, sedes)
-5. `app/main.py` — `POST /webhook/whatsapp`, worker in-process
-6. `app/workers/outbox.py` + `app/repositories/outbox.py` — `order_extract`, `labwin_create_order`, `wa_send_text`
-7. `app/services/extraction.py`, `app/services/gates.py`, `app/providers/knowledge.py`, `app/providers/labwin.py`
-8. `mock_labwin/main.py`, `railway.json`
+1. `app/domain/conversation.py` — `ConversationState`, `VALID_TRANSITIONS`, `ALLOWED_ACTS`
+2. `app/services/inbound.py` — `HUMAN_STATES`, `assert_acts_declared()`, `handle()` (`inbound.silenced`), extraction/write outcomes
+3. `app/services/handoff.py` — `derive_to_human`, `take_control`, `return_control` (resumes open request — ADR 0035)
+4. `app/domain/request.py` — `resume_conversation_state`, `RequestStatus`
+5. `app/services/turn.py` — `decide()` policy
+6. `app/services/render.py` — `render()` copy
+7. `app/admin/router.py` — `/admin/*` (take-control, return-control, messages, media, sedes)
+8. `app/main.py` — `POST /webhook/whatsapp`, worker in-process
+9. `app/workers/outbox.py` + `app/repositories/outbox.py` — `order_extract`, `labwin_create_order`, `wa_send_text`
+10. `app/services/extraction.py`, `app/services/gates.py`, `app/providers/knowledge.py`, `app/providers/labwin.py`
+11. `mock_labwin/main.py`, `railway.json`
 
 Do not implement T6/D3 while regenerating. Keep the `FINALIZE` node tagged **proposed / not in code**.
 
@@ -68,9 +71,9 @@ Optional: `visual-check` (Chrome). It is browser evidence, not a substitute for 
 
 | Artifact | spec sha256 | spec bytes | HTML sha256 | HTML bytes | validate/deliver |
 |---|---|---|---|---|---|
-| architecture | `cf6de0e0a7898613f3fc51ecac1617fe3fc607fd958c1884ff08e2a6ce0df3ed` | 5661 | `d0cce405ecebf7bb1da474a02103a562b7ffd37e103389277bd47cb4a962e3ed` | 812879 | 9/9, composition pass, 0/0 |
-| lifecycle | `05d728955e89966e4bd79d6b3c8822f09ce83c79de19fc0c0bc30ded82375626` | 6320 | `3d686f00bef709b6a80cd7016a7283697ac904ed74517eb61aa545e883cc9a22` | 814895 | 9/9, composition pass, 0/0 |
-| sequence | `f42a6c9bddbb7b88ef0e6773eebf1c775cecfe2d521f5a4486fcf7fffc6bd53e` | 5475 | `92891b82848f197995985697e6484a3e15b6aadca0e804818c8e1dc47b7252bd` | 817059 | 9/9, composition pass, 0/0 |
+| architecture | `23d5a6d78f207b7f438b5fae38bc3f7087199e71894d00427e76b7c90cb0bff8` | 5691 | `65015e21713970e6133f0ee8c88e2b8c6d507485fce53659af8bb95907d8aa8b` | 812989 | 9/9, composition pass, 0/0 |
+| lifecycle | `fae2581921e4d30abdc3ad22acc9f18ea1ad592f7281722892658d3651b5a4cf` | 5944 | `99b0e537369bb3893de3740283dad25b2bd659849831f9551feb2144ffdc3db0` | 813344 | 9/9, composition pass, 0/0 |
+| sequence | `fd10d9c070084f463a764e81e8e26ba1a19dec4058d95b0432afdde347cdf85b` | 5526 | `a61f7cb9f38fef3631e2729c2eb7ef6a9d9c49564ca00787cab613ad55a71d1a` | 817143 | 9/9, composition pass, 0/0 |
 
 Re-deliver updates these hashes. Spot-check after a change: every lifecycle label that names a `ConversationState` still exists in `conversation.py`; every architecture endpoint still exists in `main.py` / `admin/router.py`.
 
