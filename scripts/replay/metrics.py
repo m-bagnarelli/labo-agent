@@ -5,8 +5,7 @@ Two counters — same/different and new/lost derives — need ground truth
 "unknown" rather than guessing when it is missing (almost always: an
 LLM-authored historical turn replayed with `--llm off`). The third —
 re-asked slots — needs none: it reruns the exact matchers
-`_decide_sede_text` / `_decide_datos_text` already use
-(`app.services.inbound._match_sede`, `_extract_dni`) against every earlier
+`decide()` uses (`app.services.turn.extract_dni`, `match_sede`) against every earlier
 patient turn, so "the patient already said this" means precisely what it
 would mean to that code, not a looser text heuristic.
 
@@ -25,7 +24,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from app.domain.tenant import Tenant as TenantConfig
-from app.services.inbound import ORDER_ASK_DNI, ORDER_ASK_SEDE, _extract_dni, _match_sede
+from app.services.render import ORDER_ASK_DNI, ORDER_ASK_SEDE
+from app.services.turn import extract_dni as _extract_dni
+from app.services.turn import match_sede as _match_sede
 
 from .engine import TurnResult
 

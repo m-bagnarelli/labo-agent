@@ -1,11 +1,14 @@
-"""`TodayDecideBrain`: the Phase 3 `Brain` wrapping `InboundService._decide`.
+"""`TodayDecideBrain`: the replay `Brain` wrapping `InboundService._decide`.
 
-This is the one module that reaches into `app/services/inbound.py`'s private
-surface (`_decide`, `_maybe_interpret_turn`, `_route_extraction`,
-`_match_extracted_insurer`, `_latest_extraction`, `_latest_order_id`) — by
-design, since the whole point of Phase 3 is running *today's* pipeline
-exactly as it stands, not a copy of it. `app/services/inbound.py` itself is
-never modified.
+Phase 4 (ADR 0033) moved the policy into `app.services.turn.decide`; inbound's
+`_decide` / `_route_extraction` are now the I/O wrapper around it. This
+module still reaches those private methods — that is the adapter — so a
+replay turn runs the same interpret → capture → decide → render path
+`handle()` does, with every side effect stubbed.
+
+`app/services/inbound.py` *is* modified in Phase 4; the reach into private
+methods stays because replay must not go through `handle()` (no Tx1/Tx2, no
+outbox, no Jev).
 
 `_maybe_interpret_turn` (ADR 0030) is called explicitly, once per text turn,
 before `_decide` — mirroring exactly how `handle()` sequences the two — so
@@ -95,7 +98,7 @@ class ReplayOrderStore:
     the shadowed `_latest_extraction` / `_latest_order_id`.
 
     `order_id` is a fresh UUID per record — nothing ever persists it, it only
-    has to be non-None so `_decide_confirmation_text` treats "sí" as
+    has to be non-None so `decide()` treats a "sí" on CONFIRMANDO_ALTA as
     resolvable instead of deriving on "no stored order to write".
     """
 

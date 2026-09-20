@@ -91,13 +91,15 @@ While a local app runs against the staging database, **two outbox consumers shar
 ## Replay (offline conversation replay)
 
 `scripts/replay/` (entry point: `python -m scripts.replay`) reruns real or
-fixture conversations turn by turn against today's `InboundService._decide`
-with every side effect stubbed — no outbox rows, no WhatsApp, no LabWin, no
-S3, and by default no Anthropic call either — and prints
+fixture conversations turn by turn against `DecideBrain` (ADR 0033: inbound
+`_decide` → `turn.decide` + `render`) with every side effect stubbed — no
+outbox rows, no WhatsApp, no LabWin, no S3, and by default no Anthropic call
+either — and prints
 `old_reply | new_reply | old_state → new_state | context delta` per turn to
 Markdown and CSV, plus a same/different/derives/re-asked-slots summary. See
-[ADR 0031](docs/adr/0031-replay-tool.md) for the design and
-`scripts/replay/models.py` for the `Brain` seam later increments swap in.
+[ADR 0031](docs/adr/0031-replay-tool.md) for the harness and
+[ADR 0033](docs/adr/0033-decide-render.md) for the policy it now runs.
+`scripts/replay/models.py` is the `Brain` seam Phase 5 swaps.
 
 No database needed at all:
 

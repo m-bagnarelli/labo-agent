@@ -493,8 +493,14 @@ classifier depending on the numbers. Increments 0 and 0.5 can run before the res
    reach staging; DB mode is exercised against local Postgres with a
    hand-seeded conversation. No automated tests (project rule) — see the
    ADR's "Testing" notes for what was verified manually.
-5. ☐ Increment 2 — the request as its own table, seven states, decide → redact,
-   confirmation with sede + partial DNI, per-state allowed actions.
+5. ◐ Increment 2 — **Phase 4 done (ADR 0033):** `decide()` + `DialogueAct` +
+   `render()`. One pure policy function; templates for confirmation / handoff
+   / invite / quotes / waiting / slots; Haiku only for small talk, given the
+   act. Confirmation lists practices + sede + DNI last 4 (`···1234`), amending
+   ADR 0025. Wizard state names kept. Replay `--fixture --llm off` against
+   `DecideBrain`: photo happy path no new derives; Wilde-hours-then-photo
+   still a sede yes/no, not the open question. **Still pending (Phase 5):**
+   the `requests` table, seven states, per-state allowed acts, sin-orden write.
 6. ☐ Increment 3 — returning control resumes the request where it was; Jev moves
    to guard or primary classifier per the shadow numbers.
 

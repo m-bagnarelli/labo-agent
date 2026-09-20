@@ -2,8 +2,9 @@
 
 `InboundService._decide`'s reachable code reaches its LLM through three
 methods: `interpret_turn` (the structured turn read, `_maybe_interpret_turn`,
-ADR 0030), `converse` (general chat, `_decide_text`), and
-`classify_deviation` (mid-step questions, `_answer_deviation`). Anything
+ADR 0030), `converse` (small-talk phrasing in `render`, previously
+`_decide_text`), and `classify_deviation` (kept on the provider; Phase 4
+answers mid-step FAQs from `TurnProposal.intent` instead). Anything
 with those three async methods, returning `TurnProposal` / `LLMReply` /
 `DeviationReply`-shaped objects, can stand in — `StubLLM` below is replay's
 one implementation, covering both `off` and `cached`.
@@ -171,10 +172,9 @@ class StubLLM:
             return DeviationReply(
                 kind=entry["deviation_kind"], reply_text=entry.get("reply_text", "")
             )
-        # The stub never answers a mid-step deviation on its own — that is
-        # `_answer_deviation`'s own "unavailable" path (see its docstring:
-        # every failure here degrades to exactly the flow's pre-existing
-        # behaviour, never worse). --llm live is required to see one answered.
+        # Phase 4 answers mid-step FAQs from TurnProposal.intent, not this
+        # method. The stub still returns "otro"/empty so a leftover caller
+        # degrades to the slot question instead of inventing a reply.
         return DeviationReply(kind="otro", reply_text="")
 
     def _sede_hours_reply(self, query: str) -> str | None:
