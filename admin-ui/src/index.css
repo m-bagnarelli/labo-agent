@@ -31,6 +31,8 @@
   --fail-bg: rgba(214, 69, 56, 0.1);
   --ok: #1f7a4d;
   --patient: #2f5bd7;
+  --group-taken: #3f5210;
+  --group-open: #454840;
   --shadow: 0 24px 80px rgba(20, 18, 10, 0.12);
 }
 
@@ -53,6 +55,8 @@
   --fail-bg: rgba(255, 107, 90, 0.1);
   --ok: #7dcea0;
   --patient: #9bb7ff;
+  --group-taken: #d6ff4a;
+  --group-open: #b8bab3;
   --shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
 }
 

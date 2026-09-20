@@ -1,12 +1,15 @@
-import type { RequestOut, RequestSlot } from "../lib/types";
+import type { RequestOut, RequestSlot, SedeOut } from "../lib/types";
+import { stateLabel } from "../lib/states";
 
 const SLOT_LABELS: Record<string, string> = {
   practices: "Prácticas",
   coverage: "Cobertura",
   particular: "Particular",
   sede_id: "Sede",
+  sede: "Sede",
   dni: "DNI",
   has_order: "Tiene orden",
+  insurer: "Cobertura",
 };
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -17,9 +20,33 @@ const SOURCE_LABELS: Record<string, string> = {
 
 const OPEN_STATUSES = new Set(["COLLECTING", "EXTRACTING", "READY", "WRITING"]);
 
-function slotValue(slot: RequestSlot): string {
+function confirmLabel(confirm: string): string | null {
+  if (confirm === "pending") return null;
+  if (confirm === "yes") return "sí";
+  if (confirm === "no") return "no";
+  return confirm;
+}
+
+function resolveSedeName(value: unknown, sedes: SedeOut[], fallbackName: string | null): string {
+  if (value == null) return "—";
+  const raw = String(value);
+  const byId = sedes.find((sede) => sede.id === raw);
+  if (byId) return byId.name;
+  const bySlug = sedes.find((sede) => sede.slug === raw);
+  if (bySlug) return bySlug.name;
+  if (fallbackName) return fallbackName;
+  return raw;
+}
+
+function slotValue(
+  field: string,
+  slot: RequestSlot,
+  sedes: SedeOut[],
+  sedeName: string | null,
+): string {
   const value = slot.value;
   if (value == null) return "—";
+  if (field === "sede_id") return resolveSedeName(value, sedes, sedeName);
   if (typeof value === "boolean") return value ? "sí" : "no";
   if (Array.isArray(value)) {
     const names = value.map((item) => {
@@ -39,11 +66,17 @@ function slotValue(slot: RequestSlot): string {
   return String(value);
 }
 
+function neededLabel(field: string): string {
+  return SLOT_LABELS[field] ?? field;
+}
+
 type Props = {
   request: RequestOut | null;
+  sedes: SedeOut[];
+  sedeName: string | null;
 };
 
-export function DossierRequest({ request }: Props) {
+export function DossierRequest({ request, sedes, sedeName }: Props) {
   if (!request) {
     return (
       <section className="border-b border-(--line) px-4 py-4 text-sm text-(--text-muted)">
@@ -58,15 +91,16 @@ export function DossierRequest({ request }: Props) {
       return Boolean(slot) && slot.value != null;
     },
   );
+  const confirm = confirmLabel(request.confirm);
 
   return (
     <section className="border-b border-(--line) px-4 py-4">
       <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-(--text-faint)">Pedido</p>
       <p className="mt-1 text-xs text-(--text-muted)">
-        {request.status}
+        {stateLabel(request.status)}
         {OPEN_STATUSES.has(request.status) ? " · abierto" : ""}
         {request.kind ? ` · ${request.kind.replaceAll("_", " ")}` : ""}
-        {request.confirm !== "pending" ? ` · confirm ${request.confirm}` : ""}
+        {confirm ? ` · confirmación ${confirm}` : ""}
       </p>
       {slots.length > 0 ? (
         <dl className="mt-3 space-y-2">
@@ -74,7 +108,7 @@ export function DossierRequest({ request }: Props) {
             <div key={field} className="grid grid-cols-[92px_1fr] gap-2 text-sm">
               <dt className="text-(--text-faint)">{SLOT_LABELS[field] ?? field}</dt>
               <dd>
-                {slotValue(slot)}
+                {slotValue(field, slot, sedes, sedeName)}
                 <span className="ml-2 font-mono text-[10px] uppercase tracking-wide text-(--text-faint)">
                   {SOURCE_LABELS[slot.source] ?? slot.source}
                 </span>
@@ -87,7 +121,7 @@ export function DossierRequest({ request }: Props) {
       )}
       {request.needed.length > 0 ? (
         <p className="mt-3 text-xs text-(--text-muted)">
-          Falta: {request.needed.join(", ")}
+          Falta: {request.needed.map(neededLabel).join(", ")}
         </p>
       ) : null}
     </section>

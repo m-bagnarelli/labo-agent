@@ -86,17 +86,29 @@ export function ThreadPane({
     void submit();
   };
 
+  const phone = formatPhone(conversation.wa_phone);
+  const patientName = conversation.patient_name?.trim() || null;
+
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-col bg-(--bg-raised)">
       <header className="flex items-center justify-between gap-3 border-b border-(--line) px-5 py-3">
         <div className="min-w-0">
-          <p className="truncate font-medium">
-            {conversation.patient_name || formatPhone(conversation.wa_phone)}
-          </p>
-          <p className="font-mono text-[11px] text-(--text-faint)">
-            {formatPhone(conversation.wa_phone)}
-            {conversation.sede_name ? ` · ${conversation.sede_name}` : ""}
-          </p>
+          {patientName ? (
+            <>
+              <p className="truncate font-medium">{patientName}</p>
+              <p className="font-mono text-[11px] text-(--text-faint)">
+                {phone}
+                {conversation.sede_name ? ` · ${conversation.sede_name}` : ""}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="truncate font-medium font-mono">{phone}</p>
+              {conversation.sede_name ? (
+                <p className="text-[11px] text-(--text-faint)">{conversation.sede_name}</p>
+              ) : null}
+            </>
+          )}
         </div>
         <div className="flex shrink-0 gap-2">
           {taken ? (

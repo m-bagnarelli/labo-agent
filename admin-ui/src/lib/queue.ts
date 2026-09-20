@@ -50,7 +50,7 @@ export function groupQueue(rows: ConversationOut[]): QueueGroup[] {
     {
       id: "taken",
       title: "Tomadas",
-      hint: "Las tenés vos. El WhatsApp automático está mudo.",
+      hint: "Las contestás vos. El agente no responde hasta que devuelvas el hilo.",
       rows: sortByWait(taken),
     },
     {
