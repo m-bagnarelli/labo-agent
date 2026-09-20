@@ -278,7 +278,7 @@ class LlmCallOut(BaseModel):
 
 
 class LlmTurnOut(BaseModel):
-    """One inbound text turn's Haiku + Jev debug payload. Newest first."""
+    """One inbound text turn's Haiku interpret + compose + Jev debug. Newest first."""
 
     id: uuid.UUID
     inbound_message_id: uuid.UUID

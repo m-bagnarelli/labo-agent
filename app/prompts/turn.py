@@ -2,8 +2,8 @@
 
 This is the one prompt in the project that does not write to the patient. It
 reads a message and fills a form: intent, entities, a proposed action. The
-sentence the patient reads still comes from `consulta_general.py` (Haiku) or
-from a fixed template, so a bad interpretation can cost a wrong route — never
+sentence the patient reads comes from `compose_reply` (Haiku + a code-owned
+ReplyBrief, ADR 0043). A bad interpretation can cost a wrong route — never
 an invented coverage condition or a made-up price.
 
 The model is told what the desk is currently waiting for, because the same

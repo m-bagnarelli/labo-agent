@@ -121,7 +121,7 @@ def render_payload(
         dumped = clip_debug_text(response)
     return {
         "status": status,
-        "call": "converse",
+        "call": "compose_reply",
         "prompt": redact_debug_text(prompt),
         "response": dumped,
         "error": clip_debug_text(error),
@@ -175,10 +175,10 @@ async def persist_jev(
 
 
 class RecordingLLM:
-    """Forwards to the real LLM; records `converse` for the dossier.
+    """Forwards to the real LLM; records `converse` (compose_reply) for the dossier.
 
-    `interpret_turn` is recorded by inbound before `_decide`. Only small-talk
-    phrasing goes through `converse`.
+    `interpret_turn` is recorded by inbound before `_decide`. Compose (ADR 0043)
+    is the second Haiku call and lands on `haiku.render`.
     """
 
     def __init__(

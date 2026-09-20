@@ -24,13 +24,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from app.domain.tenant import Tenant as TenantConfig
-from app.services.render import ORDER_ASK_DNI, ORDER_ASK_SEDE
 from app.services.turn import extract_dni as _extract_dni
 from app.services.turn import match_sede as _match_sede
 
 from .engine import TurnResult
-
-_SEDE_ASK_PREFIX = ORDER_ASK_SEDE.split("{")[0].strip()
 
 
 def _normalize_ws(text: str) -> str:
@@ -38,11 +35,11 @@ def _normalize_ws(text: str) -> str:
 
 
 def _asks_for_dni(reply: str) -> bool:
-    return ORDER_ASK_DNI in reply
+    return "dni" in reply.lower()
 
 
 def _asks_for_sede(reply: str) -> bool:
-    return reply.startswith(_SEDE_ASK_PREFIX)
+    return "sede" in reply.lower()
 
 
 @dataclass
