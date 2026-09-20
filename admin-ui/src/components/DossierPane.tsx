@@ -2,6 +2,7 @@ import type { ConversationDetailOut, SedeOut } from "../lib/types";
 import { DossierExtraction } from "./DossierExtraction";
 import { DossierGates } from "./DossierGates";
 import { DossierHeader, LabwinError } from "./DossierHeader";
+import { DossierLlmDebug } from "./DossierLlmDebug";
 import { DossierOrder } from "./DossierOrder";
 import { DossierRequest } from "./DossierRequest";
 
@@ -26,6 +27,7 @@ export function DossierPane({ detail, sedes }: Props) {
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l border-(--line) bg-(--bg)">
       <DossierHeader detail={detail} />
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
+      <DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />
       <DossierRequest
         request={detail.request ?? null}
         sedes={sedes}

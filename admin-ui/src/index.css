@@ -116,6 +116,48 @@ textarea {
   border-color: var(--line-strong);
 }
 
+.llm-debug-turn > summary {
+  list-style-position: outside;
+}
+
+.llm-debug-turn > summary::-webkit-details-marker {
+  color: var(--text-faint);
+}
+
+.llm-debug-pre {
+  max-block-size: 14rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  --scrollbar-thumb: var(--line-strong);
+  --scrollbar-track: var(--bg-hover);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  border-radius: 0.375rem;
+  background: var(--bg);
+  padding: 0.5rem 0.625rem;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@supports not (scrollbar-color: auto) {
+  .llm-debug-pre::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  .llm-debug-pre::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+  }
+
+  .llm-debug-pre::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
 @media (prefers-contrast: more) {
   .select-field {
     border-color: var(--line-strong);

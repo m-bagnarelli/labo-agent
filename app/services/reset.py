@@ -14,7 +14,7 @@ lives behind an environment flag:
 
 The purge order is strict — no foreign key in this schema declares
 ON DELETE CASCADE, so children must go before parents:
-outbox → labwin_writes → requests → orders → messages → conversation update.
+outbox → labwin_writes → requests → orders → turn_debug → messages → conversation update.
 
 The `conversations` row itself is updated in place, not deleted: the outbox
 worker's `append_outbound` has an FK to it, so deleting the row would break the
@@ -34,6 +34,7 @@ from app.repositories.messages import MessageRepository
 from app.repositories.orders import OrderRepository
 from app.repositories.outbox import OutboxRepository
 from app.repositories.requests import RequestRepository
+from app.repositories.turn_debug import TurnDebugRepository
 from app.services.handoff import enqueue_reply
 
 # Addressed to a tester, not a patient, but the agent speaks one language.
@@ -47,6 +48,7 @@ class ResetCounts(NamedTuple):
     labwin_writes: int
     requests: int
     orders: int
+    turn_debug: int
     messages: int
 
 
@@ -71,6 +73,8 @@ async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
     writes_deleted, orders_deleted = await OrderRepository(session).delete_for_conversation(
         conversation_id
     )
+    # turn_debug.inbound_message_id → messages, so these go before the log.
+    debug_deleted = await TurnDebugRepository(session).delete_for_conversation(conversation_id)
 
     messages_deleted = await MessageRepository(session).delete_for_conversation(conversation_id)
 
@@ -91,5 +95,6 @@ async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
         labwin_writes=writes_deleted,
         requests=requests_deleted,
         orders=orders_deleted,
+        turn_debug=debug_deleted,
         messages=messages_deleted,
     )

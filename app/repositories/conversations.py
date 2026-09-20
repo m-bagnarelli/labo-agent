@@ -10,8 +10,9 @@ from sqlalchemy import select, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Conversation, LabwinWrite, Message, Order, Request, Sede
+from app.models import Conversation, LabwinWrite, Message, Order, Request, Sede, TurnDebug
 from app.repositories.requests import RequestRepository
+from app.repositories.turn_debug import TurnDebugRepository
 
 
 class QueueRow(NamedTuple):
@@ -39,6 +40,7 @@ class Dossier(NamedTuple):
     labwin_write_status: str | None
     labwin_base_url: str | None
     request: Request | None
+    llm_turns: list[TurnDebug]
 
 
 def _write_error(write: LabwinWrite) -> str:
@@ -216,6 +218,9 @@ class ConversationRepository:
             labwin_write_status=labwin_write_status,
             labwin_base_url=labwin_base_url,
             request=request,
+            llm_turns=await TurnDebugRepository(self._session).list_for_conversation(
+                conversation_id
+            ),
         )
 
     async def set_state(self, conversation: Conversation, state: str) -> None:
