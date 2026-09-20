@@ -139,10 +139,11 @@ class Message(Base):
 
 
 class TurnDebug(Base):
-    """Redacted Haiku/Jev prompt+response for one inbound text turn (ADR 0039).
+    """Haiku/Jev prompt+response for one inbound text turn (ADR 0039).
 
-    Separate from `messages` because that table is append-only and Jev
-    finishes after the inbound row is committed. `/reset` deletes these
+    `patient_text` redacts digit runs as `[num]`. Model JSON keeps numeric
+    scores. Separate from `messages` because that table is append-only and
+    Jev finishes after the inbound row is committed. `/reset` deletes these
     before messages (FK to `messages.id`).
     """
 
