@@ -1,7 +1,7 @@
 /** Spanish labels for FSM states — shared by queue chips, filters, and dossier. */
 
 export const STATE_LABELS: Record<string, string> = {
-  INICIO: "Sin pedido",
+  INICIO: "Inicio",
   COLLECTING: "Juntando datos",
   EXTRACTING: "Extrayendo",
   READY: "Confirmando",
@@ -16,7 +16,7 @@ export const STATE_FILTER_OPTIONS = [
   { value: "", label: "Todas" },
   { value: "DERIVADO_HUMANO", label: "Derivadas" },
   { value: "CONTROLADO_POR_HUMANO", label: "Tomadas" },
-  { value: "INICIO", label: "Sin pedido" },
+  { value: "INICIO", label: "Inicio" },
   { value: "COLLECTING", label: "Juntando datos" },
   { value: "EXTRACTING", label: "Extrayendo" },
   { value: "READY", label: "Confirmando" },
