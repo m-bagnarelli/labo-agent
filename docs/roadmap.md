@@ -60,11 +60,11 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Insurer-only FAQ is accept yes/no; never dump `conditions_text` (ADR 0040) | ☑ |
 | — | Operator dossier: Haiku + Jev prompt/response per turn (ADR 0039) | ☑ |
 | — | Operator dossier: large Haiku/Jev `<dialog>` + Jev scores as % (not `[num]`) | ☑ |
-| — | Operator dossier: Jev Choice rows for every catalog option (title-case ids + real %; winner distinct; confianza / sin orden; no chips) | ☑ |
+| — | Operator dossier: Jev Choice rows from TypeSafe `probabilities` (full map, not confidence-on-winner); `cobertura_request` in the payload; no Noul (ADR 0041; still shadow) | ☑ |
 | — | Match-before-claim: Nomen before “hacemos X”; “no tengo orden” is a slot, not a practice; categories are not practices (ADR 0037) | ☑ |
 | — | Jev Choice = message kind, not “no order” (ADR 0038; still shadow) | ☑ |
 
-**Jev:** stays in shadow (`scripts/jev_agreement.py`, `docs/jev-shadow-report.md`). Choice catalog is message kind (ADR 0038); `estudio_sin_orden` is not a Choice option. Promotion to guard is a later decision, not this sprint.
+**Jev:** stays in shadow (`scripts/jev_agreement.py`, `docs/jev-shadow-report.md`). Choice catalog is message kind (ADR 0038); `estudio_sin_orden` is not a Choice option. Shadow call is Choice only (ADR 0041: no Noul; `has_order` is a code slot). Promotion to guard is a later decision, not this sprint.
 
 **Operator console:** `/admin-ui/` on main; see Operator panel above.
 

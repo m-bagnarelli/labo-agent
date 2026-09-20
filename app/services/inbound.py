@@ -655,7 +655,6 @@ class InboundService:
             jev_choice=result.intent_choice,
             jev_probabilities=result.intent_probabilities,
             jev_confidence=result.intent_confidence,
-            jev_no_order=result.no_order_probability,
             turn_intent=turn_intent,
             agrees=(
                 None if turn_intent is None else choices_agree(result.intent_choice, turn_intent)

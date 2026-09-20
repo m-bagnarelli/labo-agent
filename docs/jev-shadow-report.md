@@ -19,13 +19,12 @@ side by side (ADR 0029, ADR 0030, ADR 0038):
   …), or `null` when there was no interpretation to compare (no key,
   in-flight state, injection, failed call)
 
-`estudio_sin_orden` is not a Choice option. “No tengo orden” is the Noul
-(`jev_no_order`) / `has_order` slot, not a kind of message.
+`estudio_sin_orden` is not a Choice option. “No tengo orden” is the
+`has_order` slot in code, not a kind of message (ADR 0041 dropped the Noul).
 
-Jev also answers that Noul, “the patient states they have no medical order”
-(`jev_no_order`). That field is in the log; the aggregator does not score
-it. A later promotion ticket that wants Jev as a **guard** would start
-there: Noul on inviting a photo after the patient said they have no order.
+Live shadow calls after ADR 0041 no longer send Noul and no longer log
+`jev_no_order`. A later promotion ticket that wants Jev as a **guard** would
+start from the code slot, not from a second TypeSafe question.
 Low confidence must never silence the patient — code overrides the act.
 
 `jev_confidence` is how concentrated Jev's distribution is, **not** whether

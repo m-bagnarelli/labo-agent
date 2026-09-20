@@ -7,20 +7,6 @@ type Props = {
   turns: LlmTurnOut[];
 };
 
-/** ADR 0038 Choice catalog. Missing stored keys still render at 0%. */
-const JEV_CATALOG = [
-  "horarios_request",
-  "cobertura_request",
-  "prep_request",
-  "orden_request",
-  "estudio_request",
-  "fill_slot",
-  "confirm",
-  "human",
-  "out_of_scope",
-  "other",
-] as const;
-
 const HAIKU_INTENT_LABELS: Record<string, string> = {
   faq_hours: "Horarios",
   faq_coverage: "Cobertura",
@@ -224,20 +210,12 @@ function JevPanel({ call }: { call: LlmCallOut }) {
         Jev · shadow
       </h3>
       {empty ? <p className="mt-2 text-sm text-(--text-muted)">{empty}</p> : null}
-      {scores.confidence != null || scores.noOrder != null ? (
+      {scores.confidence != null ? (
         <dl className="jev-score-meta">
-          {scores.confidence != null ? (
-            <div>
-              <dt>Confianza</dt>
-              <dd className="tabular font-mono">{formatPct(scores.confidence)}</dd>
-            </div>
-          ) : null}
-          {scores.noOrder != null ? (
-            <div>
-              <dt>Sin orden</dt>
-              <dd className="tabular font-mono">{formatPct(scores.noOrder)}</dd>
-            </div>
-          ) : null}
+          <div>
+            <dt>Confianza</dt>
+            <dd className="tabular font-mono">{formatPct(scores.confidence)}</dd>
+          </div>
         </dl>
       ) : null}
       {scores.rows.length > 0 ? (
@@ -245,7 +223,9 @@ function JevPanel({ call }: { call: LlmCallOut }) {
           <caption>Choice</caption>
           <thead>
             <tr>
-              <th scope="col">Criterio</th>
+              <th scope="col">
+                <span className="sr-only">Opción</span>
+              </th>
               <th scope="col">
                 <span className="sr-only">Distribución</span>
               </th>
@@ -278,7 +258,7 @@ function JevPanel({ call }: { call: LlmCallOut }) {
           </tbody>
         </table>
       ) : null}
-      <RawFold label="JSON crudo" text={jevRawJson(call, scores)} />
+      <RawFold label="JSON crudo" text={jevRawJson(call)} />
       <RawFold label="Prompt" text={call.prompt} />
     </article>
   );
@@ -386,7 +366,6 @@ function asUnitProbability(value: number): number {
 function parseJev(call: LlmCallOut): {
   choice: string | null;
   confidence: number | null;
-  noOrder: number | null;
   rows: { id: string; label: string; p: number }[];
 } {
   const parsed = parseObject(call.response?.includes("[num]") ? null : call.response);
@@ -395,23 +374,17 @@ function parseJev(call: LlmCallOut): {
     (typeof parsed?.choice === "string" && parsed.choice) ||
     null;
   const confidence = asNumber(call.confidence) ?? asNumber(parsed?.confidence);
-  const noOrder = asNumber(call.no_order) ?? asNumber(parsed?.no_order);
-  const found = {
-    ...asNumberMap(parsed?.probabilities),
-    ...asNumberMap(call.probabilities),
-  };
-  if (Object.keys(found).length === 0 && choice && confidence != null) {
-    found[choice] = confidence;
-  }
+  const found = mergeProbabilityMaps(asNumberMap(parsed?.probabilities), asNumberMap(call.probabilities));
+  const asked = choiceIdsFromPrompt(call.prompt);
   const hasScores =
-    Object.keys(found).length > 0 || choice != null || confidence != null || call.status === "ok";
+    asked.length > 0 || Object.keys(found).length > 0 || choice != null || confidence != null || call.status === "ok";
   if (!hasScores) {
-    return { choice, confidence, noOrder, rows: [] };
+    return { choice, confidence, rows: [] };
   }
-  const ids = new Set<string>([...JEV_CATALOG, ...Object.keys(found)]);
-  if (choice) ids.add(choice);
-  const catalogIndex = new Map<string, number>(JEV_CATALOG.map((id, index) => [id, index]));
-  const rows = [...ids]
+  const ids = asked.length > 0 ? [...new Set([...asked, ...Object.keys(found)])] : Object.keys(found);
+  if (ids.length === 0 && choice) ids.push(choice);
+  const catalogIndex = new Map<string, number>(asked.map((id, index) => [id, index]));
+  const rows = ids
     .map((id) => ({
       id,
       label: choiceRowLabel(id),
@@ -423,26 +396,21 @@ function parseJev(call: LlmCallOut): {
         (catalogIndex.get(a.id) ?? 99) - (catalogIndex.get(b.id) ?? 99) ||
         a.label.localeCompare(b.label, "en"),
     );
-  return { choice, confidence, noOrder, rows };
+  return { choice, confidence, rows };
 }
 
-function jevRawJson(
-  call: LlmCallOut,
-  scores: ReturnType<typeof parseJev>,
-): string | null {
+function jevRawJson(call: LlmCallOut): string | null {
   const stored = call.response?.includes("[num]") ? null : call.response;
   if (stored) return stored;
-  if (!scores.choice && scores.confidence == null && scores.noOrder == null && scores.rows.length === 0) {
+  const probabilities = asNumberMap(call.probabilities);
+  if (!call.choice && call.confidence == null && Object.keys(probabilities).length === 0) {
     return null;
   }
-  const probabilities: Record<string, number> = {};
-  for (const row of scores.rows) probabilities[row.id] = row.p;
   return JSON.stringify(
     {
-      choice: scores.choice,
+      choice: call.choice ?? null,
       probabilities,
-      confidence: scores.confidence,
-      no_order: scores.noOrder,
+      confidence: call.confidence ?? null,
     },
     null,
     2,
@@ -518,6 +486,28 @@ function asNumberMap(value: unknown): Record<string, number> {
     if (n != null) out[key] = n;
   }
   return out;
+}
+
+function mergeProbabilityMaps(
+  a: Record<string, number>,
+  b: Record<string, number>,
+): Record<string, number> {
+  const aKeys = Object.keys(a).length;
+  const bKeys = Object.keys(b).length;
+  if (bKeys > aKeys) return { ...a, ...b };
+  if (aKeys > bKeys) return { ...b, ...a };
+  return { ...a, ...b };
+}
+
+function choiceIdsFromPrompt(prompt?: string | null): string[] {
+  const parsed = parseObject(prompt);
+  const questions = parsed?.questions;
+  if (!questions || typeof questions !== "object" || Array.isArray(questions)) return [];
+  const intent = (questions as Record<string, unknown>).intent;
+  if (!intent || typeof intent !== "object" || Array.isArray(intent)) return [];
+  const criteria = (intent as Record<string, unknown>).criteria;
+  if (!criteria || typeof criteria !== "object" || Array.isArray(criteria)) return [];
+  return Object.keys(criteria);
 }
 
 function clip(text: string, max: number): string {

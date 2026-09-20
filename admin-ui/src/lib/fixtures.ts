@@ -18,6 +18,21 @@ const IDS = {
   extracting: "e55c8f66-1034-4199-d345-567890abcdef",
 } as const;
 
+/** Same option ids `TypeSafeProvider` sends. The SPA reads rows from this prompt. */
+const JEV_CHOICE_CRITERIA: Record<string, string> = {
+  horarios_request: "Opening hours, addresses, or how to get to a branch.",
+  cobertura_request:
+    "Whether the lab accepts / works with / se puede ir por / atienden an obra social. Example: 'Atienden por Swiss Medical?'.",
+  prep_request: "How to prepare for a study (fasting, water).",
+  orden_request: "Sending or having a medical order photo.",
+  estudio_request: "Wants a named study done.",
+  fill_slot: "Answering a asked datum (insurer, branch, DNI).",
+  confirm: "Confirms or rejects something they were asked.",
+  human: "Asks to talk to a person, or is upset.",
+  out_of_scope: "Nothing to do with the laboratory.",
+  other: "Greeting or chitchat. Not a coverage question.",
+};
+
 const extractionOsde = {
   is_medical_order: true,
   patient_full_name: "López, María Elena",
@@ -164,6 +179,89 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
     labwin_backend: "mock",
     llm_turns: [
       {
+        id: "dbg-h-3",
+        inbound_message_id: "m-h-7",
+        created_at: iso(2),
+        patient_text: "Atienden por swiss medical?",
+        haiku: {
+          status: "ok",
+          call: "interpret_turn",
+          prompt:
+            "Trabajás en el WhatsApp de LAB DEMO...\n\n---\n\nMensaje nuevo del paciente:\nAtienden por swiss medical?",
+          response: JSON.stringify(
+            {
+              intent: "faq_coverage",
+              entities: {
+                practices: [],
+                sede_mention: null,
+                dni_candidate: null,
+                insurer_mention: "Swiss Medical",
+                has_order: null,
+                particular: null,
+                correction: false,
+              },
+              proposed_action: "answer_faq",
+            },
+            null,
+            2,
+          ),
+        },
+        jev: {
+          status: "ok",
+          prompt: JSON.stringify(
+            {
+              state: {
+                message: "Atienden por swiss medical?",
+                conversation_state: "INICIO",
+              },
+              model: "jev-latest",
+              questions: {
+                intent: {
+                  type: "choice",
+                  criteria: JEV_CHOICE_CRITERIA,
+                },
+              },
+            },
+            null,
+            2,
+          ),
+          response: JSON.stringify(
+            {
+              choice: "cobertura_request",
+              probabilities: {
+                cobertura_request: 0.72,
+                other: 0.11,
+                estudio_request: 0.05,
+                fill_slot: 0.04,
+                horarios_request: 0.03,
+                prep_request: 0.02,
+                orden_request: 0.01,
+                confirm: 0.01,
+                human: 0.005,
+                out_of_scope: 0.005,
+              },
+              confidence: 0.64,
+            },
+            null,
+            2,
+          ),
+          choice: "cobertura_request",
+          confidence: 0.64,
+          probabilities: {
+            cobertura_request: 0.72,
+            other: 0.11,
+            estudio_request: 0.05,
+            fill_slot: 0.04,
+            horarios_request: 0.03,
+            prep_request: 0.02,
+            orden_request: 0.01,
+            confirm: 0.01,
+            human: 0.005,
+            out_of_scope: 0.005,
+          },
+        },
+      },
+      {
         id: "dbg-h-2",
         inbound_message_id: "m-h-6",
         created_at: iso(4),
@@ -197,7 +295,7 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
             {
               state: { message: "dale amor", conversation_state: "COLLECTING" },
               model: "jev-latest",
-              questions: { intent: { type: "choice" }, no_order: { type: "noul" } },
+              questions: { intent: { type: "choice", criteria: JEV_CHOICE_CRITERIA } },
             },
             null,
             2,
@@ -215,16 +313,15 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
                 out_of_scope: 0.04,
                 horarios_request: 0.03,
                 cobertura_request: 0.02,
+                prep_request: 0.02,
               },
               confidence: 0.54,
-              no_order: 0.08,
             },
             null,
             2,
           ),
           choice: "other",
           confidence: 0.54,
-          no_order: 0.08,
           probabilities: {
             other: 0.54,
             fill_slot: 0.12,
@@ -235,6 +332,7 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
             out_of_scope: 0.04,
             horarios_request: 0.03,
             cobertura_request: 0.02,
+            prep_request: 0.02,
           },
         },
       },
@@ -275,7 +373,9 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
                 conversation_state: "COLLECTING",
               },
               model: "jev-latest",
-              questions: { intent: { type: "choice" }, no_order: { type: "noul" } },
+              questions: {
+                intent: { type: "choice", criteria: JEV_CHOICE_CRITERIA },
+              },
             },
             null,
             2,
@@ -296,14 +396,12 @@ export const DEMO_DETAILS: Record<string, ConversationDetailOut> = {
                 out_of_scope: 0.005,
               },
               confidence: 0.81,
-              no_order: 0.02,
             },
             null,
             2,
           ),
           choice: "fill_slot",
           confidence: 0.81,
-          no_order: 0.02,
           probabilities: {
             fill_slot: 0.81,
             other: 0.09,
