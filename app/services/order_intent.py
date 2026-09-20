@@ -101,6 +101,22 @@ def detect_order_negation(text: str) -> bool:
     return any(phrase in query for phrase in _NEGATION_PHRASES)
 
 
+def text_without_order_negation(text: str) -> str:
+    """Normalized text with order-negation phrases removed.
+
+    Empty means the message was only the `has_order=false` slot ("no tengo
+    orden", "no tengo pedido"). A leftover is whatever else they named —
+    typically a study — and is not itself a practice until `claimed_practice_names`
+    says so (ADR 0037).
+    """
+    remainder = normalize(text)
+    if not remainder:
+        return ""
+    for phrase in sorted(_NEGATION_PHRASES, key=len, reverse=True):
+        remainder = remainder.replace(phrase, " ")
+    return " ".join(remainder.split())
+
+
 def detect_order_intent(text: str) -> bool:
     """Whether the message announces a medical order the patient wants to
     upload. Deterministic; used to invite the photo and open an

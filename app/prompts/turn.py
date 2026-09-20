@@ -22,7 +22,9 @@ from app.domain.tenant import Tenant
 _WAITING_FOR: dict[ConversationState, str] = {
     ConversationState.INICIO: "Nada todavía: la conversación recién empieza.",
     ConversationState.COLLECTING: (
-        "Un dato del pedido: el estudio, la obra social o particular, la sede o el DNI."
+        "Un dato del pedido: el estudio (nombre de la práctica), la obra social o particular, "
+        "la sede, el DNI o si tiene orden. Si dice 'no tengo orden' o 'no tengo pedido' "
+        "está contestando el casillero de la orden, no nombrando un estudio."
     ),
     ConversationState.EXTRACTING: "Nada: estamos leyendo la foto de la orden.",
     ConversationState.READY: "Que confirme el alta con un sí o un no.",
@@ -52,9 +54,12 @@ cobertura.
 - faq_prep: pregunta cómo prepararse para un estudio (ayuno, si puede tomar agua, indicaciones \
 previas).
 - order_photo: dice que tiene una orden médica y la va a mandar, o pregunta cómo mandarla.
-- estudio_sin_orden: quiere hacerse un estudio y dice que no tiene orden médica, que se lo \
-hace por su cuenta, o pregunta si puede sin orden.
-- fill_slot: contesta un dato que se le pidió (DNI, sede, obra social) sin abrir un tema nuevo.
+- estudio_sin_orden: quiere hacerse un estudio CON NOMBRE (hemograma, glucemia, TSH) y dice \
+que no tiene orden médica, que se lo hace por su cuenta, o pregunta si puede sin orden. No \
+uses este intent si solo está contestando una pregunta que el laboratorio le hizo.
+- fill_slot: contesta un dato que se le pidió (DNI, sede, obra social, el nombre del estudio, \
+si tiene orden) sin abrir un tema nuevo. "no tengo orden" o "no tengo pedido" contestando \
+una pregunta es fill_slot, no un estudio y no un pedido nuevo.
 - confirm: dice que sí o que no a algo que se le preguntó.
 - human: pide hablar con una persona, o está molesto.
 - out_of_scope: no tiene nada que ver con el laboratorio (clima, deportes, consejo médico).
@@ -64,17 +69,19 @@ Reglas para la ficha:
 - Anotá solo lo que el mensaje dice. Si el paciente no habló de algo, va null (o lista vacía, \
 o false en correction). Nunca completes con lo que suponés ni con lo que dijo en mensajes \
 anteriores, salvo que este mensaje lo repita.
-- has_order es false cuando dice que no tiene orden, que no se la dieron, que es por su \
-cuenta o que se lo quiere hacer particular sin orden. Es true solo si dice que la tiene. Que \
-pida un estudio no significa que tenga orden.
+- has_order es false cuando dice que no tiene orden, que no se la dieron, que no tiene \
+pedido, que es por su cuenta o que se lo quiere hacer particular sin orden. Es true solo si \
+dice que la tiene. Que pida un estudio no significa que tenga orden. "no tengo orden" y \
+"no tengo pedido" NUNCA van en practices: son este campo.
 - particular es sobre cómo paga (de su bolsillo vs. obra social), no sobre si tiene orden. Los \
 dos campos son independientes.
 - dni_candidate: solo si presenta ese número como su documento. Un teléfono, un número de \
 afiliado, una hora o un código de estudio no van acá; en ese caso, null.
 - sede_mention: el lugar tal como lo escribió. Si duda entre dos sedes ("Wilde o Quilmes"), \
 null: todavía no eligió.
-- practices: los estudios que nombra, tal cual. "un análisis de sangre" es un estudio; \
-"un análisis" solo no es ninguno.
+- practices: solo estudios con nombre propio, tal como los escribió (hemograma, glucemia, \
+TSH, ADN). Una categoría ("análisis de sangre", "análisis de orina", "un análisis", \
+"estudios") NO es una práctica: lista vacía. "no tengo orden" / "no tengo pedido" tampoco.
 - No corrijas la ortografía ni traduzcas: copiá lo que escribió.
 
 proposed_action es una sugerencia, no una orden: el sistema decide por su cuenta y muchas \

@@ -124,7 +124,13 @@ from app.services.turn import (
 from app.services.turn import (
     extract_dni as _extract_dni,
 )
-from app.services.validators import Ambiguous, resolve_insurer, resolve_sede, validate_dni
+from app.services.validators import (
+    Ambiguous,
+    claimed_practice_names,
+    resolve_insurer,
+    resolve_sede,
+    validate_dni,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -703,7 +709,8 @@ class InboundService:
                 keep("has_order", entities.has_order)
             if entities.particular is not None:
                 keep("particular", entities.particular)
-            practices = [name.strip() for name in entities.practices if name and name.strip()]
+            # Categories and "no tengo orden" are slots/noise, not studies (ADR 0037).
+            practices = claimed_practice_names(entities.practices)
             if practices:
                 keep("practices", practices)
 

@@ -49,7 +49,7 @@ from app.services.coverage_practice import PracticeCoverageVerdict, evaluate_pra
 from app.services.gates import GatesReport, GateTables, run_gates
 from app.services.order_intent import detect_order_intent, detect_order_negation
 from app.services.security import detect_injection
-from app.services.validators import match_practices, resolve_insurer
+from app.services.validators import claimed_practice_names, match_practices, resolve_insurer
 
 # How many tries a patient gets at each question before the conversation goes
 # to a person. Per step rather than one constant (ADR 0020).
@@ -444,7 +444,7 @@ class _Decide:
             return replace(decision, state_target=ConversationState.COLLECTING)
         names: list[str] = []
         if self.form.proposal is not None:
-            names = [n for n in self.form.proposal.entities.practices if n]
+            names = claimed_practice_names(list(self.form.proposal.entities.practices))
         blocked = self._match_named_practices(names) if names else None
         if blocked is not None:
             return blocked
@@ -458,11 +458,29 @@ class _Decide:
 
     def _practices_text(self) -> PolicyDecision:
         proposal = self.form.proposal
-        names = list(proposal.entities.practices) if proposal is not None else []
+        names = (
+            claimed_practice_names(list(proposal.entities.practices))
+            if proposal is not None
+            else []
+        )
+        text = (self.form.text or "").strip()
         if not names:
-            text = (self.form.text or "").strip()
             if text and not detect_order_negation(text) and extract_dni(text) is None:
-                names = [text]
+                names = claimed_practice_names([text])
+        if not names and detect_order_negation(text):
+            # They answered the has_order slot, not the study name. Keep asking
+            # for the practice; do not treat the phrase as a Nomen miss.
+            asked = self._interleave_faq(
+                pending="¿Qué estudio te querés hacer?",
+                reask=AskSlot(slot="practices", mode="open"),
+                target=ConversationState.COLLECTING,
+            )
+            if asked is not None:
+                return asked
+            return PolicyDecision(
+                acts=(AskSlot(slot="practices", mode="open"),),
+                state_target=ConversationState.COLLECTING,
+            )
         blocked = self._match_named_practices(names)
         if blocked is not None:
             return blocked
@@ -813,14 +831,22 @@ class _Decide:
 
     def _match_named_practices(self, names: list[str]) -> PolicyDecision | None:
         """Match chat-named studies to Nomen. None means they landed on the
-        paper (or there is nothing to match yet). A decision is a handoff."""
-        cleaned = [n.strip() for n in names if n and str(n).strip()]
+        paper (or there is nothing to match yet). A decision is a handoff.
+
+        Categories and order-negation phrases are stripped first (ADR 0037).
+        Unmatched names never become a catalog claim: the patient is derived
+        with the existing `unmatched_practice` copy. Matched rows are written
+        onto the request only when a request is already open — general chat
+        may match so Haiku can name the study, without opening a pedido.
+        """
+        cleaned = claimed_practice_names([str(n) for n in names])
         if not cleaned:
             return None
         if self.gates.unavailable and not self.gates.report_only:
             return _handoff("gates_unavailable", "gate tables unavailable")
         if self.gates.tables is None:
-            self.request.slots.record("practices", cleaned, FactSource.STATED)
+            if self.request.kind is not None:
+                self.request.slots.record("practices", cleaned, FactSource.STATED)
             return None
         matches = match_practices(cleaned, self.gates.tables.nomen)
         if matches.unmatched:
@@ -843,7 +869,8 @@ class _Decide:
             }
             for m in matches.matched
         ]
-        self.request.slots.record("practices", value, FactSource.STATED)
+        if self.request.kind is not None:
+            self.request.slots.record("practices", value, FactSource.STATED)
         return None
 
     # -- wizard text answers --------------------------------------------------
@@ -1392,17 +1419,19 @@ class _Decide:
         state = self.form.state
         proposal = self.form.proposal
         no_order_hint = proposal is not None and proposal.entities.has_order is False
+        named = self._practices_named_this_turn()
         wants_sin_orden = detect_order_negation(text) or (
             proposal is not None
             and (
                 proposal.intent == TurnIntent.ESTUDIO_SIN_ORDEN
-                or (proposal.entities.has_order is False and bool(proposal.entities.practices))
+                or (proposal.entities.has_order is False and bool(named))
             )
         )
         if (
             state
             in (ConversationState.INICIO, ConversationState.DONE, ConversationState.COLLECTING)
             and wants_sin_orden
+            and not self._answering_pending_slot()
         ):
             return self._open_sin_orden()
         if state in (ConversationState.INICIO, ConversationState.DONE):
@@ -1428,9 +1457,10 @@ class _Decide:
             kind=RequestKind.ESTUDIO_SIN_ORDEN,
             status=RequestStatus.COLLECTING,
         )
-        names = self.request.practices_list()
-        if self.form.proposal is not None:
-            names = list(self.form.proposal.entities.practices) or names
+        names = claimed_practice_names(self.request.practices_list())
+        this_turn = self._practices_named_this_turn()
+        if this_turn:
+            names = this_turn
         blocked = self._match_named_practices(names)
         if blocked is not None:
             return blocked
@@ -1459,18 +1489,41 @@ class _Decide:
             return self._policy_for_coverage_faq(stay)
         if intent == TurnIntent.FAQ_PREP:
             return PolicyDecision(acts=(self._prep_faq(),), state_target=stay)
+        payload: dict = {
+            "patient_text": self.form.text,
+            "no_order_hint": no_order_hint,
+        }
+        # Match-before-claim (ADR 0037): Haiku may only name a study that
+        # Nomen already recognised. An unmatched name uses the existing
+        # unmatched_practice handoff; a category never reaches this list.
+        named = self._practices_named_this_turn()
+        if named:
+            blocked = self._match_named_practices(named)
+            if blocked is not None:
+                return blocked
+            catalog = self._matched_practice_labels(named)
+            if catalog:
+                payload["matched_practices"] = catalog
         return PolicyDecision(
-            acts=(
-                AnswerFaq(
-                    kind="general",
-                    payload={
-                        "patient_text": self.form.text,
-                        "no_order_hint": no_order_hint,
-                    },
-                ),
-            ),
+            acts=(AnswerFaq(kind="general", payload=payload),),
             state_target=stay,
         )
+
+    def _practices_named_this_turn(self) -> list[str]:
+        if self.form.proposal is None:
+            return []
+        return claimed_practice_names(list(self.form.proposal.entities.practices))
+
+    def _answering_pending_slot(self) -> bool:
+        """A slot question is on the table. "No tengo orden" then only fills
+        `has_order`; it does not open a new sin-orden request (ADR 0037)."""
+        return bool(self.form.context.get("pending_question"))
+
+    def _matched_practice_labels(self, names: list[str]) -> list[str]:
+        if self.gates.tables is None:
+            return []
+        matches = match_practices(claimed_practice_names(names), self.gates.tables.nomen)
+        return [m.name or m.as_written for m in matches.matched]
 
     def _hours_faq(self) -> AnswerFaq:
         mention = None
@@ -1533,13 +1586,14 @@ class _Decide:
     def _practice_names_for_coverage_faq(self) -> list[str]:
         names: list[str] = []
         if self.form.proposal is not None:
-            names.extend(n for n in self.form.proposal.entities.practices if n)
+            names.extend(self.form.proposal.entities.practices)
+        names = claimed_practice_names(names)
         if not names:
-            names = self.request.practices_list()
+            names = claimed_practice_names(self.request.practices_list())
         if not names:
             raw = self.form.facts.value_of("practices")
             if isinstance(raw, list):
-                names = [str(n).strip() for n in raw if str(n).strip()]
+                names = claimed_practice_names([str(n) for n in raw])
         return names
 
     def _has_insurer_for_practice_faq(self, insurer_mention: str | None, query: str) -> bool:
