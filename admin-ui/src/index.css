@@ -149,68 +149,68 @@ textarea {
   color: var(--text-faint);
 }
 
-.llm-debug-probs {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.8125rem;
+.jev-panel {
+  container-name: jev-panel;
+  container-type: inline-size;
 }
 
-.llm-debug-probs caption {
-  caption-side: top;
-  margin-bottom: 0.5rem;
-  text-align: start;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+.jev-meta-chips,
+.jev-choice-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
 }
 
-.llm-debug-probs th,
-.llm-debug-probs td {
-  border-bottom: 1px solid var(--line);
-  padding: 0.35rem 0.4rem;
-  text-align: start;
-  vertical-align: middle;
-}
-
-.llm-debug-probs thead th:last-child,
-.llm-debug-probs td:last-child {
-  text-align: end;
-  width: 3.25rem;
-}
-
-.llm-debug-probs tbody th {
-  font-weight: 400;
-}
-
-.llm-debug-probs tr.is-winner th {
-  font-weight: 600;
-}
-
-.llm-debug-probs tr.is-winner {
-  background: var(--bg-raised);
-}
-
-.llm-debug-bar {
-  display: block;
-  width: min(12rem, 100%);
-  height: 0.35rem;
-  overflow: hidden;
+.jev-meta-chips > li,
+.jev-choice-chips > li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  max-inline-size: 100%;
+  border: 1px solid var(--line-strong);
   border-radius: 999px;
-  background: var(--bg-hover);
+  background: var(--bg-raised);
+  padding: 0.35rem 0.7rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
-.llm-debug-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--human);
+.jev-chip-label,
+.jev-chip-pct {
+  text-box: trim-both cap alphabetic;
 }
 
-.llm-debug-probs tr.is-winner .llm-debug-bar > span {
-  background: var(--accent);
+.jev-chip-pct {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.jev-meta-chips > li {
+  border-radius: 0.375rem;
+}
+
+.jev-choice-chips > li.is-winner {
+  border-color: color-mix(in srgb, var(--human) 55%, var(--line-strong));
+  background: var(--human-bg);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--human) 30%, transparent);
+}
+
+.jev-choice-chips > li.is-winner .jev-chip-pct {
+  color: var(--human);
+}
+
+@container jev-panel (inline-size < 22rem) {
+  .jev-meta-chips > li,
+  .jev-choice-chips > li {
+    font-size: 0.6875rem;
+    padding: 0.28rem 0.55rem;
+  }
 }
 
 .llm-debug-pre {
