@@ -185,9 +185,11 @@ export function Console({ onLeave, onSessionLost }: Props) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-(--bg) text-(--text)">
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-(--line) px-4">
-        <div className="flex items-baseline gap-3">
-          <p className="font-sans text-lg font-semibold tracking-tight">{labDisplayName}</p>
-          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-(--text-faint)">Consola</p>
+        <div className="flex items-center gap-3">
+          <p className="font-sans text-lg font-semibold leading-none tracking-tight">{labDisplayName}</p>
+          <p className="font-mono text-[10px] font-medium uppercase leading-none tracking-[0.2em] text-(--text-faint)">
+            Consola
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
