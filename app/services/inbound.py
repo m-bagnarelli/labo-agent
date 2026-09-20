@@ -124,6 +124,14 @@ from app.services.turn import (
 from app.services.turn import (
     extract_dni as _extract_dni,
 )
+from app.services.turn_debug import (
+    RecordingLLM,
+    haiku_payload,
+    jev_payload,
+    persist_haiku_render,
+    persist_jev,
+    persist_open_turn,
+)
 from app.services.validators import (
     Ambiguous,
     claimed_practice_names,
@@ -413,6 +421,16 @@ class InboundService:
             message, state, history, tenant_slug, conversation_id
         )
 
+        if message.type == "text" and message.text:
+            await persist_open_turn(
+                self._sessionmaker,
+                conversation_id=conversation_id,
+                inbound_message_id=inserted,
+                patient_text=message.text,
+                haiku=self._haiku_debug(message, state, history, tenant_slug, proposal),
+                jev=jev_payload(status="pending" if self._jev is not None else "disabled"),
+            )
+
         # Anything this turn said that survives validation goes on the paper
         # before the routing reads it (ADR 0032), and is persisted with
         # whatever the decision below writes.
@@ -421,6 +439,15 @@ class InboundService:
         )
         context = _merged(context, capture.context_updates)
 
+        original_llm = self._llm
+        if self._llm is not None and message.type == "text" and message.text:
+            inbound_id = inserted
+            self._llm = RecordingLLM(
+                self._llm,
+                persist=lambda payload: persist_haiku_render(
+                    self._sessionmaker, inbound_id, payload
+                ),
+            )
         try:
             decision = await self._decide(
                 message, state, history, context, tenant_slug, conversation_id, proposal, capture
@@ -434,6 +461,8 @@ class InboundService:
             decision = _Decision(
                 reply_body=None, derive=True, reason=f"unhandled error deciding: {exc!r}"
             )
+        finally:
+            self._llm = original_llm
 
         # The capture is persisted whatever the decision turned out to be —
         # including a derivation, where the operator reading the dossier is
@@ -454,6 +483,7 @@ class InboundService:
         if message.type == "text" and message.text:
             self._schedule_jev_shadow(
                 conversation_id=conversation_id,
+                inbound_message_id=inserted,
                 text=message.text,
                 state=state,
                 context=context,
@@ -471,6 +501,7 @@ class InboundService:
         self,
         *,
         conversation_id: uuid.UUID,
+        inbound_message_id: uuid.UUID,
         text: str,
         state: ConversationState,
         context: dict,
@@ -486,6 +517,7 @@ class InboundService:
         task = asyncio.create_task(
             self._jev_shadow(
                 conversation_id=conversation_id,
+                inbound_message_id=inbound_message_id,
                 text=text,
                 state=state,
                 context=context,
@@ -496,10 +528,72 @@ class InboundService:
         self._jev_tasks.add(task)
         task.add_done_callback(self._jev_tasks.discard)
 
+    def _haiku_debug(
+        self,
+        message: InboundMessage,
+        state: ConversationState,
+        history: list[dict],
+        tenant_slug: str,
+        proposal: TurnProposal | None,
+    ) -> dict:
+        """Redacted Haiku payload for the dossier. Status is skipped when the
+        interpreter was never called, error when the call failed — never
+        confused with a Jev timeout."""
+        tenant_config = self._tenants_by_slug.get(tenant_slug)
+        system = (
+            build_turn_prompt(tenant_config, state)
+            if tenant_config is not None and message.text
+            else None
+        )
+        if detect_injection(message.text or ""):
+            return haiku_payload(
+                system=None,
+                history=history,
+                user_message=message.text or "",
+                proposal=None,
+                status="skipped",
+                reason="injection",
+            )
+        if state in IN_FLIGHT_STATES:
+            return haiku_payload(
+                system=system,
+                history=history,
+                user_message=message.text or "",
+                proposal=None,
+                status="skipped",
+                reason="in_flight",
+            )
+        if self._llm is None or tenant_config is None:
+            return haiku_payload(
+                system=system,
+                history=history,
+                user_message=message.text or "",
+                proposal=None,
+                status="skipped",
+                reason="not_wired",
+            )
+        if proposal is None:
+            return haiku_payload(
+                system=system,
+                history=history,
+                user_message=message.text or "",
+                proposal=None,
+                status="error",
+                reason="interpret_failed",
+            )
+        return haiku_payload(
+            system=system,
+            history=history,
+            user_message=message.text or "",
+            proposal=proposal,
+            status="ok",
+        )
+
     async def _jev_shadow(
         self,
         *,
         conversation_id: uuid.UUID,
+        inbound_message_id: uuid.UUID,
         text: str,
         state: ConversationState,
         context: dict,
@@ -511,7 +605,8 @@ class InboundService:
         already have their reply. Zero effect on the reply or the FSM: only
         logs `jev.shadow` comparing Jev's label to what the code path did.
         `TypeSafeProvider.classify_turn` already swallows its own failures
-        and returns None; nothing here can raise into the caller.
+        and returns a `JevShadowCall` with `result=None`; nothing here can
+        raise into the caller.
 
         Since ADR 0030 the line also carries the interpreter's own label and
         whether the two agree. That number is the point of running Jev in
@@ -522,14 +617,31 @@ class InboundService:
         itself worth counting.
         """
         pending_slot = context.get("pending_question")
-        result = await self._jev.classify_turn(
+        call = await self._jev.classify_turn(
             message_text=text,
             state=state.value,
             pending_slot=pending_slot,
             conversation_id=str(conversation_id),
         )
-        if result is None:
+        if call.timed_out:
+            jev_status = "timeout"
+        elif call.result is None:
+            jev_status = "error"
+        else:
+            jev_status = "ok"
+        await persist_jev(
+            self._sessionmaker,
+            inbound_message_id,
+            jev_payload(
+                status=jev_status,
+                prompt=call.prompt,
+                result=call.result,
+                error=call.error,
+            ),
+        )
+        if call.result is None:
             return
+        result = call.result
         turn_intent = proposal.intent.value if proposal is not None else None
         log.info(
             "jev.shadow",

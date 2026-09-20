@@ -12,9 +12,11 @@ Direct HTTP against `POST https://api.typesafe.ai/v1/systemone` — no
 `langchain_typesafe` (AGENTS.md: no LangChain/LangGraph anywhere).
 
 Every method swallows its own failures (timeout, non-2xx, malformed body) and
-returns None instead of raising: this is a shadow call, and it must never be
-able to delay or fail a patient reply. The caller also bounds this with an
-`asyncio.create_task` it never awaits before replying (AGENTS.md principle 3).
+returns a `JevShadowCall` with `result=None` instead of raising: this is a
+shadow call, and it must never be able to delay or fail a patient reply. The
+caller also bounds this with an `asyncio.create_task` it never awaits before
+replying (AGENTS.md principle 3). The dossier (ADR 0039) needs the failed
+attempt's prompt so a timeout is not mistaken for a Haiku miss.
 
 Only redacted message text plus a coarse state name and pending-slot name
 travel to TypeSafe — never photo bytes, the extraction JSON, `validated_data`
@@ -89,6 +91,22 @@ class JevShadowResult:
     no_order_probability: float
 
 
+@dataclass(frozen=True)
+class JevShadowCall:
+    """One HTTP attempt, including failures (ADR 0039).
+
+    `prompt` is the JSON body — never the bearer token. `result` is None
+    when the call timed out or did not parse; `timed_out` distinguishes a
+    shadow timeout from a malformed body so the dossier does not look like
+    Haiku failed.
+    """
+
+    prompt: dict
+    result: JevShadowResult | None
+    timed_out: bool = False
+    error: str | None = None
+
+
 class TypeSafeProvider:
     """Thin client for the Jev System One evaluation endpoint."""
 
@@ -113,10 +131,10 @@ class TypeSafeProvider:
         state: str,
         pending_slot: str | None,
         conversation_id: str | None = None,
-    ) -> JevShadowResult | None:
+    ) -> JevShadowCall:
         """One Choice (turn intent) + one Noul ("no order") over the
-        redacted turn. Returns None on any failure — timeout, non-2xx,
-        malformed body — logged once as a warning, never raised."""
+        redacted turn. Always returns a `JevShadowCall` — timeout, non-2xx
+        and malformed body are logged once as a warning and never raised."""
         redacted = redact_digit_runs(message_text)
         span = self._start_span(redacted, state, pending_slot, conversation_id)
         body = {
@@ -149,12 +167,16 @@ class TypeSafeProvider:
                 intent_confidence=data["answers"]["intent"]["confidence"],
                 no_order_probability=data["answers"]["no_order"]["noul"],
             )
+        except httpx.TimeoutException as exc:
+            log.warning("jev.shadow_call_failed", error=repr(exc))
+            self._end_span(span, error=repr(exc))
+            return JevShadowCall(prompt=body, result=None, timed_out=True, error=repr(exc))
         except Exception as exc:  # noqa: BLE001 — shadow call, must never raise or block
             log.warning("jev.shadow_call_failed", error=repr(exc))
             self._end_span(span, error=repr(exc))
-            return None
+            return JevShadowCall(prompt=body, result=None, error=repr(exc))
         self._end_span(span, result=result)
-        return result
+        return JevShadowCall(prompt=body, result=result)
 
     async def _post(self, body: dict) -> dict:
         client = self._client

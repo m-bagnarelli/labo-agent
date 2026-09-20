@@ -356,6 +356,28 @@ def _transcript(history: list[dict]) -> str:
     return "\n".join(lines) or NO_HISTORY_TRANSCRIPT
 
 
+def interpret_prompt_text(system: str, history: list[dict], user_message: str) -> str:
+    """The exact user payload `interpret_turn` sends, plus the system prompt.
+
+    Used by the operator debug dossier (ADR 0039) so the panel shows what
+    Haiku actually saw without reconstructing it by hand.
+    """
+    content = (
+        f"Conversación hasta ahora:\n{_transcript(history)}\n\n"
+        f"Mensaje nuevo del paciente:\n{user_message}"
+    )
+    return f"{system}\n\n---\n\n{content}"
+
+
+def converse_prompt_text(system: str, history: list[dict], user_message: str) -> str:
+    """System + replayed history + user turn, matching `converse`."""
+    lines = [system, "", "---", ""]
+    for turn in _replay_history(history):
+        lines.append(f"{turn['role']}: {turn.get('content') or ''}")
+    lines.append(f"user: {user_message}")
+    return "\n".join(lines)
+
+
 class LLMProvider:
     """Wraps the Anthropic SDK: turn interpretation and conversational copy
     (Haiku) and order-photo extraction (Sonnet vision)."""

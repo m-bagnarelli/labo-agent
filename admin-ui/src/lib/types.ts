@@ -114,6 +114,28 @@ export type ConversationDetailOut = {
   labwin_error: string | null;
   labwin_write_status: LabwinWriteStatus | null;
   labwin_backend: LabwinBackend;
+  llm_turns?: LlmTurnOut[];
+};
+
+export type LlmCallOut = {
+  status: string;
+  call?: string | null;
+  prompt?: string | null;
+  response?: string | null;
+  reason?: string | null;
+  error?: string | null;
+  choice?: string | null;
+  confidence?: number | null;
+};
+
+export type LlmTurnOut = {
+  id: string;
+  inbound_message_id: string;
+  created_at: string;
+  patient_text: string | null;
+  haiku: LlmCallOut;
+  haiku_render?: LlmCallOut | null;
+  jev: LlmCallOut;
 };
 
 export type ConversationStateOut = {
