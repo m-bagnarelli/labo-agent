@@ -116,6 +116,31 @@ textarea {
   border-color: var(--line-strong);
 }
 
+.llm-debug-dialog {
+  inset: 0;
+  width: min(90vw, 80rem);
+  height: 100vh;
+  max-width: 90vw;
+  max-height: 100vh;
+  margin: 0;
+  margin-inline-start: auto;
+  padding: 0;
+  border: none;
+  border-inline-start: 1px solid var(--line);
+  background: var(--bg-overlay);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.llm-debug-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.llm-debug-dialog::backdrop {
+  background: rgb(20 18 10 / 0.38);
+}
+
 .llm-debug-turn > summary {
   list-style-position: outside;
 }
@@ -124,8 +149,72 @@ textarea {
   color: var(--text-faint);
 }
 
+.llm-debug-probs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.llm-debug-probs caption {
+  caption-side: top;
+  margin-bottom: 0.5rem;
+  text-align: start;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.llm-debug-probs th,
+.llm-debug-probs td {
+  border-bottom: 1px solid var(--line);
+  padding: 0.35rem 0.4rem;
+  text-align: start;
+  vertical-align: middle;
+}
+
+.llm-debug-probs thead th:last-child,
+.llm-debug-probs td:last-child {
+  text-align: end;
+  width: 3.25rem;
+}
+
+.llm-debug-probs tbody th {
+  font-weight: 400;
+}
+
+.llm-debug-probs tr.is-winner th {
+  font-weight: 600;
+}
+
+.llm-debug-probs tr.is-winner {
+  background: var(--bg-raised);
+}
+
+.llm-debug-bar {
+  display: block;
+  width: min(12rem, 100%);
+  height: 0.35rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg-hover);
+}
+
+.llm-debug-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--human);
+}
+
+.llm-debug-probs tr.is-winner .llm-debug-bar > span {
+  background: var(--accent);
+}
+
 .llm-debug-pre {
-  max-block-size: 14rem;
+  max-block-size: min(40vh, 28rem);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -137,7 +226,7 @@ textarea {
   background: var(--bg);
   padding: 0.5rem 0.625rem;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
