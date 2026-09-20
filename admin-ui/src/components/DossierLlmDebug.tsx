@@ -7,37 +7,19 @@ type Props = {
   turns: LlmTurnOut[];
 };
 
-/** ADR 0038 Choice catalog, display order when scores tie. */
+/** ADR 0038 Choice catalog. Missing stored keys still render at 0%. */
 const JEV_CATALOG = [
-  "estudio_request",
-  "orden_request",
   "horarios_request",
   "cobertura_request",
   "prep_request",
+  "orden_request",
+  "estudio_request",
   "fill_slot",
   "confirm",
   "human",
   "out_of_scope",
   "other",
 ] as const;
-
-const JEV_LABELS: Record<string, string> = {
-  estudio_request: "Estudio",
-  orden_request: "Orden",
-  horarios_request: "Horarios",
-  cobertura_request: "Cobertura",
-  prep_request: "Preparación",
-  fill_slot: "Dato pedido",
-  confirm: "Confirmación",
-  human: "Persona",
-  out_of_scope: "Fuera de tema",
-  other: "Otro",
-  faq_hours: "Horarios",
-  faq_coverage: "Cobertura",
-  faq_prep: "Preparación",
-  order_photo: "Orden",
-  estudio_sin_orden: "Estudio",
-};
 
 const HAIKU_INTENT_LABELS: Record<string, string> = {
   faq_hours: "Horarios",
@@ -237,48 +219,39 @@ function JevPanel({ call }: { call: LlmCallOut }) {
   const empty = jevEmptyCopy(call);
   const scores = parseJev(call);
   return (
-    <article>
+    <article className="jev-panel">
       <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-(--human)">
         Jev · shadow
       </h3>
       {empty ? <p className="mt-2 text-sm text-(--text-muted)">{empty}</p> : null}
-      {scores.choice ? (
-        <div className="mt-3">
-          <p className="font-sans text-xl font-semibold leading-tight">{jevChoiceLabel(scores.choice)}</p>
+      {scores.confidence != null || scores.noOrder != null ? (
+        <ul className="jev-meta-chips">
           {scores.confidence != null ? (
-            <p className="mt-1 text-sm text-(--text-muted)">confianza {formatPct(scores.confidence)}</p>
+            <li>
+              <span className="jev-chip-label">confianza</span>
+              <span className="jev-chip-pct">{formatPct(scores.confidence)}</span>
+            </li>
           ) : null}
-        </div>
-      ) : null}
-      {scores.noOrder != null ? (
-        <p className="mt-3 text-sm">dijo que no tiene orden: {formatPct(scores.noOrder)}</p>
+          {scores.noOrder != null ? (
+            <li>
+              <span className="jev-chip-label">sin orden: {formatPct(scores.noOrder)}</span>
+            </li>
+          ) : null}
+        </ul>
       ) : null}
       {scores.rows.length > 0 ? (
-        <table className="llm-debug-probs mt-4">
-          <caption>Probabilidades</caption>
-          <thead>
-            <tr>
-              <th scope="col">Opción</th>
-              <th scope="col">
-                <span className="sr-only">Distribución</span>
-              </th>
-              <th scope="col">%</th>
-            </tr>
-          </thead>
-          <tbody>
-            {scores.rows.map((row) => (
-              <tr key={row.id} className={row.id === scores.choice ? "is-winner" : undefined}>
-                <th scope="row">{row.label}</th>
-                <td>
-                  <span className="llm-debug-bar" aria-hidden="true">
-                    <span style={{ width: `${row.pct}%` }} />
-                  </span>
-                </td>
-                <td className="tabular font-mono">{formatPct(row.p)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="jev-choice-chips" aria-label="Choice">
+          {scores.rows.map((row) => {
+            const winner = row.id === scores.choice;
+            return (
+              <li key={row.id} className={winner ? "is-winner" : undefined} aria-current={winner ? "true" : undefined}>
+                <span className="jev-chip-label">{row.label}</span>
+                <span className="jev-chip-pct">{formatPct(row.p)}</span>
+                {winner ? <span className="sr-only"> ganadora</span> : null}
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
       <RawFold label="JSON crudo" text={call.response} />
       <RawFold label="Prompt" text={call.prompt} />
@@ -355,8 +328,13 @@ function jevEmptyCopy(call: LlmCallOut): string | null {
   return null;
 }
 
-function jevChoiceLabel(id: string): string {
-  return JEV_LABELS[id] ?? id.replaceAll("_", " ");
+/** Choice ids as title case with spaces: `horarios_request` → Horarios Request. */
+function choiceChipLabel(id: string): string {
+  return id
+    .split("_")
+    .filter((part) => part.length > 0)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(" ");
 }
 
 function haikuIntentLabel(id: string): string {
@@ -384,7 +362,7 @@ function parseJev(call: LlmCallOut): {
   choice: string | null;
   confidence: number | null;
   noOrder: number | null;
-  rows: { id: string; label: string; p: number; pct: number }[];
+  rows: { id: string; label: string; p: number }[];
 } {
   const parsed = parseObject(call.response);
   const choice =
@@ -392,22 +370,26 @@ function parseJev(call: LlmCallOut): {
   const confidence = asNumber(parsed?.confidence) ?? call.confidence ?? null;
   const noOrder = asNumber(parsed?.no_order);
   const found = asNumberMap(parsed?.probabilities);
-  if (Object.keys(found).length === 0) {
+  const hasScores =
+    Object.keys(found).length > 0 || choice != null || confidence != null || call.status === "ok";
+  if (!hasScores) {
     return { choice, confidence, noOrder, rows: [] };
   }
   const ids = new Set<string>([...JEV_CATALOG, ...Object.keys(found)]);
   if (choice) ids.add(choice);
+  const catalogIndex = new Map<string, number>(JEV_CATALOG.map((id, index) => [id, index]));
   const rows = [...ids]
-    .map((id) => {
-      const p = found[id] ?? 0;
-      return {
-        id,
-        label: jevChoiceLabel(id),
-        p,
-        pct: Math.round(asUnitProbability(p) * 100),
-      };
-    })
-    .sort((a, b) => b.p - a.p || a.label.localeCompare(b.label, "es"));
+    .map((id) => ({
+      id,
+      label: choiceChipLabel(id),
+      p: found[id] ?? 0,
+    }))
+    .sort(
+      (a, b) =>
+        b.p - a.p ||
+        (catalogIndex.get(a.id) ?? 99) - (catalogIndex.get(b.id) ?? 99) ||
+        a.label.localeCompare(b.label, "en"),
+    );
   return { choice, confidence, noOrder, rows };
 }
 
