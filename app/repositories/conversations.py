@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Conversation, LabwinWrite, Message, Order, Request, Sede
+from app.repositories.requests import RequestRepository
 
 
 class QueueRow(NamedTuple):
@@ -176,14 +177,16 @@ class ConversationRepository:
             )
         ).scalar_one_or_none()
 
-        request = (
-            await self._session.execute(
-                select(Request)
-                .where(Request.conversation_id == conversation_id)
-                .order_by(Request.created_at.desc(), Request.id.desc())
-                .limit(1)
-            )
-        ).scalar_one_or_none()
+        request = await RequestRepository(self._session).get_open(conversation_id)
+        if request is None:
+            request = (
+                await self._session.execute(
+                    select(Request)
+                    .where(Request.conversation_id == conversation_id)
+                    .order_by(Request.created_at.desc(), Request.id.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
 
         labwin_error = None
         labwin_write_status = None

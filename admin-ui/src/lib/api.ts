@@ -5,6 +5,8 @@ import type {
   ConversationStateOut,
   MediaOut,
   MessageOut,
+  SedeOut,
+  SessionOut,
 } from "./types";
 import { ApiError } from "./types";
 
@@ -53,11 +55,17 @@ export async function logout(): Promise<void> {
 }
 
 export async function probeSession(): Promise<void> {
-  await request<unknown>("/admin/sedes");
+  await request<SessionOut>("/admin/session");
 }
 
 export function createClient(): AdminClient {
   return {
+    getSession() {
+      return request<SessionOut>("/admin/session");
+    },
+    listSedes() {
+      return request<SedeOut[]>("/admin/sedes");
+    },
     listConversations(params) {
       const query = new URLSearchParams();
       if (params?.state) query.set("state", params.state);

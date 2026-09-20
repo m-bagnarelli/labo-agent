@@ -291,6 +291,16 @@ class ConversationStateOut(BaseModel):
     state: str
 
 
+class SessionOut(BaseModel):
+    username: str | None = None
+    tenant_display_name: str | None = None
+
+
+def _tenant_display_name(name: str) -> str:
+    """Title-case tenant names like ``LAB DEMO`` → ``Lab Demo``."""
+    return " ".join(part.capitalize() for part in name.split())
+
+
 async def _get_conversation_or_404(
     session, conversation_id: uuid.UUID, tenant_id: uuid.UUID | None
 ) -> Conversation:
@@ -331,6 +341,21 @@ async def list_conversations(
         )
         for row in rows
     ]
+
+
+@router.get("/session", response_model=SessionOut)
+async def get_session(request: Request, principal: AdminUser) -> SessionOut:
+    tenant_display_name = None
+    if principal.tenant_id is not None:
+        sessionmaker = request.app.state.sessionmaker
+        async with sessionmaker() as session:
+            tenant = await session.get(Tenant, principal.tenant_id)
+            if tenant is not None:
+                tenant_display_name = _tenant_display_name(tenant.name)
+    return SessionOut(
+        username=principal.username,
+        tenant_display_name=tenant_display_name,
+    )
 
 
 @router.get("/sedes", response_model=list[SedeOut])

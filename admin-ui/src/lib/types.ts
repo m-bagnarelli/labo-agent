@@ -37,6 +37,11 @@ export type SedeOut = {
   name: string;
 };
 
+export type SessionOut = {
+  username: string | null;
+  tenant_display_name: string | null;
+};
+
 export type ExtractedPractice = {
   name: string;
   abbreviation?: string | null;
@@ -129,6 +134,8 @@ export class ApiError extends Error {
 }
 
 export type AdminClient = {
+  getSession: () => Promise<SessionOut>;
+  listSedes: () => Promise<SedeOut[]>;
   listConversations: (params?: {
     state?: string;
     limit?: number;

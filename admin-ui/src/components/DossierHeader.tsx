@@ -1,4 +1,5 @@
 import type { ConversationDetailOut } from "../lib/types";
+import { stateLabel } from "../lib/states";
 import { formatPhone, formatWait } from "../lib/time";
 
 type Props = {
@@ -11,7 +12,7 @@ export function DossierHeader({ detail }: Props) {
       <h2 className="font-sans text-lg font-semibold">Expediente</h2>
       <p className="mt-1 font-mono text-[11px] text-(--text-faint)">{formatPhone(detail.wa_phone)}</p>
       <div className="mt-3 flex flex-wrap gap-1.5">
-        <Badge>{detail.state.replaceAll("_", " ")}</Badge>
+        <Badge>{stateLabel(detail.state)}</Badge>
         <Badge tone={detail.labwin_backend === "mock" ? "accent" : "plain"}>
           {`LabWin ${detail.labwin_backend}`}
         </Badge>

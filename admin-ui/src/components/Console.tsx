@@ -2,7 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { createClient } from "../lib/api";
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
-import { ApiError, type ConversationDetailOut, type ConversationOut, type MessageOut } from "../lib/types";
+import {
+  ApiError,
+  type ConversationDetailOut,
+  type ConversationOut,
+  type MessageOut,
+  type SedeOut,
+} from "../lib/types";
 import { DossierPane } from "./DossierPane";
 import { QueuePane } from "./QueuePane";
 import { ThemeToggle } from "./ThemeToggle";
@@ -28,6 +34,9 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState("");
+  const [sedeFilter, setSedeFilter] = useState("");
+  const [sedes, setSedes] = useState<SedeOut[]>([]);
+  const [labDisplayName, setLabDisplayName] = useState("Labo");
   const [detail, setDetail] = useState<ConversationDetailOut | null>(null);
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [busy, setBusy] = useState(false);
@@ -41,6 +50,23 @@ export function Console({ onLeave, onSessionLost }: Props) {
       void Notification.requestPermission();
     }
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [session, sedeList] = await Promise.all([client.getSession(), client.listSedes()]);
+        if (cancelled) return;
+        if (session.tenant_display_name) setLabDisplayName(session.tenant_display_name);
+        setSedes(sedeList);
+      } catch {
+        // Header falls back to "Labo"; sede filter stays empty.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [client]);
 
   const refreshList = useCallback(async () => {
     const list = await client.listConversations({
@@ -160,7 +186,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
     <div className="flex h-full min-h-0 flex-col bg-(--bg) text-(--text)">
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-(--line) px-4">
         <div className="flex items-baseline gap-3">
-          <p className="font-sans text-lg font-semibold tracking-tight">Labo</p>
+          <p className="font-sans text-lg font-semibold tracking-tight">{labDisplayName}</p>
           <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-(--text-faint)">Consola</p>
         </div>
         <div className="flex items-center gap-2">
@@ -180,8 +206,11 @@ export function Console({ onLeave, onSessionLost }: Props) {
           selectedId={selectedId}
           query={query}
           stateFilter={stateFilter}
+          sedeFilter={sedeFilter}
+          sedes={sedes}
           onQuery={setQuery}
           onStateFilter={setStateFilter}
+          onSedeFilter={setSedeFilter}
           onSelect={(id) => {
             setNotice(null);
             setSelectedId(id);
@@ -200,7 +229,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
             await runAction(() => client.sendMessage(selectedId!, body));
           }}
         />
-        <DossierPane detail={detail} />
+        <DossierPane detail={detail} sedes={sedes} />
       </div>
     </div>
   );
