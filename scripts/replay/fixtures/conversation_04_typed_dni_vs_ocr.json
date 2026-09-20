@@ -1,0 +1,83 @@
+{
+  "id": "fixture-conv4-typed-dni-vs-ocr",
+  "description": "Phase 2 acceptance (mostrador-implementation-plan.md §2, items 1 and 3): the patient asks about hours in Quilmes and types a DNI before there is any request, then sends an order whose OCR reads a different document number. Expected after ADR 0032: the sede is *confirmed* with a yes/no rather than asked openly (it was only inferred from a question), the DNI is never asked (it was stated), and the document that reaches the flow is the typed one, not the photo's.",
+  "source": "authored-for-phase-2; old_reply values produced by replaying this same fixture against main at 9db70a0 (pre-ADR-0032), never hand-written",
+  "wa_phone_redacted": "549•••••••••4",
+  "final_old_state": "ELIGIENDO_SEDE",
+  "tenant": {
+    "id": "labdemo-fixture",
+    "name": "LAB DEMO (fixture)",
+    "wa_phone_number_id": null,
+    "sedes": [
+      {
+        "id": "wilde",
+        "name": "Sede Wilde",
+        "labwin_base_url": "http://stub.invalid",
+        "labwin_bearer_token": null,
+        "address": "Av. Mitre 1234, Wilde",
+        "opening_hours": "lunes a viernes de 7 a 13"
+      },
+      {
+        "id": "quilmes",
+        "name": "Sede Quilmes",
+        "labwin_base_url": "http://stub.invalid",
+        "labwin_bearer_token": null,
+        "address": "Rivadavia 456, Quilmes",
+        "opening_hours": "lunes a viernes de 7 a 18"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "wa_message_id": "fixture-c4-1",
+      "type": "text",
+      "text": "¿Hasta qué hora atienden en Quilmes?",
+      "old_reply": null,
+      "old_reply_note": "LLM-authored reply historically (general chat); not reproducible offline without --llm live."
+    },
+    {
+      "wa_message_id": "fixture-c4-2",
+      "type": "text",
+      "text": "Mi DNI es 30111222, ahora te mando la orden",
+      "old_reply": "Con gusto. Mandame una foto de la orden y te confirmo la cobertura. Procurá que se vea completa, con buena luz y sin sombras.",
+      "old_reply_note": "Deterministic: ORDER_INVITE_REPLY (order_intent.py matches 'te mando la orden')."
+    },
+    {
+      "wa_message_id": "fixture-c4-3",
+      "type": "image",
+      "media_id": "fixture-c4-3-media",
+      "old_reply": "Recibí la foto, gracias. Estoy revisando la orden y en un momento te confirmo.",
+      "old_reply_note": "Deterministic: ORDER_ACK_REPLY.",
+      "stub_extraction": {
+        "is_medical_order": true,
+        "patient_full_name": null,
+        "document_type": "DNI",
+        "document_number": "30999888",
+        "birth_date": null,
+        "insurer_name": "OSDE",
+        "credential_number": null,
+        "doctor_name": null,
+        "order_date": null,
+        "practices": [{"name": "Hemograma", "abbreviation": "HEM"}],
+        "unread_practice_count": 0,
+        "illegible_fields": []
+      },
+      "extraction_old_reply": "¿En qué sede te atendés? Sede Wilde, Sede Quilmes.",
+      "extraction_old_reply_note": "Deterministic on main at 9db70a0: OSDE matched, sede unset, so the open question was asked even though the patient had just named a sede."
+    },
+    {
+      "wa_message_id": "fixture-c4-4",
+      "type": "text",
+      "text": "Sí",
+      "old_reply": "No me quedó clara la sede. Sede Wilde, Sede Quilmes.",
+      "old_reply_note": "Deterministic on main at 9db70a0: 'Sí' is not a sede, so it burned a sede attempt. After ADR 0032 the same word answers the yes/no the flow now asks."
+    },
+    {
+      "wa_message_id": "fixture-c4-5",
+      "type": "text",
+      "text": "Sí",
+      "old_reply": "No me quedó clara la sede. Sede Wilde, Sede Quilmes.",
+      "old_reply_note": "Deterministic on main at 9db70a0: second sede attempt burned on the same word."
+    }
+  ]
+}

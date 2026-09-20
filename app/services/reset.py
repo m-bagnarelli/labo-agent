@@ -72,6 +72,8 @@ async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
     # set_state skips no-op transitions so the operator wait clock survives a
     # re-entry; a reset from INICIO still needs a fresh clock, so stamp it here.
     conversation.state_changed_at = datetime.now(UTC)
+    # Takes the scratchpad (ADR 0032) with it: a tester resetting a flow must
+    # not be answered from facts the previous run remembered.
     conversation.context = {}
     # Distinct from context["order_sede_id"] — both hold a chosen branch.
     conversation.sede_id = None

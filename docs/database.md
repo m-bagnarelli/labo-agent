@@ -7,11 +7,29 @@ Postgres (Railway). SQLAlchemy 2.0 declarative + Alembic, `asyncpg` driver. Lazy
 | `tenants` | One row per laboratory | name, WhatsApp identity, institutional texts |
 | `sedes` | Branch config per tenant | `base_url`, `bearer_token`, opening hours, address |
 | `operators` | Humans who log into `/admin-ui/` (ADR 0028) | `tenant_id`, username unique across the product (case-insensitive), scrypt `password_hash`. N rows per laboratory. Seeded from `ADMIN_UI_*` env, never from `tenants.json` |
-| `conversations` | One per WhatsApp phone per tenant; **FSM state lives here and only here** | `wa_phone`, `tenant_id`, `sede_id` (nullable until the patient chooses), `state`, `context` JSONB (partial data), timestamps |
+| `conversations` | One per WhatsApp phone per tenant; **FSM state lives here and only here** | `wa_phone`, `tenant_id`, `sede_id` (nullable until the patient chooses), `state`, `context` JSONB (partial data — see the scratchpad note below), timestamps |
 | `messages` | Append-only log, in/out — never updated; the only delete is the non-prod `/reset` command (ADR 0016), which wipes a whole conversation at once | `wa_message_id` **UNIQUE** (webhook dedupe), direction, type, content, `media_ref` (Meta media id; the Railway S3 object key is derived — ADR 0009) |
 | `orders` | Medical orders | `extraction` JSONB (raw vision output), `validated_data` JSONB (post-gates), own state (`extracted → confirmed → loaded \| failed`; `validated` is defined in `OrderStatus` but **never assigned** — the gates persist their findings to `validated_data` without moving the status), `labwin_numero`, `labwin_sucursal`, F4 reserved: `payment_status`, `invoice_ref` |
 | `labwin_writes` | Audit of **every** write request to LabWin (mandatory given autonomy) | payload, response, status, timestamp, `order_id` |
 | `outbox` | Effect queue (WhatsApp sends, LabWin POSTs) | `type`, `payload`, `status`, `attempts`, `next_retry_at` — written in the **same transaction** as the originating state change; consumed with `FOR UPDATE SKIP LOCKED` |
+
+### `conversations.context["scratchpad"]`
+
+The draft of what the patient has already told us, before the request is its own row (ADR 0032; the model is `app/domain/scratchpad.py`, the only writer is `app/services/inbound.py`). Six optional fields — `sede`, `dni`, `insurer`, `has_order`, `particular`, `practices` — each `{"value": …, "source": "stated" | "inferred" | "from_order", "at": ISO-8601}`, under a `"version": 1` literal.
+
+```json
+{"scratchpad": {"version": 1,
+  "sede": {"value": "wilde", "source": "inferred", "at": "2026-09-19T23:41:02Z"},
+  "dni":  {"value": "30111222", "source": "stated", "at": "2026-09-19T23:41:40Z"}}}
+```
+
+- `value` is **validated**, not verbatim: a sede id (not the mention), digits that passed the DNI rules, a coverage-sheet entry name.
+- `source` decides what may overwrite what and whether a question is skipped or confirmed with a yes/no. Precedence lives in `_outranks`, not in the callers.
+- Unreadable or future-version JSON degrades to an empty scratchpad (`scratchpad.unreadable` in the logs), never to an error: the cost is one question asked again.
+- It holds a document number, so it is **PHI**: `scratchpad.captured` logs field names and sources, never values, and the panel shows it only inside the conversation dossier.
+- Cleared by `/reset` along with the rest of `context` (ADR 0016). Phase 5 of the mostrador plan migrates these fields into `requests.slots`, sources included, and this key goes away.
+
+No migration introduced it and none is needed to remove it: `context` is JSONB.
 
 Coverage and studies knowledge is **not persisted** — queried live from Google Drive/Sheets (see `docs/architecture.md`).
 

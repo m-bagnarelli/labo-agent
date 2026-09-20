@@ -67,12 +67,19 @@ def _norm(value: str | None) -> str:
     return normalize(value or "")
 
 
-def _match_nomen(practice, nomen_rows: list[dict]) -> tuple[dict | None, str]:
+def match_nomen(
+    name: str | None, abbreviation: str | None, nomen_rows: list[dict]
+) -> tuple[dict | None, str]:
     """One practice → one Nomen row. Ordered by determinism: exact abbreviation,
     exact name, then a unique one-way substring on the name. Anything ambiguous
-    is unknown — never guess which code the patient meant."""
-    abbrev = _norm(practice.abbreviation)
-    name = _norm(practice.name)
+    is unknown — never guess which code the patient meant.
+
+    Public because the sin-orden path matches studies the patient *named*
+    against the same table (`services/validators.match_practices`), and the
+    two readings of "what is this study" must not drift apart.
+    """
+    abbrev = _norm(abbreviation)
+    name = _norm(name)
     for row in nomen_rows:
         if abbrev and abbrev == _norm(row.get("Abrev")):
             return row, "abbreviation"
@@ -98,6 +105,11 @@ def _match_nomen(practice, nomen_rows: list[dict]) -> tuple[dict | None, str]:
     if len(by_substring) == 1:
         return by_substring[0], "name"
     return None, "unknown"
+
+
+def _match_nomen(practice, nomen_rows: list[dict]) -> tuple[dict | None, str]:
+    """`match_nomen` for an extracted practice."""
+    return match_nomen(practice.name, practice.abbreviation, nomen_rows)
 
 
 def _match_insurer(coverage_entry: CoverageEntry, obrasoc_rows: list[dict]):
