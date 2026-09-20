@@ -12,7 +12,7 @@
         "id": "inbound-path",
         "label": "Webhook inbound",
         "focus": ["patient", "meta", "api", "postgres"],
-        "note": "POST /webhook/whatsapp → inbound.handle → Postgres; 200 inmediato a Meta."
+        "note": "POST /webhook/whatsapp → interpret → decide → render → apply; 200 inmediato a Meta."
       },
       {
         "id": "extract-and-write",
@@ -24,7 +24,7 @@
         "id": "operator-admin",
         "label": "Panel operador",
         "focus": ["admin-ui", "api", "postgres"],
-        "note": "SPA /admin-ui/ llama /admin/* (cookie); take/return-control vía handoff.py."
+        "note": "SPA /admin-ui/ llama /admin/* (cookie); return-control retoma el pedido (ADR 0035)."
       }
     ]
   },
@@ -58,7 +58,7 @@
       "id": "postgres",
       "type": "database",
       "label": "Postgres",
-      "sublabel": "FSM · outbox · orders",
+      "sublabel": "FSM · requests · outbox",
       "pos": [760, 318],
       "size": [150, 64]
     },
@@ -137,7 +137,7 @@
       "id": "api-to-postgres",
       "from": "api",
       "to": "postgres",
-      "label": "SQL + outbox",
+      "label": "SQL + outbox + requests",
       "variant": "emphasis",
       "labelDy": -24
     },
@@ -154,7 +154,7 @@
       "id": "api-to-anthropic",
       "from": "api",
       "to": "anthropic",
-      "label": "extract_order",
+      "label": "interpret_turn · extract",
       "fromSide": "top",
       "toSide": "bottom",
       "labelDx": 40
@@ -196,8 +196,8 @@
       "title": "Camino principal",
       "items": [
         "Meta firma el webhook; api responde 200 y procesa en background (app/main.py)",
-        "Outbox en Postgres: order_extract, labwin_create_order, wa_send_text (mismo proceso, ADR 0003)",
-        "Foto: download Meta → S3 original → Sonnet 4.5 (app/services/extraction.py)"
+        "interpret_turn → validators/scratchpad → decide() → render() → apply (ADR 0033/0034)",
+        "Outbox en Postgres: order_extract, labwin_create_order, wa_send_text (mismo proceso)"
       ]
     },
     {
@@ -206,7 +206,7 @@
       "items": [
         "Cobertura se cita textual de la planilla; el LLM no la reescribe",
         "Gates leen Nomen / ObraSoc / Medicos en mock-labwin; staging bloquea (DRY_RUN=false)",
-        "Alta: confirmación del paciente → POST /Pacientes (verify-then-create solo en retry)"
+        "Alta: ConfirmList en READY → POST /Pacientes (verify-then-create solo en retry)"
       ]
     },
     {
@@ -214,8 +214,8 @@
       "title": "Límites de confianza",
       "items": [
         "Público: WhatsApp y Meta. Operador: /admin-ui/ (cookie; bearer solo scripts)",
-        "mock-labwin solo red privada; no es LabWin del laboratorio",
-        "Production sigue DRY_RUN=true: no escribe afuera. El LLM nunca llama a LabWin"
+        "ALLOWED_ACTS + assert_acts_declared() al boot; el LLM nunca llama a LabWin",
+        "Production sigue DRY_RUN=true: no escribe afuera"
       ]
     }
   ]

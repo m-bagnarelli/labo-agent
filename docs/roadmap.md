@@ -422,6 +422,8 @@ deflected, since the requirements are not in the conversational prompt.
 
 ## ◐ Mostrador redesign (cross-cutting, started 2026-09-19)
 
+**Docs note (2026-09-20):** F3 increments and `docs/phases/` entries above are historical context; the six-phase mostrador redesign (ADR 0029–0035) is a cross-cutting cut, not a new F-phase close. Archify maps in `docs/archify/` were regenerated to match staging (`5a7fa8d`).
+
 Approved plan (`propuesta-mostrador-final.md`, Mariano 2026-09-19): the turn/pedido
 split, the "papel" as its own table, and Jev moving from shadow to guard or primary
 classifier depending on the numbers. Increments 0 and 0.5 can run before the rest;
