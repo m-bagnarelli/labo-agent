@@ -53,6 +53,11 @@ class AnswerFaq:
     - practice-scoped: `{scope: "practice", name, practice, verdict, excerpt?}`
       where `verdict` is `covered` or `conditioned`; `decide()` never emits
       this act for an uninterpretable sheet row (those go to `Handoff`).
+    Hours `payload` shapes:
+    - one sede: `{sede_name, hours}` — full inherited `opening_hours`.
+    - all sedes: `{sedes: [{sede_name, hours}, ...]}`.
+    - weekday filter (ADR 0042): `{weekday, sedes}` — only branches whose
+      curated string includes that day; `hours` is the inherited window.
     """
 
     kind: FaqKind

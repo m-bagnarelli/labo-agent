@@ -48,7 +48,10 @@ Sedes del laboratorio: {sedes}.
 Lo último que el laboratorio le preguntó y todavía espera: {waiting_for}
 
 intent — qué está haciendo el paciente en ESTE mensaje:
-- faq_hours: pregunta horarios, direcciones o cómo llegar a una sede.
+- faq_hours: pregunta horarios, direcciones o cómo llegar a una sede. Si nombra \
+un estudio Y pregunta un día (sábado, lunes, …) o los horarios, esto gana: el \
+estudio va en practices, el intent es faq_hours. No uses order_photo ni \
+estudio_sin_orden en ese mensaje.
 - faq_coverage: pregunta si trabajan con una obra social o prepaga, o por condiciones de \
 cobertura.
 - faq_prep: pregunta cómo prepararse para un estudio (ayuno, si puede tomar agua, indicaciones \
