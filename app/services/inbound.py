@@ -107,6 +107,7 @@ from app.repositories.outbox import (
 )
 from app.repositories.requests import RequestRepository
 from app.repositories.tenants import TenantRepository
+from app.services.brief import is_first_touch
 from app.services.coverage import InsurerMatch, match_insurer
 from app.services.handoff import derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
@@ -1159,6 +1160,7 @@ class InboundService:
             order_id=order_id,
             write_ok=write_ok,
             protocol_number=protocol_number,
+            first_touch=is_first_touch(state, message_type, history),
         )
         policy = decide(proposal, form, knowledge, gates)
         if (

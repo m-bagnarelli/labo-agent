@@ -153,6 +153,7 @@ class TurnForm:
     order_id: str | None = None
     write_ok: bool | None = None
     protocol_number: str | None = None
+    first_touch: bool = False
 
     def stated_now(self, field: str):
         if field not in self.facts_changed:
@@ -248,6 +249,7 @@ def decide(
         decision.acts,
         patient_text=form.text,
         particular_asked=particular_price_asked(form.text, form.proposal),
+        first_touch=form.first_touch,
     )
     return decision
 

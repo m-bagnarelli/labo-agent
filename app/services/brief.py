@@ -1,7 +1,7 @@
 """Build a ReplyBrief from the acts `decide()` already chose.
 
 No I/O. Spanish does not belong here — only machine ids and inherited strings
-that code will append after compose (ADR 0043). Does not import `turn.py`.
+that code will append after compose (ADR 0043 / 0044). Does not import `turn.py`.
 """
 
 from __future__ import annotations
@@ -18,9 +18,27 @@ from app.domain.acts import (
     Refuse,
     Waiting,
 )
+from app.domain.conversation import ConversationState
 from app.domain.reply import HoursFact, ReplyBrief
 
 _ALWAYS_MUST_NOT = ("invent_studies", "conditions_dump", "recite_order", "cite_verbatim")
+
+
+def is_first_touch(
+    state: ConversationState,
+    message_type: str,
+    history: list[dict] | None,
+) -> bool:
+    """True only for the first desk WhatsApp of an INICIO text thread.
+
+    Photo ack, extraction outcome, write outcome, and any later INICIO turn
+    (history already has an assistant line) are continuations — no re-greet.
+    """
+    if state != ConversationState.INICIO:
+        return False
+    if message_type != "text":
+        return False
+    return not any(turn.get("role") == "assistant" for turn in history or [])
 
 
 def build_reply_brief(
@@ -28,18 +46,23 @@ def build_reply_brief(
     *,
     patient_text: str | None,
     particular_asked: bool = False,
+    first_touch: bool = False,
 ) -> ReplyBrief:
     """One packet for the whole turn (FAQ + pending slot is one brief)."""
     jobs = [_act_id(act) for act in acts]
     primary = jobs[0] if jobs else "handoff"
     extra = jobs[1:]
+    must_not = list(_ALWAYS_MUST_NOT)
+    if not first_touch:
+        must_not.append("re_greet")
     brief = ReplyBrief(
         act=primary,
         extra_acts=extra,
         patient_text=patient_text,
         particular_asked=particular_asked,
         particular_price=None,
-        must_not_claim=list(_ALWAYS_MUST_NOT),
+        first_touch=first_touch,
+        must_not_claim=must_not,
     )
     for act in acts:
         brief = _merge_act(brief, act)

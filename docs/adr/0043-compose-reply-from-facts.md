@@ -1,6 +1,7 @@
 # ADR 0043 — Compose the WhatsApp reply from a code-owned facts packet
 
 **Date:** 2026-09-20 · **Status:** accepted  
+**Amended by:** ADR 0044 (no mid-thread re-greet; `cite_verbatim` is a flag)  
 **Amends:** ADR 0033 (`render()` owns wording; Haiku phrases only `AnswerFaq` small talk)  
 **Does not promote:** Jev remains shadow-only. FSM table, LabWin writes, and gates are unchanged.
 

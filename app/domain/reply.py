@@ -28,6 +28,8 @@ class ReplyBrief(BaseModel):
     `act` is the primary job this turn; `extra_acts` is a follow-up (a mid-step
     FAQ plus the pending slot question). `cite_verbatim` is appended by code
     after compose — the model must not copy or rewrite those strings.
+    `first_touch` is the first desk WhatsApp of an INICIO text thread; otherwise
+    compose must not greet again.
     """
 
     act: str
@@ -72,6 +74,7 @@ class ReplyBrief(BaseModel):
     handoff_from_order: bool = False
     no_order_hint: bool = False
 
+    first_touch: bool = False
     must_not_claim: list[str] = Field(default_factory=list)
     cite_verbatim: list[str] = Field(default_factory=list)
 
@@ -80,8 +83,22 @@ class ReplyBrief(BaseModel):
 
         `particular_price` stays in the packet when they asked for a price, even
         when it is null — that null is the instruction not to invent a number.
+
+        Inherited sheet/hours strings stay off this JSON (a `cite_verbatim: true`
+        flag only). Code appends the real blobs after compose; the model must
+        not see them or it copies them. Hours rows keep sede names, not windows.
+        `first_touch` is omitted unless true — absence means do not greet.
         """
         data = self.model_dump(mode="json")
+        has_cite = bool(self.cite_verbatim)
+        data["cite_verbatim"] = has_cite
+        hours = data.get("hours") or []
+        if hours:
+            data["hours"] = [
+                {"sede_name": row["sede_name"]}
+                for row in hours
+                if (row.get("sede_name") or "").strip()
+            ]
         pruned: dict = {}
         for key, value in data.items():
             if value is None or value is False or value == 0 or value == "" or value == []:
