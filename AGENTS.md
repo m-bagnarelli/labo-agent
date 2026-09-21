@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-09-21:** Mock Nomen: «VIH» aliasa la fila `HIV` (`660374`) (ADR 0021).
 - **2026-09-21:** Mock Nomen: prácticas del listado que faltaban; «uremia» y «vdrl» aliasan filas que ya estaban (ADR 0021).
 - **2026-09-21:** Mock Nomen: fila `ADN` (`660346`); «adn» matchea en vez de derivar (ADR 0021).
 - **2026-09-21:** Expediente sin orden: Pedido muestra la práctica; Orden dice que no hay alta (ADR 0060).

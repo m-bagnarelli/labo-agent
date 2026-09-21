@@ -100,6 +100,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Dossier sin orden: Pedido lists the practice; Orden says there is no alta (ADR 0060) | ☑ |
 | — | Mock Nomen adds `ADN` so a named DNA study matches (ADR 0021) | ☑ |
 | — | Mock Nomen adds the lab's practice list; uremia and VDRL alias existing rows (ADR 0021) | ☑ |
+| — | Mock Nomen aliases VIH to the HIV row (ADR 0021) | ☑ |
 | — | Dossier: drop LabWin sucursal; no Confirmación sí chip; write success = Registrada | ☑ |
 | — | Dossier Pedido/Agente: boolean values are Sí / No | ☑ |
 | — | Dossier: Agente last (operator copy, not “Haiku”); drop LabWin-backend chip | ☑ |
