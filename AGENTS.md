@@ -8,14 +8,14 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
-- **2026-09-20:** Política de turno: un libreto de slot (`_answer_inferred` / `_retry_slot`) y `compute_needed` como cerebro del pedido; `turn.py` partido en types/parse/faq/slots/coverage. Actos sin cambio. Jev sigue en shadow.
+- **2026-09-21:** Política de turno: un libreto de slot (`_answer_inferred` / `_retry_slot`) y `compute_needed` como cerebro del pedido; `turn.py` partido (ADR 0045). Actos sin cambio. Jev sigue en shadow.
 - **2026-09-21:** Compose no vuelve a saludar mid-hilo (`first_touch` / `re_greet`) ni copia la planilla: `cite_verbatim` es flag, el código la pega (ADR 0044). Jev sigue en shadow.
 - **2026-09-20:** Respuesta al paciente = Haiku `compose_reply` desde un `ReplyBrief` de código; `render()` ya no tiene plantillas (ADR 0043). Si compose falla → `DERIVADO_HUMANO`. Jev sigue en shadow.
 - **2026-09-20:** Dual estudio+día = horarios filtrados (sábado → Norte 8:00–11:00) y el nombre queda en el scratchpad; INICIO, sin foto ni sin-orden. Se cayó el diccionario positivo `detect_order_intent`; la foto sale de Haiku `order_photo` + código. `detect_order_negation` sigue. Jev en shadow (ADR 0042).
 - **2026-09-20:** Expediente: drawer Haiku/Jev con **filas** de todo el catálogo Choice (ids en title case + % reales, no chips ni `[num]` en scores), ganadora marcada; confianza aparte. Jev sigue en shadow.
 - **2026-09-20:** FAQ “¿atienden [obra social]?” sin estudio nombrado = sí/no de aceptación; nunca el blob `conditions_text` (ADR 0040). FAQ por práctica (ADR 0036) sigue sí/no del estudio.
 - **2026-09-20:** Expediente del hilo abierto muestra Haiku y Jev (prompt + respuesta por turno, ADR 0039) en `/admin-ui/`. Persistido en `turn_debug`, no Langfuse. Jev sigue en shadow.
-- **2026-09-20:** Camino vivo = mostrador (ADR 0029–0044): incrementos 0–3 + FAQ cobertura por práctica + match-before-claim (ADR 0037) + dual horarios+estudio (ADR 0042) + compose from facts (ADR 0043) + compose no-regreet/no-sheet-echo (ADR 0044) + libreto de slot / `compute_needed` / split de `turn.py` cerrados; Jev Choice = tipo de mensaje (ADR 0038, sigue en sombra; `estudio_sin_orden` ya no es opción). Pendiente 0.5 (fuera de horario). F3 y `docs/phases/` son históricos — no hay wizard en curso. Último ADR 0044. Panel `/admin-ui/` con polish #30–#31 en main. Staging `DRY_RUN=false` vs `mock_labwin`; producción desconectada. Huecos: e2e WhatsApp→mock, BRISTOL/OSMEBA, T6/D3, T7. Sin suite; guard `assert_acts_declared()`. Detalle: `docs/roadmap.md`.
+- **2026-09-20:** Camino vivo = mostrador (ADR 0029–0045): incrementos 0–3 + FAQ cobertura por práctica + match-before-claim (ADR 0037) + dual horarios+estudio (ADR 0042) + compose from facts (ADR 0043) + compose no-regreet/no-sheet-echo (ADR 0044) + libreto de slot / `compute_needed` / split de `turn.py` (ADR 0045) cerrados; Jev Choice = tipo de mensaje (ADR 0038, sigue en sombra; `estudio_sin_orden` ya no es opción). Pendiente 0.5 (fuera de horario). F3 y `docs/phases/` son históricos — no hay wizard en curso. Último ADR 0045. Panel `/admin-ui/` con polish #30–#31 en main. Staging `DRY_RUN=false` vs `mock_labwin`; producción desconectada. Huecos: e2e WhatsApp→mock, BRISTOL/OSMEBA, T6/D3, T7. Sin suite; guard `assert_acts_declared()`. Detalle: `docs/roadmap.md`.
 - **WhatsApp staging:** número de negocio LAB DEMO (no el test de Meta). `/reset` en no-producción (ADR 0016).
 - **Deploys:** push a `main` → staging; pre-deploy = Alembic + `seed_tenants` (ADR 0015).
 
@@ -73,10 +73,10 @@ Siempre: este índice (principios + Estado) + la asignación. Tocá solo el cami
 | Si el ticket es… | Abrí | Linkeá, no inlines |
 |---|---|---|
 | Cualquiera | Principios + Estado de este archivo; código del camino | Roadmap, phases, Archify HTML, PDF, Project store salvo que la asignación los nombre |
-| FSM / inbound / handoff | `docs/architecture.md` (FSM) + `app/domain/conversation.py` + `inbound.py` `ALLOWED_ACTS` | ADR 0017/0034 si cambiás actos o estados |
+| FSM / inbound / handoff | `docs/architecture.md` (FSM) + `app/domain/conversation.py` + `inbound.py` `ALLOWED_ACTS` + `app/services/turn.py` | ADR 0017/0034/0045 si cambiás actos, estados o el libreto de slots |
 | LabWin / gates / mock | `docs/labwin-api.md` (no el PDF primero), ADR 0021, 0023, 0012/0018 según haga falta | Dumps de `mock_labwin/data.json`; planilla de cobertura |
 | SPA operador | `.cursor/rules/admin-ui.mdc` + ADR 0027 **y 0028** + `app/admin/router.py` | Archify; prompts de WhatsApp; PDF de LabWin |
 | Schema / `/reset` | `docs/database.md` + el ADR nombrado | Roadmap entero |
 | Env / Railway / Cloud VM | `README.md`; si es Cloud Agent, `.cursor/install.sh` | Runbook ADR 0015 salvo que estés deployando |
-| Copy al paciente | Prompts/templates del repo; reglas de idioma de este índice | Copy del panel operador |
+| Copy al paciente | `app/prompts/` + `app/services/compose.py` (ADR 0043); reglas de idioma de este índice | Copy del panel operador |
 | “Qué sigue / auditoría T6” | La sección pertinente de `docs/roadmap.md` | El archivo entero como always-on |

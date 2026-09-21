@@ -22,6 +22,14 @@ labo-agent/
 │   │   └── knowledge.py         # Coverage + studies via Google Drive/Sheets API, in-memory TTL cache
 │   ├── services/                # Use cases. Orchestrate domain + providers + repositories.
 │   │   ├── inbound.py           # Incoming message → dedupe → lock → FSM → reply
+│   │   ├── turn.py              # decide() router (ADR 0033/0045)
+│   │   ├── turn_types.py        # TurnForm, Knowledge, Gates, PolicyDecision
+│   │   ├── turn_parse.py        # Pure slot parsers (DNI, sede, particular)
+│   │   ├── turn_faq.py          # Hours / coverage / prep FAQ mixin
+│   │   ├── turn_slots.py        # Slot libretto + compute_needed chain
+│   │   ├── turn_coverage.py     # Coverage settlement + Nomen match
+│   │   ├── compose.py           # WhatsApp line from ReplyBrief (ADR 0043)
+│   │   ├── render.py            # apply ReplyBrief: compose_reply + cite_verbatim
 │   │   ├── extraction.py        # Order photo → structured data (vision) + image pre-processing
 │   │   ├── coverage.py          # Insurer matching + conditions (deterministic exact/prefix/fuzzy)
 │   │   ├── order_intent.py      # Deterministic detection of order announcements in text
@@ -54,7 +62,9 @@ Conversation state is the request's status (ADR 0034). General chat is
 `INICIO` (no open request) or `DONE` (a write already landed). Wizard names
 (`ESPERANDO_ORDEN`, `ELIGIENDO_SEDE`, `CONFIRMANDO_ALTA`, …) were mapped away;
 the paper is the `requests` row. Sede is still asked before the DNI — that
-order lives in `decide()._advance_flow`, not in the state name.
+order lives in `RequestForm.compute_needed` and `_advance_flow`
+(`turn_slots`), not in the state name. `pending_question` names which slot
+this utterance answers; it is not a second router (ADR 0045).
 
 A photo restarts extraction from every state that can still receive one,
 `DONE` included. Declining the confirmation asks which field to correct and

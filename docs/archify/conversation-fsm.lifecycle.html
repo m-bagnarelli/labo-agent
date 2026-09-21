@@ -5206,8 +5206,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <text data-detail="fine" x="248" y="177" class="t-backend" font-size="7" text-anchor="middle">visión</text>
         </g>
 
-        <g id="node-collecting" data-node-id="collecting" data-node-label="COLLECTING" tabindex="0" role="button" aria-label="Focus COLLECTING, slots · decide(), Camino feliz" aria-pressed="false" data-node-kind="waiting" data-node-sublabel="slots · decide()" data-node-tag="papel" data-node-context="Camino feliz">
-          <title>COLLECTING · slots · decide() · Camino feliz · papel</title>
+        <g id="node-collecting" data-node-id="collecting" data-node-label="COLLECTING" tabindex="0" role="button" aria-label="Focus COLLECTING, slots · compute_needed, Camino feliz" aria-pressed="false" data-node-kind="waiting" data-node-sublabel="slots · compute_needed" data-node-tag="papel" data-node-context="Camino feliz">
+          <title>COLLECTING · slots · compute_needed · Camino feliz · papel</title>
           <rect x="343" y="126" width="118" height="62" rx="7" class="c-mask"/>
           <rect x="343" y="126" width="118" height="62" rx="7" class="c-cloud" data-animate="node" style="--step:2" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="waiting" class="semantic-sigil s-cloud" transform="translate(444 132) scale(0.6875)">
@@ -5215,7 +5215,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           </g>
         <text data-detail="fine" x="353" y="140" class="t-cloud" font-size="7" font-weight="700">03</text>
           <text data-node-label="" data-detail-anchor="" x="402" y="147" class="t-primary" font-size="10" font-weight="600" text-anchor="middle">COLLECTING</text>
-          <text data-detail="context" x="402" y="163" class="t-muted" font-size="7" text-anchor="middle">slots · decide()</text>
+          <text data-detail="context" x="402" y="163" class="t-muted" font-size="7" text-anchor="middle">slots · compute_needed</text>
         <text data-detail="fine" x="402" y="177" class="t-cloud" font-size="7" text-anchor="middle">papel</text>
         </g>
 
@@ -5550,7 +5550,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <ul>
           <li>&bull; Estados en conversation.py; ALLOWED_ACTS + assert_acts_declared() al boot (ADR 0034, espíritu 0017)</li>
           <li>&bull; requests.status es el papel; conversations.state refleja el pedido abierto</li>
-          <li>&bull; Pipeline: interpret_turn → validators/scratchpad → decide() → render() → apply</li>
+          <li>&bull; Pipeline: interpret_turn → decide() → compose_reply → apply; compute_needed asks next slot (ADR 0045)</li>
         </ul>
       </div>
 
