@@ -6,15 +6,26 @@ alwaysApply: false
 
 # admin-ui
 
-The operator console is Vite + React + TypeScript + Tailwind in `admin-ui/`,
-served same-origin at `/admin-ui/` (ADR 0027). Cookie session; the bundle never
-holds `ADMIN_API_TOKEN`. Patient WhatsApp copy stays rioplatense; this UI is
-operator-facing rioplatense.
+The operator console is Vite + React + TypeScript + Tailwind + shadcn in
+`admin-ui/`, served same-origin at `/admin-ui/` (ADR 0027, 0048). Cookie
+session; the bundle never holds `ADMIN_API_TOKEN`. Patient WhatsApp copy stays
+rioplatense; this UI is operator-facing rioplatense.
+
+## Component kit
+
+shadcn (`@shadcn`, nova, Radix, lucide) under `src/components/ui/`. Compose
+those primitives; do not add one-off buttons, selects, dialogs, chips,
+empty states, or chat bubbles. The thread is MessageScroller / Message /
+Bubble / Attachment. Three-pane CSS grid stays — no Sidebar/Resizable. New
+primitives enter via `npx shadcn@latest add -c admin-ui` (the repo root is
+not a shadcn project).
 
 ## Browser target
 
-Baseline 2024. Prefer native HTML/CSS over JS widgets. Follow fallbacks in a
-retrieved Modern Web Guidance guide unless the feature is Baseline since ≤ 2024.
+Baseline 2024. shadcn/Radix is the widget layer (ADR 0048). Prefer native
+HTML/CSS for layout, queue/dossier scrolling, and images. The thread scroll
+is MessageScroller. Follow fallbacks in a retrieved Modern Web Guidance
+guide unless the feature is Baseline since ≤ 2024.
 
 ## Before implementing UI / CSS / client JS
 

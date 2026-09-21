@@ -3,19 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f3f1ea" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#ffffff" />
     <title>Labo — Consola</title>
     <script>
       try {
         var theme = localStorage.getItem("labo-admin-theme");
-        if (theme === "dark" || theme === "light") {
-          document.documentElement.setAttribute("data-theme", theme);
-          if (theme === "dark") {
-            document
-              .querySelector('meta[name="theme-color"]')
-              .setAttribute("content", "#08090b");
-          }
+        if (theme !== "dark" && theme !== "light") theme = "light";
+        document.documentElement.style.colorScheme = theme;
+        document.querySelector('meta[name="color-scheme"]').setAttribute("content", theme);
+        if (theme === "dark") {
+          document.documentElement.classList.add("dark");
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#252525");
         }
       } catch (e) {}
     </script>

@@ -1,5 +1,7 @@
+import { MoonIcon, SunIcon } from "lucide-react";
+
 import type { Theme } from "../lib/theme";
-import { MoonIcon, SunIcon } from "./icons";
+import { Button } from "@/components/ui/button";
 
 type Props = {
   theme: Theme;
@@ -10,14 +12,15 @@ export function ThemeToggle({ theme, onToggle }: Props) {
   const toDark = theme !== "dark";
   const label = toDark ? "Cambiar a tema oscuro" : "Cambiar a tema claro";
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
+      size="icon-sm"
       onClick={onToggle}
       aria-label={label}
       title={label}
-      className="rounded-md border border-(--line) p-1.5 text-(--text-muted) hover:bg-(--bg-hover) hover:text-(--text)"
     >
-      {toDark ? <MoonIcon /> : <SunIcon />}
-    </button>
+      {toDark ? <MoonIcon data-icon="inline-start" /> : <SunIcon data-icon="inline-start" />}
+    </Button>
   );
 }

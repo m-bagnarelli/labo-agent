@@ -1,4 +1,5 @@
 import type { OrderExtraction } from "../lib/types";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const EXTRACTION_FIELDS: { key: keyof OrderExtraction; label: string }[] = [
   { key: "patient_full_name", label: "Nombre" },
@@ -15,35 +16,35 @@ export function DossierExtraction({ extraction }: { extraction: OrderExtraction 
   const practices = extraction.practices ?? [];
   const unread = extraction.unread_practice_count ?? 0;
   return (
-    <section className="border-b border-(--line) px-4 py-4">
-      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-(--text-faint)">Lectura</p>
-      <dl className="mt-3 space-y-2">
+    <section className="px-4 py-4">
+      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Lectura</p>
+      <dl className="mt-3 flex flex-col gap-2">
         {EXTRACTION_FIELDS.map(({ key, label }) => {
           const value = extraction[key];
           if (typeof value !== "string" || !value) return null;
           return (
             <div key={key} className="grid grid-cols-[92px_1fr] gap-2 text-sm">
-              <dt className="text-(--text-faint)">{label}</dt>
+              <dt className="text-muted-foreground">{label}</dt>
               <dd>{value}</dd>
             </div>
           );
         })}
       </dl>
       <div className="mt-4">
-        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-(--text-faint)">
+        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
           Prácticas leídas
         </p>
         {practices.length === 0 ? (
-          <p className="mt-2 text-sm text-(--text-muted)">Ninguna práctica leída.</p>
+          <p className="mt-2 text-sm text-muted-foreground">Ninguna práctica leída.</p>
         ) : (
-          <ol className="mt-2 space-y-1 text-sm">
+          <ol className="mt-2 flex flex-col gap-1 text-sm">
             {practices.map((practice, index) => (
               <li key={`${practice.abbreviation ?? ""}:${practice.name}`} className="flex gap-2">
-                <span className="font-mono text-(--text-faint)">{index + 1}.</span>
+                <span className="font-mono text-muted-foreground">{index + 1}.</span>
                 <span>
                   {practice.name}
                   {practice.abbreviation ? (
-                    <span className="ml-2 font-mono text-[11px] text-(--text-faint)">
+                    <span className="ml-2 font-mono text-[11px] text-muted-foreground">
                       {practice.abbreviation}
                     </span>
                   ) : null}
@@ -53,12 +54,15 @@ export function DossierExtraction({ extraction }: { extraction: OrderExtraction 
           </ol>
         )}
         {unread > 0 ? (
-          <p className="mt-3 rounded-md bg-(--human-bg) px-2 py-2 text-xs text-(--human)">
-            {unread} renglón{unread === 1 ? "" : "es"} sin leer — se confirma en el mostrador. No se adivina.
-          </p>
+          <Alert className="mt-3">
+            <AlertDescription>
+              {unread} renglón{unread === 1 ? "" : "es"} sin leer — se confirma en el mostrador. No se
+              adivina.
+            </AlertDescription>
+          </Alert>
         ) : null}
         {extraction.illegible_fields && extraction.illegible_fields.length > 0 ? (
-          <p className="mt-2 text-xs text-(--text-faint)">
+          <p className="mt-2 text-xs text-muted-foreground">
             Ilegible: {extraction.illegible_fields.join(", ")}
           </p>
         ) : null}

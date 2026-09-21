@@ -1,5 +1,6 @@
 import type { RequestOut, RequestSlot, SedeOut } from "../lib/types";
 import { stateLabel } from "../lib/states";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 
 const SLOT_LABELS: Record<string, string> = {
   practices: "Prácticas",
@@ -79,8 +80,13 @@ type Props = {
 export function DossierRequest({ request, sedes, sedeName }: Props) {
   if (!request) {
     return (
-      <section className="border-b border-(--line) px-4 py-4 text-sm text-(--text-muted)">
-        Todavía no hay pedido en este hilo.
+      <section className="px-4 py-4">
+        <Empty className="border-0 p-0">
+          <EmptyHeader>
+            <EmptyTitle>Sin pedido</EmptyTitle>
+            <EmptyDescription>Todavía no hay pedido en este hilo.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </section>
     );
   }
@@ -94,22 +100,22 @@ export function DossierRequest({ request, sedes, sedeName }: Props) {
   const confirm = confirmLabel(request.confirm);
 
   return (
-    <section className="border-b border-(--line) px-4 py-4">
-      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-(--text-faint)">Pedido</p>
-      <p className="mt-1 text-xs text-(--text-muted)">
+    <section className="px-4 py-4">
+      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Pedido</p>
+      <p className="mt-1 text-xs text-muted-foreground">
         {stateLabel(request.status)}
         {OPEN_STATUSES.has(request.status) ? " · abierto" : ""}
         {request.kind ? ` · ${request.kind.replaceAll("_", " ")}` : ""}
         {confirm ? ` · confirmación ${confirm}` : ""}
       </p>
       {slots.length > 0 ? (
-        <dl className="mt-3 space-y-2">
+        <dl className="mt-3 flex flex-col gap-2">
           {slots.map(([field, slot]) => (
             <div key={field} className="grid grid-cols-[92px_1fr] gap-2 text-sm">
-              <dt className="text-(--text-faint)">{SLOT_LABELS[field] ?? field}</dt>
+              <dt className="text-muted-foreground">{SLOT_LABELS[field] ?? field}</dt>
               <dd>
                 {slotValue(field, slot, sedes, sedeName)}
-                <span className="ml-2 font-mono text-[10px] uppercase tracking-wide text-(--text-faint)">
+                <span className="ml-2 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
                   {SOURCE_LABELS[slot.source] ?? slot.source}
                 </span>
               </dd>
@@ -117,10 +123,10 @@ export function DossierRequest({ request, sedes, sedeName }: Props) {
           ))}
         </dl>
       ) : (
-        <p className="mt-2 text-sm text-(--text-muted)">Sin casillas todavía.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Sin casillas todavía.</p>
       )}
       {request.needed.length > 0 ? (
-        <p className="mt-3 text-xs text-(--text-muted)">
+        <p className="mt-3 text-xs text-muted-foreground">
           Falta: {request.needed.map(neededLabel).join(", ")}
         </p>
       ) : null}

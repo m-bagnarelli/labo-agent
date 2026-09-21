@@ -1,4 +1,6 @@
 const THEME_KEY = "labo-admin-theme";
+const LIGHT_THEME_COLOR = "#ffffff";
+const DARK_THEME_COLOR = "#252525";
 
 export type Theme = "dark" | "light";
 
@@ -9,10 +11,14 @@ export function readTheme(): Theme {
 }
 
 export function applyTheme(theme: Theme): void {
-  document.documentElement.dataset.theme = theme;
-  const color = theme === "dark" ? "#08090b" : "#f3f1ea";
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", color);
+  const root = document.documentElement;
+  root.classList.toggle("dark", theme === "dark");
+  root.style.colorScheme = theme;
+  const color = theme === "dark" ? DARK_THEME_COLOR : LIGHT_THEME_COLOR;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) themeColor.setAttribute("content", color);
+  const colorScheme = document.querySelector('meta[name="color-scheme"]');
+  if (colorScheme) colorScheme.setAttribute("content", theme);
 }
 
 export function persistTheme(theme: Theme): void {
