@@ -78,6 +78,8 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Queue groups are sticky subheaders; conversations are shadcn Item rows (ADR 0048) | ☑ |
 | — | Skip Acto Bioquímico in gates; mock Nomen aliases plaquetas → hemograma | ☑ |
 | — | Mock Nomen adds CORTISOL PLASMATICO (`COR`) | ☑ |
+| — | Dossier Pedido/Orden: Spanish facts, no practice blob; Orden is LabWin alta only | ☑ |
+| — | Dossier: Agente last (operator copy, not “Haiku”); drop LabWin-backend chip | ☑ |
 
 **Jev:** paused. The TypeSafe call does not run unless `JEV_SHADOW_ENABLED=true` and `TYPESAFE_API_KEY` is set. Code, `scripts/jev_agreement.py`, and `docs/jev-shadow-report.md` stay. Choice catalog remains message kind (ADR 0038). Promotion to guard is a later decision.
 

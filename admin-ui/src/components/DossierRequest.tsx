@@ -1,6 +1,8 @@
 import { ClipboardListIcon } from "lucide-react";
 import type { RequestOut, RequestSlot, SedeOut } from "../lib/types";
 import { stateLabel } from "../lib/states";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 
 const SLOT_LABELS: Record<string, string> = {
@@ -20,12 +22,29 @@ const SOURCE_LABELS: Record<string, string> = {
   from_order: "de la orden",
 };
 
-const OPEN_STATUSES = new Set(["COLLECTING", "EXTRACTING", "READY", "WRITING"]);
+const KIND_LABELS: Record<string, string> = {
+  order_photo: "Foto de orden",
+  estudio_sin_orden: "Sin orden",
+};
+
+const REQUEST_STATUS_LABELS: Record<string, string> = {
+  HUMAN: "En persona",
+  NONE: "Ninguno",
+};
+
+function requestStatusLabel(status: string): string {
+  return REQUEST_STATUS_LABELS[status] ?? stateLabel(status);
+}
+
+function kindLabel(kind: string | null): string | null {
+  if (!kind) return null;
+  return KIND_LABELS[kind] ?? kind.replaceAll("_", " ");
+}
 
 function confirmLabel(confirm: string): string | null {
   if (confirm === "pending") return null;
-  if (confirm === "yes") return "sí";
-  if (confirm === "no") return "no";
+  if (confirm === "yes") return "Confirmación sí";
+  if (confirm === "no") return "Confirmación no";
   return confirm;
 }
 
@@ -72,6 +91,13 @@ function neededLabel(field: string): string {
   return SLOT_LABELS[field] ?? field;
 }
 
+function showSlot(field: string, slot: RequestSlot): boolean {
+  if (slot.value == null) return false;
+  if (field === "practices") return false;
+  if (field === "particular" && slot.value === false) return false;
+  return true;
+}
+
 type Props = {
   request: RequestOut | null;
   sedes: SedeOut[];
@@ -98,20 +124,28 @@ export function DossierRequest({ request, sedes, sedeName }: Props) {
   const slots = Object.entries(request.slots).filter(
     (entry): entry is [string, RequestSlot] => {
       const slot = entry[1];
-      return Boolean(slot) && slot.value != null;
+      return Boolean(slot) && showSlot(entry[0], slot);
     },
   );
+  const kind = kindLabel(request.kind);
   const confirm = confirmLabel(request.confirm);
+  const needed = request.needed.map(neededLabel);
 
   return (
     <section className="px-4 py-4">
-      <h3 className="font-heading text-sm font-semibold">Pedido</h3>
-      <p className="mt-1 text-xs text-muted-foreground">
-        {stateLabel(request.status)}
-        {OPEN_STATUSES.has(request.status) ? " · abierto" : ""}
-        {request.kind ? ` · ${request.kind.replaceAll("_", " ")}` : ""}
-        {confirm ? ` · confirmación ${confirm}` : ""}
-      </p>
+      <h3 className="font-heading text-sm font-semibold text-pretty">Pedido</h3>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <Badge variant="outline">{requestStatusLabel(request.status)}</Badge>
+        {kind ? <Badge variant="secondary">{kind}</Badge> : null}
+        {confirm ? <Badge variant="outline">{confirm}</Badge> : null}
+      </div>
+      {needed.length > 0 ? (
+        <Alert className="mt-3">
+          <AlertDescription className="text-pretty">
+            Falta {needed.join(", ")}.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       {slots.length > 0 ? (
         <dl className="mt-3 flex flex-col gap-2">
           {slots.map(([field, slot]) => (
@@ -119,7 +153,7 @@ export function DossierRequest({ request, sedes, sedeName }: Props) {
               <dt className="text-muted-foreground">{SLOT_LABELS[field] ?? field}</dt>
               <dd>
                 {slotValue(field, slot, sedes, sedeName)}
-                <span className="ml-2 font-mono text-xs text-muted-foreground">
+                <span className="ml-2 text-xs text-muted-foreground">
                   {SOURCE_LABELS[slot.source] ?? slot.source}
                 </span>
               </dd>
@@ -127,13 +161,8 @@ export function DossierRequest({ request, sedes, sedeName }: Props) {
           ))}
         </dl>
       ) : (
-        <p className="mt-2 text-sm text-muted-foreground">Sin casillas todavía.</p>
+        <p className="mt-3 text-sm text-pretty text-muted-foreground">Sin casillas todavía.</p>
       )}
-      {request.needed.length > 0 ? (
-        <p className="mt-3 text-xs text-muted-foreground">
-          Falta: {request.needed.map(neededLabel).join(", ")}
-        </p>
-      ) : null}
     </section>
   );
 }
