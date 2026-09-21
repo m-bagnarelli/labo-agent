@@ -23,7 +23,10 @@ class OrderStatus(StrEnum):
 class ExtractedPractice(BaseModel):
     """One practice line, exactly as written on the order."""
 
-    name: str = Field(description="Nombre de la práctica tal como figura en la orden.")
+    name: str = Field(
+        description="Nombre de esta práctica, un renglón impreso. "
+        "No unir dos renglones ni dos abreviaturas en un name."
+    )
     abbreviation: str | None = Field(
         default=None,
         description="Abreviatura o código si figura en la orden (ej. GLU, HEMO); null si no figura.",
@@ -64,7 +67,8 @@ class OrderExtraction(BaseModel):
     order_date: str | None = Field(default=None, description="Fecha de la orden tal como figura.")
     practices: list[ExtractedPractice] = Field(
         default_factory=list,
-        description="Prácticas leídas con certeza, una por renglón. "
+        description="Prácticas leídas con certeza, una por renglón impreso. "
+        "No unir dos renglones ni dos abreviaturas en un name. "
         "No incluir un renglón dudoso: va en unread_practice_count.",
     )
     unread_practice_count: int = Field(

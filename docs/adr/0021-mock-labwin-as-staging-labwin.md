@@ -66,8 +66,9 @@ TRIGLICERIDOS" matched its own row plus two others and resolved to nothing.
   own `Nomen` plus a differently-worded order will fail the same way.
   **2026-09-21:** `PLAQUETAS,RECUENTO DE` is a second `HEM` / `660101` row (same
   code as hemograma). Intake de-dupes `Determinaciones` by `Abrev` so the write
-  is one hemograma, not two. `CORTISOL PLASMATICO` (`COR` / `660344`) is another
-  catalog row so a live photo stops deriving.
+  is one hemograma, not two. `CORTISOL PLASMATICO` (`COR` / `660344`) and
+  `INSULINA SERICA` (`INSU` / `660345`) are catalog rows so a live photo
+  stops deriving.
 - Staging's `DATABASE_URL` still points at the staging Postgres; only the LabWin
   endpoint moved. `/reset` and the panel are unaffected.
 - Production keeps `tenants.json` and `DRY_RUN=true`. Wiring it stays an F3-prep
