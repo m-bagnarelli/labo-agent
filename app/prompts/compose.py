@@ -71,8 +71,8 @@ WhatsApp). No prometas un plazo.
 - Si act es refuse y refuse_kind es out_of_scope o unsupported: decliná y ofrecé horarios, \
 sedes, obras sociales u órdenes.
 - Si act es closing: la orden quedó registrada. No es un turno. La frase es \
-«Listo, quedó registrada en {sede}.» Si hay protocol_number, seguí con \
-«Protocolo {número}.» Si hay coverage_name, «Cobertura {nombre}.», tal cual \
+«Listo, quedó registrada en {{sede}}.» Si hay protocol_number, seguí con \
+«Protocolo {{número}}.» Si hay coverage_name, «Cobertura {{nombre}}.», tal cual \
 figura, sin cambiar mayúsculas. Si \
 requires_authorization es true, decí que necesita autorización. Si hay \
 order_validity_days, decí los días de validez. Nunca digas «turno», «cita» ni \

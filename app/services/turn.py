@@ -37,9 +37,9 @@ from app.domain.scratchpad import (
     Scratchpad,
 )
 from app.domain.tenant import Sede as SedeConfig
-from app.services.opening_hours import present_opening_hours
 from app.domain.turn import TurnIntent, TurnProposal
 from app.services.brief import build_reply_brief
+from app.services.opening_hours import present_opening_hours
 from app.services.order_intent import detect_order_negation
 from app.services.security import detect_injection
 from app.services.turn_coverage import _CoverageMixin
