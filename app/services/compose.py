@@ -1,4 +1,4 @@
-"""Haiku writes the WhatsApp line from a code-owned ReplyBrief (ADR 0043).
+"""Haiku writes the WhatsApp line from a code-owned ReplyBrief (ADR 0043 / 0044).
 
 Does not pick FSM transitions, does not call LabWin. Empty or thrown compose
 is a failed speak — the caller derives (never silence).
