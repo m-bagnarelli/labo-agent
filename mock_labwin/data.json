@@ -1252,7 +1252,7 @@
       },
       {
         "Abrev": "TSH",
-        "Nombre": "TIROTROFINA (TSH)",
+        "Nombre": "TSH - TIROTROFINA PLASMATICA",
         "Codigo": "660301",
         "Precio": "9800",
         "Unidades": "uUI/mL",
@@ -1332,7 +1332,7 @@
       },
       {
         "Abrev": "PSA",
-        "Nombre": "ANTIGENO PROSTATICO ESPECIFICO",
+        "Nombre": "ANTIGENO PROSTATICO ESPECIFICO (PSA)",
         "Codigo": "660330",
         "Precio": "12900",
         "Unidades": "ng/mL",
@@ -1441,6 +1441,262 @@
         "Precio": "7200",
         "Unidades": "uU/mL",
         "Metodo": "Quimioluminiscencia"
+      },
+      {
+        "Abrev": "ADN",
+        "Nombre": "ADN",
+        "Codigo": "660346",
+        "Precio": "18500",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "URE",
+        "Nombre": "UREMIA",
+        "Codigo": "660020",
+        "Precio": "3000",
+        "Unidades": "g/L",
+        "Metodo": "Ureasa UV"
+      },
+      {
+        "Abrev": "CAS",
+        "Nombre": "CALCIO SERICO TOTAL",
+        "Codigo": "660347",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "CHAE",
+        "Nombre": "CHAGAS",
+        "Codigo": "660348",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "SUB",
+        "Nombre": "SUB-UNIDAD BETA CUALITATIVA",
+        "Codigo": "660349",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "RDC",
+        "Nombre": "COLONIAS RECUENTO DE",
+        "Codigo": "660350",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "TIP",
+        "Nombre": "TIPIFICACION DE GERMENES",
+        "Codigo": "660351",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "ANT",
+        "Nombre": "ANTIBIOGRAMA",
+        "Codigo": "660352",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "ALB-U",
+        "Nombre": "MICROALBUMINURIA - ALBUMIA EN ORINA",
+        "Codigo": "660353",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "GRU",
+        "Nombre": "GRUPO SANGUINEO",
+        "Codigo": "660354",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "FRH",
+        "Nombre": "FACTOR RH",
+        "Codigo": "660355",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "LDH",
+        "Nombre": "LACTICO DEHIDROGENASA LDH",
+        "Codigo": "660356",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "PL",
+        "Nombre": "PROLACTINA",
+        "Codigo": "660357",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "SER",
+        "Nombre": "SEROTONINA",
+        "Codigo": "660358",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "B12",
+        "Nombre": "VITAMINA B12",
+        "Codigo": "660359",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "FVD",
+        "Nombre": "VAGINAL FLUJO",
+        "Codigo": "660360",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "CLH",
+        "Nombre": "CHLAMYDIA TRACHOMATIS",
+        "Codigo": "660361",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "MPH",
+        "Nombre": "MYCOPLASMA HOMINIS",
+        "Codigo": "660362",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "PSAL",
+        "Nombre": "PSA LIBRE",
+        "Codigo": "660363",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "HIE",
+        "Nombre": "FERREMIA",
+        "Codigo": "660364",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "FSH",
+        "Nombre": "FSH",
+        "Codigo": "660365",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "E2",
+        "Nombre": "ESTRADIOL PLASMATICO",
+        "Codigo": "660366",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "LH",
+        "Nombre": "LH HORMONA LUTEOTROFICA",
+        "Codigo": "660367",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "END",
+        "Nombre": "ANTIC.ANTI ENDOMISIO IgA",
+        "Codigo": "660368",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "ENG",
+        "Nombre": "ANTIC.ANTI ENDOMISIO IgG",
+        "Codigo": "660369",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "ATG A",
+        "Nombre": "ANTIC.ANTI TRANSGLUTAMINASA IgG",
+        "Codigo": "660370",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "ATG G",
+        "Nombre": "ANTIC.ANTI TRANSGLUTAMINASA IgG",
+        "Codigo": "660371",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "GLAG",
+        "Nombre": "ANTIC.ANTI-GLIADINA Ig G",
+        "Codigo": "660372",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "GLAA",
+        "Nombre": "ANTIC.ANTI-GLIADINA Ig A",
+        "Codigo": "660373",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "HIV",
+        "Nombre": "ANTIC. ANTI. HIV 1 Y HIV 2",
+        "Codigo": "660374",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "VDR",
+        "Nombre": "V.D.R.L CUALITATIVA",
+        "Codigo": "660375",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
+        "Abrev": "VDR",
+        "Nombre": "VDRL",
+        "Codigo": "660375",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
       }
     ]
   },

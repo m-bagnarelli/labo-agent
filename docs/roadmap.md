@@ -98,6 +98,8 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Closing coverage label matches the confirmation (ADR 0059) | ☑ |
 | — | Sin orden closes as a walk-in after sede; no DNI and no LabWin write (ADR 0060) | ☑ |
 | — | Dossier sin orden: Pedido lists the practice; Orden says there is no alta (ADR 0060) | ☑ |
+| — | Mock Nomen adds `ADN` so a named DNA study matches (ADR 0021) | ☑ |
+| — | Mock Nomen adds the lab's practice list; uremia and VDRL alias existing rows (ADR 0021) | ☑ |
 | — | Dossier: drop LabWin sucursal; no Confirmación sí chip; write success = Registrada | ☑ |
 | — | Dossier Pedido/Agente: boolean values are Sí / No | ☑ |
 | — | Dossier: Agente last (operator copy, not “Haiku”); drop LabWin-backend chip | ☑ |
