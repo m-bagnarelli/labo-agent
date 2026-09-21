@@ -128,7 +128,7 @@ ALLOWED_ACTS: dict[ConversationState, frozenset[type[DialogueAct]]] = {
         {AnswerFaq, AskSlot, ConfirmList, InvitePhoto, AckPhoto, Handoff, Refuse, Closing}
     ),
     ConversationState.EXTRACTING: frozenset(
-        {Waiting, AckPhoto, InvitePhoto, AskSlot, ConfirmList, Closing, Handoff, Refuse}
+        {Waiting, AckPhoto, InvitePhoto, AskSlot, AnswerFaq, ConfirmList, Closing, Handoff, Refuse}
     ),
     ConversationState.READY: frozenset(
         {ConfirmList, AskSlot, Waiting, AckPhoto, AnswerFaq, Handoff, Refuse, InvitePhoto}

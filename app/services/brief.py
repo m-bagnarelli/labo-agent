@@ -106,6 +106,11 @@ def _merge_act(brief: ReplyBrief, act: DialogueAct) -> ReplyBrief:
         return _merge_faq(brief, act)
     if isinstance(act, AskSlot):
         names = [part.strip() for part in (act.sede_names or "").split(",") if part.strip()]
+        cites = list(brief.cite_verbatim)
+        sheet = (act.sede_sheet or "").strip()
+        if sheet and sheet not in cites:
+            cites.append(sheet)
+            names = []
         return brief.model_copy(
             update={
                 "slot": act.slot,
@@ -115,6 +120,7 @@ def _merge_act(brief: ReplyBrief, act: DialogueAct) -> ReplyBrief:
                 "insurer_candidates": list(act.candidates),
                 "insurer_as_written": act.insurer_as_written,
                 "sede_names": names or brief.sede_names,
+                "cite_verbatim": cites,
             }
         )
     if isinstance(act, ConfirmList):
@@ -123,6 +129,7 @@ def _merge_act(brief: ReplyBrief, act: DialogueAct) -> ReplyBrief:
                 "practices": list(act.practices),
                 "sede": act.sede,
                 "dni_last4": act.dni_last4,
+                "insurer": act.insurer,
                 "unread_count": act.unread_count,
                 "confirm_unclear": act.unclear,
                 "from_order": act.from_order,
@@ -199,13 +206,19 @@ def _merge_coverage(brief: ReplyBrief, payload: dict) -> ReplyBrief:
             coverage_verdict = verdict
         if verdict == "conditioned" and excerpt and excerpt not in cites:
             cites.append(excerpt)
+    elif payload.get("verdict") == "rejected":
+        coverage_verdict = "rejected"
+        as_written = (payload.get("as_written") or "").strip() or None
+        name = name or as_written
     elif name:
         coverage_verdict = "accepted"
     else:
         coverage_verdict = "unknown"
+    as_written = (payload.get("as_written") or "").strip() or None
     return brief.model_copy(
         update={
             "insurer": name,
+            "insurer_as_written": as_written or brief.insurer_as_written,
             "practice": practice,
             "coverage_verdict": coverage_verdict,
             "particular_asked": asked,

@@ -46,7 +46,10 @@ class AnswerFaq:
     by code (`cite_verbatim`), never rewritten.
 
     Coverage `payload` shapes:
-    - insurer-only: `{name}` — accept yes/no (ADR 0040); never `conditions_text`.
+    - insurer-only: `{name}` — we take that sheet row (ADR 0040).
+      `{verdict: rejected, as_written}` — we do not take that name (ADR 0051).
+      Empty payload — ambiguous; compose asks them to specify. Never
+      `conditions_text`.
     - practice-scoped: `{scope: "practice", name, practice, verdict, excerpt?}`
       where `verdict` is `covered` or `conditioned`; `decide()` never emits
       this act for an uninterpretable sheet row (those go to `Handoff`).
@@ -68,7 +71,8 @@ class AskSlot:
 
     Extra fields exist so today's policy can be expressed without new act
     types: a failed parse (`invalid`), the inferred label for a yes/no, the
-    insurer shortlist, the tenant's sede names for the open question.
+    tenant's sede names (legacy), or `sede_sheet` (inherited address/hours
+    pasted by code — ADR 0052).
     """
 
     slot: Slot
@@ -78,17 +82,20 @@ class AskSlot:
     candidates: tuple[str, ...] = ()
     insurer_as_written: str | None = None
     sede_names: str | None = None
+    # Inherited sede fact sheet (name / address / hours), pasted by code.
+    sede_sheet: str | None = None
 
 
 @dataclass(frozen=True)
 class ConfirmList:
-    """The write confirmation: practices + sede + partial DNI (ADR 0025 as
-    amended in ADR 0033). Name, doctor stamp and diagnosis are never fields
-    here, so they cannot leak into the bubble."""
+    """The write confirmation: practices + sede + insurer + partial DNI
+    (ADR 0025 as amended in ADR 0033 / 0053). Name, doctor stamp and
+    diagnosis are never fields here, so they cannot leak into the bubble."""
 
     practices: tuple[str, ...]
     sede: str | None
     dni_last4: str | None
+    insurer: str | None = None  # settled sheet name, or "particular"
     unread_count: int = 0
     unclear: bool = False
     note: str | None = None  # machine token e.g. "sede_changed"; never Spanish

@@ -4,6 +4,7 @@ import { SparklesIcon } from "lucide-react";
 
 import type { LlmCallOut, LlmTurnOut } from "../lib/types";
 import { formatClock } from "../lib/time";
+import { yesNo } from "../lib/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -283,12 +284,12 @@ function parseHaiku(call: LlmCallOut): {
       facts.push(["DNI", "[num]"]);
     }
     if (typeof entities.has_order === "boolean") {
-      facts.push(["Tiene orden", entities.has_order ? "sí" : "no"]);
+      facts.push(["Tiene orden", yesNo(entities.has_order)]);
     }
     if (typeof entities.particular === "boolean") {
-      facts.push(["Particular", entities.particular ? "sí" : "no"]);
+      facts.push(["Particular", yesNo(entities.particular)]);
     }
-    if (entities.correction === true) facts.push(["Corrección", "sí"]);
+    if (entities.correction === true) facts.push(["Corrección", yesNo(true)]);
   }
   return { intent, proposedAction, facts };
 }

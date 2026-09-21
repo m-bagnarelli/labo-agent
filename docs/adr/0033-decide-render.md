@@ -1,7 +1,8 @@
 # ADR 0033 — `decide()` + `DialogueAct` + render (behaviour parity)
 
 **Date:** 2026-09-20 · **Status:** accepted · **Phase 4 of the mostrador redesign**  
-**Amends:** ADR 0025 (confirmation copy)
+**Amends:** ADR 0025 (confirmation copy)  
+**Amended by:** ADR 0053 (confirmation also lists the settled insurer)
 
 ## Context
 

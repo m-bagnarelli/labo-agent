@@ -44,7 +44,7 @@ Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps 
 
 ---
 
-## ◐ Mostrador redesign (live track — ADR 0029–0048)
+## ◐ Mostrador redesign (live track — ADR 0029–0053)
 
 Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_RUN=false` against `mock_labwin` (ADR 0021).
 
@@ -66,6 +66,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Dual hours + named study: weekday-filtered hours, save the name, stay INICIO; drop `detect_order_intent`; photo from Haiku `order_photo` + code (ADR 0042; Jev still shadow) | ☑ |
 | — | Compose WhatsApp from a code-owned `ReplyBrief`; delete `render()` patient templates (ADR 0043; Jev still shadow) | ☑ |
 | — | Compose guards: no mid-thread re-greet (`first_touch` / `re_greet`); do not echo `cite_verbatim` (flag only, code appends) (ADR 0044; Jev still shadow) | ☑ |
+| — | First-touch greeting names the lab (`gracias por comunicarte con {tenant.name}`) | ☑ |
 | — | Turn policy: one slot libretto + `compute_needed` dispatcher; split `turn.py` (ADR 0045). Acts unchanged | ☑ |
 | — | Pause Jev (not even shadow); hide Jev + Compuertas / prácticas resueltas from the dossier; mock Nomen adds PCR/HIDR/PXE/CPK/ARL | ☑ |
 | — | `/reset` acks with 👍, no chat bubble (ADR 0046) | ☑ |
@@ -84,6 +85,13 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Dossier formats document/DNI with es-AR grouping | ☑ |
 | — | Dossier shows gate findings under Lectura (Spanish, no Compuertas blob) | ☑ |
 | — | Dossier Pedido: missing slots are a dash row, not an Alert | ☑ |
+| — | Insurer match: drop fuzzy; exact + prefix only (ADR 0049) | ☑ |
+| — | Unknown/ambiguous insurer: open ask, no shortlist (ADR 0050) | ☑ |
+| — | Unmatched insurer is a no; ambiguous re-asks open (ADR 0051) | ☑ |
+| — | Open sede ask inherits address + hours via `cite_verbatim` (ADR 0052) | ☑ |
+| — | ConfirmList lists the settled insurer / particular (ADR 0053) | ☑ |
+| — | Dossier: drop LabWin sucursal; no Confirmación sí chip; write success = Registrada | ☑ |
+| — | Dossier Pedido/Agente: boolean values are Sí / No | ☑ |
 | — | Dossier: Agente last (operator copy, not “Haiku”); drop LabWin-backend chip | ☑ |
 
 **Jev:** paused. The TypeSafe call does not run unless `JEV_SHADOW_ENABLED=true` and `TYPESAFE_API_KEY` is set. Code, `scripts/jev_agreement.py`, and `docs/jev-shadow-report.md` stay. Choice catalog remains message kind (ADR 0038). Promotion to guard is a later decision.
