@@ -1235,6 +1235,14 @@
         "Metodo": "Contador hematológico"
       },
       {
+        "Abrev": "HEM",
+        "Nombre": "PLAQUETAS,RECUENTO DE",
+        "Codigo": "660101",
+        "Precio": "8500",
+        "Unidades": "",
+        "Metodo": "Contador hematológico"
+      },
+      {
         "Abrev": "ERI",
         "Nombre": "ERITROSEDIMENTACION",
         "Codigo": "660105",

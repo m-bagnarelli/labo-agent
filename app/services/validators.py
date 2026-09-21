@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from app.domain.tenant import Sede
 from app.providers.knowledge import CoverageEntry, normalize
 from app.services.coverage import InsurerMatch, match_insurer
-from app.services.gates import match_nomen
+from app.services.gates import is_administrative_practice, match_nomen
 from app.services.order_intent import text_without_order_negation
 
 __all__ = [
@@ -393,6 +393,8 @@ def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches
     for raw in names:
         name = (raw or "").strip()
         if not name:
+            continue
+        if is_administrative_practice(name, None):
             continue
         row, _how = match_nomen(name, None, nomen_rows)
         if row is None:

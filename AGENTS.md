@@ -8,14 +8,14 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
-- **2026-09-21:** Cola: grupos como subheader (chrome) y hilos como Item; ya no se leen como dos filas del mismo peso (ADR 0048).
+- **2026-09-21:** Acto Bioquímico no pincha las compuertas (se omite). Plaquetas en el mock Nomen = hemograma (`HEM` / `660101`).
 - **2026-09-21:** Fondo papel + grano en login y consola (`--background` crema; halo lima en login). Shadcn lime sigue (ADR 0048).
 - **2026-09-21:** Consola: abort al cambiar de hilo, draft si send falla, Notification tras gesto, skip/`<main>`/`h1`, compositor InputGroup, MessageGroup + Marker de día (ADR 0048).
 - **2026-09-21:** Consola operador en shadcn (nova, Radix, lucide, tema lime de create): login, cola, hilo, expediente. Foto = Dialog; Haiku = Sheet. Tema `.dark`; light default (ADR 0048).
 - **2026-09-21:** Texto en vuelo (EXTRACTING/WRITING) no manda Waiting: el outcome es la única burbuja (ADR 0047).
 - **2026-09-21:** Expediente / hilo: la foto de la orden se agranda en un Dialog al cliquearla (ADR 0048).
 - **2026-09-21:** `/reset` no manda texto: 👍 al comando cuando el wipe ya commiteó (ADR 0046). El próximo mensaje es first touch.
-- **2026-09-21:** Jev apagado (ni shadow): hace falta `JEV_SHADOW_ENABLED=true` + key. El expediente ya no muestra Jev ni Compuertas / prácticas resueltas. Mock Nomen cubre PCR/HIDR/PXE/CPK/ARL.
+- **2026-09-21:** Jev apagado (ni shadow): hace falta `JEV_SHADOW_ENABLED=true` + key. El expediente ya no muestra Jev ni Compuertas / prácticas resueltas. Mock Nomen cubre PCR/HIDR/PXE/CPK/ARL y aliasa plaquetas a hemograma.
 - **2026-09-21:** Política de turno: un libreto de slot (`_answer_inferred` / `_retry_slot`) y `compute_needed` como cerebro del pedido; `turn.py` partido (ADR 0045). Actos sin cambio.
 - **2026-09-21:** Compose no vuelve a saludar mid-hilo (`first_touch` / `re_greet`) ni copia la planilla: `cite_verbatim` es flag, el código la pega (ADR 0044). Jev sigue en shadow.
 - **2026-09-20:** Respuesta al paciente = Haiku `compose_reply` desde un `ReplyBrief` de código; `render()` ya no tiene plantillas (ADR 0043). Si compose falla → `DERIVADO_HUMANO`. Jev sigue en shadow.
