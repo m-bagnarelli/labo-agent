@@ -638,7 +638,7 @@ class _SlotsMixin:
             acts=(
                 Closing(
                     sede_name=sede.name if sede else "(sede pendiente)",
-                    coverage_name=coverage.get("name"),
+                    coverage_name=self._confirm_insurer_label(),
                     conditions_text=coverage.get("conditions_text"),
                     requires_authorization=bool(coverage.get("requires_authorization")),
                     order_validity_days=coverage.get("order_validity_days"),

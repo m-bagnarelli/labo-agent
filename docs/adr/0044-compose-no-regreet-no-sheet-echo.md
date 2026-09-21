@@ -1,7 +1,7 @@
 # ADR 0044 — Compose must not re-greet mid-thread or echo sheet text
 
 **Date:** 2026-09-21 · **Status:** accepted  
-**Amended by:** ADR 0052 (open sede ask appends inherited address/hours)  
+**Amended by:** ADR 0052 (open sede ask appends inherited address/hours); ADR 0054 (closing is a registered order, never a turno)  
 **Amends:** ADR 0043 (`compose_reply` writes the WhatsApp line from a `ReplyBrief`)  
 **Does not promote:** Jev remains shadow-only. FSM table, LabWin writes, and gates are unchanged. `render()` still has no patient-sentence templates.
 

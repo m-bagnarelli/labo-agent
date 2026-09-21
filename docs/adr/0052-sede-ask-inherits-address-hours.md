@@ -1,6 +1,7 @@
 # ADR 0052 — Open sede ask inherits address and hours
 
 **Date:** 2026-09-21 · **Status:** accepted  
+**Amended by:** ADR 0055 (hours line: weekday case and am/pm at display)  
 **Amends:** ADR 0044 (`cite_verbatim` was hours / sheet / prep, not the sede ask)  
 **Does not change:** Slot policy (open vs confirm-inferred), WhatsApp interactive
 lists, FSM, LabWin writes.

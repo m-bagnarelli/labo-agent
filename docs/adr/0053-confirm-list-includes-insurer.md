@@ -1,6 +1,7 @@
 # ADR 0053 — ConfirmList includes the settled insurer
 
 **Date:** 2026-09-21 · **Status:** accepted  
+**Amended by:** ADR 0059 (closing uses this same label)  
 **Amends:** ADR 0025 (confirmation listed practices, sede, DNI last 4)  
 **Does not change:** What stays off the bubble (name, stamp, diagnosis),
 unread-practice handling, FSM, LabWin writes.

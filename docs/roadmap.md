@@ -44,7 +44,7 @@ Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps 
 
 ---
 
-## ◐ Mostrador redesign (live track — ADR 0029–0053)
+## ◐ Mostrador redesign (live track — ADR 0029–0059)
 
 Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_RUN=false` against `mock_labwin` (ADR 0021).
 
@@ -90,6 +90,12 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Unmatched insurer is a no; ambiguous re-asks open (ADR 0051) | ☑ |
 | — | Open sede ask inherits address + hours via `cite_verbatim` (ADR 0052) | ☑ |
 | — | ConfirmList lists the settled insurer / particular (ADR 0053) | ☑ |
+| — | Closing says the order is registered; never «turno» (ADR 0054) | ☑ |
+| — | Patient hours: capitalized weekdays and am/pm; fasting durations unchanged (ADR 0055) | ☑ |
+| — | Closing hours line is prefixed with the sede name (ADR 0056) | ☑ |
+| — | Hours FAQ does not ask sede or study (ADR 0057) | ☑ |
+| — | Confirm list ends with «¿Confirmás el alta?» (ADR 0058) | ☑ |
+| — | Closing coverage label matches the confirmation (ADR 0059) | ☑ |
 | — | Dossier: drop LabWin sucursal; no Confirmación sí chip; write success = Registrada | ☑ |
 | — | Dossier Pedido/Agente: boolean values are Sí / No | ☑ |
 | — | Dossier: Agente last (operator copy, not “Haiku”); drop LabWin-backend chip | ☑ |
