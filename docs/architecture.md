@@ -69,7 +69,8 @@ this utterance answers; it is not a second router (ADR 0045).
 A photo restarts extraction from every state that can still receive one,
 `DONE` included. Declining the confirmation asks which field to correct and
 returns to `COLLECTING`. A second photo while `EXTRACTING` is acked and
-ignored.
+ignored. Text while `EXTRACTING` or `WRITING` is stored and otherwise
+silent: the photo ack or the outcome is the next WhatsApp line (ADR 0047).
 
 Cross-cutting states reachable from anywhere: `DERIVADO_HUMANO` (universal
 safety net), `CONTROLADO_POR_HUMANO` (operator took over; the LLM stays

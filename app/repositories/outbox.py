@@ -69,6 +69,24 @@ class OutboxRepository:
             item.next_retry_at = datetime.now(UTC) + timedelta(seconds=delay)
         await self._session.flush()
 
+    async def delete_pending_sends(self, conversation_id: uuid.UUID) -> int:
+        """Drop unsent ``wa_send_text`` rows for one conversation (ADR 0047).
+
+        Used when an extraction or write outcome (or a derive) is about to
+        enqueue the line the patient should see, so a Waiting bubble claimed
+        earlier cannot land after it. Does not touch slow items or done rows.
+        """
+        stmt = (
+            delete(OutboxItem)
+            .where(
+                OutboxItem.type == OUTBOX_TYPE_SEND_TEXT,
+                OutboxItem.status == "pending",
+                OutboxItem.payload["conversation_id"].astext == str(conversation_id),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        return (await self._session.execute(stmt)).rowcount
+
     async def delete_for_conversation(self, conversation_id: uuid.UUID) -> int:
         """Drop every queued effect of one conversation (ADR 0016, dev reset).
 
