@@ -15,7 +15,7 @@ from app.domain.request import ConfirmStatus, RequestKind
 from app.domain.scratchpad import SCRATCHPAD_KEY, FactSource, load_scratchpad
 from app.domain.tenant import Sede as SedeConfig
 from app.providers.knowledge import CoverageEntry, normalize
-from app.services.coverage import match_candidate, match_insurer
+from app.services.coverage import match_insurer
 from app.services.gates import is_administrative_practice
 from app.services.order_intent import detect_order_negation
 from app.services.turn_parse import (
@@ -80,8 +80,8 @@ class _SlotsMixin:
     def _collecting_text(self) -> PolicyDecision:
         """Slot-filling while a request is open.
 
-        This utterance answers the slot already on the table (confirm,
-        shortlist, or ``pending_question``). When nothing is on the table,
+        This utterance answers the slot already on the table (confirm
+        or ``pending_question``). When nothing is on the table,
         opportunistic fills run, then ``_advance_flow`` asks ``compute_needed``.
         The same line is never re-parsed as the next hole.
         """
@@ -120,7 +120,7 @@ class _SlotsMixin:
         """Which slot this utterance answers, or None to ask ``compute_needed``.
 
         ``pending_question`` is the hint inbound uses for stated vs inferred.
-        Overlays (inferred yes/no, insurer shortlist) win so a «sí» is not
+        Overlays (inferred yes/no) win so a «sí» is not
         parsed as a fresh value for a later hole.
         """
         context = self.form.context
@@ -279,7 +279,7 @@ class _SlotsMixin:
         )
 
     def _verifying_text(self) -> PolicyDecision:
-        """Insurer slot: confirm inferred, pick a candidate, or parse a name."""
+        """Insurer slot: confirm inferred, unique name, ambiguous re-ask, or no."""
         text = self.form.text or ""
         extraction = self.form.extraction or self._extraction_for_gates()
 
@@ -299,53 +299,25 @@ class _SlotsMixin:
         if confirmed is not None:
             return confirmed
 
-        candidates = self.form.context.get("pending_insurer_candidates") or []
-        if candidates:
-            if self.knowledge.coverage_unavailable:
-                return _handoff("generic", "coverage unavailable during disambiguation")
-            by_name = {e.name: e for e in self.knowledge.coverage}
-            candidate_entries = [by_name[name] for name in candidates if name in by_name]
-            entry = match_candidate(candidate_entries, text)
-            if entry is not None:
-                return self._accept_insurer(entry, extraction)
-            names = tuple(e.name for e in candidate_entries)
-            reask = AskSlot(slot="insurer", candidates=names, insurer_as_written=text)
-            return self._retry_slot(
-                pending_copy="¿Cuál de estas es tu obra social?",
-                reask=reask,
-                invalid_reask=reask,
-                attempts_key="candidate_attempts",
-                max_key="obra_social",
-                handoff_kind="candidate_unresolved",
-                handoff_reason="candidate not resolved after 3 attempts",
-                extra_handoff={"pending_insurer_candidates": []},
-            )
-
         if is_particular_reply(text):
             return self._settle_particular(
                 dni_in_play(self.form.context, self.form.facts), extraction
             )
         if self.knowledge.coverage_unavailable:
             return _handoff("generic", "coverage unavailable")
-        match = match_insurer(list(self.knowledge.coverage), text)
+        mention = None
+        if self.form.proposal is not None:
+            mention = (self.form.proposal.entities.insurer_mention or "").strip() or None
+        needle = (mention or text).strip()
+        dni = dni_in_play(self.form.context, self.form.facts)
+        if not needle:
+            return self._ask_insurer_open(dni=dni)
+        match = match_insurer(list(self.knowledge.coverage), needle)
         if match is not None and match.entry is not None:
             return self._accept_insurer(match.entry, extraction)
         if match is not None and match.candidates:
-            names = tuple(e.name for e in match.candidates)
-            return PolicyDecision(
-                acts=(AskSlot(slot="insurer", candidates=names, insurer_as_written=text),),
-                state_target=ConversationState.COLLECTING,
-                context_updates={
-                    "pending_insurer_candidates": list(names),
-                    "candidate_attempts": 0,
-                },
-            )
-        return _handoff(
-            "insurer_unknown",
-            "insurer not found in coverage sheet",
-            mention=text,
-            context_updates={"pending_question": None},
-        )
+            return self._ask_insurer_open(dni=dni, as_written=needle)
+        return self._reject_insurer(needle, dni=dni)
 
     def _datos_text(self) -> PolicyDecision:
         """DNI slot: confirm inferred, parse digits, or re-ask."""
@@ -404,20 +376,18 @@ class _SlotsMixin:
             "sede",
             on_yes=_sede_yes,
             forget="sede",
-            reask=AskSlot(slot="sede", mode="open", sede_names=self._sedes_names()),
+            reask=self._ask_sede_open(),
             pending_question="sede",
         )
         if confirmed is not None:
             return confirmed
         sede = match_sede(text, self._sedes())
         if sede is None:
-            open_ask = AskSlot(slot="sede", mode="open", sede_names=self._sedes_names())
+            open_ask = self._ask_sede_open()
             return self._retry_slot(
                 pending_copy="¿En qué sede te atendés?",
                 reask=open_ask,
-                invalid_reask=AskSlot(
-                    slot="sede", mode="open", invalid=True, sede_names=self._sedes_names()
-                ),
+                invalid_reask=self._ask_sede_open(invalid=True),
                 attempts_key="sede_attempts",
                 max_key="sede",
                 handoff_kind="sede_give_up",
@@ -593,7 +563,7 @@ class _SlotsMixin:
                 filled["order_sede_id"] = sede.id
         if sede_id is None:
             return PolicyDecision(
-                acts=(AskSlot(slot="sede", mode="open", sede_names=self._sedes_names()),),
+                acts=(self._ask_sede_open(),),
                 state_target=ConversationState.COLLECTING,
                 context_updates={
                     "pending_question": "sede",
@@ -688,7 +658,7 @@ class _SlotsMixin:
         dni: str | None = None,
         unclear: bool = False,
     ) -> ConfirmList:
-        """Facts for the yes/no alta: practices, sede, DNI last 4."""
+        """Facts for the yes/no alta: practices, sede, insurer, DNI last 4."""
         names = tuple(
             practice.name.strip()
             for practice in (extraction.practices if extraction is not None else [])
@@ -720,7 +690,21 @@ class _SlotsMixin:
             practices=names,
             sede=sede_name,
             dni_last4=dni_last4(dni),
+            insurer=self._confirm_insurer_label(),
             unread_count=unread,
             unclear=unclear,
             from_order=from_order,
         )
+
+    def _confirm_insurer_label(self) -> str | None:
+        """Settled coverage name for the alta confirm, or 'particular'."""
+        if self.request.is_particular():
+            return "particular"
+        coverage = self.form.context.get("order_coverage") or {}
+        name = str(coverage.get("name") or "").strip()
+        if name and name.upper() != "PARTICULAR":
+            return name
+        slot = self.request.slots.value_of("coverage")
+        if slot:
+            return str(slot).strip() or None
+        return None

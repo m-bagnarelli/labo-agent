@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-CoverageVerdict = Literal["accepted", "covered", "conditioned", "unknown"]
+CoverageVerdict = Literal["accepted", "covered", "conditioned", "unknown", "rejected"]
 
 
 class HoursFact(BaseModel):

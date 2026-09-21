@@ -1,6 +1,6 @@
 import { ClipboardListIcon } from "lucide-react";
 import type { RequestOut, RequestSlot, SedeOut } from "../lib/types";
-import { stateLabel } from "../lib/states";
+import { stateLabel, yesNo } from "../lib/states";
 import { formatDocumentNumber } from "../lib/time";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -36,10 +36,8 @@ function kindLabel(kind: string | null): string | null {
 }
 
 function confirmLabel(confirm: string): string | null {
-  if (confirm === "pending") return null;
-  if (confirm === "yes") return "Confirmación sí";
   if (confirm === "no") return "Confirmación no";
-  return confirm;
+  return null;
 }
 
 function resolveSedeName(value: unknown, sedes: SedeOut[], fallbackName: string | null): string {
@@ -63,7 +61,7 @@ function slotValue(
   if (value == null) return "—";
   if (field === "sede_id") return resolveSedeName(value, sedes, sedeName);
   if (field === "dni") return formatDocumentNumber(String(value));
-  if (typeof value === "boolean") return value ? "sí" : "no";
+  if (typeof value === "boolean") return yesNo(value);
   if (Array.isArray(value)) {
     const names = value.map((item) => {
       if (typeof item === "string") return item;

@@ -224,10 +224,8 @@ def resolve_insurer(entries: list[CoverageEntry], mention: str | None) -> Covera
     """An insurer mention → the one coverage entry it can only be, or None.
 
     Delegates to `services/coverage.match_insurer` — the curated chain (exact,
-    prefix, fuzzy) is not duplicated here — and keeps only the unambiguous
-    answer. A shortlist is a question to ask, not a fact to record, so it is
-    None for this purpose; the disambiguation menu stays with the coverage
-    step.
+    prefix) is not duplicated here — and keeps only the unique sheet row.
+    Ambiguous or unknown mentions are None; policy asks open (ADR 0050).
     """
     if not (mention or "").strip():
         return None

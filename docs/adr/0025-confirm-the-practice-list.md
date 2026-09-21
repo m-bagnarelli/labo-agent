@@ -1,6 +1,7 @@
 # ADR 0025 — Confirmation shows the practices, not the rest of the order
 
-**Date:** 2026-08-30 · **Status:** accepted · **Amends:** ADR 0013
+**Date:** 2026-08-30 · **Status:** accepted · **Amends:** ADR 0013  
+**Amended by:** ADR 0053 (`ConfirmList` also lists the settled insurer)
 
 ## Context
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from app.domain.acts import AskSlot, Handoff
+from app.domain.acts import AnswerFaq, AskSlot, Handoff
 from app.domain.conversation import ConversationState
 from app.domain.order import ExtractedPractice, OrderExtraction
 from app.domain.request import RequestKind, RequestStatus, request_from_scratchpad
@@ -37,43 +37,13 @@ class _CoverageMixin:
             settled = self._coverage_from_scratchpad(scratchpad, extraction, dni)
             if settled is not None:
                 return settled
-            return PolicyDecision(
-                acts=(AskSlot(slot="insurer", mode="open"),),
-                state_target=ConversationState.COLLECTING,
-                context_updates={
-                    "pending_question": "obra_social",
-                    "order_document_number": dni,
-                    "order_photo_attempts": 0,
-                },
-            )
+            return self._ask_insurer_open(dni=dni)
         match = self.form.insurer_match
         if match is not None and match.entry is not None:
             return self._settle_coverage(match.entry, dni, extraction)
         if match is not None and match.candidates:
-            names = tuple(e.name for e in match.candidates)
-            return PolicyDecision(
-                acts=(
-                    AskSlot(
-                        slot="insurer",
-                        mode="open",
-                        candidates=names,
-                        insurer_as_written=insurer,
-                    ),
-                ),
-                state_target=ConversationState.COLLECTING,
-                context_updates={
-                    "pending_insurer_candidates": list(names),
-                    "order_document_number": dni,
-                    "order_photo_attempts": 0,
-                    "candidate_attempts": 0,
-                },
-            )
-        return _handoff(
-            "insurer_unknown",
-            "insurer not found in coverage sheet",
-            dossier={"mention": insurer, "from_order": True},
-            context_updates={"order_photo_attempts": 0},
-        )
+            return self._ask_insurer_open(dni=dni, as_written=insurer)
+        return self._reject_insurer(insurer, dni=dni)
 
     def _coverage_from_scratchpad(
         self, scratchpad: Scratchpad, extraction: OrderExtraction, dni: str | None
@@ -124,10 +94,49 @@ class _CoverageMixin:
                     "deviation_count": 0,
                 },
             )
+        return self._ask_insurer_open(dni=dni, extra={"deviation_count": 0})
+
+    def _reject_insurer(self, as_written: str | None, *, dni: str | None) -> PolicyDecision:
+        """Named insurer is not on the sheet: say no, keep the slot open."""
+        written = (as_written or "").strip()
         return PolicyDecision(
-            acts=(AskSlot(slot="insurer", mode="open"),),
+            acts=(
+                AnswerFaq(
+                    kind="coverage",
+                    payload={"verdict": "rejected", "as_written": written},
+                ),
+            ),
             state_target=ConversationState.COLLECTING,
-            context_updates={"pending_question": "obra_social", "deviation_count": 0},
+            context_updates={
+                "pending_question": "obra_social",
+                "order_document_number": dni,
+                "order_photo_attempts": 0,
+                "pending_insurer_candidates": [],
+            },
+        )
+
+    def _ask_insurer_open(
+        self,
+        *,
+        dni: str | None,
+        as_written: str | None = None,
+        extra: dict | None = None,
+    ) -> PolicyDecision:
+        """Ask obra social with no shortlist. Ambiguous hits land here."""
+        updates = {
+            "pending_question": "obra_social",
+            "order_document_number": dni,
+            "order_photo_attempts": 0,
+            "pending_insurer_candidates": [],
+            PENDING_CONFIRM_KEY: None,
+        }
+        if extra:
+            updates.update(extra)
+        written = (as_written or "").strip() or None
+        return PolicyDecision(
+            acts=(AskSlot(slot="insurer", mode="open", insurer_as_written=written),),
+            state_target=ConversationState.COLLECTING,
+            context_updates=updates,
         )
 
     # -- coverage settlement + gates ------------------------------------------

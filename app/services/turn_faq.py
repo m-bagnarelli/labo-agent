@@ -152,31 +152,30 @@ class _FaqMixin:
     def _insurer_only_coverage_faq(self, insurer_mention: str | None, query: str) -> DialogueAct:
         """Insurer-only coverage FAQ: yes/no of acceptance, never conditions_text.
 
-        Ambiguous matches are not guessed. A named unknown insurer hands off.
+        Ambiguous names are not guessed (empty payload asks them to specify).
+        A named insurer with no sheet row is ``rejected`` (ADR 0051).
         """
         if self.knowledge.coverage_unavailable:
             return Handoff(kind="generic", reason="coverage unavailable")
 
-        match = match_insurer(list(self.knowledge.coverage), query)
+        named = (insurer_mention or "").strip()
+        needle = named or query
+        match = match_insurer(list(self.knowledge.coverage), needle)
         if match is not None and match.entry is not None:
             return AnswerFaq(kind="coverage", payload={"name": match.entry.name})
         if match is not None and match.candidates:
             return AnswerFaq(kind="coverage", payload={})
-
-        mention = (insurer_mention or "").strip()
-        if mention:
-            return Handoff(
-                kind="insurer_unknown",
-                reason="insurer not found in coverage sheet",
-                dossier={"mention": mention},
+        if named:
+            return AnswerFaq(
+                kind="coverage",
+                payload={"verdict": "rejected", "as_written": named},
             )
         return AnswerFaq(kind="coverage", payload={})
 
     def _has_insurer_for_practice_faq(self, insurer_mention: str | None, query: str) -> bool:
-        """True when this coverage FAQ has a resolvable insurer."""
-        if insurer_mention:
-            return True
-        return resolve_insurer(list(self.knowledge.coverage), query) is not None
+        """True when this coverage FAQ has a unique sheet row for the insurer."""
+        mention = (insurer_mention or "").strip()
+        return resolve_insurer(list(self.knowledge.coverage), mention or query) is not None
 
     def _insurer_mention_for_coverage_faq(self) -> str | None:
         """Insurer name from proposal, scratchpad, request, or stored coverage."""
@@ -201,10 +200,9 @@ class _FaqMixin:
         if entry is None:
             entry = resolve_insurer(list(self.knowledge.coverage), query)
         if entry is None:
-            return Handoff(
-                kind="generic",
-                reason="practice coverage FAQ: insurer not resolved",
-                dossier={"mention": insurer_mention, "practices": practice_names},
+            return AnswerFaq(
+                kind="coverage",
+                payload={"verdict": "rejected", "as_written": insurer_mention or query},
             )
 
         nomen = self.gates.tables.nomen if self.gates.tables is not None else []

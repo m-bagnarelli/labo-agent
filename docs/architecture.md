@@ -31,7 +31,7 @@ labo-agent/
 │   │   ├── compose.py           # WhatsApp line from ReplyBrief (ADR 0043)
 │   │   ├── render.py            # apply ReplyBrief: compose_reply + cite_verbatim
 │   │   ├── extraction.py        # Order photo → structured data (vision) + image pre-processing
-│   │   ├── coverage.py          # Insurer matching + conditions (deterministic exact/prefix/fuzzy)
+│   │   ├── coverage.py          # Insurer matching (exact/unique prefix; ADR 0049–0051)
 │   │   ├── order_intent.py      # Deterministic detection of order announcements in text
 │   │   ├── gates.py             # Pre-write gates (validation against Nomen/ObraSoc) — F3
 │   │   ├── intake.py            # Patient confirmation → outbox → POST to LabWin — F3

@@ -1,5 +1,5 @@
 import type { ConversationDetailOut } from "../lib/types";
-import { stateLabel } from "../lib/states";
+import { stateLabel, writeStatusLabel } from "../lib/states";
 import { formatPhone, formatWait } from "../lib/time";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +17,7 @@ export function DossierHeader({ detail }: Props) {
         <Badge variant="outline">{stateLabel(detail.state)}</Badge>
         {detail.labwin_write_status ? (
           <Badge variant={writeVariant(detail.labwin_write_status)}>
-            {statusLabel(detail.labwin_write_status)}
+            {writeStatusLabel(detail.labwin_write_status)}
           </Badge>
         ) : null}
       </div>
@@ -42,11 +42,4 @@ function writeVariant(status: string): "destructive" | "ok" | "outline" {
   if (status === "failed") return "destructive";
   if (status === "success") return "ok";
   return "outline";
-}
-
-function statusLabel(status: string): string {
-  if (status === "success") return "Alta ok";
-  if (status === "failed") return "Alta falló";
-  if (status === "dry_run") return "Simulado";
-  return status;
 }

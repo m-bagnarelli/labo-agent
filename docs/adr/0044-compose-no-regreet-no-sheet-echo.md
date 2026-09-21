@@ -1,6 +1,7 @@
 # ADR 0044 — Compose must not re-greet mid-thread or echo sheet text
 
 **Date:** 2026-09-21 · **Status:** accepted  
+**Amended by:** ADR 0052 (open sede ask appends inherited address/hours)  
 **Amends:** ADR 0043 (`compose_reply` writes the WhatsApp line from a `ReplyBrief`)  
 **Does not promote:** Jev remains shadow-only. FSM table, LabWin writes, and gates are unchanged. `render()` still has no patient-sentence templates.
 
@@ -44,5 +45,6 @@ to `render()`. No FSM, LabWin, or Jev change.
   even when inbound passes empty history on extraction/write outcome.
 - Closing and hours/prep quotes cannot be duplicated: the model does not
   receive the strings code will paste.
-- First INICIO text may still greet once (matching a patient “Buenas
-  noches” is allowed). `/reset` starts a new first touch.
+- First INICIO text greets once with the locked line «Hola, gracias por
+  comunicarte con {tenant.name}. ¿En qué te ayudamos?» (then the answer if
+  they already asked). `/reset` starts a new first touch.

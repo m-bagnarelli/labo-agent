@@ -81,7 +81,7 @@ DECLARED_POLICY_ACTS: dict[ConversationState, frozenset[type]] = {
         {AnswerFaq, AskSlot, ConfirmList, InvitePhoto, AckPhoto, Handoff, Refuse, Closing}
     ),
     ConversationState.EXTRACTING: frozenset(
-        {Waiting, AckPhoto, InvitePhoto, AskSlot, ConfirmList, Closing, Handoff, Refuse}
+        {Waiting, AckPhoto, InvitePhoto, AskSlot, AnswerFaq, ConfirmList, Closing, Handoff, Refuse}
     ),
     ConversationState.READY: frozenset(
         {ConfirmList, AskSlot, Waiting, AckPhoto, AnswerFaq, Handoff, Refuse, InvitePhoto}
@@ -403,6 +403,29 @@ class _Decide(_FaqMixin, _SlotsMixin, _CoverageMixin):
     def _sedes_names(self) -> str:
         """Comma-separated branch names for ask-slot copy."""
         return ", ".join(s.name for s in self._sedes())
+
+    def _sede_sheet(self) -> str:
+        """Curated name / address / hours per branch. Empty fields omitted."""
+        blocks: list[str] = []
+        for sede in self._sedes():
+            lines = [sede.name]
+            address = (sede.address or "").strip()
+            hours = (sede.opening_hours or "").strip()
+            if address:
+                lines.append(address)
+            if hours:
+                lines.append(hours)
+            blocks.append("\n".join(lines))
+        return "\n\n".join(blocks)
+
+    def _ask_sede_open(self, *, invalid: bool = False) -> AskSlot:
+        """Open sede question; the sheet is appended by render(), not compose."""
+        return AskSlot(
+            slot="sede",
+            mode="open",
+            invalid=invalid,
+            sede_sheet=self._sede_sheet() or None,
+        )
 
     def _remembered_sede(self, scratchpad: Scratchpad) -> tuple[SedeConfig, FactSource] | None:
         """Sede already on the paper, with how strongly it was said."""

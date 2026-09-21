@@ -1,5 +1,6 @@
 import { FileTextIcon } from "lucide-react";
 import type { LabwinWriteStatus, OrderOut } from "../lib/types";
+import { writeStatusLabel } from "../lib/states";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 
 const ORDER_STATUS_LABELS: Record<string, string> = {
@@ -10,18 +11,8 @@ const ORDER_STATUS_LABELS: Record<string, string> = {
   failed: "Falló",
 };
 
-const WRITE_STATUS_LABELS: Record<string, string> = {
-  success: "Alta ok",
-  failed: "Alta falló",
-  dry_run: "Simulado",
-};
-
 function orderStatusLabel(status: string): string {
   return ORDER_STATUS_LABELS[status] ?? status;
-}
-
-function writeStatusLabel(status: LabwinWriteStatus): string {
-  return WRITE_STATUS_LABELS[status] ?? status;
 }
 
 type Props = {
@@ -52,10 +43,7 @@ export function DossierOrder({ order, writeStatus }: Props) {
   if (order.labwin_numero) {
     rows.push({ label: "Protocolo", value: order.labwin_numero });
   }
-  if (order.labwin_sucursal) {
-    rows.push({ label: "Sucursal", value: order.labwin_sucursal });
-  }
-  if (writeStatus) {
+  if (writeStatus && writeStatus !== "success") {
     rows.push({ label: "Alta", value: writeStatusLabel(writeStatus) });
   }
   const awaitingAlta = !order.labwin_numero && !writeStatus;
