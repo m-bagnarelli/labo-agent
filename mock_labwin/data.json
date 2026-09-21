@@ -1425,6 +1425,14 @@
         "Precio": "5400",
         "Unidades": "",
         "Metodo": "Látex"
+      },
+      {
+        "Abrev": "COR",
+        "Nombre": "CORTISOL PLASMATICO",
+        "Codigo": "660344",
+        "Precio": "9800",
+        "Unidades": "ug/dL",
+        "Metodo": "Quimioluminiscencia"
       }
     ]
   },
