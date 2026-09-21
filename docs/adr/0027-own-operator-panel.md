@@ -2,8 +2,9 @@
 
 **Date:** 2026-09-17 · **Status:** accepted · **Amended:** 2026-09-17
 (cutover: hosted F1 console retired) · **Login superseded:** see
-[ADR 0028](0028-operators-per-tenant.md) (`operators` table; the env-pair
-login in this ADR's body is historical) · **Amends:** ADR 0007 (client of
+[ADR 0028](0028-operators-per-tenant.md) · **Visual kit superseded:** see
+[ADR 0048](0048-operator-console-shadcn.md) (shadcn nova; `.dark` class;
+Geist) · **Amends:** ADR 0007 (client of
 `messages.source`), ADR 0014 (read surface), ADR 0015 (watch patterns + image
 build)
 
@@ -47,8 +48,8 @@ tenant; the bearer is unchanged (superuser).
 
 **4. Visual and honesty rules the API already implied.** Light default; dark
 toggle remembered in `localStorage` (first visit with no stored choice is
-light). Wordmark and titles use IBM Plex Sans, not a display face. Three
-panes always: queue · thread · dossier.
+light). Wordmark and titles follow the shadcn nova preset (ADR 0048), not a
+display face. Three panes always: queue · thread · dossier.
 Queue client-sorts by `state_changed_at` and splits `DERIVADO_HUMANO` from
 `labwin_failed`. Thread has three identities (`direction` + `source`). The SPA
 composer (textarea + Enviar) is disabled until the conversation is

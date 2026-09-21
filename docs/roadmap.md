@@ -4,7 +4,7 @@ Each phase ends with its exit criteria met and **review with Mariano before movi
 
 Status legend: ☐ pending · ◐ in progress · ☑ done
 
-**Live track (2026-09-21):** the **mostrador** redesign (ADR 0029–0047) — `interpret_turn` → validators/scratchpad → `decide()` → `compose_reply` → apply; collapsed FSM (`INICIO` / `COLLECTING` / `EXTRACTING` / `READY` / `WRITING` / `DONE` + human states + reserved F4); durable paper in `requests`; boot gate `ALLOWED_ACTS` + `assert_acts_declared()`. F3 and `docs/phases/` are historical context, not the current plan.
+**Live track (2026-09-21):** the **mostrador** redesign (ADR 0029–0048) — `interpret_turn` → validators/scratchpad → `decide()` → `compose_reply` → apply; collapsed FSM (`INICIO` / `COLLECTING` / `EXTRACTING` / `READY` / `WRITING` / `DONE` + human states + reserved F4); durable paper in `requests`; boot gate `ALLOWED_ACTS` + `assert_acts_declared()`. F3 and `docs/phases/` are historical context, not the current plan.
 
 ---
 
@@ -44,7 +44,7 @@ Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps 
 
 ---
 
-## ◐ Mostrador redesign (live track — ADR 0029–0047)
+## ◐ Mostrador redesign (live track — ADR 0029–0048)
 
 Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_RUN=false` against `mock_labwin` (ADR 0021).
 
@@ -69,8 +69,10 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Turn policy: one slot libretto + `compute_needed` dispatcher; split `turn.py` (ADR 0045). Acts unchanged | ☑ |
 | — | Pause Jev (not even shadow); hide Jev + Compuertas / prácticas resueltas from the dossier; mock Nomen adds PCR/HIDR/PXE/CPK/ARL | ☑ |
 | — | `/reset` acks with 👍, no chat bubble (ADR 0046) | ☑ |
-| — | Operator thread: click an order photo to view it larger (native `<dialog>`) | ☑ |
+| — | Operator thread: click an order photo to view it larger (Dialog, ADR 0048) | ☑ |
 | — | In-flight text is silent; extraction/write outcome supersedes a queued Waiting (ADR 0047) | ☑ |
+| — | Operator console uses shadcn nova (login, queue, thread, dossier; ADR 0048) | ☑ |
+| — | Thread uses MessageScroller / Message / Bubble; order photo is Attachment (ADR 0048) | ☑ |
 
 **Jev:** paused. The TypeSafe call does not run unless `JEV_SHADOW_ENABLED=true` and `TYPESAFE_API_KEY` is set. Code, `scripts/jev_agreement.py`, and `docs/jev-shadow-report.md` stay. Choice catalog remains message kind (ADR 0038). Promotion to guard is a later decision.
 

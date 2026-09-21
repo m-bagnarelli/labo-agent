@@ -1,8 +1,27 @@
 import { useState, type FormEvent } from "react";
+import { EyeIcon, EyeOffIcon } from "lucide-react";
 
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
 import { ApiError } from "../lib/types";
-import { EyeIcon, EyeOffIcon } from "./icons";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { ThemeToggle } from "./ThemeToggle";
 
 type Props = {
@@ -45,111 +64,110 @@ export function LoginScreen({ onLogin }: Props) {
     persistTheme(next);
   };
 
+  const invalid = Boolean(error);
+
   return (
-    <div className="relative min-h-full overflow-hidden bg-(--bg) text-(--text)">
+    <div className="relative min-h-full overflow-hidden bg-background text-foreground">
       <div className="absolute right-4 top-4 z-10">
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </div>
-      <div className="pointer-events-none absolute inset-0 grain opacity-[0.07]" />
-      <div className="pointer-events-none absolute -left-24 top-0 h-120 w-120 rounded-full bg-(--accent) opacity-[0.07] blur-3xl" />
       <div className="relative mx-auto grid min-h-full max-w-6xl items-center gap-16 px-8 py-16 lg:grid-cols-[1.15fr_0.85fr]">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-(--text-muted)">
+          <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-muted-foreground">
             Laboratorio · WhatsApp
           </p>
-          <h1 className="mt-6 font-sans text-6xl font-semibold leading-[1.05] tracking-tight sm:text-7xl">
+          <h1 className="mt-6 font-heading text-6xl font-semibold leading-[1.05] tracking-tight sm:text-7xl">
             Labo
-            <span className="block text-(--text-muted)">Consola</span>
+            <span className="block text-muted-foreground">Consola</span>
           </h1>
-          <p className="mt-8 max-w-md text-lg text-(--text-muted)">
+          <p className="mt-8 max-w-md text-lg text-muted-foreground">
             Conversaciones de WhatsApp del laboratorio, el chat con el paciente y los datos de cada
             orden.
           </p>
-          <ul className="mt-10 space-y-3 font-mono text-xs text-(--text-faint)">
+          <ul className="mt-10 flex flex-col gap-3 font-mono text-xs text-muted-foreground">
             <li className="flex gap-3">
-              <span className="text-(--text-muted)">○</span> En curso: la atención sigue por WhatsApp
+              <span>○</span> En curso: la atención sigue por WhatsApp
             </li>
             <li className="flex gap-3">
-              <span className="text-(--ok)">●</span> Confirmada: la orden quedó registrada
+              <span className="text-ok">●</span> Confirmada: la orden quedó registrada
             </li>
             <li className="flex gap-3">
-              <span className="text-(--human)">●</span> Derivada: hay que responderle al paciente
+              <span className="text-human">●</span> Derivada: hay que responderle al paciente
             </li>
             <li className="flex gap-3">
-              <span className="text-(--fail)">◆</span> Alta a mano: hay que registrarla en el sistema
+              <span className="text-destructive">◆</span> Alta a mano: hay que registrarla en el
+              sistema
             </li>
           </ul>
         </div>
 
-        <form
-          onSubmit={submit}
-          className="relative rounded-2xl border border-(--line) bg-(--bg-raised) p-8 shadow-(--shadow)"
-        >
-          <div className="absolute left-0 top-8 h-10 w-0.75 bg-(--accent)" />
-          <h2 className="font-sans text-2xl font-semibold">Entrá a la consola</h2>
-          <label
-            htmlFor="admin-username"
-            className="mt-6 block text-xs font-medium uppercase tracking-[0.16em] text-(--text-faint)"
-          >
-            Usuario
-          </label>
-          <input
-            id="admin-username"
-            type="text"
-            name="username"
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "login-error" : undefined}
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            className="mt-2 w-full rounded-lg border border-(--line-strong) bg-(--bg) px-3 py-3 outline-none ring-(--accent) placeholder:text-(--text-faint) focus:ring-2"
-          />
-          <label
-            htmlFor="current-password"
-            className="mt-4 block text-xs font-medium uppercase tracking-[0.16em] text-(--text-faint)"
-          >
-            Contraseña
-          </label>
-          <div className="relative mt-2">
-            <input
-              id="current-password"
-              type={showPassword ? "text" : "password"}
-              name="password"
-              autoComplete="current-password"
-              required
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? "login-error" : undefined}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="w-full rounded-lg border border-(--line-strong) bg-(--bg) px-3 py-3 pr-12 outline-none ring-(--accent) placeholder:text-(--text-faint) focus:ring-2"
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((visible) => !visible)}
-              aria-pressed={showPassword}
-              aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-              title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-(--text-muted) hover:bg-(--bg-hover) hover:text-(--text)"
-            >
-              {showPassword ? <EyeOffIcon /> : <EyeIcon />}
-            </button>
-          </div>
-          {error ? (
-            <p id="login-error" role="alert" className="mt-3 text-sm text-(--fail)">
-              {error}
-            </p>
-          ) : null}
-          <button
-            type="submit"
-            disabled={busy}
-            className="mt-6 w-full rounded-lg bg-(--accent) px-4 py-3 font-semibold text-(--accent-fg) disabled:opacity-60"
-          >
-            {busy ? "Entrando…" : "Entrar"}
-          </button>
-        </form>
+        <Card>
+          <CardHeader>
+            <CardTitle>Entrá a la consola</CardTitle>
+            <CardDescription>Usuario y contraseña del laboratorio.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form id="login-form" onSubmit={submit}>
+              <FieldGroup>
+                <Field data-invalid={invalid || undefined}>
+                  <FieldLabel htmlFor="admin-username">Usuario</FieldLabel>
+                  <Input
+                    id="admin-username"
+                    type="text"
+                    name="username"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    aria-invalid={invalid || undefined}
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
+                  />
+                </Field>
+                <Field data-invalid={invalid || undefined}>
+                  <FieldLabel htmlFor="current-password">Contraseña</FieldLabel>
+                  <InputGroup>
+                    <InputGroupInput
+                      id="current-password"
+                      type={showPassword ? "text" : "password"}
+                      name="password"
+                      autoComplete="current-password"
+                      required
+                      aria-invalid={invalid || undefined}
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                    />
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        aria-pressed={showPassword}
+                        aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                        title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                        onClick={() => setShowPassword((visible) => !visible)}
+                      >
+                        {showPassword ? (
+                          <EyeOffIcon data-icon="inline-start" />
+                        ) : (
+                          <EyeIcon data-icon="inline-start" />
+                        )}
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
+                </Field>
+                {error ? (
+                  <Alert variant="destructive">
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                ) : null}
+              </FieldGroup>
+            </form>
+          </CardContent>
+          <CardFooter>
+            <Button type="submit" form="login-form" disabled={busy} className="w-full">
+              {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+              {busy ? "Entrando…" : "Entrar"}
+            </Button>
+          </CardFooter>
+        </Card>
       </div>
     </div>
   );

@@ -1,7 +1,21 @@
 import type { ConversationOut, SedeOut } from "../lib/types";
+import { cn } from "@/lib/utils";
 import { groupQueue, matchesQuery, type QueueGroupId } from "../lib/queue";
 import { STATE_FILTER_OPTIONS, stateLabel } from "../lib/states";
 import { formatPhone, formatWait } from "../lib/time";
+import { Badge } from "@/components/ui/badge";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 
 type Props = {
   rows: ConversationOut[];
@@ -16,12 +30,14 @@ type Props = {
   onSelect: (id: string) => void;
 };
 
+const ALL = "__all__";
+
 const GROUP_TONE: Record<QueueGroupId, string> = {
-  human: "text-(--human)",
-  labwin: "text-(--fail)",
-  taken: "text-(--group-taken)",
-  open: "text-(--group-open)",
-  done: "text-(--ok)",
+  human: "text-human",
+  labwin: "text-destructive",
+  taken: "text-primary",
+  open: "text-muted-foreground",
+  done: "text-ok",
 };
 
 export function QueuePane({
@@ -45,83 +61,87 @@ export function QueuePane({
   const groups = groupQueue(visible);
 
   return (
-    <aside className="flex h-full min-h-0 flex-col border-r border-(--line) bg-(--bg)">
-      <header className="border-b border-(--line) px-4 py-4">
+    <aside className="flex h-full min-h-0 flex-col border-r bg-background">
+      <header className="px-4 py-4">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-sans text-lg font-semibold">Conversaciones</h2>
-          <p className="font-mono text-[11px] text-(--text-faint)">{visible.length}</p>
+          <h2 className="font-heading text-lg font-semibold">Conversaciones</h2>
+          <p className="font-mono text-[11px] text-muted-foreground">{visible.length}</p>
         </div>
-        <label
-          htmlFor="queue-search"
-          className="mt-3 block text-[10px] font-medium uppercase tracking-[0.16em] text-(--text-faint)"
-        >
-          Buscar
-        </label>
-        <input
-          id="queue-search"
-          type="search"
-          value={query}
-          onChange={(event) => onQuery(event.target.value)}
-          placeholder="Nombre, teléfono o mensaje"
-          autoComplete="off"
-          className="mt-1 w-full rounded-md border border-(--line) bg-(--bg-raised) px-3 py-2 text-sm outline-none placeholder:text-(--text-faint) focus:border-(--line-strong)"
-        />
-        <label
-          htmlFor="queue-sede"
-          className="mt-2 block text-[10px] font-medium uppercase tracking-[0.16em] text-(--text-faint)"
-        >
-          Sede
-        </label>
-        <select
-          id="queue-sede"
-          name="sede"
-          value={sedeFilter}
-          onChange={(event) => onSedeFilter(event.target.value)}
-          className="select-field mt-1"
-        >
-          <option value="">Todas las sedes</option>
-          {sedes.map((sede) => (
-            <option key={sede.id} value={sede.id}>
-              {sede.name}
-            </option>
-          ))}
-        </select>
-        <label
-          htmlFor="queue-state"
-          className="mt-2 block text-[10px] font-medium uppercase tracking-[0.16em] text-(--text-faint)"
-        >
-          Estado
-        </label>
-        <select
-          id="queue-state"
-          name="state"
-          value={stateFilter}
-          onChange={(event) => onStateFilter(event.target.value)}
-          className="select-field mt-1"
-        >
-          {STATE_FILTER_OPTIONS.map((option) => (
-            <option key={option.value || "all"} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+        <FieldGroup className="mt-3">
+          <Field>
+            <FieldLabel htmlFor="queue-search">Buscar</FieldLabel>
+            <Input
+              id="queue-search"
+              type="search"
+              value={query}
+              onChange={(event) => onQuery(event.target.value)}
+              placeholder="Nombre, teléfono o mensaje"
+              autoComplete="off"
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="queue-sede">Sede</FieldLabel>
+            <Select
+              value={sedeFilter || ALL}
+              onValueChange={(value) => onSedeFilter(value === ALL ? "" : value)}
+            >
+              <SelectTrigger id="queue-sede" className="w-full">
+                <SelectValue placeholder="Todas las sedes" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value={ALL}>Todas las sedes</SelectItem>
+                  {sedes.map((sede) => (
+                    <SelectItem key={sede.id} value={sede.id}>
+                      {sede.name}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="queue-state">Estado</FieldLabel>
+            <Select
+              value={stateFilter || ALL}
+              onValueChange={(value) => onStateFilter(value === ALL ? "" : value)}
+            >
+              <SelectTrigger id="queue-state" className="w-full">
+                <SelectValue placeholder="Todas" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {STATE_FILTER_OPTIONS.map((option) => (
+                    <SelectItem key={option.value || ALL} value={option.value || ALL}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+        </FieldGroup>
       </header>
+      <Separator />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {groups.length === 0 ? (
-          <p className="px-4 py-8 text-sm text-(--text-muted)">Nada en la cola con ese filtro.</p>
+          <Empty className="border-0">
+            <EmptyHeader>
+              <EmptyTitle>Nada en la cola</EmptyTitle>
+              <EmptyDescription>Nada en la cola con ese filtro.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           groups.map((group) => (
-            <section key={group.id} className="border-b border-(--line)">
-              <div className="sticky top-0 z-10 border-b border-(--line) bg-(--bg-raised) px-4 pb-2.5 pt-3">
+            <section key={group.id} className="border-b">
+              <div className="sticky top-0 z-10 border-b bg-card px-4 pb-2.5 pt-3">
                 <div className="flex items-baseline justify-between gap-2">
-                  <p
-                    className={`text-xs font-semibold uppercase tracking-[0.14em] ${GROUP_TONE[group.id]}`}
-                  >
+                  <p className={cn("text-xs font-semibold uppercase tracking-[0.14em]", GROUP_TONE[group.id])}>
                     {group.title}
                   </p>
-                  <span className="font-mono text-[10px] text-(--text-faint)">{group.rows.length}</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">{group.rows.length}</span>
                 </div>
-                <p className="mt-1 text-[10px] leading-snug text-(--text-faint)">{group.hint}</p>
+                <p className="mt-1 text-[10px] leading-snug text-muted-foreground">{group.hint}</p>
               </div>
               <ul className="pt-1">
                 {group.rows.map((row) => (
@@ -156,45 +176,45 @@ function QueueRow({
   const wait = formatWait(row.state_changed_at);
   const shout = group === "human" || group === "labwin";
   const rail =
-    group === "human" ? "bg-(--human)" : group === "labwin" ? "bg-(--fail)" : "bg-transparent";
-  const wash =
-    group === "human" ? "bg-(--human-bg)" : group === "labwin" ? "bg-(--fail-bg)" : "";
+    group === "human" ? "bg-human" : group === "labwin" ? "bg-destructive" : "bg-transparent";
 
   return (
     <li>
       <button
         type="button"
         onClick={() => onSelect(row.id)}
-        className={`relative flex w-full items-stretch gap-3 px-4 py-3 text-left hover:bg-(--bg-hover) ${
-          selected ? "bg-(--bg-raised)" : wash
-        }`}
+        className={cn(
+          "relative flex w-full items-stretch gap-3 px-4 py-3 text-left hover:bg-muted",
+          selected && "bg-card",
+          !selected && group === "human" && "bg-human/10",
+          !selected && group === "labwin" && "bg-destructive/10",
+        )}
       >
-        <span className={`absolute bottom-2 left-0 top-2 w-0.75 ${rail}`} />
+        <span className={cn("absolute bottom-2 left-0 top-2 w-0.75", rail)} />
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <p className="truncate font-medium">
-              {row.patient_name || formatPhone(row.wa_phone)}
-            </p>
+            <p className="truncate font-medium">{row.patient_name || formatPhone(row.wa_phone)}</p>
             <span
-              className={`tabular shrink-0 font-mono text-[11px] ${
-                shout ? (group === "labwin" ? "text-(--fail)" : "text-(--human)") : "text-(--text-faint)"
-              }`}
+              className={cn(
+                "tabular shrink-0 font-mono text-[11px]",
+                shout
+                  ? group === "labwin"
+                    ? "text-destructive"
+                    : "text-human"
+                  : "text-muted-foreground",
+              )}
             >
               {wait}
             </span>
           </div>
-          <p className="mt-0.5 truncate text-xs text-(--text-muted)">
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">
             {row.last_message || "Sin mensajes"}
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <StateChip state={row.state} group={group} />
-            {row.labwin_failed ? (
-              <span className="rounded bg-(--fail) px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-white">
-                Cargar a mano
-              </span>
-            ) : null}
+            {row.labwin_failed ? <Badge variant="destructive">Cargar a mano</Badge> : null}
             {row.sede_name ? (
-              <span className="text-[11px] text-(--text-faint)">{row.sede_name}</span>
+              <span className="text-[11px] text-muted-foreground">{row.sede_name}</span>
             ) : null}
           </div>
         </div>
@@ -204,15 +224,7 @@ function QueueRow({
 }
 
 function StateChip({ state, group }: { state: string; group: QueueGroupId }) {
-  const tone =
-    group === "human"
-      ? "border-(--human) text-(--human)"
-      : group === "labwin"
-        ? "border-(--fail) text-(--fail)"
-        : "border-(--line-strong) text-(--text-muted)";
-  return (
-    <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide ${tone}`}>
-      {stateLabel(state)}
-    </span>
-  );
+  const variant =
+    group === "human" ? "human" : group === "labwin" ? "destructive" : "outline";
+  return <Badge variant={variant}>{stateLabel(state)}</Badge>;
 }

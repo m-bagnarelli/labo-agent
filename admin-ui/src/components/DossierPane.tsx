@@ -1,4 +1,6 @@
 import type { ConversationDetailOut, SedeOut } from "../lib/types";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Separator } from "@/components/ui/separator";
 import { DossierExtraction } from "./DossierExtraction";
 import { DossierHeader, LabwinError } from "./DossierHeader";
 import { DossierLlmDebug } from "./DossierLlmDebug";
@@ -13,8 +15,13 @@ type Props = {
 export function DossierPane({ detail, sedes }: Props) {
   if (!detail) {
     return (
-      <aside className="flex h-full items-center justify-center border-l border-(--line) bg-(--bg) text-sm text-(--text-muted)">
-        El expediente aparece cuando abrís un hilo.
+      <aside className="flex h-full min-h-0 items-center justify-center border-l bg-background">
+        <Empty className="border-0">
+          <EmptyHeader>
+            <EmptyTitle>Sin expediente</EmptyTitle>
+            <EmptyDescription>El expediente aparece cuando abrís un hilo.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </aside>
     );
   }
@@ -22,17 +29,21 @@ export function DossierPane({ detail, sedes }: Props) {
   const extraction = detail.order?.extraction ?? null;
 
   return (
-    <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l border-(--line) bg-(--bg)">
+    <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l bg-background">
       <DossierHeader detail={detail} />
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
+      <Separator />
       <DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />
-      <DossierRequest
-        request={detail.request ?? null}
-        sedes={sedes}
-        sedeName={detail.sede_name}
-      />
+      <Separator />
+      <DossierRequest request={detail.request ?? null} sedes={sedes} sedeName={detail.sede_name} />
+      <Separator />
       <DossierOrder order={detail.order} />
-      {extraction ? <DossierExtraction extraction={extraction} /> : null}
+      {extraction ? (
+        <>
+          <Separator />
+          <DossierExtraction extraction={extraction} />
+        </>
+      ) : null}
     </aside>
   );
 }

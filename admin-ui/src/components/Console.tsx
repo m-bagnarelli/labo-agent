@@ -9,6 +9,8 @@ import {
   type MessageOut,
   type SedeOut,
 } from "../lib/types";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { DossierPane } from "./DossierPane";
 import { QueuePane } from "./QueuePane";
 import { ThemeToggle } from "./ThemeToggle";
@@ -183,25 +185,22 @@ export function Console({ onLeave, onSessionLost }: Props) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-(--bg) text-(--text)">
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-(--line) px-4">
+    <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
+      <header className="flex h-12 shrink-0 items-center justify-between px-4">
         <div className="flex items-center gap-3">
-          <p className="font-sans text-lg font-semibold leading-none tracking-tight">{labDisplayName}</p>
-          <p className="font-mono text-[10px] font-medium uppercase leading-none tracking-[0.2em] text-(--text-faint)">
+          <p className="font-heading text-lg font-semibold leading-none tracking-tight">{labDisplayName}</p>
+          <p className="font-mono text-[10px] font-medium uppercase leading-none tracking-[0.2em] text-muted-foreground">
             Consola
           </p>
         </div>
         <div className="flex items-center gap-2">
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
-          <button
-            type="button"
-            onClick={onLeave}
-            className="rounded-md px-2 py-1 text-xs text-(--text-muted) hover:bg-(--bg-hover)"
-          >
+          <Button type="button" variant="ghost" size="sm" onClick={onLeave}>
             Salir
-          </button>
+          </Button>
         </div>
       </header>
+      <Separator />
       <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)_340px]">
         <QueuePane
           rows={rows}

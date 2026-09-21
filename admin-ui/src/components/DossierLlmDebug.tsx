@@ -1,7 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import type { LlmCallOut, LlmTurnOut } from "../lib/types";
 import { formatClock } from "../lib/time";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { Separator } from "@/components/ui/separator";
 
 type Props = {
   turns: LlmTurnOut[];
@@ -30,38 +42,6 @@ const HAIKU_ACTION_LABELS: Record<string, string> = {
 };
 
 export function DossierLlmDebug({ turns }: Props) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open) {
-      if (!dialog.open) dialog.showModal();
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    dialog.setAttribute("closedby", "any");
-    if ("closedBy" in HTMLDialogElement.prototype) return undefined;
-    const onClick = (event: MouseEvent) => {
-      if (event.target !== dialog) return;
-      const rect = dialog.getBoundingClientRect();
-      const inside =
-        rect.top <= event.clientY &&
-        event.clientY <= rect.top + rect.height &&
-        rect.left <= event.clientX &&
-        event.clientX <= rect.left + rect.width;
-      if (!inside) dialog.close();
-    };
-    dialog.addEventListener("click", onClick);
-    return () => dialog.removeEventListener("click", onClick);
-  }, []);
-
   const countLabel =
     turns.length === 0
       ? "Todavía no hay un turno de texto con Haiku en este hilo."
@@ -70,60 +50,49 @@ export function DossierLlmDebug({ turns }: Props) {
         : `${turns.length} turnos en este hilo`;
 
   return (
-    <section className="border-b border-(--line) px-4 py-4">
-      <h3 className="font-sans text-sm font-semibold">Haiku</h3>
-      <p className="mt-1 text-xs text-(--text-muted)">
+    <section className="px-4 py-4">
+      <h3 className="font-heading text-sm font-semibold">Haiku</h3>
+      <p className="mt-1 text-xs text-muted-foreground">
         Interpretación y respuesta al paciente de cada turno.
       </p>
-      <p className="mt-2 text-xs text-(--text-muted)">{countLabel}</p>
-      <button
-        type="button"
-        className="mt-3 rounded-md border border-(--line-strong) bg-(--bg-raised) px-3 py-1.5 text-sm font-medium hover:bg-(--bg-hover)"
-        onClick={() => setOpen(true)}
-      >
-        Ver Haiku
-      </button>
-      <dialog
-        ref={dialogRef}
-        aria-labelledby="llm-debug-title"
-        className="llm-debug-dialog"
-        onClose={() => setOpen(false)}
-      >
-        <div className="flex min-h-0 flex-1 flex-col">
-          <header className="flex shrink-0 items-start justify-between gap-4 border-b border-(--line) px-5 py-4">
-            <div>
-              <h2 id="llm-debug-title" className="font-sans text-lg font-semibold">
-                Haiku y respuesta
-              </h2>
-              <p className="mt-1 text-xs text-(--text-muted)">
-                Turnos más nuevos primero. Dos llamadas: interpretación y redacción del WhatsApp.
-              </p>
-            </div>
-            <form method="dialog">
-              <button
-                type="submit"
-                value="close"
-                className="rounded-md border border-(--line-strong) px-3 py-1.5 text-sm hover:bg-(--bg-hover)"
-              >
-                Cerrar
-              </button>
-            </form>
-          </header>
+      <p className="mt-2 text-xs text-muted-foreground">{countLabel}</p>
+      <Sheet>
+        <SheetTrigger asChild>
+          <Button type="button" variant="outline" size="sm" className="mt-3">
+            Ver Haiku
+          </Button>
+        </SheetTrigger>
+        <SheetContent
+          side="right"
+          className="w-full gap-0 p-0 data-[side=right]:sm:max-w-[min(96vw,96rem)]"
+        >
+          <SheetHeader>
+            <SheetTitle>Haiku y respuesta</SheetTitle>
+            <SheetDescription>
+              Turnos más nuevos primero. Dos llamadas: interpretación y redacción del WhatsApp.
+            </SheetDescription>
+          </SheetHeader>
+          <Separator />
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
             {turns.length === 0 ? (
-              <p className="text-sm text-(--text-muted)">
-                Todavía no hay un turno de texto con Haiku en este hilo.
-              </p>
+              <Empty className="border-0">
+                <EmptyHeader>
+                  <EmptyTitle>Sin turnos de Haiku</EmptyTitle>
+                  <EmptyDescription>
+                    Todavía no hay un turno de texto con Haiku en este hilo.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             ) : (
-              <ol className="space-y-3">
+              <ol className="flex flex-col gap-3">
                 {turns.map((turn, index) => (
                   <TurnCard key={turn.id} turn={turn} startOpen={index === 0} />
                 ))}
               </ol>
             )}
           </div>
-        </div>
-      </dialog>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }
@@ -134,12 +103,12 @@ function TurnCard({ turn, startOpen }: { turn: LlmTurnOut; startOpen: boolean })
   return (
     <li>
       <details
-        className="llm-debug-turn rounded-md border border-(--line) bg-(--bg)"
+        className="rounded-md border bg-background"
         open={expanded}
         onToggle={(event) => setExpanded(event.currentTarget.open)}
       >
         <summary className="cursor-pointer px-4 py-3">
-          <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-(--text-faint)">
+          <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
             {formatClock(turn.created_at)}
           </span>
           <span className="mt-1 block text-sm leading-snug">{clip(excerpt, 140)}</span>
@@ -148,7 +117,7 @@ function TurnCard({ turn, startOpen }: { turn: LlmTurnOut; startOpen: boolean })
             {turn.haiku_render ? <StatusChip engine="Compose" call={turn.haiku_render} /> : null}
           </span>
         </summary>
-        <div className="llm-debug-calls border-t border-(--line) px-4 py-4">
+        <div className="llm-debug-calls px-4 py-4">
           <HaikuPanel call={turn.haiku} />
           <ComposePanel call={turn.haiku_render} />
         </div>
@@ -162,17 +131,17 @@ function HaikuPanel({ call }: { call: LlmCallOut }) {
   const read = parseHaiku(call);
   return (
     <article>
-      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-(--patient)">
+      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-patient">
         Haiku · interpretación
       </h3>
-      {empty ? <p className="mt-2 text-sm text-(--text-muted)">{empty}</p> : null}
+      {empty ? <p className="mt-2 text-sm text-muted-foreground">{empty}</p> : null}
       {read.intent || read.proposedAction ? (
         <div className="mt-3">
           {read.intent ? (
-            <p className="font-sans text-xl font-semibold leading-tight">{haikuIntentLabel(read.intent)}</p>
+            <p className="font-heading text-xl font-semibold leading-tight">{haikuIntentLabel(read.intent)}</p>
           ) : null}
           {read.proposedAction ? (
-            <p className="mt-1 text-sm text-(--text-muted)">
+            <p className="mt-1 text-sm text-muted-foreground">
               Propone: {haikuActionLabel(read.proposedAction)}
             </p>
           ) : null}
@@ -182,7 +151,7 @@ function HaikuPanel({ call }: { call: LlmCallOut }) {
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
           {read.facts.map(([label, value]) => (
             <span key={label} className="contents">
-              <dt className="text-(--text-faint)">{label}</dt>
+              <dt className="text-muted-foreground">{label}</dt>
               <dd>{value}</dd>
             </span>
           ))}
@@ -199,10 +168,10 @@ function ComposePanel({ call }: { call?: LlmCallOut | null }) {
   const text = call ? composeReplyText(call) : null;
   return (
     <article>
-      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-(--ok)">
+      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-ok">
         Haiku · respuesta
       </h3>
-      {empty ? <p className="mt-2 text-sm text-(--text-muted)">{empty}</p> : null}
+      {empty ? <p className="mt-2 text-sm text-muted-foreground">{empty}</p> : null}
       {text ? <p className="mt-2 text-sm leading-snug whitespace-pre-wrap">{text}</p> : null}
       <RawFold label="JSON crudo" text={call?.response} />
       <RawFold label="Prompt de redacción" text={call?.prompt} />
@@ -214,7 +183,7 @@ function RawFold({ label, text }: { label: string; text?: string | null }) {
   if (!text) return null;
   return (
     <details className="mt-3">
-      <summary className="cursor-pointer text-xs text-(--text-muted)">{label}</summary>
+      <summary className="cursor-pointer text-xs text-muted-foreground">{label}</summary>
       <figure className="mt-2">
         <pre className="llm-debug-pre" tabIndex={0}>
           <code>{pretty(text)}</code>
@@ -225,11 +194,8 @@ function RawFold({ label, text }: { label: string; text?: string | null }) {
 }
 
 function StatusChip({ engine, call }: { engine: "Haiku" | "Compose"; call: LlmCallOut }) {
-  return (
-    <span className="rounded border border-(--line-strong) px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-(--text-muted)">
-      {chipLabel(engine, call)}
-    </span>
-  );
+  const variant = call.status === "error" ? "destructive" : call.status === "ok" ? "ok" : "outline";
+  return <Badge variant={variant}>{chipLabel(engine, call)}</Badge>;
 }
 
 function chipLabel(engine: "Haiku" | "Compose", call: LlmCallOut): string {
