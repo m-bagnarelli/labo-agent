@@ -4,6 +4,9 @@ Opening-hours strings on the tenant sedes are inherited (AGENTS.md principle
 4): this module never invents a schedule. A named weekday only chooses which
 sedes — and which clause of a comma-separated string — already cover that
 day, including Spanish ranges like "Lunes a viernes".
+
+``present_opening_hours`` only normalizes how that inherited string is shown
+(weekday case, am/pm). It does not change which days are open (ADR 0055).
 """
 
 from __future__ import annotations
@@ -59,6 +62,30 @@ _RANGE_RE = re.compile(
 
 _HOURS_SPAN_RE = re.compile(r"(de\s+\d.*)$", re.IGNORECASE)
 
+# Patient-facing case. Plurals stay plural. Matching is accent-insensitive
+# via ``normalize``; the replacement keeps the accent.
+_PRESENT: dict[str, str] = {
+    "lunes": "Lunes",
+    "martes": "Martes",
+    "miercoles": "Miércoles",
+    "jueves": "Jueves",
+    "viernes": "Viernes",
+    "sabado": "Sábado",
+    "sabados": "Sábados",
+    "domingo": "Domingo",
+    "domingos": "Domingos",
+}
+
+_PRESENT_WEEKDAY_RE = re.compile(
+    r"\b(lunes|martes|miércoles|miercoles|jueves|viernes|"
+    r"sábados|sabados|sábado|sabado|domingos|domingo)\b",
+    re.IGNORECASE,
+)
+
+# Clock times already written as H:MM. Hour 13+ is left alone (not in the
+# LAB DEMO copy). A trailing am/pm is not added twice.
+_CLOCK_RE = re.compile(r"\b(\d{1,2}):(\d{2})\b(?!\s*(?:am|pm)\b)", re.IGNORECASE)
+
 
 def named_weekday(text: str) -> str | None:
     """The weekday the patient named, accented for copy, or None.
@@ -85,6 +112,20 @@ def hours_clause_for_day(opening_hours: str, weekday: str) -> str | None:
         if wanted in _days_in_clause(clause):
             return clause
     return None
+
+
+def present_opening_hours(text: str) -> str:
+    """Weekday case and am/pm for a curated hours string the patient will read.
+
+    ``viernes`` becomes ``Viernes``; ``7:00`` becomes ``7:00 am``; ``12:00``
+    becomes ``12:00 pm``. The word ``a`` between days stays lowercase. A
+    duration such as ``12 horas de ayuno`` has no clock colon, so it is
+    unchanged. Safe to call twice.
+    """
+    if not text:
+        return text or ""
+    shown = _PRESENT_WEEKDAY_RE.sub(_present_weekday, text)
+    return _CLOCK_RE.sub(_suffix_clock, shown)
 
 
 def hours_span(clause: str) -> str:
@@ -127,3 +168,15 @@ def _days_in_clause(clause: str) -> set[str]:
 
 def _canon_day(weekday: str) -> str | None:
     return _CANON.get(normalize(weekday))
+
+
+def _present_weekday(match: re.Match[str]) -> str:
+    return _PRESENT.get(normalize(match.group(1)), match.group(0))
+
+
+def _suffix_clock(match: re.Match[str]) -> str:
+    hour = int(match.group(1))
+    if hour < 1 or hour > 12:
+        return match.group(0)
+    suffix = "am" if hour < 12 else "pm"
+    return f"{match.group(1)}:{match.group(2)} {suffix}"

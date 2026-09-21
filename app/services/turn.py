@@ -37,6 +37,7 @@ from app.domain.scratchpad import (
     Scratchpad,
 )
 from app.domain.tenant import Sede as SedeConfig
+from app.services.opening_hours import present_opening_hours
 from app.domain.turn import TurnIntent, TurnProposal
 from app.services.brief import build_reply_brief
 from app.services.order_intent import detect_order_negation
@@ -240,7 +241,7 @@ class _Decide(_FaqMixin, _SlotsMixin, _CoverageMixin):
                 Closing(
                     sede_name=sede.name if sede else "(sede pendiente)",
                     protocol_number=self.form.protocol_number,
-                    coverage_name=coverage.get("name"),
+                    coverage_name=self._confirm_insurer_label(),
                     conditions_text=coverage.get("conditions_text"),
                     requires_authorization=bool(coverage.get("requires_authorization")),
                     order_validity_days=coverage.get("order_validity_days"),
@@ -410,7 +411,7 @@ class _Decide(_FaqMixin, _SlotsMixin, _CoverageMixin):
         for sede in self._sedes():
             lines = [sede.name]
             address = (sede.address or "").strip()
-            hours = (sede.opening_hours or "").strip()
+            hours = present_opening_hours((sede.opening_hours or "").strip())
             if address:
                 lines.append(address)
             if hours:

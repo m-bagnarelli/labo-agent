@@ -20,6 +20,7 @@ from app.domain.acts import (
 )
 from app.domain.conversation import ConversationState
 from app.domain.reply import HoursFact, ReplyBrief
+from app.services.opening_hours import present_opening_hours
 
 _ALWAYS_MUST_NOT = ("invent_studies", "conditions_dump", "recite_order", "cite_verbatim")
 
@@ -153,10 +154,16 @@ def _merge_act(brief: ReplyBrief, act: DialogueAct) -> ReplyBrief:
         return brief.model_copy(update={"refuse_kind": act.kind})
     if isinstance(act, Closing):
         cites = list(brief.cite_verbatim)
-        for blob in (act.conditions_text, act.preparation, act.opening_hours):
+        for blob in (act.conditions_text, act.preparation):
             text = (blob or "").strip()
             if text and text not in cites:
                 cites.append(text)
+        hours = present_opening_hours((act.opening_hours or "").strip())
+        sede = (act.sede_name or "").strip()
+        if hours and sede and sede != "(sede pendiente)":
+            hours = f"{sede}: {hours}"
+        if hours and hours not in cites:
+            cites.append(hours)
         return brief.model_copy(
             update={
                 "sede": act.sede_name,
@@ -232,7 +239,7 @@ def _merge_hours(brief: ReplyBrief, payload: dict) -> ReplyBrief:
     rows: list[HoursFact] = []
     cites = list(brief.cite_verbatim)
     if payload.get("sede_name"):
-        hours = (payload.get("hours") or "").strip()
+        hours = present_opening_hours((payload.get("hours") or "").strip())
         name = str(payload["sede_name"])
         rows.append(HoursFact(sede_name=name, hours=hours))
         if hours:
@@ -241,7 +248,7 @@ def _merge_hours(brief: ReplyBrief, payload: dict) -> ReplyBrief:
                 cites.append(line)
     for raw in payload.get("sedes") or []:
         name = str(raw.get("sede_name") or "").strip()
-        hours = str(raw.get("hours") or "").strip()
+        hours = present_opening_hours(str(raw.get("hours") or "").strip())
         if not name:
             continue
         rows.append(HoursFact(sede_name=name, hours=hours))
