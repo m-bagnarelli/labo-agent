@@ -163,10 +163,11 @@ export type AdminClient = {
     state?: string;
     limit?: number;
     offset?: number;
+    signal?: AbortSignal;
   }) => Promise<ConversationOut[]>;
-  getConversation: (id: string) => Promise<ConversationDetailOut>;
-  getMessages: (id: string) => Promise<MessageOut[]>;
-  getMedia: (messageId: string) => Promise<MediaOut>;
+  getConversation: (id: string, signal?: AbortSignal) => Promise<ConversationDetailOut>;
+  getMessages: (id: string, signal?: AbortSignal) => Promise<MessageOut[]>;
+  getMedia: (messageId: string, signal?: AbortSignal) => Promise<MediaOut>;
   takeControl: (id: string) => Promise<ConversationStateOut>;
   returnControl: (id: string) => Promise<ConversationStateOut>;
   sendMessage: (id: string, body: string) => Promise<ConversationStateOut>;

@@ -1,6 +1,7 @@
+import { ClipboardListIcon } from "lucide-react";
 import type { RequestOut, RequestSlot, SedeOut } from "../lib/types";
 import { stateLabel } from "../lib/states";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 
 const SLOT_LABELS: Record<string, string> = {
   practices: "Prácticas",
@@ -83,6 +84,9 @@ export function DossierRequest({ request, sedes, sedeName }: Props) {
       <section className="px-4 py-4">
         <Empty className="border-0 p-0">
           <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ClipboardListIcon />
+            </EmptyMedia>
             <EmptyTitle>Sin pedido</EmptyTitle>
             <EmptyDescription>Todavía no hay pedido en este hilo.</EmptyDescription>
           </EmptyHeader>
@@ -101,7 +105,7 @@ export function DossierRequest({ request, sedes, sedeName }: Props) {
 
   return (
     <section className="px-4 py-4">
-      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Pedido</p>
+      <h3 className="font-heading text-sm font-semibold">Pedido</h3>
       <p className="mt-1 text-xs text-muted-foreground">
         {stateLabel(request.status)}
         {OPEN_STATUSES.has(request.status) ? " · abierto" : ""}
@@ -115,7 +119,7 @@ export function DossierRequest({ request, sedes, sedeName }: Props) {
               <dt className="text-muted-foreground">{SLOT_LABELS[field] ?? field}</dt>
               <dd>
                 {slotValue(field, slot, sedes, sedeName)}
-                <span className="ml-2 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+                <span className="ml-2 font-mono text-xs text-muted-foreground">
                   {SOURCE_LABELS[slot.source] ?? slot.source}
                 </span>
               </dd>

@@ -1,16 +1,25 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { MessageSquareIcon } from "lucide-react";
 
 import type { AdminClient, ConversationDetailOut, ConversationOut, MessageOut } from "../lib/types";
-import { formatClock, formatPhone } from "../lib/time";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { dayKey, formatClock, formatDay, formatPhone } from "../lib/time";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
+} from "@/components/ui/input-group";
+import { Marker, MarkerContent } from "@/components/ui/marker";
 import {
   Message,
   MessageContent,
   MessageFooter,
+  MessageGroup,
   MessageHeader,
 } from "@/components/ui/message";
 import {
@@ -22,7 +31,6 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
 import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
 import { OrderPhoto } from "./OrderPhoto";
 
 type Identity = "patient" | "agent" | "operator";
@@ -42,6 +50,30 @@ const LOOK: Record<
   operator: { label: "Operador", align: "end", variant: "default" },
 };
 
+type ThreadBlock =
+  | { kind: "day"; key: string; label: string }
+  | { kind: "group"; identity: Identity; messages: MessageOut[] };
+
+function threadBlocks(messages: MessageOut[]): ThreadBlock[] {
+  const blocks: ThreadBlock[] = [];
+  let currentDay: string | null = null;
+  for (const message of messages) {
+    const day = dayKey(message.created_at);
+    if (day !== currentDay) {
+      blocks.push({ kind: "day", key: day, label: formatDay(message.created_at) });
+      currentDay = day;
+    }
+    const identity = identityOf(message);
+    const tail = blocks.at(-1);
+    if (tail?.kind === "group" && tail.identity === identity) {
+      tail.messages.push(message);
+    } else {
+      blocks.push({ kind: "group", identity, messages: [message] });
+    }
+  }
+  return blocks;
+}
+
 type Props = {
   client: AdminClient;
   conversation: ConversationOut | undefined;
@@ -51,7 +83,7 @@ type Props = {
   notice: string | null;
   onTake: () => void;
   onReturn: () => void;
-  onSend: (body: string) => Promise<void>;
+  onSend: (body: string) => Promise<boolean>;
 };
 
 export function ThreadPane({
@@ -65,58 +97,50 @@ export function ThreadPane({
   onReturn,
   onSend,
 }: Props) {
-  const [draft, setDraft] = useState("");
   const taken = (detail?.state ?? conversation?.state) === "CONTROLADO_POR_HUMANO";
   const canWrite = taken && !busy;
 
   if (!conversation) {
     return (
-      <section className="flex h-full min-h-0 items-center justify-center bg-background">
+      <main
+        id="hilo"
+        tabIndex={-1}
+        className="flex h-full min-h-0 items-center justify-center bg-background outline-none"
+      >
         <Empty className="border-0">
           <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <MessageSquareIcon />
+            </EmptyMedia>
             <EmptyTitle>Elegí una conversación</EmptyTitle>
             <EmptyDescription>La cola de la izquierda.</EmptyDescription>
           </EmptyHeader>
         </Empty>
-      </section>
+      </main>
     );
   }
 
-  const submit = async (event?: FormEvent) => {
-    event?.preventDefault();
-    const body = draft.trim();
-    if (!body || !canWrite) return;
-    setDraft("");
-    await onSend(body);
-  };
-
-  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Enter" || event.shiftKey) return;
-    event.preventDefault();
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !canWrite) return;
-    void submit();
-  };
-
   const phone = formatPhone(conversation.wa_phone);
   const patientName = conversation.patient_name?.trim() || null;
+  const blocks = threadBlocks(messages);
 
   return (
-    <section className="flex h-full min-h-0 min-w-0 flex-col bg-background">
+    <main id="hilo" tabIndex={-1} className="flex h-full min-h-0 min-w-0 flex-col bg-background outline-none">
       <header className="flex items-center justify-between gap-3 px-5 py-3">
         <div className="min-w-0">
           {patientName ? (
             <>
-              <p className="truncate font-medium">{patientName}</p>
-              <p className="font-mono text-[11px] text-muted-foreground">
+              <h2 className="truncate font-medium">{patientName}</h2>
+              <p className="font-mono text-xs text-muted-foreground">
                 {phone}
                 {conversation.sede_name ? ` · ${conversation.sede_name}` : ""}
               </p>
             </>
           ) : (
             <>
-              <p className="truncate font-medium font-mono">{phone}</p>
+              <h2 className="truncate font-medium font-mono">{phone}</h2>
               {conversation.sede_name ? (
-                <p className="text-[11px] text-muted-foreground">{conversation.sede_name}</p>
+                <p className="text-xs text-muted-foreground">{conversation.sede_name}</p>
               ) : null}
             </>
           )}
@@ -140,31 +164,45 @@ export function ThreadPane({
           <MessageScroller>
             <MessageScrollerViewport aria-label="Mensajes del hilo">
               <MessageScrollerContent className="gap-4 px-5 py-5">
-                {messages.map((message) => {
-                  const identity = identityOf(message);
-                  const look = LOOK[identity];
+                {blocks.map((block) => {
+                  if (block.kind === "day") {
+                    return (
+                      <MessageScrollerItem key={`day-${block.key}`} messageId={`day-${block.key}`}>
+                        <Marker variant="separator">
+                          <MarkerContent>{block.label}</MarkerContent>
+                        </Marker>
+                      </MessageScrollerItem>
+                    );
+                  }
+                  const look = LOOK[block.identity];
+                  const firstId = block.messages[0]?.id;
+                  if (!firstId) return null;
                   return (
                     <MessageScrollerItem
-                      key={message.id}
-                      messageId={message.id}
-                      scrollAnchor={identity === "patient"}
+                      key={firstId}
+                      messageId={firstId}
+                      scrollAnchor={block.identity === "patient"}
                     >
-                      <Message align={look.align}>
-                        <MessageContent>
-                          <MessageHeader>{look.label}</MessageHeader>
-                          <Bubble variant={look.variant} align={look.align}>
-                            <BubbleContent>
-                              {message.content ? (
-                                <p className="whitespace-pre-wrap">{message.content}</p>
-                              ) : null}
-                              {message.has_media ? (
-                                <OrderPhoto client={client} messageId={message.id} />
-                              ) : null}
-                            </BubbleContent>
-                          </Bubble>
-                          <MessageFooter>{formatClock(message.created_at)}</MessageFooter>
-                        </MessageContent>
-                      </Message>
+                      <MessageGroup>
+                        {block.messages.map((message, index) => (
+                          <Message key={message.id} align={look.align}>
+                            <MessageContent>
+                              {index === 0 ? <MessageHeader>{look.label}</MessageHeader> : null}
+                              <Bubble variant={look.variant} align={look.align}>
+                                <BubbleContent>
+                                  {message.content ? (
+                                    <p className="whitespace-pre-wrap">{message.content}</p>
+                                  ) : null}
+                                  {message.has_media ? (
+                                    <OrderPhoto client={client} messageId={message.id} />
+                                  ) : null}
+                                </BubbleContent>
+                              </Bubble>
+                              <MessageFooter>{formatClock(message.created_at)}</MessageFooter>
+                            </MessageContent>
+                          </Message>
+                        ))}
+                      </MessageGroup>
                     </MessageScrollerItem>
                   );
                 })}
@@ -176,40 +214,90 @@ export function ThreadPane({
       </div>
 
       <Separator />
-      <form onSubmit={submit} className="px-5 py-3">
-        {notice ? (
-          <Alert variant="destructive" className="mb-2">
-            <AlertDescription>{notice}</AlertDescription>
-          </Alert>
-        ) : null}
+      <ThreadComposer
+        key={conversation.id}
+        canWrite={canWrite}
+        taken={taken}
+        notice={notice}
+        onSend={onSend}
+      />
+    </main>
+  );
+}
+
+function ThreadComposer({
+  canWrite,
+  taken,
+  notice,
+  onSend,
+}: {
+  canWrite: boolean;
+  taken: boolean;
+  notice: string | null;
+  onSend: (body: string) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState("");
+
+  const submit = async (event?: FormEvent) => {
+    event?.preventDefault();
+    const body = draft.trim();
+    if (!body || !canWrite) return;
+    setDraft("");
+    const ok = await onSend(body);
+    if (!ok) setDraft(body);
+  };
+
+  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    event.preventDefault();
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !canWrite) return;
+    void submit();
+  };
+
+  return (
+    <form onSubmit={submit} className="px-5 py-3">
+      {notice ? (
+        <Alert variant="destructive" className="mb-2">
+          <AlertTitle>No se pudo</AlertTitle>
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
+      ) : null}
+      <FieldGroup>
         <Field data-disabled={!canWrite || undefined}>
           <FieldLabel htmlFor="thread-draft" className="sr-only">
             Mensaje al paciente
           </FieldLabel>
-          <Textarea
-            id="thread-draft"
-            name="body"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={onKey}
-            rows={2}
-            disabled={!canWrite}
-            placeholder={taken ? "Escribí al paciente…" : "Tomá el hilo para escribir"}
-            aria-describedby="thread-draft-hint"
-            className="min-h-16 resize-none"
-          />
+          <InputGroup className="h-auto min-h-16">
+            <InputGroupTextarea
+              id="thread-draft"
+              name="body"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={onKey}
+              rows={2}
+              disabled={!canWrite}
+              placeholder={taken ? "Escribí al paciente…" : "Tomá el hilo para escribir"}
+              aria-describedby="thread-draft-hint"
+              className="min-h-16"
+            />
+            <InputGroupAddon align="block-end" className="justify-end">
+              <InputGroupButton
+                type="submit"
+                variant="default"
+                size="sm"
+                disabled={!canWrite || !draft.trim()}
+              >
+                Enviar
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
         </Field>
-        <div className="mt-2 flex items-center justify-between">
-          <p id="thread-draft-hint" className="text-[11px] text-muted-foreground">
-            {taken
-              ? "Enter envía · Shift+Enter renglón"
-              : "Tomá el hilo para poder escribirle al paciente"}
-          </p>
-          <Button type="submit" size="sm" disabled={!canWrite || !draft.trim()}>
-            Enviar
-          </Button>
-        </div>
-      </form>
-    </section>
+        <p id="thread-draft-hint" className="text-xs text-muted-foreground">
+          {taken
+            ? "Enter envía · Shift+Enter renglón"
+            : "Tomá el hilo para poder escribirle al paciente"}
+        </p>
+      </FieldGroup>
+    </form>
   );
 }

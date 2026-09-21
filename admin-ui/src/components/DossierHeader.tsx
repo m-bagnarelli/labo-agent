@@ -12,11 +12,11 @@ export function DossierHeader({ detail }: Props) {
   return (
     <header className="px-4 py-4">
       <h2 className="font-heading text-lg font-semibold">Expediente</h2>
-      <p className="mt-1 font-mono text-[11px] text-muted-foreground">{formatPhone(detail.wa_phone)}</p>
+      <p className="mt-1 font-mono text-xs text-muted-foreground">{formatPhone(detail.wa_phone)}</p>
       <div className="mt-3 flex flex-wrap gap-1.5">
         <Badge variant="outline">{stateLabel(detail.state)}</Badge>
         <Badge variant={detail.labwin_backend === "mock" ? "default" : "secondary"}>
-          {`LabWin ${detail.labwin_backend}`}
+          {detail.labwin_backend === "mock" ? "LabWin de prueba" : "LabWin laboratorio"}
         </Badge>
         {detail.labwin_write_status ? (
           <Badge variant={writeVariant(detail.labwin_write_status)}>
@@ -48,8 +48,8 @@ function writeVariant(status: string): "destructive" | "ok" | "outline" {
 }
 
 function statusLabel(status: string): string {
-  if (status === "success") return "write ok";
-  if (status === "failed") return "write failed";
-  if (status === "dry_run") return "dry run";
+  if (status === "success") return "Alta ok";
+  if (status === "failed") return "Alta falló";
+  if (status === "dry_run") return "Simulado";
   return status;
 }

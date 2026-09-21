@@ -23,6 +23,10 @@ async function parseDetail(response: Response): Promise<string> {
   return response.statusText || "error";
 }
 
+export function isAbortError(err: unknown): boolean {
+  return (err instanceof DOMException || err instanceof Error) && err.name === "AbortError";
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     credentials: "same-origin",
@@ -71,16 +75,18 @@ export function createClient(): AdminClient {
       if (params?.state) query.set("state", params.state);
       query.set("limit", String(params?.limit ?? 50));
       query.set("offset", String(params?.offset ?? 0));
-      return request<ConversationOut[]>(`/admin/conversations?${query}`);
+      return request<ConversationOut[]>(`/admin/conversations?${query}`, {
+        signal: params?.signal,
+      });
     },
-    getConversation(id) {
-      return request<ConversationDetailOut>(`/admin/conversations/${id}`);
+    getConversation(id, signal) {
+      return request<ConversationDetailOut>(`/admin/conversations/${id}`, { signal });
     },
-    getMessages(id) {
-      return request<MessageOut[]>(`/admin/conversations/${id}/messages`);
+    getMessages(id, signal) {
+      return request<MessageOut[]>(`/admin/conversations/${id}/messages`, { signal });
     },
-    getMedia(messageId) {
-      return request<MediaOut>(`/admin/media/${messageId}`);
+    getMedia(messageId, signal) {
+      return request<MediaOut>(`/admin/media/${messageId}`, { signal });
     },
     takeControl(id) {
       return request<ConversationStateOut>(`/admin/conversations/${id}/take-control`, {

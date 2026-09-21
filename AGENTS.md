@@ -8,7 +8,8 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
-- **2026-09-21:** Hilo operador = MessageScroller / Message / Bubble; foto = Attachment + Dialog. SPA en React 19 (`@shadcn/react`). Empty/Alert/Separator en cola y expediente (ADR 0048).
+- **2026-09-21:** Fondo papel + grano en login y consola (`--background` crema; halo lima en login). Shadcn lime sigue (ADR 0048).
+- **2026-09-21:** Consola: abort al cambiar de hilo, draft si send falla, Notification tras gesto, skip/`<main>`/`h1`, compositor InputGroup, MessageGroup + Marker de día (ADR 0048).
 - **2026-09-21:** Consola operador en shadcn (nova, Radix, lucide, tema lime de create): login, cola, hilo, expediente. Foto = Dialog; Haiku = Sheet. Tema `.dark`; light default (ADR 0048).
 - **2026-09-21:** Texto en vuelo (EXTRACTING/WRITING) no manda Waiting: el outcome es la única burbuja (ADR 0047).
 - **2026-09-21:** Expediente / hilo: la foto de la orden se agranda en un Dialog al cliquearla (ADR 0048).

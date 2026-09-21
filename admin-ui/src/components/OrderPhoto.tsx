@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { isAbortError } from "../lib/api";
 import type { AdminClient } from "../lib/types";
 import {
   Attachment,
@@ -17,29 +18,39 @@ type Props = {
   messageId: string;
 };
 
+const THUMB = 120;
+
 export function OrderPhoto({ client, messageId }: Props) {
   const [url, setUrl] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
 
   useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const media = await client.getMedia(messageId);
-        if (cancelled) return;
-        setUrl(media.url);
-        setMissing(false);
-      } catch {
-        if (cancelled) return;
-        setUrl(null);
-        setMissing(true);
-      }
+    const controller = new AbortController();
+    let timer: number | undefined;
+    let done = false;
+    const load = () => {
+      void client
+        .getMedia(messageId, controller.signal)
+        .then((media) => {
+          if (controller.signal.aborted) return;
+          setUrl(media.url);
+          setMissing(false);
+          done = true;
+          if (timer !== undefined) window.clearInterval(timer);
+        })
+        .catch((err) => {
+          if (controller.signal.aborted || isAbortError(err)) return;
+          setUrl(null);
+          setMissing(true);
+        });
     };
-    void load();
-    const timer = window.setInterval(load, 8_000);
+    load();
+    timer = window.setInterval(() => {
+      if (!done) load();
+    }, 8_000);
     return () => {
-      cancelled = true;
-      window.clearInterval(timer);
+      controller.abort();
+      if (timer !== undefined) window.clearInterval(timer);
     };
   }, [client, messageId]);
 
@@ -72,7 +83,14 @@ export function OrderPhoto({ client, messageId }: Props) {
   return (
     <Attachment className="mt-2" state="done" orientation="vertical">
       <AttachmentMedia variant="image">
-        <img src={url} alt="" loading="lazy" decoding="async" />
+        <img
+          src={url}
+          alt=""
+          width={THUMB}
+          height={THUMB}
+          loading="lazy"
+          decoding="async"
+        />
       </AttachmentMedia>
       <AttachmentContent>
         <AttachmentTitle>Foto de la orden</AttachmentTitle>
@@ -90,6 +108,8 @@ export function OrderPhoto({ client, messageId }: Props) {
           <img
             src={url}
             alt="Foto de la orden"
+            width={1200}
+            height={1600}
             className="max-h-[92vh] w-auto max-w-full justify-self-center object-contain"
           />
         </DialogContent>
