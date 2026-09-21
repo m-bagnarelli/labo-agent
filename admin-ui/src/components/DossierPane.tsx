@@ -44,7 +44,10 @@ export function DossierPane({ detail, sedes }: Props) {
       {extraction ? (
         <>
           <Separator />
-          <DossierExtraction extraction={extraction} />
+          <DossierExtraction
+            extraction={extraction}
+            findings={detail.order?.validated_data?.report}
+          />
         </>
       ) : null}
       <Separator />

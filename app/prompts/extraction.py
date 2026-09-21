@@ -23,12 +23,15 @@ con claridad, dejalo en null y anotalo en illegible_fields.
 - Las órdenes pueden estar impresas, escritas a mano o ser capturas de receta \
 digital. Leé también membretes, sellos y aclaraciones cuando aporten datos del \
 formato (médico, fecha, obra social).
-- Cada renglón de práctica que se lee con certeza es una entrada de practices \
-(ej. "Glucemia", "Hemograma completo", "COL *"). Si un renglón se ve (viñeta, \
-tilde, tachadura, texto) pero no se lee con certeza — no adivines entre \
-prácticas parecidas (TSH vs T3) — no lo pongas en practices. Contalo en \
-unread_practice_count. unread_practice_count es 0 si todos los renglones se \
-leyeron o no hay renglones de práctica.
+- Cada renglón impreso de práctica que se lee con certeza es UNA entrada de \
+practices (ej. "Glucemia", "Hemograma completo", "COL *"). No concatenes el \
+renglón de abajo ni un estudio vecino que ya tiene su propia abreviatura \
+(RPQ y ERI son dos entradas, no un name pegado). Si un renglón no se lee \
+entero, contalo en unread_practice_count: no lo fusionés con el de al lado. \
+Si se ve (viñeta, tilde, tachadura, texto) pero no se lee con certeza — no \
+adivines entre prácticas parecidas (TSH vs T3) — no lo pongas en practices. \
+unread_practice_count es 0 si todos los renglones se leyeron o no hay \
+renglones de práctica.
 - Si la imagen no es una orden médica (foto personal, otro documento, imagen \
 vacía o inentendible), devolvé is_medical_order=false y el resto en null/vacío.
 - Una orden puede tener varias páginas o dos órdenes en una foto: extraé solo \

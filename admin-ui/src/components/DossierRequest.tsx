@@ -1,7 +1,7 @@
 import { ClipboardListIcon } from "lucide-react";
 import type { RequestOut, RequestSlot, SedeOut } from "../lib/types";
 import { stateLabel } from "../lib/states";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { formatDocumentNumber } from "../lib/time";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 
@@ -14,12 +14,6 @@ const SLOT_LABELS: Record<string, string> = {
   dni: "DNI",
   has_order: "Tiene orden",
   insurer: "Cobertura",
-};
-
-const SOURCE_LABELS: Record<string, string> = {
-  stated: "dicho",
-  inferred: "inferido",
-  from_order: "de la orden",
 };
 
 const KIND_LABELS: Record<string, string> = {
@@ -68,6 +62,7 @@ function slotValue(
   const value = slot.value;
   if (value == null) return "—";
   if (field === "sede_id") return resolveSedeName(value, sedes, sedeName);
+  if (field === "dni") return formatDocumentNumber(String(value));
   if (typeof value === "boolean") return value ? "sí" : "no";
   if (Array.isArray(value)) {
     const names = value.map((item) => {
@@ -87,15 +82,24 @@ function slotValue(
   return String(value);
 }
 
-function neededLabel(field: string): string {
-  return SLOT_LABELS[field] ?? field;
-}
-
 function showSlot(field: string, slot: RequestSlot): boolean {
   if (slot.value == null) return false;
   if (field === "practices") return false;
   if (field === "particular" && slot.value === false) return false;
   return true;
+}
+
+const NEEDED_ROW: Record<string, { field: string; label: string }> = {
+  sede: { field: "sede", label: "Sede" },
+  insurer: { field: "coverage", label: "Cobertura" },
+  dni: { field: "dni", label: "DNI" },
+};
+
+function hasField(rows: { field: string }[], field: string): boolean {
+  if (rows.some((row) => row.field === field)) return true;
+  if (field === "sede") return rows.some((row) => row.field === "sede_id");
+  if (field === "coverage") return rows.some((row) => row.field === "insurer");
+  return false;
 }
 
 type Props = {
@@ -121,15 +125,23 @@ export function DossierRequest({ request, sedes, sedeName }: Props) {
     );
   }
 
-  const slots = Object.entries(request.slots).filter(
-    (entry): entry is [string, RequestSlot] => {
+  const rows: { field: string; label: string; value: string }[] = Object.entries(request.slots)
+    .filter((entry): entry is [string, RequestSlot] => {
       const slot = entry[1];
       return Boolean(slot) && showSlot(entry[0], slot);
-    },
-  );
+    })
+    .map(([field, slot]) => ({
+      field,
+      label: SLOT_LABELS[field] ?? field,
+      value: slotValue(field, slot, sedes, sedeName),
+    }));
+  for (const need of request.needed) {
+    const empty = NEEDED_ROW[need];
+    if (!empty || hasField(rows, empty.field)) continue;
+    rows.push({ field: empty.field, label: empty.label, value: "—" });
+  }
   const kind = kindLabel(request.kind);
   const confirm = confirmLabel(request.confirm);
-  const needed = request.needed.map(neededLabel);
 
   return (
     <section className="px-4 py-4">
@@ -139,24 +151,12 @@ export function DossierRequest({ request, sedes, sedeName }: Props) {
         {kind ? <Badge variant="secondary">{kind}</Badge> : null}
         {confirm ? <Badge variant="outline">{confirm}</Badge> : null}
       </div>
-      {needed.length > 0 ? (
-        <Alert className="mt-3">
-          <AlertDescription className="text-pretty">
-            Falta {needed.join(", ")}.
-          </AlertDescription>
-        </Alert>
-      ) : null}
-      {slots.length > 0 ? (
+      {rows.length > 0 ? (
         <dl className="mt-3 flex flex-col gap-2">
-          {slots.map(([field, slot]) => (
-            <div key={field} className="grid grid-cols-[92px_1fr] gap-2 text-sm">
-              <dt className="text-muted-foreground">{SLOT_LABELS[field] ?? field}</dt>
-              <dd>
-                {slotValue(field, slot, sedes, sedeName)}
-                <span className="ml-2 text-xs text-muted-foreground">
-                  {SOURCE_LABELS[slot.source] ?? slot.source}
-                </span>
-              </dd>
+          {rows.map((row) => (
+            <div key={row.field} className="grid grid-cols-[92px_1fr] gap-2 text-sm">
+              <dt className="text-muted-foreground">{row.label}</dt>
+              <dd className={row.value === "—" ? "text-muted-foreground" : undefined}>{row.value}</dd>
             </div>
           ))}
         </dl>

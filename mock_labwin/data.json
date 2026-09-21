@@ -1433,6 +1433,14 @@
         "Precio": "9800",
         "Unidades": "ug/dL",
         "Metodo": "Quimioluminiscencia"
+      },
+      {
+        "Abrev": "INSU",
+        "Nombre": "INSULINA SERICA",
+        "Codigo": "660345",
+        "Precio": "7200",
+        "Unidades": "uU/mL",
+        "Metodo": "Quimioluminiscencia"
       }
     ]
   },

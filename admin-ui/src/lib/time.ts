@@ -44,3 +44,14 @@ export function formatPhone(phone: string): string {
   }
   return phone;
 }
+
+const DOCUMENT_NUMBER = new Intl.NumberFormat("es-AR");
+
+/** Group a digit-only DNI / document for the dossier (`20020779` → `20.020.779`). */
+export function formatDocumentNumber(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  if (!digits || digits !== value.replace(/[.\s]/g, "")) return value;
+  const n = Number(digits);
+  if (!Number.isSafeInteger(n)) return value;
+  return DOCUMENT_NUMBER.format(n);
+}

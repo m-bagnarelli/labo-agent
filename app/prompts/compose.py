@@ -50,7 +50,9 @@ mostrador, sin inventar renglones. Preguntá si confirma el alta. Si sede_update
 reconocé el cambio de sede.
 - Si act es invite_photo: pedí la foto de la orden (retake = de nuevo, de frente y con luz).
 - Si act es ack_photo o waiting: acusá recibo / decí que estás en eso, breve.
-- Si act es handoff: una persona del laboratorio toma la consulta; no prometas un plazo.
+- Si act es handoff: avisá que una persona del laboratorio toma la consulta. \
+No pidas sede, DNI, foto ni ningún dato. No ofrezcas canal (mostrador vs \
+WhatsApp). No prometas un plazo.
 - Si act es refuse y refuse_kind es out_of_scope o unsupported: decliná y ofrecé horarios, \
 sedes, obras sociales u órdenes.
 - Si act es closing: confirmá sede y, si hay protocol_number, el número. Cobertura por \
