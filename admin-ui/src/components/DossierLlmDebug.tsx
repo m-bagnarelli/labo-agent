@@ -64,16 +64,16 @@ export function DossierLlmDebug({ turns }: Props) {
 
   const countLabel =
     turns.length === 0
-      ? "Todavía no hay un turno de texto con Haiku o Jev en este hilo."
+      ? "Todavía no hay un turno de texto con Haiku en este hilo."
       : turns.length === 1
         ? "1 turno en este hilo"
         : `${turns.length} turnos en este hilo`;
 
   return (
     <section className="border-b border-(--line) px-4 py-4">
-      <h3 className="font-sans text-sm font-semibold">Haiku y Jev</h3>
+      <h3 className="font-sans text-sm font-semibold">Haiku</h3>
       <p className="mt-1 text-xs text-(--text-muted)">
-        Interpretación, respuesta al paciente y Jev (shadow) de cada turno. Jev no decide nada.
+        Interpretación y respuesta al paciente de cada turno.
       </p>
       <p className="mt-2 text-xs text-(--text-muted)">{countLabel}</p>
       <button
@@ -81,7 +81,7 @@ export function DossierLlmDebug({ turns }: Props) {
         className="mt-3 rounded-md border border-(--line-strong) bg-(--bg-raised) px-3 py-1.5 text-sm font-medium hover:bg-(--bg-hover)"
         onClick={() => setOpen(true)}
       >
-        Ver Haiku y Jev
+        Ver Haiku
       </button>
       <dialog
         ref={dialogRef}
@@ -93,11 +93,10 @@ export function DossierLlmDebug({ turns }: Props) {
           <header className="flex shrink-0 items-start justify-between gap-4 border-b border-(--line) px-5 py-4">
             <div>
               <h2 id="llm-debug-title" className="font-sans text-lg font-semibold">
-                Haiku, respuesta y Jev
+                Haiku y respuesta
               </h2>
               <p className="mt-1 text-xs text-(--text-muted)">
-                Turnos más nuevos primero. Tres llamadas: interpretación, redacción del WhatsApp,
-                Jev en shadow.
+                Turnos más nuevos primero. Dos llamadas: interpretación y redacción del WhatsApp.
               </p>
             </div>
             <form method="dialog">
@@ -113,7 +112,7 @@ export function DossierLlmDebug({ turns }: Props) {
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
             {turns.length === 0 ? (
               <p className="text-sm text-(--text-muted)">
-                Todavía no hay un turno de texto con Haiku o Jev en este hilo.
+                Todavía no hay un turno de texto con Haiku en este hilo.
               </p>
             ) : (
               <ol className="space-y-3">
@@ -147,13 +146,11 @@ function TurnCard({ turn, startOpen }: { turn: LlmTurnOut; startOpen: boolean })
           <span className="mt-2 flex flex-wrap gap-1.5">
             <StatusChip engine="Haiku" call={turn.haiku} />
             {turn.haiku_render ? <StatusChip engine="Compose" call={turn.haiku_render} /> : null}
-            <StatusChip engine="Jev" call={turn.jev} />
           </span>
         </summary>
         <div className="llm-debug-calls border-t border-(--line) px-4 py-4">
           <HaikuPanel call={turn.haiku} />
           <ComposePanel call={turn.haiku_render} />
-          <JevPanel call={turn.jev} />
         </div>
       </details>
     </li>
@@ -213,69 +210,6 @@ function ComposePanel({ call }: { call?: LlmCallOut | null }) {
   );
 }
 
-function JevPanel({ call }: { call: LlmCallOut }) {
-  const empty = jevEmptyCopy(call);
-  const scores = parseJev(call);
-  return (
-    <article className="jev-panel">
-      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-(--human)">
-        Jev · shadow
-      </h3>
-      {empty ? <p className="mt-2 text-sm text-(--text-muted)">{empty}</p> : null}
-      {scores.confidence != null ? (
-        <dl className="jev-score-meta">
-          <div>
-            <dt>Confianza</dt>
-            <dd className="tabular font-mono">{formatPct(scores.confidence)}</dd>
-          </div>
-        </dl>
-      ) : null}
-      {scores.rows.length > 0 ? (
-        <table className="jev-score-rows">
-          <caption>Choice</caption>
-          <thead>
-            <tr>
-              <th scope="col">
-                <span className="sr-only">Opción</span>
-              </th>
-              <th scope="col">
-                <span className="sr-only">Distribución</span>
-              </th>
-              <th scope="col">%</th>
-            </tr>
-          </thead>
-          <tbody>
-            {scores.rows.map((row) => {
-              const winner = row.id === scores.choice;
-              const unit = asUnitProbability(row.p);
-              return (
-                <tr
-                  key={row.id}
-                  className={winner ? "is-winner" : undefined}
-                  aria-current={winner ? "true" : undefined}
-                >
-                  <th scope="row">
-                    {row.label}
-                    {winner ? <span className="sr-only"> ganadora</span> : null}
-                  </th>
-                  <td>
-                    <span className="jev-score-bar" aria-hidden="true">
-                      <span style={{ inlineSize: `${unit * 100}%` }} />
-                    </span>
-                  </td>
-                  <td className="tabular font-mono">{formatPct(row.p)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      ) : null}
-      <RawFold label="JSON crudo" text={jevRawJson(call)} />
-      <RawFold label="Prompt" text={call.prompt} />
-    </article>
-  );
-}
-
 function RawFold({ label, text }: { label: string; text?: string | null }) {
   if (!text) return null;
   return (
@@ -290,7 +224,7 @@ function RawFold({ label, text }: { label: string; text?: string | null }) {
   );
 }
 
-function StatusChip({ engine, call }: { engine: "Haiku" | "Jev" | "Compose"; call: LlmCallOut }) {
+function StatusChip({ engine, call }: { engine: "Haiku" | "Compose"; call: LlmCallOut }) {
   return (
     <span className="rounded border border-(--line-strong) px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-(--text-muted)">
       {chipLabel(engine, call)}
@@ -298,15 +232,7 @@ function StatusChip({ engine, call }: { engine: "Haiku" | "Jev" | "Compose"; cal
   );
 }
 
-function chipLabel(engine: "Haiku" | "Jev" | "Compose", call: LlmCallOut): string {
-  if (engine === "Jev") {
-    if (call.status === "ok") return "Jev ok";
-    if (call.status === "pending") return "Jev pendiente";
-    if (call.status === "timeout") return "Jev timeout";
-    if (call.status === "disabled") return "Jev inactivo";
-    if (call.status === "error") return "Jev error";
-    return "Jev";
-  }
+function chipLabel(engine: "Haiku" | "Compose", call: LlmCallOut): string {
   if (engine === "Compose") {
     if (call.status === "ok") return "Respuesta ok";
     if (call.status === "error") return "Respuesta error";
@@ -349,108 +275,12 @@ function haikuEmptyCopy(call: LlmCallOut): string | null {
   return null;
 }
 
-function jevEmptyCopy(call: LlmCallOut): string | null {
-  if (call.status === "pending") {
-    return "Jev todavía no registró este turno (shadow). El hilo se refresca solo.";
-  }
-  if (call.status === "timeout") {
-    return "Jev no contestó a tiempo. El paciente ya recibió respuesta; Jev no decide nada.";
-  }
-  if (call.status === "disabled") {
-    return "Jev no está activo en este entorno.";
-  }
-  if (call.status === "error") {
-    return "Jev falló al clasificar (shadow). No afecta la respuesta.";
-  }
-  if (call.status === "skipped") {
-    return "Jev no corrió en este turno.";
-  }
-  if (!call.prompt && !call.response && !call.choice) return "Jev no dejó prompt ni respuesta en este turno.";
-  return null;
-}
-
-/** Choice ids as title case with spaces: `horarios_request` → Horarios Request. */
-function choiceRowLabel(id: string): string {
-  return id
-    .split("_")
-    .filter((part) => part.length > 0)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-    .join(" ");
-}
-
 function haikuIntentLabel(id: string): string {
   return HAIKU_INTENT_LABELS[id] ?? id.replaceAll("_", " ");
 }
 
 function haikuActionLabel(id: string): string {
   return HAIKU_ACTION_LABELS[id] ?? id.replaceAll("_", " ");
-}
-
-function formatPct(value: number): string {
-  const pct = Math.round(asUnitProbability(value) * 100);
-  if (pct === 0 && value > 0) return "<1%";
-  return `${pct}%`;
-}
-
-function asUnitProbability(value: number): number {
-  if (value > 1 && value <= 100) return value / 100;
-  if (value < 0) return 0;
-  if (value > 1) return 1;
-  return value;
-}
-
-function parseJev(call: LlmCallOut): {
-  choice: string | null;
-  confidence: number | null;
-  rows: { id: string; label: string; p: number }[];
-} {
-  const parsed = parseObject(call.response?.includes("[num]") ? null : call.response);
-  const choice =
-    (typeof call.choice === "string" && call.choice) ||
-    (typeof parsed?.choice === "string" && parsed.choice) ||
-    null;
-  const confidence = asNumber(call.confidence) ?? asNumber(parsed?.confidence);
-  const found = mergeProbabilityMaps(asNumberMap(parsed?.probabilities), asNumberMap(call.probabilities));
-  const asked = choiceIdsFromPrompt(call.prompt);
-  const hasScores =
-    asked.length > 0 || Object.keys(found).length > 0 || choice != null || confidence != null || call.status === "ok";
-  if (!hasScores) {
-    return { choice, confidence, rows: [] };
-  }
-  const ids = asked.length > 0 ? [...new Set([...asked, ...Object.keys(found)])] : Object.keys(found);
-  if (ids.length === 0 && choice) ids.push(choice);
-  const catalogIndex = new Map<string, number>(asked.map((id, index) => [id, index]));
-  const rows = ids
-    .map((id) => ({
-      id,
-      label: choiceRowLabel(id),
-      p: found[id] ?? 0,
-    }))
-    .sort(
-      (a, b) =>
-        b.p - a.p ||
-        (catalogIndex.get(a.id) ?? 99) - (catalogIndex.get(b.id) ?? 99) ||
-        a.label.localeCompare(b.label, "en"),
-    );
-  return { choice, confidence, rows };
-}
-
-function jevRawJson(call: LlmCallOut): string | null {
-  const stored = call.response?.includes("[num]") ? null : call.response;
-  if (stored) return stored;
-  const probabilities = asNumberMap(call.probabilities);
-  if (!call.choice && call.confidence == null && Object.keys(probabilities).length === 0) {
-    return null;
-  }
-  return JSON.stringify(
-    {
-      choice: call.choice ?? null,
-      probabilities,
-      confidence: call.confidence ?? null,
-    },
-    null,
-    2,
-  );
 }
 
 function parseHaiku(call: LlmCallOut): {
@@ -503,47 +333,6 @@ function parseObject(text?: string | null): Record<string, unknown> | null {
     return null;
   }
   return null;
-}
-
-function asNumber(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && value.trim() !== "" && !value.includes("[num]")) {
-    const n = Number(value);
-    if (Number.isFinite(n)) return n;
-  }
-  return null;
-}
-
-function asNumberMap(value: unknown): Record<string, number> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const out: Record<string, number> = {};
-  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-    const n = asNumber(item);
-    if (n != null) out[key] = n;
-  }
-  return out;
-}
-
-function mergeProbabilityMaps(
-  a: Record<string, number>,
-  b: Record<string, number>,
-): Record<string, number> {
-  const aKeys = Object.keys(a).length;
-  const bKeys = Object.keys(b).length;
-  if (bKeys > aKeys) return { ...a, ...b };
-  if (aKeys > bKeys) return { ...b, ...a };
-  return { ...a, ...b };
-}
-
-function choiceIdsFromPrompt(prompt?: string | null): string[] {
-  const parsed = parseObject(prompt);
-  const questions = parsed?.questions;
-  if (!questions || typeof questions !== "object" || Array.isArray(questions)) return [];
-  const intent = (questions as Record<string, unknown>).intent;
-  if (!intent || typeof intent !== "object" || Array.isArray(intent)) return [];
-  const criteria = (intent as Record<string, unknown>).criteria;
-  if (!criteria || typeof criteria !== "object" || Array.isArray(criteria)) return [];
-  return Object.keys(criteria);
 }
 
 function clip(text: string, max: number): string {

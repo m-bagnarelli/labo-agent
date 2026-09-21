@@ -282,7 +282,7 @@ def _replay_history(history: list[dict]) -> list[dict]:
     Replaying them as prose under grammar-constrained decoding can loop on
     whitespace until ``max_tokens``. Drops leading assistant turns: the
     Messages API requires the first message to be ``user`` (a sliding window
-    after ``/reset`` can open on the outbound confirmation).
+    can open on an assistant turn).
     """
     start = 0
     while start < len(history) and history[start]["role"] == "assistant":

@@ -87,7 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if storage is not None
             else None
         )
-        # Shadow only (ADR 0029): logs a label, never changes the reply.
+        # Jev paused unless JEV_SHADOW_ENABLED=true (ADR 0029 code remains).
         jev = (
             TypeSafeProvider(
                 api_key=settings.typesafe_api_key,
@@ -183,6 +183,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             gates_reader=gates_reader,
             write_order=write_order,
             jev=jev,
+            whatsapp=whatsapp,
             reset_command_enabled=settings.environment != "production",  # ADR 0016
             # ADR 0018: gates block exactly when a real write can happen.
             gates_report_only=settings.dry_run,

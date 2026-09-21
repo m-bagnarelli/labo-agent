@@ -1377,6 +1377,46 @@
         "Precio": "3200",
         "Unidades": "mg/dL",
         "Metodo": "Uricasa-POD"
+      },
+      {
+        "Abrev": "PCR",
+        "Nombre": "PROTEINA C REACTIVA",
+        "Codigo": "660107",
+        "Precio": "6200",
+        "Unidades": "mg/L",
+        "Metodo": "Inmunoturbidimetría"
+      },
+      {
+        "Abrev": "HIDR",
+        "Nombre": "25 HIDROXI VITAMINA D 3",
+        "Codigo": "660322",
+        "Precio": "15800",
+        "Unidades": "ng/mL",
+        "Metodo": "Quimioluminiscencia"
+      },
+      {
+        "Abrev": "PXE",
+        "Nombre": "PROTEINOGRAMA ELECTROFORETICO",
+        "Codigo": "660342",
+        "Precio": "8900",
+        "Unidades": "",
+        "Metodo": "Electroforesis"
+      },
+      {
+        "Abrev": "CPK",
+        "Nombre": "CREATINQUINASA CPK",
+        "Codigo": "660032",
+        "Precio": "4100",
+        "Unidades": "UI/L",
+        "Metodo": "UV cinético IFCC"
+      },
+      {
+        "Abrev": "ARL",
+        "Nombre": "ARTRITIS REUMATOIDE P DEL LATEX",
+        "Codigo": "660343",
+        "Precio": "5400",
+        "Unidades": "",
+        "Metodo": "Látex"
       }
     ]
   },

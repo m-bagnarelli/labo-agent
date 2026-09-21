@@ -4,7 +4,7 @@ Each phase ends with its exit criteria met and **review with Mariano before movi
 
 Status legend: ☐ pending · ◐ in progress · ☑ done
 
-**Live track (2026-09-21):** the **mostrador** redesign (ADR 0029–0045) — `interpret_turn` → validators/scratchpad → `decide()` → `compose_reply` → apply; collapsed FSM (`INICIO` / `COLLECTING` / `EXTRACTING` / `READY` / `WRITING` / `DONE` + human states + reserved F4); durable paper in `requests`; boot gate `ALLOWED_ACTS` + `assert_acts_declared()`. F3 and `docs/phases/` are historical context, not the current plan.
+**Live track (2026-09-21):** the **mostrador** redesign (ADR 0029–0046) — `interpret_turn` → validators/scratchpad → `decide()` → `compose_reply` → apply; collapsed FSM (`INICIO` / `COLLECTING` / `EXTRACTING` / `READY` / `WRITING` / `DONE` + human states + reserved F4); durable paper in `requests`; boot gate `ALLOWED_ACTS` + `assert_acts_declared()`. F3 and `docs/phases/` are historical context, not the current plan.
 
 ---
 
@@ -22,15 +22,15 @@ Vision extraction, insurer matching, staged post-order flow (coverage → sede �
 
 ## ☑ Operator panel (closed 2026-09-17 — ADR 0027/0028; polish on main 2026-09-20)
 
-In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/agent/operator identities, dossier (extraction, gates, LabWin write status, Haiku/Jev per turn in a large dialog — ADR 0039). Per-tenant cookie login (`operators` table); bearer `ADMIN_API_TOKEN` is break-glass. Recent polish (#30–#31): Conversaciones view, Lab Demo tenant, sede filter, dossier prefers the open `requests` row.
+In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/agent/operator identities, dossier (extraction, LabWin write status, Haiku per turn in a large dialog — ADR 0039; Jev and gate findings hidden while Jev is paused). Per-tenant cookie login (`operators` table); bearer `ADMIN_API_TOKEN` is break-glass. Recent polish (#30–#31): Conversaciones view, Lab Demo tenant, sede filter, dossier prefers the open `requests` row.
 
 ## ☑ Deploy pipeline (closed — ADR 0015)
 
 `railway.json` pre-deploy (Alembic + `seed_tenants`), push-to-`main` → staging with commit SHA. Ruff CI only (no pytest — suite deleted 2026-08-22). Production stays disconnected (`DRY_RUN=true`, F0-era shell).
 
-## ☑ `/reset` (closed — ADR 0016; verified 2026-08-22)
+## ☑ `/reset` (closed — ADR 0016; ack amended ADR 0046)
 
-Non-production command resets a test conversation in place (purge messages/orders/writes, `INICIO`). Gated by `environment != "production"`.
+Non-production command resets a test conversation in place (purge messages/orders/writes, `INICIO`). Gated by `environment != "production"`. After the wipe commits, a 👍 on `/reset` — no chat bubble, so the next line is a true first touch.
 
 ---
 
@@ -44,7 +44,7 @@ Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps 
 
 ---
 
-## ◐ Mostrador redesign (live track — ADR 0029–0045)
+## ◐ Mostrador redesign (live track — ADR 0029–0046)
 
 Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_RUN=false` against `mock_labwin` (ADR 0021).
 
@@ -67,8 +67,11 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Compose WhatsApp from a code-owned `ReplyBrief`; delete `render()` patient templates (ADR 0043; Jev still shadow) | ☑ |
 | — | Compose guards: no mid-thread re-greet (`first_touch` / `re_greet`); do not echo `cite_verbatim` (flag only, code appends) (ADR 0044; Jev still shadow) | ☑ |
 | — | Turn policy: one slot libretto + `compute_needed` dispatcher; split `turn.py` (ADR 0045). Acts unchanged | ☑ |
+| — | Pause Jev (not even shadow); hide Jev + Compuertas / prácticas resueltas from the dossier; mock Nomen adds PCR/HIDR/PXE/CPK/ARL | ☑ |
+| — | `/reset` acks with 👍, no chat bubble (ADR 0046) | ☑ |
+| — | Operator thread: click an order photo to view it larger (native `<dialog>`) | ☑ |
 
-**Jev:** stays in shadow (`scripts/jev_agreement.py`, `docs/jev-shadow-report.md`). Choice catalog is message kind (ADR 0038); `estudio_sin_orden` is not a Choice option. Shadow call is Choice only (ADR 0041: no Noul; `has_order` is a code slot). Promotion to guard is a later decision, not this sprint.
+**Jev:** paused. The TypeSafe call does not run unless `JEV_SHADOW_ENABLED=true` and `TYPESAFE_API_KEY` is set. Code, `scripts/jev_agreement.py`, and `docs/jev-shadow-report.md` stay. Choice catalog remains message kind (ADR 0038). Promotion to guard is a later decision.
 
 **Operator console:** `/admin-ui/` on main; see Operator panel above.
 

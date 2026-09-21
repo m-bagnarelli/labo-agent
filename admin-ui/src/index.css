@@ -155,113 +155,6 @@ textarea {
   gap: 1rem;
 }
 
-.jev-panel {
-  container-name: jev-panel;
-  container-type: inline-size;
-}
-
-.jev-score-meta {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.5rem 1rem;
-  margin: 0.75rem 0 0;
-}
-
-.jev-score-meta > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.5rem;
-  align-items: baseline;
-  border-bottom: 1px solid var(--line);
-  padding-block: 0.35rem;
-}
-
-.jev-score-meta dt {
-  color: var(--text-faint);
-  font-size: 0.75rem;
-}
-
-.jev-score-meta dd {
-  margin: 0;
-  font-size: 0.875rem;
-}
-
-.jev-score-rows {
-  width: 100%;
-  margin-block-start: 1rem;
-  border-collapse: collapse;
-  font-size: 0.8125rem;
-}
-
-.jev-score-rows caption {
-  caption-side: top;
-  margin-bottom: 0.5rem;
-  text-align: start;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
-.jev-score-rows th,
-.jev-score-rows td {
-  border-bottom: 1px solid var(--line);
-  padding: 0.4rem 0.35rem;
-  text-align: start;
-  vertical-align: middle;
-}
-
-.jev-score-rows thead th:last-child,
-.jev-score-rows td:last-child {
-  text-align: end;
-  width: 3.25rem;
-}
-
-.jev-score-rows tbody th {
-  font-weight: 400;
-}
-
-.jev-score-rows tr.is-winner {
-  background: var(--human-bg);
-}
-
-.jev-score-rows tr.is-winner th {
-  font-weight: 600;
-}
-
-.jev-score-rows tr.is-winner td:last-child {
-  color: var(--human);
-  font-weight: 600;
-}
-
-.jev-score-bar {
-  display: block;
-  width: min(12rem, 100%);
-  height: 0.35rem;
-  overflow: clip;
-  border-radius: 999px;
-  background: var(--bg-hover);
-}
-
-.jev-score-bar > span {
-  display: block;
-  block-size: 100%;
-  border-radius: inherit;
-  background: var(--human);
-}
-
-.jev-score-rows tr.is-winner .jev-score-bar > span {
-  background: var(--accent);
-}
-
-@container jev-panel (inline-size < 22rem) {
-  .jev-score-rows {
-    font-size: 0.75rem;
-  }
-}
-
 .llm-debug-pre {
   max-block-size: min(40vh, 28rem);
   overflow: auto;
@@ -300,4 +193,62 @@ textarea {
   .select-field {
     border-color: var(--line-strong);
   }
+}
+
+.order-photo-thumb {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border-color: var(--line);
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.order-photo-thumb img {
+  display: block;
+  width: 100%;
+  max-height: 18rem;
+  object-fit: cover;
+  object-position: top;
+}
+
+.order-photo-thumb:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.order-photo-dialog {
+  position: relative;
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: min(96vw, 72rem);
+  max-height: 96vh;
+  color: var(--text);
+}
+
+.order-photo-dialog[open] {
+  display: grid;
+}
+
+.order-photo-dialog::backdrop {
+  background: rgb(20 18 10 / 0.72);
+}
+
+.order-photo-dialog img {
+  display: block;
+  max-width: min(96vw, 72rem);
+  max-height: 92vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 0.5rem;
+}
+
+.order-photo-dialog-chrome {
+  position: absolute;
+  inset-block-start: 0.75rem;
+  inset-inline-end: 0.75rem;
+  z-index: 1;
 }

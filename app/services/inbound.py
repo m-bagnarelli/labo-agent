@@ -1,9 +1,10 @@
 """Inbound pipeline: persist → interpret → capture → decide → compose → apply.
 
-Does not call LabWin or Meta itself. ``handle`` is the WhatsApp entry;
-``process_order_extraction`` and ``process_labwin_create`` are the durable
-outbox entries. Policy lives in ``app.services.turn.decide``; this module
-is I/O, scratchpad, and the transactional apply.
+Does not call LabWin. Outbound text goes through the outbox; ``/reset``
+reacts on Meta after the wipe commits (ADR 0046). ``handle`` is the
+WhatsApp entry; ``process_order_extraction`` and ``process_labwin_create``
+are the durable outbox entries. Policy lives in ``app.services.turn.decide``;
+this module is I/O, scratchpad, and the transactional apply.
 
 Two transactions per WhatsApp message (ADR 0005):
 
@@ -18,9 +19,10 @@ Order photos enqueue ``order_extract`` in Tx2; the worker runs vision
 outside the claim and applies the outcome later, keyed by ``wa_message_id``.
 LabWin writes follow the same durable shape.
 
-Every accepted message produces a reply or a derivation-with-reply. Anything
-that fails while deciding degrades to ``DERIVADO_HUMANO``. An unreachable
-FSM target or a disallowed act derives too (ADR 0017 / 0034).
+Every accepted patient turn produces a reply or a derivation-with-reply.
+``/reset`` is silent except for a thumbs-up on the command (ADR 0046).
+Anything that fails while deciding degrades to ``DERIVADO_HUMANO``. An
+unreachable FSM target or a disallowed act derives too (ADR 0017 / 0034).
 ``assert_acts_declared`` is the boot gate: ``create_app`` refuses to start
 if ``decide()`` can emit an act ``ALLOWED_ACTS`` does not allow.
 
@@ -78,7 +80,7 @@ from app.services.handoff import derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
 from app.services.preparation import preparation_note
 from app.services.render import render
-from app.services.reset import ResetCounts, reset_conversation
+from app.services.reset import RESET_ACK_EMOJI, ResetCounts, reset_conversation
 from app.services.security import SECURITY_REPLY, detect_injection
 from app.services.turn import (
     DECLARED_POLICY_ACTS,
@@ -253,10 +255,10 @@ class InboundService:
     """Desk for one inbound WhatsApp message, or a durable outbox outcome.
 
     Collaborators that may be ``None`` skip that path (no LLM, no extraction,
-    no Jev, no LabWin write). ``gates_report_only`` is wired from ``DRY_RUN``
-    (ADR 0018): gates block exactly when a real write can happen.
-    ``reset_command_enabled`` is off in production so ``/reset`` is an
-    ordinary patient message (ADR 0016).
+    no Jev, no LabWin write, no WhatsApp reaction on ``/reset``).
+    ``gates_report_only`` is wired from ``DRY_RUN`` (ADR 0018): gates block
+    exactly when a real write can happen. ``reset_command_enabled`` is off
+    in production so ``/reset`` is an ordinary patient message (ADR 0016).
     """
 
     def __init__(
@@ -273,6 +275,7 @@ class InboundService:
         reset_command_enabled: bool = False,
         gates_report_only: bool = False,
         jev=None,
+        whatsapp=None,
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
@@ -286,6 +289,7 @@ class InboundService:
         self._reset_command_enabled = reset_command_enabled
         self._gates_report_only = gates_report_only
         self._jev = jev
+        self._whatsapp = whatsapp
         # Strong refs so asyncio cannot GC a fire-and-forget shadow task.
         self._jev_tasks: set[asyncio.Task] = set()
 
@@ -336,7 +340,7 @@ class InboundService:
         # DERIVADO_HUMANO, which never reaches _decide. Also speaks over an
         # operator; acceptable because the command is off in production.
         if self._is_reset_command(message):
-            counts = await self._reset(conversation_id)
+            counts = await self._reset(message, conversation_id)
             logger.info("inbound.reset", **counts._asdict())
             return True
 
@@ -771,11 +775,25 @@ class InboundService:
             return False
         return (message.text or "").strip().lower() == RESET_COMMAND
 
-    async def _reset(self, conversation_id: uuid.UUID) -> ResetCounts:
-        """Purge the conversation in its own transaction. The advisory lock and
-        the confirmation reply are handled by the reset service."""
+    async def _reset(self, message: InboundMessage, conversation_id: uuid.UUID) -> ResetCounts:
+        """Purge the conversation in its own transaction, then thumbs-up.
+
+        The wipe must commit before the reaction: testers treat the 👍 as
+        “ready”, not “started”. A failed react is logged; history is already
+        empty (ADR 0046).
+        """
         async with self._sessionmaker() as session, session.begin():
-            return await reset_conversation(session, conversation_id)
+            counts = await reset_conversation(session, conversation_id)
+        await self._ack_reset(message)
+        return counts
+
+    async def _ack_reset(self, message: InboundMessage) -> None:
+        if self._whatsapp is None or not message.wa_message_id:
+            return
+        try:
+            await self._whatsapp.react(message.from_phone, message.wa_message_id, RESET_ACK_EMOJI)
+        except Exception as exc:  # noqa: BLE001 — wipe already committed; Meta must not look like a failed reset
+            log.warning("inbound.reset_react_failed", error=repr(exc))
 
     async def _apply_decision(
         self,

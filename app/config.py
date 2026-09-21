@@ -79,22 +79,20 @@ class Settings(BaseSettings):
     studies_file_path: Path = Path("data/studies_mock.csv")
     knowledge_cache_ttl_seconds: int = 300
 
-    # TypeSafe Jev (System One) — increment 0, shadow mode only (docs/adr/
-    # 0029-jev-shadow-and-order-negation-veto.md). Direct HTTP, no SDK
-    # dependency, never `langchain_typesafe`. An empty key disables the
-    # shadow call outright; JEV_SHADOW_ENABLED lets staging turn it off
-    # without unsetting the key. Never affects the reply or the FSM.
+    # TypeSafe Jev (System One) — paused. Code and ADR 0029 remain; the
+    # shadow call does not run unless JEV_SHADOW_ENABLED is explicitly true
+    # *and* TYPESAFE_API_KEY is set. Never affects the reply or the FSM.
     typesafe_api_key: str = ""
     typesafe_base_url: str = "https://api.typesafe.ai"
-    jev_shadow_enabled: bool | None = None
+    jev_shadow_enabled: bool = False
 
     def jev_shadow_active(self) -> bool:
-        """Whether the shadow call should run this boot: the key must be
-        present, and JEV_SHADOW_ENABLED (default true once the key is set)
-        must not be explicitly false."""
-        if not self.typesafe_api_key:
-            return False
-        return True if self.jev_shadow_enabled is None else self.jev_shadow_enabled
+        """Whether the shadow call should run this boot.
+
+        Off by default. Both the key and ``JEV_SHADOW_ENABLED=true`` are
+        required to turn it back on.
+        """
+        return bool(self.typesafe_api_key) and self.jev_shadow_enabled
 
     # /admin/* : bearer token still accepted as a superuser (scripts; sees every
     # tenant). SPA login is operators in Postgres (ADR 0028). These two seed
