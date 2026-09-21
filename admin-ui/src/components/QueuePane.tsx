@@ -10,6 +10,15 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemFooter,
+  ItemGroup,
+  ItemTitle,
+} from "@/components/ui/item";
+import {
   Select,
   SelectContent,
   SelectGroup,
@@ -40,6 +49,14 @@ const GROUP_TONE: Record<QueueGroupId, string> = {
   taken: "text-primary",
   open: "text-muted-foreground",
   done: "text-ok",
+};
+
+const GROUP_BADGE: Record<QueueGroupId, "human" | "destructive" | "secondary" | "ok"> = {
+  human: "human",
+  labwin: "destructive",
+  taken: "secondary",
+  open: "secondary",
+  done: "ok",
 };
 
 export function QueuePane({
@@ -137,18 +154,22 @@ export function QueuePane({
             </EmptyHeader>
           </Empty>
         ) : (
-          groups.map((group) => (
-            <section key={group.id} className="border-b">
-              <div className="sticky top-0 z-10 border-b bg-card px-4 pb-2.5 pt-3">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className={cn("text-xs font-semibold", GROUP_TONE[group.id])}>
+          groups.map((group, index) => (
+            <section key={group.id}>
+              {index > 0 ? <Separator /> : null}
+              <div className="sticky top-0 z-10 bg-background px-4 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3
+                    title={group.hint}
+                    className={cn("text-sm font-medium", GROUP_TONE[group.id])}
+                  >
                     {group.title}
+                    <span className="sr-only">. {group.hint}</span>
                   </h3>
-                  <span className="font-mono text-xs text-muted-foreground">{group.rows.length}</span>
+                  <Badge variant={GROUP_BADGE[group.id]}>{group.rows.length}</Badge>
                 </div>
-                <p className="mt-1 text-xs leading-snug text-muted-foreground">{group.hint}</p>
               </div>
-              <ul className="pt-1">
+              <ItemGroup className="px-1 pb-2">
                 {group.rows.map((row) => (
                   <QueueRow
                     key={row.id}
@@ -158,7 +179,7 @@ export function QueuePane({
                     onSelect={onSelect}
                   />
                 ))}
-              </ul>
+              </ItemGroup>
             </section>
           ))
         )}
@@ -181,50 +202,49 @@ function QueueRow({
   const wait = formatWait(row.state_changed_at);
   const shout = group === "human" || group === "labwin";
   const rail =
-    group === "human" ? "bg-human" : group === "labwin" ? "bg-destructive" : "bg-transparent";
+    group === "human" ? "bg-human" : group === "labwin" ? "bg-destructive" : null;
 
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onSelect(row.id)}
-        className={cn(
-          "relative flex w-full items-stretch gap-3 px-4 py-3 text-left hover:bg-muted",
-          selected && "bg-card",
-          !selected && group === "human" && "bg-human/10",
-          !selected && group === "labwin" && "bg-destructive/10",
-        )}
-      >
-        <span className={cn("absolute bottom-2 left-0 top-2 w-0.75", rail)} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <p className="truncate font-medium">{row.patient_name || formatPhone(row.wa_phone)}</p>
-            <span
-              className={cn(
-                "tabular shrink-0 font-mono text-xs",
-                shout
-                  ? group === "labwin"
-                    ? "text-destructive"
-                    : "text-human"
-                  : "text-muted-foreground",
-              )}
-            >
-              {wait}
-            </span>
-          </div>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+    <Item
+      asChild
+      size="sm"
+      className={cn("relative px-4 hover:bg-muted", selected && "bg-muted")}
+    >
+      <button type="button" onClick={() => onSelect(row.id)}>
+        {rail ? (
+          <span className={cn("absolute bottom-2 left-0 top-2 w-0.75 rounded-full", rail)} />
+        ) : null}
+        <ItemContent className="min-w-0">
+          <ItemTitle>{row.patient_name || formatPhone(row.wa_phone)}</ItemTitle>
+          <ItemDescription className="line-clamp-1">
             {row.last_message || "Sin mensajes"}
-          </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          </ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <span
+            className={cn(
+              "tabular font-mono text-xs",
+              shout
+                ? group === "labwin"
+                  ? "text-destructive"
+                  : "text-human"
+                : "text-muted-foreground",
+            )}
+          >
+            {wait}
+          </span>
+        </ItemActions>
+        <ItemFooter>
+          <div className="flex flex-wrap items-center gap-1.5">
             <StateChip state={row.state} group={group} />
             {row.labwin_failed ? <Badge variant="destructive">Cargar a mano</Badge> : null}
             {row.sede_name ? (
               <span className="text-xs text-muted-foreground">{row.sede_name}</span>
             ) : null}
           </div>
-        </div>
+        </ItemFooter>
       </button>
-    </li>
+    </Item>
   );
 }
 
