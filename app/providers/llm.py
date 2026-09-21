@@ -544,7 +544,7 @@ class LLMProvider:
                 f"API error {exc.status_code}: {exc.message}",
                 retryable=exc.status_code >= 500,
             ) from exc
-        except Exception as exc:  # noqa: BLE001 — unexpected SDK surprise, still LLMError
+        except Exception as exc:  # unexpected SDK surprise, still LLMError
             if generation is not None:
                 generation.update(level="ERROR", status_message=str(exc))
                 generation.end()
