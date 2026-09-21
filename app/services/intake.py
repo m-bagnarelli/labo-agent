@@ -22,6 +22,28 @@ sample is not in hand at registration time.
 from app.domain.order import OrderExtraction
 
 
+def _determinaciones(practices: list[dict]) -> list[dict]:
+    """One LabWin line per abbreviation. Synonym rows in the mock (plaquetas
+    → HEM) must not POST the same Abrev twice."""
+    seen: set[str] = set()
+    rows: list[dict] = []
+    for practice in practices:
+        abbrev = str(practice["abbreviation"]).strip()
+        key = abbrev.upper()
+        if not abbrev or key in seen:
+            continue
+        seen.add(key)
+        rows.append(
+            {
+                "Abrev": abbrev,
+                "Facturar": "1",
+                "Informar": "1",
+                "TrajoMuestra": "0",
+            }
+        )
+    return rows
+
+
 def build_pacientes_payload(
     *,
     extraction: OrderExtraction,
@@ -36,7 +58,11 @@ def build_pacientes_payload(
     referring physician to send.
     """
     mutual = validated_data.get("mutual") or {}
-    practices = [p for p in (validated_data.get("practices") or []) if p.get("abbreviation")]
+    practices = [
+        p
+        for p in (validated_data.get("practices") or [])
+        if p.get("status") == "matched" and p.get("abbreviation")
+    ]
     doctor = validated_data.get("doctor") or {}
     dni = context.get("order_document_number") or extraction.document_number
     payload = {
@@ -47,15 +73,7 @@ def build_pacientes_payload(
         "Mutual": mutual.get("obrasoc_numero"),
         "Carnet": extraction.credential_number,
         "Telefono": wa_phone,
-        "Determinaciones": [
-            {
-                "Abrev": p["abbreviation"],
-                "Facturar": "1",
-                "Informar": "1",
-                "TrajoMuestra": "0",
-            }
-            for p in practices
-        ],
+        "Determinaciones": _determinaciones(practices),
     }
     if include_doctor:
         payload["Medico"] = extraction.doctor_name

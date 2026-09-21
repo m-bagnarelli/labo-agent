@@ -1,6 +1,6 @@
 # ADR 0021 — `mock_labwin` is staging's LabWin, and staging writes for real
 
-**Date:** 2026-08-22 · **Status:** accepted · **Amends:** ADR 0018
+**Date:** 2026-08-22 · **Status:** accepted · **Amends:** ADR 0018 · **Amended:** 2026-09-21
 
 ## Context
 
@@ -64,6 +64,9 @@ TRIGLICERIDOS" matched its own row plus two others and resolved to nothing.
   tuning the mock to the answer. Recorded plainly because the general gap it
   papers over is real: `Nomen` matching has no synonym layer, so the laboratory's
   own `Nomen` plus a differently-worded order will fail the same way.
+  **2026-09-21:** `PLAQUETAS,RECUENTO DE` is a second `HEM` / `660101` row (same
+  code as hemograma). Intake de-dupes `Determinaciones` by `Abrev` so the write
+  is one hemograma, not two.
 - Staging's `DATABASE_URL` still points at the staging Postgres; only the LabWin
   endpoint moved. `/reset` and the panel are unaffected.
 - Production keeps `tenants.json` and `DRY_RUN=true`. Wiring it stays an F3-prep

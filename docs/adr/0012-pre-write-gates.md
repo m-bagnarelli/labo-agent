@@ -1,6 +1,6 @@
 # ADR 0012 — Pre-write gates against the LabWin tables (Nomen/ObraSoc/Medicos)
 
-**Date:** 2026-08-10 · **Status:** accepted
+**Date:** 2026-08-10 · **Status:** accepted · **Amended:** 2026-09-21
 
 ## Context
 
@@ -26,6 +26,12 @@ without a `Nomen` match, an insurer whose `labwin_code` is missing or absent
 from `ObraSoc`, and a coverage that does not accept photo orders all set
 `critical=True` → `DERIVADO_HUMANO`. An unknown doctor is a warn: the write
 proceeds with what maps (NumMedico null).
+
+**Amendment 2026-09-21.** Acto Bioquímico (and the same name with punctuation)
+is not a LabWin study: the gates omit it (`status=skipped`) instead of treating
+it as unknown. If an order has only administrative lines left, that is still
+critical. Confirm copy and `match_practices` use the same helper so chat and
+photo cannot disagree.
 
 **3. Gates run once the coverage is settled**, in both entry points: the photo
 outcome (`_route_extraction`) and the text path where the patient names the

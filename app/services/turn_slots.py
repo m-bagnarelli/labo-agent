@@ -16,6 +16,7 @@ from app.domain.scratchpad import SCRATCHPAD_KEY, FactSource, load_scratchpad
 from app.domain.tenant import Sede as SedeConfig
 from app.providers.knowledge import CoverageEntry, normalize
 from app.services.coverage import match_candidate, match_insurer
+from app.services.gates import is_administrative_practice
 from app.services.order_intent import detect_order_negation
 from app.services.turn_parse import (
     PENDING_CONFIRM_KEY,
@@ -691,14 +692,20 @@ class _SlotsMixin:
         names = tuple(
             practice.name.strip()
             for practice in (extraction.practices if extraction is not None else [])
-            if practice.name and practice.name.strip()
+            if practice.name
+            and practice.name.strip()
+            and not is_administrative_practice(practice.name, practice.abbreviation)
         )
         from_order = True
         unread = 0
         if extraction is not None:
             unread = int(extraction.unread_practice_count or 0)
         if not names:
-            names = tuple(self.request.practices_list())
+            names = tuple(
+                name
+                for name in self.request.practices_list()
+                if not is_administrative_practice(name)
+            )
             from_order = self.request.kind != RequestKind.ESTUDIO_SIN_ORDEN
         if sede_name is None:
             sede = self._sede(

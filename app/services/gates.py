@@ -17,7 +17,9 @@ no rows for a tenant means the gates cannot run and the caller derives
 (`GatesUnavailable`).
 
 The output `validated_data` is what the F3.5 intake turns into the
-`POST /Pacientes` payload (Mutual, practice codes, NumMedico).
+`POST /Pacientes` payload (Mutual, practice codes, NumMedico). Administrative
+lines such as Acto Bioquímico are omitted (`skipped`): they are not studies
+and must not block.
 """
 
 from dataclasses import dataclass, field
@@ -65,6 +67,19 @@ class GatesReport:
 
 def _norm(value: str | None) -> str:
     return normalize(value or "")
+
+
+def is_administrative_practice(name: str | None, abbreviation: str | None = None) -> bool:
+    """Billing / paperwork lines that print on Argentine orders but are not
+    LabWin studies. Omitting them is not a Nomen miss and must not derive.
+
+    ``abbreviation`` is accepted so callers can pass an extracted practice
+    through without a second helper; matching is by name only (`AB` is too
+    short to trust on its own).
+    """
+    del abbreviation
+    tokens = "".join(ch if ch.isalnum() else " " for ch in _norm(name)).split()
+    return tokens == ["acto", "bioquimico"]
 
 
 def match_nomen(
@@ -169,6 +184,17 @@ def run_gates(
 
     practices_out: list[dict] = []
     for practice in extraction.practices:
+        if is_administrative_practice(practice.name, practice.abbreviation):
+            practices_out.append(
+                {
+                    "as_written": practice.name,
+                    "abbreviation": None,
+                    "codigo": None,
+                    "name": None,
+                    "status": "skipped",
+                }
+            )
+            continue
         row, _how = _match_nomen(practice, nomen_rows)
         if row is not None:
             practices_out.append(
@@ -198,6 +224,17 @@ def run_gates(
                 "detail": f"practice {practice.name!r} not found in Nomen",
             }
         )
+
+    if practices_out and not any(p.get("status") == "matched" for p in practices_out):
+        if all(p.get("status") == "skipped" for p in practices_out):
+            critical = True
+            findings.append(
+                {
+                    "item": "practice",
+                    "level": "critical",
+                    "detail": "no LabWin studies left after omitting administrative lines",
+                }
+            )
 
     if particular:
         mutual = None
