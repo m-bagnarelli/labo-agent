@@ -46,14 +46,14 @@ const HAIKU_ACTION_LABELS: Record<string, string> = {
 export function DossierLlmDebug({ turns }: Props) {
   const countLabel =
     turns.length === 0
-      ? "Todavía no hay un turno de texto con Haiku en este hilo."
+      ? "Todavía no hay un turno de texto del agente en este hilo."
       : turns.length === 1
         ? "1 turno en este hilo"
         : `${turns.length} turnos en este hilo`;
 
   return (
     <section className="px-4 py-4">
-      <h3 className="font-heading text-sm font-semibold">Haiku</h3>
+      <h3 className="font-heading text-sm font-semibold">Agente</h3>
       <p className="mt-1 text-xs text-muted-foreground">
         Interpretación y respuesta al paciente de cada turno.
       </p>
@@ -61,7 +61,7 @@ export function DossierLlmDebug({ turns }: Props) {
       <Sheet>
         <SheetTrigger asChild>
           <Button type="button" variant="outline" size="sm" className="mt-3">
-            Ver Haiku
+            Ver al agente
           </Button>
         </SheetTrigger>
         <SheetContent
@@ -69,7 +69,7 @@ export function DossierLlmDebug({ turns }: Props) {
           className="w-full gap-0 p-0 data-[side=right]:sm:max-w-[min(96vw,96rem)]"
         >
           <SheetHeader>
-            <SheetTitle>Haiku y respuesta</SheetTitle>
+            <SheetTitle>Agente y respuesta</SheetTitle>
             <SheetDescription>
               Turnos más nuevos primero. Dos llamadas: interpretación y redacción del WhatsApp.
             </SheetDescription>
@@ -82,9 +82,9 @@ export function DossierLlmDebug({ turns }: Props) {
                   <EmptyMedia variant="icon">
                     <SparklesIcon />
                   </EmptyMedia>
-                  <EmptyTitle>Sin turnos de Haiku</EmptyTitle>
+                  <EmptyTitle>Sin turnos del agente</EmptyTitle>
                   <EmptyDescription>
-                    Todavía no hay un turno de texto con Haiku en este hilo.
+                    Todavía no hay un turno de texto del agente en este hilo.
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
@@ -118,7 +118,7 @@ function TurnCard({ turn, startOpen }: { turn: LlmTurnOut; startOpen: boolean })
           </span>
           <span className="mt-1 block text-sm leading-snug">{clip(excerpt, 140)}</span>
           <span className="mt-2 flex flex-wrap gap-1.5">
-            <StatusChip engine="Haiku" call={turn.haiku} />
+            <StatusChip engine="agent" call={turn.haiku} />
             {turn.haiku_render ? <StatusChip engine="Compose" call={turn.haiku_render} /> : null}
           </span>
         </summary>
@@ -137,7 +137,7 @@ function HaikuPanel({ call }: { call: LlmCallOut }) {
   return (
     <article>
       <p className="font-heading text-sm font-semibold text-patient">
-        Haiku · interpretación
+        Agente · interpretación
       </p>
       {empty ? <p className="mt-2 text-sm text-muted-foreground">{empty}</p> : null}
       {read.intent || read.proposedAction ? (
@@ -174,7 +174,7 @@ function ComposePanel({ call }: { call?: LlmCallOut | null }) {
   return (
     <article>
       <p className="font-heading text-sm font-semibold text-ok">
-        Haiku · respuesta
+        Agente · respuesta
       </p>
       {empty ? <p className="mt-2 text-sm text-muted-foreground">{empty}</p> : null}
       {text ? <p className="mt-2 text-sm leading-snug whitespace-pre-wrap">{text}</p> : null}
@@ -198,27 +198,27 @@ function RawFold({ label, text }: { label: string; text?: string | null }) {
   );
 }
 
-function StatusChip({ engine, call }: { engine: "Haiku" | "Compose"; call: LlmCallOut }) {
+function StatusChip({ engine, call }: { engine: "agent" | "Compose"; call: LlmCallOut }) {
   const variant = call.status === "error" ? "destructive" : call.status === "ok" ? "ok" : "outline";
   return <Badge variant={variant}>{chipLabel(engine, call)}</Badge>;
 }
 
-function chipLabel(engine: "Haiku" | "Compose", call: LlmCallOut): string {
+function chipLabel(engine: "agent" | "Compose", call: LlmCallOut): string {
   if (engine === "Compose") {
     if (call.status === "ok") return "Respuesta ok";
     if (call.status === "error") return "Respuesta error";
     return "Respuesta";
   }
-  if (call.status === "ok") return "Haiku ok";
-  if (call.status === "skipped") return "Haiku no leyó";
-  if (call.status === "error") return "Haiku error";
-  return "Haiku";
+  if (call.status === "ok") return "Agente ok";
+  if (call.status === "skipped") return "Agente no leyó";
+  if (call.status === "error") return "Agente error";
+  return "Agente";
 }
 
 function composeEmptyCopy(call?: LlmCallOut | null): string | null {
   if (!call) return "Este turno no tuvo redacción de WhatsApp.";
   if (call.status === "error") {
-    return "Haiku no pudo redactar. El paciente se derivó; no quedó en silencio.";
+    return "El agente no pudo redactar. El paciente se derivó; no quedó en silencio.";
   }
   if (!call.prompt && !call.response) return "No quedó prompt ni texto de la respuesta.";
   return null;
@@ -236,13 +236,13 @@ function composeReplyText(call: LlmCallOut): string | null {
 
 function haikuEmptyCopy(call: LlmCallOut): string | null {
   if (call.status === "skipped") {
-    if (call.reason === "injection") return "Haiku no leyó este turno (texto bloqueado).";
-    if (call.reason === "in_flight") return "Haiku no leyó este turno (hay un proceso en curso).";
-    if (call.reason === "not_wired") return "Haiku no está activo en este entorno.";
-    return "Haiku no leyó este turno.";
+    if (call.reason === "injection") return "El agente no leyó este turno (texto bloqueado).";
+    if (call.reason === "in_flight") return "El agente no leyó este turno (hay un proceso en curso).";
+    if (call.reason === "not_wired") return "El agente no está activo en este entorno.";
+    return "El agente no leyó este turno.";
   }
-  if (call.status === "error") return "Haiku no pudo leer el turno. La respuesta al paciente no depende de esto.";
-  if (!call.prompt && !call.response) return "Haiku no dejó prompt ni respuesta en este turno.";
+  if (call.status === "error") return "El agente no pudo leer el turno. La respuesta al paciente no depende de esto.";
+  if (!call.prompt && !call.response) return "El agente no dejó prompt ni respuesta en este turno.";
   return null;
 }
 

@@ -15,9 +15,6 @@ export function DossierHeader({ detail }: Props) {
       <p className="mt-1 font-mono text-xs text-muted-foreground">{formatPhone(detail.wa_phone)}</p>
       <div className="mt-3 flex flex-wrap gap-1.5">
         <Badge variant="outline">{stateLabel(detail.state)}</Badge>
-        <Badge variant={detail.labwin_backend === "mock" ? "default" : "secondary"}>
-          {detail.labwin_backend === "mock" ? "LabWin de prueba" : "LabWin laboratorio"}
-        </Badge>
         {detail.labwin_write_status ? (
           <Badge variant={writeVariant(detail.labwin_write_status)}>
             {statusLabel(detail.labwin_write_status)}

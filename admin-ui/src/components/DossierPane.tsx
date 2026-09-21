@@ -38,17 +38,17 @@ export function DossierPane({ detail, sedes }: Props) {
       <DossierHeader detail={detail} />
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
       <Separator />
-      <DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />
-      <Separator />
       <DossierRequest request={detail.request ?? null} sedes={sedes} sedeName={detail.sede_name} />
       <Separator />
-      <DossierOrder order={detail.order} />
+      <DossierOrder order={detail.order} writeStatus={detail.labwin_write_status} />
       {extraction ? (
         <>
           <Separator />
           <DossierExtraction extraction={extraction} />
         </>
       ) : null}
+      <Separator />
+      <DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />
     </aside>
   );
 }
