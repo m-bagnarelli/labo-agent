@@ -66,6 +66,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Dual hours + named study: weekday-filtered hours, save the name, stay INICIO; drop `detect_order_intent`; photo from Haiku `order_photo` + code (ADR 0042; Jev still shadow) | ☑ |
 | — | Compose WhatsApp from a code-owned `ReplyBrief`; delete `render()` patient templates (ADR 0043; Jev still shadow) | ☑ |
 | — | Compose guards: no mid-thread re-greet (`first_touch` / `re_greet`); do not echo `cite_verbatim` (flag only, code appends) (ADR 0044; Jev still shadow) | ☑ |
+| — | Turn policy: one slot libretto + `compute_needed` dispatcher; split `turn.py` (types/parse/faq/slots/coverage). Acts unchanged | ☑ |
 
 **Jev:** stays in shadow (`scripts/jev_agreement.py`, `docs/jev-shadow-report.md`). Choice catalog is message kind (ADR 0038); `estudio_sin_orden` is not a Choice option. Shadow call is Choice only (ADR 0041: no Noul; `has_order` is a code slot). Promotion to guard is a later decision, not this sprint.
 
