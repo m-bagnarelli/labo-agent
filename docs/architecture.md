@@ -16,7 +16,7 @@ labo-agent/
 │   │   └── tenant.py            # Tenant, Sede
 │   ├── providers/               # One class per external service. All external I/O lives here.
 │   │   ├── llm.py               # LLMProvider: single gateway to the model (Haiku chat, Sonnet vision)
-│   │   ├── whatsapp.py          # Cloud API: send text/media, mark read, download media
+│   │   ├── whatsapp.py          # Cloud API: send text/media, react, mark read, download media
 │   │   ├── labwin.py            # REST client per sede: get_table, find_patient, create_order
 │   │   ├── storage.py           # S3-compatible media bucket (Railway; R2-migrable)
 │   │   └── knowledge.py         # Coverage + studies via Google Drive/Sheets API, in-memory TTL cache
@@ -36,7 +36,7 @@ labo-agent/
 │   │   ├── gates.py             # Pre-write gates (validation against Nomen/ObraSoc) — F3
 │   │   ├── intake.py            # Patient confirmation → outbox → POST to LabWin — F3
 │   │   ├── security.py          # Deterministic prompt-injection refusal, pre-LLM
-│   │   ├── reset.py             # /reset dev command: wipe one conversation — non-prod only
+│   │   ├── reset.py             # /reset wipe (non-prod); ack is a reaction, not text (ADR 0046)
 │   │   └── handoff.py           # DERIVADO_HUMANO / CONTROLADO_POR_HUMANO / return
 │   ├── repositories/            # Postgres access, one class per aggregate
 │   ├── workers/                 # Outbox consumer (no retention purge exists yet)

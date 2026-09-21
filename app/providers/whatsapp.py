@@ -1,8 +1,9 @@
 """Meta WhatsApp Business Cloud API client.
 
 Single gateway to WhatsApp: nothing else in the app talks to Meta directly.
-Outbound sends (text here, documents in F4) and inbound media downloads (F2)
-funnel through one request helper so error semantics stay consistent.
+Outbound sends (text, reactions, documents in F4) and inbound media
+downloads (F2) funnel through one request helper so error semantics stay
+consistent.
 """
 
 import hashlib
@@ -199,6 +200,26 @@ class WhatsAppProvider:
         wa_message_id = data.get("messages", [{}])[0].get("id", "")
         log.info("whatsapp.sent", to=recipient, wa_message_id=wa_message_id)
         return wa_message_id
+
+    async def react(self, to: str, wa_message_id: str, emoji: str = "👍") -> None:
+        """Put an emoji on an inbound user message. No chat bubble.
+
+        Cloud API reaction messages target a received ``wamid``. Used by
+        ``/reset`` (ADR 0046) so the wipe can ack without leaving assistant
+        history. Does not persist a ``messages`` row.
+        """
+        recipient = to_sendable_phone(to)
+        await self._post(
+            f"{self._phone_number_id}/messages",
+            {
+                "messaging_product": "whatsapp",
+                "recipient_type": "individual",
+                "to": recipient,
+                "type": "reaction",
+                "reaction": {"message_id": wa_message_id, "emoji": emoji},
+            },
+        )
+        log.info("whatsapp.reacted", to=recipient, wa_message_id=wa_message_id, emoji=emoji)
 
     async def mark_read(self, wa_message_id: str) -> None:
         await self._post(

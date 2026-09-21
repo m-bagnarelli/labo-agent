@@ -1,6 +1,5 @@
 import type { ConversationDetailOut, SedeOut } from "../lib/types";
 import { DossierExtraction } from "./DossierExtraction";
-import { DossierGates } from "./DossierGates";
 import { DossierHeader, LabwinError } from "./DossierHeader";
 import { DossierLlmDebug } from "./DossierLlmDebug";
 import { DossierOrder } from "./DossierOrder";
@@ -21,7 +20,6 @@ export function DossierPane({ detail, sedes }: Props) {
   }
 
   const extraction = detail.order?.extraction ?? null;
-  const validated = detail.order?.validated_data ?? null;
 
   return (
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l border-(--line) bg-(--bg)">
@@ -35,7 +33,6 @@ export function DossierPane({ detail, sedes }: Props) {
       />
       <DossierOrder order={detail.order} />
       {extraction ? <DossierExtraction extraction={extraction} /> : null}
-      {validated ? <DossierGates data={validated} /> : null}
     </aside>
   );
 }

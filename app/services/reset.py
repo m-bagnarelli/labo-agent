@@ -1,4 +1,4 @@
-"""Conversation reset — the `/reset` dev command (ADR 0016).
+"""Conversation reset — the `/reset` dev command (ADR 0016, 0046).
 
 Wipes one conversation back to a first-contact state so a tester can re-run a
 flow from scratch without hand-editing the staging database. Gated out of
@@ -17,8 +17,9 @@ ON DELETE CASCADE, so children must go before parents:
 outbox → labwin_writes → requests → orders → turn_debug → messages → conversation update.
 
 The `conversations` row itself is updated in place, not deleted: the outbox
-worker's `append_outbound` has an FK to it, so deleting the row would break the
-very confirmation this enqueues. Keeping the id also keeps the panel URL valid.
+worker still has FKs onto it, and keeping the id keeps the panel URL valid.
+Ack is a WhatsApp reaction on the `/reset` message (ADR 0046), not an outbound
+text, so this function does not enqueue a reply.
 """
 
 import uuid
@@ -35,10 +36,8 @@ from app.repositories.orders import OrderRepository
 from app.repositories.outbox import OutboxRepository
 from app.repositories.requests import RequestRepository
 from app.repositories.turn_debug import TurnDebugRepository
-from app.services.handoff import enqueue_reply
 
-# Addressed to a tester, not a patient, but the agent speaks one language.
-RESET_REPLY = "Listo, borré el contexto de esta conversación. Arrancamos de cero."
+RESET_ACK_EMOJI = "👍"
 
 
 class ResetCounts(NamedTuple):
@@ -53,7 +52,7 @@ class ResetCounts(NamedTuple):
 
 
 async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) -> ResetCounts:
-    """Purge one conversation and queue the confirmation, in the caller's tx."""
+    """Purge one conversation in the caller's tx. No outbound text."""
     conversations = ConversationRepository(session)
     await conversations.acquire_lock(conversation_id)
 
@@ -65,7 +64,6 @@ async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
     if conversation is None:  # pragma: no cover - created and locked by the caller
         raise LookupError(f"conversation {conversation_id} not found")
 
-    # Before enqueue_reply, or the purge takes the confirmation with it.
     outbox_deleted = await OutboxRepository(session).delete_for_conversation(conversation_id)
     # requests.order_id → orders, so the request rows have to go before
     # OrderRepository drops the order (and its labwin_writes).
@@ -87,8 +85,6 @@ async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
     conversation.context = {}
     # Distinct from context["order_sede_id"] — both hold a chosen branch.
     conversation.sede_id = None
-
-    await enqueue_reply(session, conversation, RESET_REPLY)
 
     return ResetCounts(
         outbox=outbox_deleted,

@@ -22,7 +22,7 @@ Fill in `.env`:
 - `WA_*` — the Meta credentials (see below).
 - `ADMIN_API_TOKEN` — shared bearer still accepted on `/admin/*` (scripts; sees every tenant). Also the HMAC key for the SPA session cookie.
 - `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` — seed the demo operator for LAB DEMO (`galizia`) during `python -m scripts.seed_tenants`. Empty skips that seed. Login is the `operators` table, not these vars. Never commit real values.
-- `TYPESAFE_API_KEY` (optional) — enables the Jev shadow classifier ([ADR 0029](docs/adr/0029-jev-shadow-and-order-negation-veto.md)); empty disables it. `TYPESAFE_BASE_URL` / `JEV_SHADOW_ENABLED` are optional overrides. Shadow only: it never changes a reply or a state. Agreement report: `python -m scripts.jev_agreement` ([docs/jev-shadow-report.md](docs/jev-shadow-report.md), ADR 0035).
+- `TYPESAFE_API_KEY` (optional) — Jev shadow classifier ([ADR 0029](docs/adr/0029-jev-shadow-and-order-negation-veto.md)). **Paused:** the call stays off unless `JEV_SHADOW_ENABLED=true` *and* the key is set. Empty key also disables it. Never changes a reply or a state. Agreement report: `python -m scripts.jev_agreement` ([docs/jev-shadow-report.md](docs/jev-shadow-report.md), ADR 0035).
 
 Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped. If `ADMIN_UI_*` are set, the same command also upserts the LAB DEMO operator (hashed) into `operators`.
 
@@ -75,7 +75,7 @@ alembic upgrade head
 
 ### Resetting a test conversation
 
-Send **`/reset`** from the tester's WhatsApp. The conversation goes back to a first-contact state: message log, orders, LabWin audit rows and queued effects are deleted, and the conversation row is reset to `INICIO` with an empty context. The agent confirms and the next message starts a fresh flow.
+Send **`/reset`** from the tester's WhatsApp. The conversation goes back to a first-contact state: message log, orders, LabWin audit rows and queued effects are deleted, and the conversation row is reset to `INICIO` with an empty context. There is no chat bubble — when the wipe is committed the agent reacts 👍 on `/reset` (ADR 0046). The next message is a true first touch.
 
 The command is enabled whenever `ENVIRONMENT != "production"` (ADR 0016) — no extra configuration. In production it does not exist: the text is treated as an ordinary message, so a patient who types it gets a normal reply rather than a hint that the command is there.
 

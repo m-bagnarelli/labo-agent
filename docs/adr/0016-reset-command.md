@@ -1,6 +1,7 @@
 # ADR 0016 — The `/reset` dev command: wiping a test conversation from WhatsApp
 
-**Date:** 2026-08-12 · **Status:** accepted
+**Date:** 2026-08-12 · **Status:** accepted  
+**Amended by:** ADR 0046 (ack is a thumbs-up, not an enqueued chat bubble)
 
 ## Context
 
