@@ -183,7 +183,7 @@
       "title": "Qué ilustra",
       "items": [
         "Un paciente con foto cuyo coverage matchea y pasa gates en staging",
-        "decide() pide sede antes que DNI; el papel vive en requests.slots",
+        "compute_needed pide sede antes que DNI; el papel vive en requests.slots",
         "El write real pega a mock-labwin, no a LabWin del laboratorio"
       ]
     },

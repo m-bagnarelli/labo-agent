@@ -12,7 +12,7 @@
         "id": "inbound-path",
         "label": "Webhook inbound",
         "focus": ["patient", "meta", "api", "postgres"],
-        "note": "POST /webhook/whatsapp → interpret → decide → render → apply; 200 inmediato a Meta."
+        "note": "POST /webhook/whatsapp → interpret → decide → compose → apply; 200 inmediato a Meta."
       },
       {
         "id": "extract-and-write",
@@ -154,7 +154,7 @@
       "id": "api-to-anthropic",
       "from": "api",
       "to": "anthropic",
-      "label": "interpret_turn · extract",
+      "label": "interpret · compose · extract",
       "fromSide": "top",
       "toSide": "bottom",
       "labelDx": 40
@@ -196,7 +196,7 @@
       "title": "Camino principal",
       "items": [
         "Meta firma el webhook; api responde 200 y procesa en background (app/main.py)",
-        "interpret_turn → validators/scratchpad → decide() → render() → apply (ADR 0033/0034)",
+        "interpret_turn → validators/scratchpad → decide() → compose_reply → apply (ADR 0033/0043/0045)",
         "Outbox en Postgres: order_extract, labwin_create_order, wa_send_text (mismo proceso)"
       ]
     },

@@ -2,7 +2,7 @@
 
 Presentable, validated diagrams of **staging as it runs today**. They illustrate; they do not govern.
 
-**Source of truth is the code** (`app/domain/conversation.py`, `app/services/inbound.py`, `app/services/handoff.py`, `app/admin/router.py`, outbox/gates/extraction, Railway config). Archify JSON is a drawing. If the drawing and the code disagree, the code wins. ADRs and `docs/architecture.md` stay the prose.
+**Source of truth is the code** (`app/domain/conversation.py`, `app/services/inbound.py`, `app/services/turn.py` + mixins, `app/services/compose.py`, `app/services/handoff.py`, `app/admin/router.py`, outbox/gates/extraction, Railway config). Archify JSON is a drawing. If the drawing and the code disagree, the code wins. ADRs and `docs/architecture.md` stay the prose.
 
 The Viewer chrome (Legend, search, theme toggle) is English: Archify only localizes that UI for `en` / `zh-CN`. Authored labels are es-AR where they face a person, English for IDs and API paths.
 
@@ -35,8 +35,8 @@ When the runtime changes, **re-read the code**, edit the JSON, then validate/del
 2. `app/services/inbound.py` — `HUMAN_STATES`, `assert_acts_declared()`, `handle()` (`inbound.silenced`), extraction/write outcomes
 3. `app/services/handoff.py` — `derive_to_human`, `take_control`, `return_control` (resumes open request — ADR 0035)
 4. `app/domain/request.py` — `resume_conversation_state`, `RequestStatus`
-5. `app/services/turn.py` — `decide()` policy
-6. `app/services/render.py` — `render()` copy
+5. `app/services/turn.py` — `decide()` router; mixins in `turn_{types,parse,faq,slots,coverage}.py` (ADR 0045)
+6. `app/services/compose.py` — WhatsApp line from `ReplyBrief` (ADR 0043)
 7. `app/admin/router.py` — `/admin/*` (take-control, return-control, messages, media, sedes)
 8. `app/main.py` — `POST /webhook/whatsapp`, worker in-process
 9. `app/workers/outbox.py` + `app/repositories/outbox.py` — `order_extract`, `labwin_create_order`, `wa_send_text`
@@ -71,9 +71,9 @@ Optional: `visual-check` (Chrome). It is browser evidence, not a substitute for 
 
 | Artifact | spec sha256 | spec bytes | HTML sha256 | HTML bytes | validate/deliver |
 |---|---|---|---|---|---|
-| architecture | `23d5a6d78f207b7f438b5fae38bc3f7087199e71894d00427e76b7c90cb0bff8` | 5691 | `65015e21713970e6133f0ee8c88e2b8c6d507485fce53659af8bb95907d8aa8b` | 812989 | 9/9, composition pass, 0/0 |
-| lifecycle | `fae2581921e4d30abdc3ad22acc9f18ea1ad592f7281722892658d3651b5a4cf` | 5944 | `99b0e537369bb3893de3740283dad25b2bd659849831f9551feb2144ffdc3db0` | 813344 | 9/9, composition pass, 0/0 |
-| sequence | `fd10d9c070084f463a764e81e8e26ba1a19dec4058d95b0432afdde347cdf85b` | 5526 | `a61f7cb9f38fef3631e2729c2eb7ef6a9d9c49564ca00787cab613ad55a71d1a` | 817143 | 9/9, composition pass, 0/0 |
+| architecture | `5eeae437fbc8a91dd63a593cad371ce31bc69b10afbfec824139f710f054a252` | 5708 | `b9283c10b5c5b4d379290c4caf74b2371e107e62c2bc45d8f5993868b91c18a9` | 813005 | 9/9, composition pass, 0/0 |
+| lifecycle | `afb1c5965adb3d874f28748c78b45c5464fb3ff9683b794d6515024f6938f767` | 5971 | `2a13db565ad235c5ae1e1701bedf310f95f6f3f6949d63cf5ac5b690b6a216a0` | 813389 | 9/9, composition pass, 0/0 |
+| sequence | `daa36cbd25ca1d84fed31de6ee8ae196d7962645d88115bc58edf0e5effd03c4` | 5532 | `d2e0f3567acdaef18818f770828af400a528a2084850079ca8a0a00bf8b6aa36` | 817149 | 9/9, composition pass, 0/0 |
 
 Re-deliver updates these hashes. Spot-check after a change: every lifecycle label that names a `ConversationState` still exists in `conversation.py`; every architecture endpoint still exists in `main.py` / `admin/router.py`.
 

@@ -59,7 +59,7 @@
       "id": "collecting",
       "type": "waiting",
       "label": "COLLECTING",
-      "sublabel": "slots · decide()",
+      "sublabel": "slots · compute_needed",
       "lane": "main",
       "col": 2,
       "step": "03",
@@ -198,7 +198,7 @@
       "items": [
         "Estados en conversation.py; ALLOWED_ACTS + assert_acts_declared() al boot (ADR 0034, espíritu 0017)",
         "requests.status es el papel; conversations.state refleja el pedido abierto",
-        "Pipeline: interpret_turn → validators/scratchpad → decide() → render() → apply"
+        "Pipeline: interpret_turn → decide() → compose_reply → apply; compute_needed asks next slot (ADR 0045)"
       ]
     },
     {
