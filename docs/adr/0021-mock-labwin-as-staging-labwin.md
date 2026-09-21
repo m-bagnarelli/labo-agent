@@ -66,9 +66,15 @@ TRIGLICERIDOS" matched its own row plus two others and resolved to nothing.
   own `Nomen` plus a differently-worded order will fail the same way.
   **2026-09-21:** `PLAQUETAS,RECUENTO DE` is a second `HEM` / `660101` row (same
   code as hemograma). Intake de-dupes `Determinaciones` by `Abrev` so the write
-  is one hemograma, not two. `CORTISOL PLASMATICO` (`COR` / `660344`) and
+  is one hemograma, not two.   `CORTISOL PLASMATICO` (`COR` / `660344`) and
   `INSULINA SERICA` (`INSU` / `660345`) are catalog rows so a live photo
-  stops deriving.
+  stops deriving.   `ADN` (`ADN` / `660346`) is a catalog row so a patient
+  who names that study matches instead of handing off as unmatched.
+  The same day, the mock gained the lab's own practice list (`660347`–`660375`).
+  `UREMIA` is a second `URE` / `660020` row and `VDRL` is a second `VDR` /
+  `660375` row. TSH and PSA names were aligned to that list. Studies already
+  matched under another abbreviation (`HBA1C`, `CREA`, `URI`, `PXE`) were left
+  as they were. `INSULINA GERICA` was not added: the row is `INSULINA SERICA`.
 - Staging's `DATABASE_URL` still points at the staging Postgres; only the LabWin
   endpoint moved. `/reset` and the panel are unaffected.
 - Production keeps `tenants.json` and `DRY_RUN=true`. Wiring it stays an F3-prep
