@@ -21,6 +21,8 @@ LabWin writes follow the same durable shape.
 
 Every accepted patient turn produces a reply or a derivation-with-reply.
 ``/reset`` is silent except for a thumbs-up on the command (ADR 0046).
+Text that arrives while a photo or LabWin write is in flight is held
+silent (ADR 0047): the photo ack or the outcome is the next line.
 Anything that fails while deciding degrades to ``DERIVADO_HUMANO``. An
 unreachable FSM target or a disallowed act derives too (ADR 0017 / 0034).
 ``assert_acts_declared`` is the boot gate: ``create_app`` refuses to start
@@ -361,6 +363,12 @@ class InboundService:
                 haiku=self._haiku_debug(message, state, history, tenant_slug, proposal),
                 jev=jev_payload(status="pending" if self._jev is not None else "disabled"),
             )
+
+        # Photo/write already acked. A Waiting bubble races the outcome on
+        # the outbox (ADR 0047) and can land after a derive.
+        if state in IN_FLIGHT_STATES:
+            logger.info("inbound.in_flight_held", state=state.value)
+            return True
 
         capture = await self._capture_turn(
             message, state, context, proposal, tenant_slug, conversation_id
@@ -880,6 +888,11 @@ class InboundService:
                     and not can_transition(current, decision.target_state)
                 )
             )
+            if decision.derive or blocked or mark_outbox_done is not None:
+                # Drop a Waiting send still sitting behind this outcome
+                # (ADR 0047). Then enqueue this turn's line.
+                await OutboxRepository(session).delete_pending_sends(conversation_id)
+
             if decision.derive or blocked:
                 if blocked:
                     logger.warning(
@@ -1053,6 +1066,9 @@ class InboundService:
         tenant = self._tenants_by_slug.get(tenant_slug)
         if any(isinstance(act, Refuse) and act.kind == "injection" for act in policy.acts):
             reply = SECURITY_REPLY
+        elif not policy.acts:
+            # In-flight hold (ADR 0047): no line, and not an empty-compose derive.
+            reply = ""
         else:
             reply = await render(
                 policy.acts,

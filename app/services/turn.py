@@ -184,9 +184,13 @@ class _Decide(_FaqMixin, _SlotsMixin, _CoverageMixin):
             return self._stamp(PolicyDecision(acts=(Refuse(kind="injection"),)))
         state = self.form.state
         if state == ConversationState.EXTRACTING:
-            return self._stamp(PolicyDecision(acts=(Waiting(kind="extracting"),)))
+            # Photo already acked. Do not compose a Waiting line: it races the
+            # extraction outcome on the outbox and can land after a derive
+            # (ADR 0047).
+            return self._stamp(PolicyDecision(acts=()))
         if state == ConversationState.WRITING:
-            return self._stamp(PolicyDecision(acts=(Waiting(kind="writing"),)))
+            # Same hold as EXTRACTING (ADR 0047).
+            return self._stamp(PolicyDecision(acts=()))
         if state == ConversationState.READY:
             return self._stamp(self._confirmation_text())
         if state == ConversationState.COLLECTING:

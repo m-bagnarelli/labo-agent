@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-09-21:** Texto en vuelo (EXTRACTING/WRITING) no manda Waiting: el outcome es la única burbuja (ADR 0047).
 - **2026-09-21:** Expediente / hilo: la foto de la orden se agranda en un `<dialog>` nativo al cliquearla.
 - **2026-09-21:** `/reset` no manda texto: 👍 al comando cuando el wipe ya commiteó (ADR 0046). El próximo mensaje es first touch.
 - **2026-09-21:** Jev apagado (ni shadow): hace falta `JEV_SHADOW_ENABLED=true` + key. El expediente ya no muestra Jev ni Compuertas / prácticas resueltas. Mock Nomen cubre PCR/HIDR/PXE/CPK/ARL.
@@ -18,7 +19,7 @@ Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`
 - **2026-09-20:** Expediente: drawer Haiku/Jev con **filas** de todo el catálogo Choice (ids en title case + % reales, no chips ni `[num]` en scores), ganadora marcada; confianza aparte. Jev sigue en shadow.
 - **2026-09-20:** FAQ “¿atienden [obra social]?” sin estudio nombrado = sí/no de aceptación; nunca el blob `conditions_text` (ADR 0040). FAQ por práctica (ADR 0036) sigue sí/no del estudio.
 - **2026-09-20:** Expediente del hilo abierto muestra Haiku y Jev (prompt + respuesta por turno, ADR 0039) en `/admin-ui/`. Persistido en `turn_debug`, no Langfuse. Jev sigue en shadow.
-- **2026-09-20:** Camino vivo = mostrador (ADR 0029–0046): incrementos 0–3 + FAQ cobertura por práctica + match-before-claim (ADR 0037) + dual horarios+estudio (ADR 0042) + compose from facts (ADR 0043) + compose no-regreet/no-sheet-echo (ADR 0044) + libreto de slot / `compute_needed` / split de `turn.py` (ADR 0045) + `/reset` en silencio con 👍 (ADR 0046) cerrados; Jev Choice = tipo de mensaje (ADR 0038) **apagado por ahora** (ni shadow). Pendiente 0.5 (fuera de horario). F3 y `docs/phases/` son históricos — no hay wizard en curso. Último ADR 0046. Panel `/admin-ui/` con Haiku (sin Jev ni Compuertas en el expediente). Staging `DRY_RUN=false` vs `mock_labwin`; producción desconectada. Huecos: e2e WhatsApp→mock, BRISTOL/OSMEBA, T6/D3, T7. Sin suite; guard `assert_acts_declared()`. Detalle: `docs/roadmap.md`.
+- **2026-09-20:** Camino vivo = mostrador (ADR 0029–0047): incrementos 0–3 + FAQ cobertura por práctica + match-before-claim (ADR 0037) + dual horarios+estudio (ADR 0042) + compose from facts (ADR 0043) + compose no-regreet/no-sheet-echo (ADR 0044) + libreto de slot / `compute_needed` / split de `turn.py` (ADR 0045) + `/reset` en silencio con 👍 (ADR 0046) + texto en vuelo sin Waiting (ADR 0047) cerrados; Jev Choice = tipo de mensaje (ADR 0038) **apagado por ahora** (ni shadow). Pendiente 0.5 (fuera de horario). F3 y `docs/phases/` son históricos — no hay wizard en curso. Último ADR 0047. Panel `/admin-ui/` con Haiku (sin Jev ni Compuertas en el expediente). Staging `DRY_RUN=false` vs `mock_labwin`; producción desconectada. Huecos: e2e WhatsApp→mock, BRISTOL/OSMEBA, T6/D3, T7. Sin suite; guard `assert_acts_declared()`. Detalle: `docs/roadmap.md`.
 - **WhatsApp staging:** número de negocio LAB DEMO (no el test de Meta). `/reset` en no-producción (ADR 0016/0046): 👍, sin burbuja.
 - **Deploys:** push a `main` → staging; pre-deploy = Alembic + `seed_tenants` (ADR 0015).
 
@@ -76,7 +77,7 @@ Siempre: este índice (principios + Estado) + la asignación. Tocá solo el cami
 | Si el ticket es… | Abrí | Linkeá, no inlines |
 |---|---|---|
 | Cualquiera | Principios + Estado de este archivo; código del camino | Roadmap, phases, Archify HTML, PDF, Project store salvo que la asignación los nombre |
-| FSM / inbound / handoff | `docs/architecture.md` (FSM) + `app/domain/conversation.py` + `inbound.py` `ALLOWED_ACTS` + `app/services/turn.py` | ADR 0017/0034/0045 si cambiás actos, estados o el libreto de slots |
+| FSM / inbound / handoff | `docs/architecture.md` (FSM) + `app/domain/conversation.py` + `inbound.py` `ALLOWED_ACTS` + `app/services/turn.py` | ADR 0017/0034/0045/0047 si cambiás actos, estados, el libreto de slots o el silencio en vuelo |
 | LabWin / gates / mock | `docs/labwin-api.md` (no el PDF primero), ADR 0021, 0023, 0012/0018 según haga falta | Dumps de `mock_labwin/data.json`; planilla de cobertura |
 | SPA operador | `.cursor/rules/admin-ui.mdc` + ADR 0027 **y 0028** + `app/admin/router.py` | Archify; prompts de WhatsApp; PDF de LabWin |
 | Schema / `/reset` | `docs/database.md` + ADR 0016/0046 | Roadmap entero |
