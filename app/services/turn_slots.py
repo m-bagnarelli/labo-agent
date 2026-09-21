@@ -269,9 +269,7 @@ class _SlotsMixin:
                 context_updates=updates,
             )
         if clear_confirm:
-            cleared = replace(
-                self.form, context={**self.form.context, PENDING_CONFIRM_KEY: None}
-            )
+            cleared = replace(self.form, context={**self.form.context, PENDING_CONFIRM_KEY: None})
             return self._child(cleared)._settle_coverage(
                 entry, dni_in_play(cleared.context, cleared.facts), extraction
             )
