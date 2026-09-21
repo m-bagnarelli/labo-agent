@@ -1,67 +1,32 @@
-"""Inbound message pipeline: dedupe → decide (FSM + LLM) → reply.
+"""Inbound pipeline: persist → interpret → capture → decide → compose → apply.
 
-Two transactions per message (ADR 0005):
+Does not call LabWin or Meta itself. ``handle`` is the WhatsApp entry;
+``process_order_extraction`` and ``process_labwin_create`` are the durable
+outbox entries. Policy lives in ``app.services.turn.decide``; this module
+is I/O, scratchpad, and the transactional apply.
 
-- Tx1 persists the inbound exactly once (dedupe + advisory lock, unchanged
-  from F0) and snapshots the conversation state + recent history + context.
-  It commits before any slow work, so the message survives whatever happens next.
-- The decision runs outside any transaction: it may include an LLM call that
-  takes seconds, and neither the advisory lock nor a DB connection may be
-  held that long.
-- Tx2 re-acquires the lock, re-reads the state (an operator may have taken
-  control while the model was thinking — in that case the drafted reply is
-  discarded and the agent stays silent), then applies the validated state
-  transition and enqueues the reply in the same transaction (F0 invariant).
+Two transactions per WhatsApp message (ADR 0005):
 
-Order photos add a second beat (F3.1, durable): the ack goes out in Tx2 and an
-`order_extract` outbox item is enqueued **in the same transaction**; the outbox
-worker runs the extraction pipeline (download → bucket → vision) *outside* the
-claim transaction (ADR 0005 — no lock or connection held across model latency)
-and applies its outcome in a final transaction with the same state re-check.
-The order row and the reply commit atomically there, keyed by `wa_message_id`
-(idempotent — a crash mid-pipeline leaves the item pending and a retry redoes
-it without duplicating orders). The post-extraction flow is a deterministic
-chain — name, stamp and diagnosis are never recited; confirmation lists
-practices + sede + DNI last 4 (ADR 0025 as amended by ADR 0033). Each step
-asks only what is needed to move forward:
+- Tx1 persists the inbound once (dedupe + advisory lock) and snapshots
+  state, history and context. It commits before any slow work.
+- Decision runs outside a transaction (LLM / sheet / LabWin lookup latency).
+- Tx2 re-acquires the lock, re-reads state (an operator may have taken
+  control — then the drafted reply is discarded), applies a validated
+  transition and enqueues effects in the same transaction.
 
-    coverage (or ask) → sede (if undefined) → dni (if the order lacks it,
-    validated against LabWin) → closing ("acercate a [sede]").
+Order photos enqueue ``order_extract`` in Tx2; the worker runs vision
+outside the claim and applies the outcome later, keyed by ``wa_message_id``.
+LabWin writes follow the same durable shape.
 
-Structural guarantee: every accepted message produces either a reply or a
-derivation-with-reply. Any failure while deciding — LLMError,
-KnowledgeUnavailable, ExtractionError, anything — degrades to
-DERIVADO_HUMANO with a fixed message; no input leaves a patient without an
-answer (F1 exit criterion). Transitions are part of that guarantee: a target
-the FSM does not declare reachable derives too, rather than replying from a
-state that never moved (ADR 0017). `ALLOWED_ACTS` declares every dialogue
-act this module may apply in a given status, and the app refuses to boot if
-`decide()` can emit an act the table does not allow (ADR 0034).
+Every accepted message produces a reply or a derivation-with-reply. Anything
+that fails while deciding degrades to ``DERIVADO_HUMANO``. An unreachable
+FSM target or a disallowed act derives too (ADR 0017 / 0034).
+``assert_acts_declared`` is the boot gate: ``create_app`` refuses to start
+if ``decide()`` can emit an act ``ALLOWED_ACTS`` does not allow.
 
-The LLM proposes, this service disposes: intents, insurer mentions and the
-raw extraction coming back from the models are inputs to deterministic code;
-coverage conditions are quoted verbatim from the sheet, appended by code,
-never rewritten.
-
-Since ADR 0030 every patient text turn is also read once into a `TurnProposal`
-(`interpret_turn`) before the routing below runs. It is logged on every turn
-so the interpreter can be judged on real traffic. Sin-orden is a first-class
-request kind (ADR 0034): it writes LabWin after confirmation, including
-particular; unmatched practices derive.
-
-Since ADR 0032 those entities are also *kept*. Every text turn runs through
-`services/validators.py` and whatever survives is written to the scratchpad
-(`app/domain/scratchpad.py`, stored under `context["scratchpad"]`), with the
-source it came from.
-
-Since ADR 0033 the router is `interpret → validate/merge → decide → compose →
-apply`. `decide()` (app/services/turn.py) is the policy: it returns
-`DialogueAct`s, a `ReplyBrief`, and a request-status target. `render()`
-calls Haiku `compose_reply` from that brief and appends inherited sheet/hours
-strings; it does not own wording (ADR 0043). Empty compose derives. The model
-never chooses what to do. ADR 0034 collapsed the wizard states onto
-the `requests` row; `_apply_decision` fails closed on an act not allowed in
-the current status.
+The LLM proposes; this service disposes. Sheet conditions are quoted
+verbatim by code. Patient copy comes from a ``ReplyBrief`` (ADR 0043);
+empty compose derives. Injection refusal is a fixed string (ADR 0008).
 """
 
 import asyncio
@@ -124,9 +89,6 @@ from app.services.turn import (
     decide,
     extraction_needs_retake,
 )
-from app.services.turn import (
-    extract_dni as _extract_dni,
-)
 from app.services.turn_debug import (
     RecordingLLM,
     haiku_payload,
@@ -135,6 +97,7 @@ from app.services.turn_debug import (
     persist_jev,
     persist_open_turn,
 )
+from app.services.turn_parse import extract_dni as _extract_dni
 from app.services.validators import (
     Ambiguous,
     claimed_practice_names,
@@ -145,24 +108,18 @@ from app.services.validators import (
 
 log = structlog.get_logger(__name__)
 
-# Dev-only command (ADR 0016): wipes the conversation so a tester can re-run a
-# flow from scratch. Matched exactly, never as a substring — this is checked
-# before detect_injection, so the trigger must not be smuggleable inside other
-# text. Enabled per environment; see InboundService.__init__.
+# Exact match only, and before detect_injection, so it cannot be smuggled
+# inside other text. Honoured only when reset_command_enabled (ADR 0016).
 RESET_COMMAND = "/reset"
 
 HUMAN_STATES = frozenset(
     {ConversationState.DERIVADO_HUMANO, ConversationState.CONTROLADO_POR_HUMANO}
 )
-# States where a text message enters the general-query LLM loop.
 LLM_STATES = frozenset({ConversationState.INICIO, ConversationState.DONE})
-# Work is already running for this conversation (vision, or the LabWin write)
-# and its outcome will arrive from the outbox worker. A text turn here gets a
-# fixed acknowledgement whatever it says, so interpreting it would buy nothing
-# and only add latency for a patient who is already waiting (ADR 0030).
+# Vision or LabWin write in flight: ack the text, do not interpret it (ADR 0030).
 IN_FLIGHT_STATES = frozenset({ConversationState.EXTRACTING, ConversationState.WRITING})
 
-# Reserved for F4 (payments): no route reaches them.
+# Payments (F4): no route reaches them.
 _UNWIRED_STATES = frozenset({ConversationState.ESPERANDO_PAGO, ConversationState.PAGO_CONFIRMADO})
 
 
@@ -182,45 +139,35 @@ def undeclared_policy_acts() -> list[tuple[ConversationState, str]]:
 
 
 def assert_acts_declared() -> None:
-    """Boot gate: refuse to start when `decide()` can emit an act the status
-    table does not allow.
-
-    Loud at deploy time beats silent in a conversation. Called from
-    `create_app`. Replaces `assert_router_edges_are_declared` (ADR 0017)
-    now that wizard edges are gone (ADR 0034).
-    """
+    """Boot gate: refuse to start when ``decide()`` can emit an act the
+    status table does not allow. Called from ``create_app``."""
     undeclared = undeclared_policy_acts()
     if undeclared:
         detail = ", ".join(f"{state.value}:{name}" for state, name in undeclared)
         raise RuntimeError(f"decide() can emit acts ALLOWED_ACTS does not allow: {detail}")
 
 
-# Kept as a name `create_app` / old imports can call; same gate.
+# Alias kept for older imports; same gate.
 assert_router_edges_are_declared = assert_acts_declared
-
-
-# Patient-facing WhatsApp copy is composed from a ReplyBrief (ADR 0043).
-# Injection refusal is the exception: a fixed string in security.py (ADR 0008).
-# `_decision_code_path` labels the Jev shadow line from acts, not from copy.
 
 
 @dataclass(frozen=True)
 class _Decision:
-    """What a transaction must apply for one inbound message (or for the
-    outcome of the extraction pipeline)."""
+    """What Tx2 (or a durable outbox outcome) must apply.
 
-    reply_body: str | None  # when derive=True, None falls back to the fixed handoff copy
-    target_state: ConversationState | None = None  # None = keep current state
+    ``reply_body`` None with ``derive`` uses the fixed handoff copy.
+    ``target_state`` None keeps the current state. ``outbox_items`` are
+    ``(type, payload)`` pairs enqueued in the same transaction as the
+    transition. ``order_validated_data`` is the gate outcome on the order
+    row.
+    """
+
+    reply_body: str | None
+    target_state: ConversationState | None = None
     derive: bool = False
     reason: str = ""
-    # Merged into conversations.context in the same transaction.
     context_updates: dict = field(default_factory=dict)
-    # Effects enqueued in the same transaction as the state change (F0
-    # invariant). Each is an (outbox type, payload) pair — e.g. the durable
-    # `order_extract` item that runs the extraction pipeline in the worker.
     outbox_items: list[tuple[str, dict]] = field(default_factory=list)
-    # F3.2: validated data (gate outcome) to persist on the order row in the
-    # same transaction as the state change.
     order_validated_data: dict | None = None
     acts: tuple = ()
     request: RequestForm | None = None
@@ -228,19 +175,14 @@ class _Decision:
 
 
 def _merged(context: dict, updates: dict) -> dict:
+    """Shallow copy of ``context`` with ``updates`` overlaid."""
     merged = dict(context)
     merged.update(updates)
     return merged
 
 
-# The yes/no the flow is waiting on for a fact it inferred rather than was
-# told: `{"field": "sede" | "dni" | "insurer", "value": ...}` under
-# `conversations.context`. Written by `decide()`; capture still needs the key
-# name to clear it on a new photo (imported from app.services.turn).
-
-# Which pending question is *asking* for each scratchpad field. A value that
-# arrives while the desk is waiting for it is an answer, and an answer is
-# `stated` whatever else the interpreter made of the turn.
+# Scratchpad field → the pending_question value that means "we asked for this".
+# A value that arrives while that question is open is `stated`.
 _QUESTION_PENDING: dict[str, str] = {
     "sede": "sede",
     "dni": "dni",
@@ -249,9 +191,7 @@ _QUESTION_PENDING: dict[str, str] = {
     "practices": "practices",
 }
 
-# A fact that shows up inside a question of the patient's is `inferred`:
-# "¿hasta qué hora abren en Wilde?" says where they are looking, not where
-# they will come.
+# A fact inside a patient question is inferred, not a booking ("¿abren en Wilde?").
 _FAQ_INTENTS = frozenset({TurnIntent.FAQ_HOURS, TurnIntent.FAQ_COVERAGE, TurnIntent.FAQ_PREP})
 
 
@@ -269,6 +209,7 @@ class _TurnCapture:
 
     @property
     def context_updates(self) -> dict:
+        """Scratchpad blob to merge into conversation context, or empty."""
         return {SCRATCHPAD_KEY: self.scratchpad.as_context()} if self.changed else {}
 
     def stated_now(self, field: str):
@@ -279,18 +220,16 @@ class _TurnCapture:
         return fact.value if fact is not None and fact.source is FactSource.STATED else None
 
 
-# States whose text answer used to go through the Haiku conversational turn.
-# Still used to label `jev.shadow` (`_decision_code_path`).
+# Used only to label `jev.shadow` (`_decision_code_path`).
 _HAIKU_TEXT_STATES = LLM_STATES | {ConversationState.COLLECTING}
 
 
 def _decision_code_path(state: ConversationState, decision: "_Decision") -> str:
-    """Best-effort label for what `_decide` actually did with this turn.
+    """Label for what `_decide` did, computed after the fact.
 
-    Purely descriptive — computed *after* the decision, never read by it — so
-    it can never affect the reply or the FSM. Used only by the Jev shadow log
-    (`jev.shadow`) to compare against Jev's own label (increment 0, docs/adr/
-    0029-jev-shadow-and-order-negation-veto.md)."""
+    Descriptive only — never read by the decision. Jev shadow compares this
+    to its own label (ADR 0029).
+    """
     if any(isinstance(act, Refuse) and act.kind == "injection" for act in decision.acts):
         return "security_block"
     if decision.derive:
@@ -311,6 +250,15 @@ def _decision_code_path(state: ConversationState, decision: "_Decision") -> str:
 
 
 class InboundService:
+    """Desk for one inbound WhatsApp message, or a durable outbox outcome.
+
+    Collaborators that may be ``None`` skip that path (no LLM, no extraction,
+    no Jev, no LabWin write). ``gates_report_only`` is wired from ``DRY_RUN``
+    (ADR 0018): gates block exactly when a real write can happen.
+    ``reset_command_enabled`` is off in production so ``/reset`` is an
+    ordinary patient message (ADR 0016).
+    """
+
     def __init__(
         self,
         sessionmaker: async_sessionmaker[AsyncSession],
@@ -333,40 +281,23 @@ class InboundService:
         self._history_limit = history_limit
         self._extraction = extraction
         self._patient_lookup = patient_lookup
-        # F3.2: async callable (tenant_slug) -> GateTables | None. When set,
-        # every settled coverage runs the pre-write gates; None (not wired, or
-        # a fetch failure) makes them unavailable (derive) or skipped.
         self._gates_reader = gates_reader
-        # F3.3: async callable (tenant_slug, sede_id, intake_payload, tipo_doc,
-        # hclin, attempts) -> LabWin response dict, writing against the chosen
-        # sede. `attempts` is what tells it whether this is a retry allowed to
-        # reuse an existing protocol (ADR 0018). None means the write path is
-        # not wired (test/dev shape, or the F2 read-only closing fallback).
         self._write_order = write_order
-        # ADR 0016: whether "/reset" is honoured. False (the production wiring)
-        # makes the text an ordinary message — never an "unauthorized" reply,
-        # which would advertise the command to a patient.
         self._reset_command_enabled = reset_command_enabled
-        # ADR 0018: gates observe instead of blocking. Wired from DRY_RUN, so
-        # it is on exactly where no external write can happen. Without it the
-        # flow cannot be exercised end to end in an environment where LabWin is
-        # unreachable — every settled coverage derives — and the derivation
-        # blames the patient's order for our own missing connectivity.
         self._gates_report_only = gates_report_only
-        # Jev shadow (increment 0, docs/adr/0029): None disables the call
-        # outright (missing TYPESAFE_API_KEY, or JEV_SHADOW_ENABLED=false).
-        # `_jev_tasks` holds strong references to the fire-and-forget tasks
-        # so asyncio cannot garbage-collect one mid-flight; each discards
-        # itself on completion.
         self._jev = jev
+        # Strong refs so asyncio cannot GC a fire-and-forget shadow task.
         self._jev_tasks: set[asyncio.Task] = set()
 
     async def handle(self, message: InboundMessage) -> bool:
-        """Process one inbound message. Returns True if it was accepted, False
-        if it was a duplicate or could not be attributed to a tenant."""
+        """Process one inbound message.
+
+        Returns True if it was accepted, False if it was a duplicate or could
+        not be attributed to a tenant.
+        """
         logger = log.bind(wa_message_id=message.wa_message_id, wa_phone=message.from_phone)
 
-        # Tx1 — persist exactly once, snapshot state + history + context.
+        # Tx1 — persist once, snapshot state + history + context.
         async with self._sessionmaker() as session, session.begin():
             tenant = await TenantRepository(session).get_by_wa_phone_number_id(
                 message.phone_number_id
@@ -401,24 +332,18 @@ class InboundService:
 
         logger.info("inbound.accepted", type=message.type, state=state.value)
 
-        # Dev reset (ADR 0016) — handled here, ahead of the HUMAN_STATES return
-        # and of _decide, because the state a tester most needs to escape is
-        # DERIVADO_HUMANO, which never reaches _decide. Note this also bypasses
-        # the operator-owns-this guard: a reset speaks over an operator who took
-        # control. Acceptable for a command that is off in production.
+        # Before HUMAN_STATES and _decide: testers most need to escape
+        # DERIVADO_HUMANO, which never reaches _decide. Also speaks over an
+        # operator; acceptable because the command is off in production.
         if self._is_reset_command(message):
             counts = await self._reset(conversation_id)
             logger.info("inbound.reset", **counts._asdict())
             return True
 
-        # A human owns this conversation: persist (done) and stay silent.
         if state in HUMAN_STATES:
             logger.info("inbound.silenced", state=state.value)
             return True
 
-        # One structured read of the turn before anything routes on it
-        # (ADR 0030). None whenever it does not apply or the call failed, and
-        # every branch below still works without it.
         proposal = await self._maybe_interpret_turn(
             message, state, history, tenant_slug, conversation_id
         )
@@ -433,9 +358,6 @@ class InboundService:
                 jev=jev_payload(status="pending" if self._jev is not None else "disabled"),
             )
 
-        # Anything this turn said that survives validation goes on the paper
-        # before the routing reads it (ADR 0032), and is persisted with
-        # whatever the decision below writes.
         capture = await self._capture_turn(
             message, state, context, proposal, tenant_slug, conversation_id
         )
@@ -455,10 +377,8 @@ class InboundService:
                 message, state, history, context, tenant_slug, conversation_id, proposal, capture
             )
         except Exception as exc:
-            # `_decide` promises never to raise, and on 2026-08-22 it did: a
-            # TypeError from the LabWin client escaped the whole call and the
-            # patient got silence, which is the one outcome AGENTS.md principle 3 rules
-            # out. A promise in a docstring is not a guarantee; this is.
+            # `_decide` is supposed never to raise; a TypeError from LabWin
+            # once escaped and the patient got silence. Catch-all is the net.
             logger.exception("inbound.decide_crashed")
             decision = _Decision(
                 reply_body=None, derive=True, reason=f"unhandled error deciding: {exc!r}"
@@ -466,22 +386,14 @@ class InboundService:
         finally:
             self._llm = original_llm
 
-        # The capture is persisted whatever the decision turned out to be —
-        # including a derivation, where the operator reading the dossier is
-        # precisely who needs it. A branch that wrote the scratchpad itself
-        # (a confirmed inference, a correction) wins: it worked from this
-        # same capture.
+        # Capture first so a derivation still leaves the dossier for the
+        # operator. A branch that wrote the scratchpad itself wins.
         if capture.context_updates:
             decision = replace(
                 decision,
                 context_updates={**capture.context_updates, **decision.context_updates},
             )
 
-        # Jev shadow (increment 0, docs/adr/0029): fire-and-forget, scheduled
-        # after the decision so the log line can compare Jev's label to what
-        # the code path actually did. Never awaited here — Tx2 below must not
-        # wait on a third-party call (AGENTS.md principle 3): this is
-        # background work that can finish after the reply is already enqueued.
         if message.type == "text" and message.text:
             self._schedule_jev_shadow(
                 conversation_id=conversation_id,
@@ -493,9 +405,7 @@ class InboundService:
                 proposal=proposal,
             )
 
-        # Tx2 — re-check state under the lock, transition + enqueue atomically.
-        # (For an order photo the durable `order_extract` item is enqueued here
-        # alongside the ack; the outcome arrives via the outbox worker.)
+        # Tx2 — re-check state under the lock; transition + enqueue atomically.
         await self._apply_decision(conversation_id, decision, logger)
         return True
 
@@ -510,10 +420,11 @@ class InboundService:
         decision: "_Decision",
         proposal: TurnProposal | None = None,
     ) -> None:
-        """Fire the shadow classification without awaiting it. Kept as a
-        strong-referenced task on `self._jev_tasks` (discarded on completion)
-        so it survives past this call's return — this coroutine returns long
-        before the shadow call would finish."""
+        """Fire Jev classification without awaiting it (ADR 0029).
+
+        Strong-referenced on ``self._jev_tasks`` so the task survives after
+        this call returns. Tx2 must not wait on a third-party call.
+        """
         if self._jev is None:
             return
         task = asyncio.create_task(
@@ -538,9 +449,11 @@ class InboundService:
         tenant_slug: str,
         proposal: TurnProposal | None,
     ) -> dict:
-        """Redacted Haiku payload for the dossier. Status is skipped when the
-        interpreter was never called, error when the call failed — never
-        confused with a Jev timeout."""
+        """Redacted Haiku payload for the dossier.
+
+        ``skipped`` when the interpreter was never called, ``error`` when the
+        call failed — never confused with a Jev timeout.
+        """
         tenant_config = self._tenants_by_slug.get(tenant_slug)
         system = (
             build_turn_prompt(tenant_config, state)
@@ -602,23 +515,12 @@ class InboundService:
         decision: "_Decision",
         proposal: TurnProposal | None = None,
     ) -> None:
-        """Shadow classification for one text turn (increment 0). Runs
-        concurrently with Tx2 — by the time this resolves the patient may
-        already have their reply. Zero effect on the reply or the FSM: only
-        logs `jev.shadow` comparing Jev's label to what the code path did.
-        `TypeSafeProvider.classify_turn` already swallows its own failures
-        and returns a `JevShadowCall` with `result=None`; nothing here can
-        raise into the caller.
+        """Shadow-classify one text turn. Never changes the reply or the FSM.
 
-        Since ADR 0030 the line also carries the interpreter's own label and
-        whether the two agree on *message kind* (ADR 0038 canonicalizes Haiku
-        names onto Choice: `estudio_sin_orden` → `estudio_request`, etc.).
-        That number is the point of running Jev in shadow at all: promoting
-        it to anything else is a later decision, and this is the evidence it
-        will be made on. `turn_intent` is null where there was no
-        interpretation to compare against (interpreter not wired, an
-        in-flight state, an injection attempt, or a failed call) — which is
-        itself worth counting.
+        Runs concurrently with Tx2. Logs ``jev.shadow`` comparing Jev's label
+        to the code path and to Haiku's message kind (ADR 0038). ``turn_intent``
+        is null when there was nothing to compare (not wired, in-flight,
+        injection, or a failed interpret).
         """
         pending_slot = context.get("pending_question")
         call = await self._jev.classify_turn(
@@ -670,12 +572,10 @@ class InboundService:
         tenant_slug: str,
         conversation_id: uuid.UUID,
     ) -> TurnProposal | None:
-        """Read this turn once, or decide it is not worth reading (ADR 0030).
+        """Read this turn once, or skip it (ADR 0030).
 
-        Skipped for anything that is not patient text, for the in-flight
-        states whose reply is fixed, and for an injection attempt — ADR 0008
-        answers those with a canned refusal *without ever calling a model*,
-        and an interpreter call would break that promise.
+        Skipped for non-text, in-flight states, and injection attempts —
+        ADR 0008 answers those with a canned refusal without calling a model.
         """
         if message.type != "text" or not message.text:
             return None
@@ -695,12 +595,11 @@ class InboundService:
         tenant_slug: str,
         conversation_id: uuid.UUID,
     ) -> TurnProposal | None:
-        """One `interpret_turn` call, logged as `turn.proposal` with digit
-        runs masked.
+        """One ``interpret_turn`` call, logged as ``turn.proposal``.
 
         Returns None — never raises, never derives — when the interpreter is
-        not wired or the call fails: every route below still stands on the
-        deterministic extractors that carried them before this existed.
+        not wired or the call fails. Routes still stand on deterministic
+        extractors.
         """
         tenant_config = self._tenants_by_slug.get(tenant_slug)
         if self._llm is None or tenant_config is None:
@@ -737,23 +636,13 @@ class InboundService:
     ) -> _TurnCapture:
         """Write everything this turn safely says onto the scratchpad.
 
-        The rule the mostrador is built on: the desk hears the whole message,
-        not only the answer to its own question. A sede named while we ask for
-        the DNI is written down, and the sede question is never asked.
+        The desk hears the whole message, not only the answer to its own
+        question. A sede named while we ask for the DNI is written down.
 
-        What is *not* captured, and why:
-
-        - Non-text turns. The photo has its own path (`_route_extraction`
-          writes what the order says, as `from_order`).
-        - `IN_FLIGHT_STATES`. Nothing is interpreted there (ADR 0030), and the
-          extraction outcome carries a context snapshot taken before the turn
-          — writing here would be overwritten by it anyway.
-        - Injection attempts. ADR 0008 keeps them away from every model; text
-          written to change our behaviour is not the patient telling us a fact
-          about themselves either.
-
-        Never raises. A capture failure costs a question, so it must not cost
-        the turn (AGENTS.md principle 3).
+        Not captured: non-text (the photo path writes ``from_order``),
+        in-flight states (the extraction snapshot would overwrite this),
+        injection attempts (ADR 0008). Never raises: a capture failure
+        costs a question, not the turn.
         """
         empty = _TurnCapture(scratchpad=load_scratchpad(context))
         if message.type != "text" or not message.text:
@@ -779,14 +668,14 @@ class InboundService:
         tenant_slug: str,
         conversation_id: uuid.UUID,
     ) -> _TurnCapture:
-        """The capture itself: validators over the interpreter's entities and
-        the raw text, then one write per fact that survived."""
+        """Validators over the interpreter's entities (and raw text if unread)."""
         scratchpad = load_scratchpad(context)
         entities = proposal.entities if proposal is not None else None
         correction = bool(entities.correction) if entities is not None else False
         changed: set[str] = set()
 
         def keep(field: str, value, *, read_raw: bool = False) -> None:
+            """Record one surviving fact and mark the field as changed this turn."""
             source = self._fact_source(
                 field,
                 state,
@@ -797,21 +686,17 @@ class InboundService:
             if scratchpad.record(field, value, source, correction=correction):
                 changed.add(field)
 
-        # Sede. The interpreter's mention when there is one; the raw message
-        # only when there was no reading at all — second-guessing a model that
-        # read the turn and saw no sede buys false positives, and a false sede
-        # is a patient sent to the wrong branch.
+        # Interpreter mention if any; raw text only when nobody read the turn.
+        # Second-guessing a model that saw no sede sends people to the wrong branch.
         mention = entities.sede_mention if entities is not None else None
         read_raw = mention is None and proposal is None
         resolved = resolve_sede(mention if not read_raw else text, self._tenant_sedes(tenant_slug))
         if isinstance(resolved, SedeConfig):
             keep("sede", resolved.id, read_raw=read_raw)
         elif isinstance(resolved, Ambiguous):
-            # "Wilde o Quilmes": still missing, and deliberately not guessed.
             log.info("scratchpad.sede_ambiguous", conversation_id=str(conversation_id))
 
-        # DNI. The candidate says which number was offered as a document; the
-        # raw text is where the evidence against it lives ("tel", "credencial").
+        # Candidate names the number; raw text holds evidence against it.
         if entities is not None and entities.dni_candidate:
             keep("dni", validate_dni(text, candidate=entities.dni_candidate))
         elif entities is None:
@@ -826,7 +711,6 @@ class InboundService:
                 keep("has_order", entities.has_order)
             if entities.particular is not None:
                 keep("particular", entities.particular)
-            # Categories and "no tengo orden" are slots/noise, not studies (ADR 0037).
             practices = claimed_practice_names(entities.practices)
             if practices:
                 keep("practices", practices)
@@ -867,12 +751,10 @@ class InboundService:
         return FactSource.INFERRED if proposal.intent in _FAQ_INTENTS else FactSource.STATED
 
     async def _coverage_entry(self, mention: str) -> CoverageEntry | None:
-        """One coverage-sheet entry for a name the patient used, or None when
-        it is unknown, ambiguous, or the sheet cannot be read right now.
+        """Coverage-sheet entry for a name the patient used, or None.
 
-        Best-effort on purpose: this only ever decides whether a question can
-        be skipped. The coverage that reaches the gates is still settled by
-        `_settle_coverage`, against the sheet, in the same turn as the write.
+        Best-effort: only decides whether a question can be skipped. Gates
+        still settle coverage against the sheet at write time.
         """
         if self._knowledge is None:
             return None
@@ -884,6 +766,7 @@ class InboundService:
         return resolve_insurer(entries, mention)
 
     def _is_reset_command(self, message: InboundMessage) -> bool:
+        """True only for an exact ``/reset`` text when the command is enabled."""
         if not self._reset_command_enabled or message.type != "text":
             return False
         return (message.text or "").strip().lower() == RESET_COMMAND
@@ -907,32 +790,18 @@ class InboundService:
         order_updates: dict | None = None,
         labwin_audit: dict | None = None,
     ) -> bool:
-        """The transactional half of the pipeline: re-read state under the
-        advisory lock, discard the reply if an operator intervened, otherwise
-        apply context updates + transition + enqueue atomically.
+        """Tx2: re-read state under the lock; apply or discard atomically.
 
-        For the durable extraction outcome (F3.1) the same transaction also
-        persists the order row (`order_extraction` + `order_wa_message_id`,
-        create-or-reuse by message id) and marks the outbox item done
-        (`mark_outbox_done`) — so a crash either leaves the item pending for a
-        clean retry or has applied everything, never a half-applied outcome.
+        Discards the patient-facing reply if an operator took over. An
+        extraction outcome also persists the order row and marks the outbox
+        item done here — crash leaves the item pending or everything applied.
+        A LabWin write outcome records ``labwin_writes`` / order status even
+        when the operator owns the thread (the POST already happened).
 
-        For the write outcome (F3.3) it updates an existing order
-        (`order_id` + `order_updates`: labwin_numero, status) and inserts the
-        `labwin_writes` audit row (`labwin_audit`) in the same transaction.
-        These record facts that already happened (the POST executed or was
-        dry-run logged), so they commit even when an operator took over —
-        only the patient-facing reply is discarded then.
-
-        Transitions fail closed (ADR 0017): a target the FSM does not declare
-        reachable from the current state derives to a human instead of skipping
-        the state change and replying anyway. The reply and the decision's
-        outbox items are dropped — a decision whose transition is invalid is a
-        bug, and acting on half of it is what corrupts a conversation silently.
-
-        Returns False when the reply was discarded (human owns the conversation,
-        or the transition was blocked); the item is still marked done — the work
-        ran, only the reply is skipped.
+        Fail closed (ADR 0017 / 0034): an undeclared transition or disallowed
+        act derives; outbox effects of a blocked decision are not enqueued.
+        Returns False when the reply was discarded; the item is still marked
+        done.
         """
         async with self._sessionmaker() as session, session.begin():
             await ConversationRepository(session).acquire_lock(conversation_id)
@@ -940,9 +809,8 @@ class InboundService:
             current = ConversationState(conversation.state)
 
             if labwin_audit is not None:
-                # Audit the external write (or dry-run log) before anything
-                # else: it already happened, it must be recorded regardless of
-                # who owns the conversation.
+                # The POST (or dry-run log) already happened; record it even if
+                # an operator owns the conversation.
                 session.add(LabwinWrite(**labwin_audit))
             if order_id is not None and order_updates:
                 order = await session.get(Order, order_id)
@@ -951,7 +819,6 @@ class InboundService:
                         setattr(order, field, value)
 
             if current in HUMAN_STATES:
-                # An operator intervened while we were deciding.
                 logger.info("inbound.reply_discarded", state=current.value)
                 if mark_outbox_done is not None:
                     item = await session.get(OutboxItem, mark_outbox_done)
@@ -974,9 +841,6 @@ class InboundService:
                     conversation_id, str(wa_id), decision.synthetic_extraction
                 )
             if decision.order_validated_data is not None:
-                # Attach the gate outcome (validated data) to the order in the
-                # same transaction — whether the order was just created here or
-                # already exists (coverage settled on a later message).
                 if order is None:
                     order = await OrderRepository(session).latest_for_conversation(conversation_id)
                 if order is not None:
@@ -1000,9 +864,6 @@ class InboundService:
             )
             if decision.derive or blocked:
                 if blocked:
-                    # Fail closed: an edge the FSM does not declare, or an act
-                    # the status does not allow, is a bug — never a half-applied
-                    # decision (ADR 0017 / ADR 0034).
                     logger.warning(
                         "inbound.invalid_transition",
                         from_state=current.value,
@@ -1022,9 +883,6 @@ class InboundService:
                     )
                     await derive_to_human(session, conversation, reason=reason)
                 elif decision.reply_body is not None:
-                    # The decision carries its own copy (e.g. the coverage
-                    # report already says a human takes over): enqueue it and
-                    # derive without the fixed handoff notice.
                     await enqueue_reply(session, conversation, decision.reply_body)
                     await derive_to_human(
                         session, conversation, reason=decision.reason, notify=False
@@ -1049,9 +907,6 @@ class InboundService:
                     tenant_id=conversation.tenant_id,
                 )
             if not blocked:
-                # A blocked decision is not trusted enough to fan out its
-                # effects: enqueuing e.g. the extraction pipeline would burn a
-                # vision call whose outcome a derived conversation discards.
                 for outbox_type, outbox_payload in decision.outbox_items:
                     payload = dict(outbox_payload)
                     if (
@@ -1083,11 +938,11 @@ class InboundService:
         proposal: TurnProposal | None = None,
         capture: "_TurnCapture | None" = None,
     ) -> _Decision:
-        """Gather inputs, run `decide()`, render the acts. Never raises.
+        """I/O wrapper around ``decide()`` + ``render()``. Never raises.
 
-        Policy lives in `app.services.turn.decide` (ADR 0033). This method
-        is the I/O wrapper: fetch coverage and gate tables, read the stored
-        order, phrase the acts, map effects onto outbox items.
+        Fetches coverage and gate tables, reads the stored order, phrases
+        the acts, maps effects onto outbox items. Policy itself lives in
+        ``app.services.turn.decide``.
         """
         if message.type == "text" and message.text:
             injected = detect_injection(message.text)
@@ -1132,6 +987,10 @@ class InboundService:
         write_ok: bool | None = None,
         protocol_number: str | None = None,
     ) -> _Decision:
+        """Assemble ``TurnForm``, run policy, compose copy, map to ``_Decision``.
+
+        Empty compose derives. Injection uses the fixed ``SECURITY_REPLY``.
+        """
         knowledge = await self._load_knowledge(tenant_slug, conversation_id, extraction)
         gates = await self._load_gates(tenant_slug)
         order_id = None
@@ -1210,6 +1069,7 @@ class InboundService:
         conversation_id: uuid.UUID,
         extraction: OrderExtraction | None,
     ) -> Knowledge:
+        """Coverage sheet + preparation note + which write/extract paths are wired."""
         tenant = self._tenants_by_slug.get(tenant_slug)
         coverage: tuple = ()
         coverage_unavailable = False
@@ -1230,8 +1090,7 @@ class InboundService:
         )
 
     async def _load_gates(self, tenant_slug: str) -> Gates:
-        """Fetch LabWin tables once per turn. `decide()` runs the gates
-        itself (they are pure); this is the only I/O."""
+        """Fetch LabWin tables once per turn. ``decide()`` runs the gates; this is I/O."""
         if self._gates_reader is None:
             return Gates(tables=None, unavailable=False, report_only=self._gates_report_only)
         try:
@@ -1259,6 +1118,7 @@ class InboundService:
         context: dict,
         order_id: str | None,
     ) -> _Decision:
+        """Map policy effects onto outbox items and context updates."""
         outbox_items: list[tuple[str, dict]] = []
         if "enqueue_extract" in policy.effects and media_id:
             outbox_items.append(
@@ -1309,16 +1169,15 @@ class InboundService:
             synthetic_extraction=policy.synthetic_extraction,
         )
 
-    # -- post-extraction flow (F2.5, durable since F3.1) ----------------------
+    # -- durable outbox handlers ----------------------------------------------
 
     async def process_order_extraction(self, payload: dict, *, outbox_item_id: int) -> bool:
-        """Durable handler for the `order_extract` outbox item, invoked by the
-        worker *outside* its claim transaction. Runs phase A (download → bucket
-        → vision), routes the outcome, then applies it in a transaction that
-        atomically persists the order row, transitions state, enqueues the
-        reply and marks the outbox item done. Never raises: any pipeline
-        failure derives with a fixed message. Returns False when the reply was
-        discarded (an operator took over while the pipeline ran)."""
+        """Run vision for an ``order_extract`` item, then apply the outcome.
+
+        Called by the worker outside its claim transaction. Never raises: a
+        pipeline failure derives. Returns False when the reply was discarded
+        (operator took over while vision ran).
+        """
         tenant_slug = payload["tenant_slug"]
         conversation_id = uuid.UUID(payload["conversation_id"])
         wa_message_id = payload["wa_message_id"]
@@ -1379,18 +1238,16 @@ class InboundService:
         attempts: int = 0,
         max_attempts: int = 1,
     ) -> bool:
-        """Durable handler for the `labwin_create_order` outbox item, invoked by
-        the worker *outside* its claim transaction (F3.3, ADR 0011 shape). It
-        builds the intake payload from the stored order, executes the write
-        (or logs it in dry-run), and applies the outcome atomically: audit in
-        `labwin_writes`, `orders.labwin_numero` + status, FSM → DONE,
-        patient-facing reply, and mark the item done.
+        """Write the LabWin protocol for a ``labwin_create_order`` item.
 
-        Failure semantics follow the roadmap: no blind retry — a retryable
-        LabWin error with attempts remaining re-raises so the outbox backs off
-        and retries, and the retry goes through verify-then-create (no
-        duplicate). Any permanent failure, or the last attempt, derives to a
-        human with a fixed message (AGENTS.md principle 3) and the item is finished."""
+        Called by the worker outside its claim transaction. Builds intake,
+        executes (or dry-runs) the write, then applies audit + order status +
+        FSM + reply atomically.
+
+        A retryable LabWin error with attempts remaining re-raises so the
+        outbox backs off; the retry verifies before creating. Permanent
+        failure or the last attempt derives and finishes the item.
+        """
         tenant_slug = payload["tenant_slug"]
         conversation_id = uuid.UUID(payload["conversation_id"])
         raw_order_id = payload.get("order_id")
@@ -1413,8 +1270,6 @@ class InboundService:
             request_row is not None and request_row.kind == RequestKind.ESTUDIO_SIN_ORDEN.value
         )
         if order is None or conversation is None or sede is None or not order.extraction:
-            # Nothing to write: fail the item and derive — a patient must not
-            # be stranded waiting on a write that can never run.
             logger.warning("labwin_create.missing_references")
             decision = await self._write_outcome_decision(
                 tenant_slug=tenant_slug,
@@ -1454,8 +1309,6 @@ class InboundService:
         hclin = context.get("order_document_number") or extraction.document_number
 
         if dry_run:
-            # AGENTS.md principle 7: external writes are logged, not executed, outside
-            # production. Audit as dry_run; reply the closing without a number.
             audit = {
                 "order_id": order.id,
                 "sede_id": sede.id,
@@ -1486,16 +1339,12 @@ class InboundService:
         try:
             if self._write_order is None:
                 raise RuntimeError("write_order not configured")
-            # `attempts` decides whether the provider verifies before creating:
-            # only a retry may reuse an existing protocol (ADR 0018).
             response = await self._write_order(
                 tenant_slug, sede_id, payload_body, tipo_doc, hclin, attempts
             )
         except LabWinError as exc:
             logger.warning("labwin_create.failed", error=str(exc), retryable=exc.retryable)
             if exc.retryable and attempts + 1 < max_attempts:
-                # Transient (network/5xx): back off and retry; the retry
-                # verifies existence first, so it can never duplicate.
                 raise
             audit = {
                 "order_id": order.id,
@@ -1585,8 +1434,7 @@ class InboundService:
         )
 
     async def _match_extracted_insurer(self, extraction: OrderExtraction) -> InsurerMatch | None:
-        """Match the verbatim insurer text against the coverage sheet. None
-        when there is nothing to match (not an order, no insurer stated)."""
+        """Match the order's insurer text against the coverage sheet, or None."""
         insurer = (extraction.insurer_name or "").strip()
         if not extraction.is_medical_order or not insurer:
             return None
@@ -1603,11 +1451,11 @@ class InboundService:
         tenant_slug: str,
         conversation_id: uuid.UUID,
     ) -> _Decision:
-        """Merge what the photo said onto the scratchpad, then `decide()`.
+        """Merge what the photo said onto the scratchpad, then ``decide()``.
 
-        Identity is never recited here. A photo is a read when it is a medical
-        order with at least one practice (ADR 0024). Unreadable photos skip
-        the paper so a retake does not remember a non-order.
+        A photo is a read when it is a medical order with at least one
+        practice. Unreadable photos skip the paper so a retake does not
+        remember a non-order.
         """
         written: dict = {}
         facts = load_scratchpad(context)
@@ -1650,6 +1498,7 @@ class InboundService:
         protocol_number: str | None = None,
         extraction: OrderExtraction | None = None,
     ) -> _Decision:
+        """Turn a LabWin write outcome into a ``_Decision`` (same policy path)."""
         return await self._run_policy(
             message_type="write_outcome",
             state=ConversationState.WRITING,
@@ -1668,7 +1517,7 @@ class InboundService:
         )
 
     async def _latest_extraction(self, conversation_id: uuid.UUID) -> OrderExtraction | None:
-        """The raw extraction of the most recent order of a conversation."""
+        """Most recent order's raw extraction, or None if missing/invalid."""
         async with self._sessionmaker() as session:
             order = await OrderRepository(session).latest_for_conversation(conversation_id)
         if order is None or not order.extraction:
@@ -1679,14 +1528,13 @@ class InboundService:
             return None
 
     async def _latest_order_id(self, conversation_id: uuid.UUID) -> uuid.UUID | None:
-        """The id of the most recent order of a conversation, or None."""
+        """Id of the most recent order, or None."""
         async with self._sessionmaker() as session:
             order = await OrderRepository(session).latest_for_conversation(conversation_id)
         return order.id if order is not None else None
 
     async def _latest_request(self, conversation_id, context: dict | None) -> RequestForm:
-        """The open request, from the table or from the in-memory context
-        carry replay uses (no session)."""
+        """Open request from the table, or the in-memory snapshot replay uses."""
         carried = load_request((context or {}).get(REQUEST_CONTEXT_KEY))
         try:
             async with self._sessionmaker() as session:
@@ -1704,13 +1552,10 @@ class InboundService:
         conversation_id: uuid.UUID | None,
         extraction: OrderExtraction | None = None,
     ) -> str | None:
-        """How the patient has to come, for the practices in their order.
+        """Preparation copy for every practice in the order, or None.
 
-        All or nothing: if a single practice does not resolve against the
-        studies sheet, this says nothing. A partial answer reads as complete,
-        and the study it leaves out may be the one needing the longest fast —
-        the whole reason the agent used to deflect this question instead of
-        answering it.
+        All or nothing: a partial answer reads as complete, and the missing
+        study may be the one that needs the longest fast.
         """
         if self._knowledge is None:
             return None
@@ -1738,8 +1583,10 @@ class InboundService:
         return preparation_note(entries)
 
     async def _patient_status(self, tenant_slug: str, sede_id, dni: str) -> str:
-        """'ok' patient exists in LabWin, 'new' they don't, 'unavailable' the
-        lookup couldn't run (F2 reads are best-effort — never block the flow)."""
+        """``ok`` patient exists, ``new`` they don't, ``unavailable`` lookup failed.
+
+        Best-effort: never blocks the flow.
+        """
         if self._patient_lookup is not None:
             return self._patient_lookup(tenant_slug, sede_id, dni)
         sede = self._sede(tenant_slug, sede_id)
@@ -1749,9 +1596,6 @@ class InboundService:
         try:
             exists = await provider.find_patient("0", dni)
         except Exception as exc:  # noqa: BLE001 — documented best-effort, so catch everything
-            # Narrowed to LabWinError until a TypeError from the client walked
-            # straight past it and hung the conversation. "Never blocks the
-            # flow" has to mean any failure, not the ones we predicted.
             log.warning("labwin.lookup_failed", sede=sede.id, error=repr(exc))
             return "unavailable"
         return "ok" if exists else "new"
@@ -1759,9 +1603,11 @@ class InboundService:
     # -- tenant helpers -------------------------------------------------------
 
     def _tenant_sedes(self, tenant_slug: str) -> list[SedeConfig]:
+        """Configured sedes for the tenant, or empty."""
         tenant = self._tenants_by_slug.get(tenant_slug)
         return list(tenant.sedes) if tenant else []
 
     def _sede(self, tenant_slug: str, sede_id) -> SedeConfig | None:
+        """One sede by id, or None."""
         tenant = self._tenants_by_slug.get(tenant_slug)
         return tenant.get_sede(sede_id) if tenant else None

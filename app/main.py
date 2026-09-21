@@ -1,11 +1,14 @@
-"""FastAPI application: health check and the WhatsApp webhook.
+"""ASGI composition root: health, WhatsApp webhook, operator SPA, in-process outbox.
 
-The webhook answers 200 as fast as possible and hands processing to a
-background task — Meta retries anything slow or non-200, and retries are only
-harmless because the inbound pipeline dedupes on wa_message_id.
+This module does not talk to the patient or to LabWin. It builds providers,
+starts ``InboundService`` and ``OutboxWorker``, and exposes HTTP.
 
-The outbox worker runs as an asyncio task inside this same process (see
-docs/adr/0003-outbox-worker-in-api-process.md).
+The webhook returns 200 immediately and runs ``inbound.handle`` as a FastAPI
+background task. Meta retries slow or non-200 responses; retries are safe
+because inbound dedupes on ``wa_message_id``.
+
+The outbox worker is an asyncio task in this same process
+(docs/adr/0003-outbox-worker-in-api-process.md).
 """
 
 import asyncio
@@ -35,15 +38,24 @@ log = structlog.get_logger(__name__)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the FastAPI app: observability, FSM boot gate, routes, lifespan.
+
+    Pass ``settings`` to override env (tests, scripts). Default is
+    ``get_settings()``. Refuses to boot if inbound acts and the FSM table
+    disagree (ADR 0017 / 0034). Production hides ``/docs``.
+    """
     settings = settings or get_settings()
     configure_observability(settings)
-    # Before anything else: the inbound router and the FSM table must agree.
-    # They drifted apart silently for two phases (ADR 0017); a failed deploy is
-    # the cheap way to find out, a corrupted conversation is the expensive one.
     assert_acts_declared()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        """Wire providers, start the outbox worker, tear down on exit.
+
+        Optional deps (S3, coverage sheet, Jev) stay ``None`` when
+        unconfigured; inbound skips that path instead of failing at first
+        use. ``app.state`` is how ``/admin`` reaches the same objects.
+        """
         engine, sessionmaker = create_engine_and_sessionmaker(settings.database_url)
         whatsapp = WhatsAppProvider(
             access_token=settings.wa_access_token,
@@ -69,20 +81,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 secret_access_key=settings.s3_secret_access_key,
                 region=settings.s3_region,
             )
-        # Shadow extraction needs the full chain (download → bucket → vision);
-        # without the bucket there is nothing to persist the photo to. Since
-        # F3.1 the service only returns the raw extraction — persistence and
-        # the patient-facing outcome happen in the outbox worker.
+        # Vision needs a bucket to persist the photo; no S3 → no extraction.
         extraction = (
             ExtractionService(whatsapp=whatsapp, storage=storage, llm=llm)
             if storage is not None
             else None
         )
-        # Jev shadow (increment 0, docs/adr/0029): classifies every inbound
-        # text turn in the background and only ever logs the label next to
-        # what the code path actually did. None disables the call outright
-        # (missing key, or JEV_SHADOW_ENABLED=false) — the flow behaves
-        # exactly as before.
+        # Shadow only (ADR 0029): logs a label, never changes the reply.
         jev = (
             TypeSafeProvider(
                 api_key=settings.typesafe_api_key,
@@ -103,8 +108,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 studies_file_path=settings.studies_file_path,
                 ttl_seconds=settings.knowledge_cache_ttl_seconds,
             )
-        # Surfaced at boot rather than at first send: a missing token otherwise
-        # only shows up as failed outbox items minutes later.
+        # Boot snapshot: a missing token otherwise shows up as failed outbox
+        # items minutes later.
         log.info(
             "startup",
             environment=settings.environment,
@@ -121,17 +126,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             jev_shadow_enabled=jev is not None,
         )
         app.state.settings = settings
-        app.state.sessionmaker = sessionmaker  # read by app/admin/router.py
-        app.state.storage = storage  # None without bucket creds; read by /admin/media
+        app.state.sessionmaker = sessionmaker
+        app.state.storage = storage
         app.state.llm = llm
-        app.state.knowledge = knowledge  # None until Google creds + sheet id exist
+        app.state.knowledge = knowledge
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
 
         async def gates_reader(tenant_slug: str) -> GateTables | None:
-            """Pre-write gates (F3.2): read Nomen/ObraSoc/Medicos from any sede
-            (their codes are identical across sedes — client-confirmed). None
-            when the tenant has no reachable sede: the flow derives rather than
-            writing unvalidated."""
+            """Load Nomen / ObraSoc / Medicos from any sede of the tenant.
+
+            Codes are identical across sedes (client-confirmed). Returns
+            ``None`` when the tenant has no reachable LabWin: the flow
+            derives rather than writing unvalidated.
+            """
             tenant = tenants_by_slug.get(tenant_slug)
             sede = next((s for s in tenant.sedes if s.labwin_base_url), None) if tenant else None
             if sede is None:
@@ -151,12 +158,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             hclin: str,
             attempts: int,
         ) -> dict:
-            """The F3.3 write: build a provider for the chosen sede and create
-            the protocol. A retry (`attempts > 0`) verifies first that the
-            previous attempt did not already land — no blind retry, since
-            POST /Pacientes is non-idempotent (AGENTS.md principle 5). A first attempt
-            must not verify: the window would match any unrelated protocol the
-            patient already has from today (ADR 0018)."""
+            """Create the protocol on the chosen sede.
+
+            Retries (``attempts > 0``) verify the previous attempt did not
+            already land — ``POST /Pacientes`` is not idempotent. The first
+            attempt must not verify: that window would match any unrelated
+            protocol the patient already has today (ADR 0018).
+            """
             tenant = tenants_by_slug.get(tenant_slug)
             sede = tenant.get_sede(sede_id) if tenant else None
             if sede is None or not sede.labwin_base_url:
@@ -175,11 +183,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             gates_reader=gates_reader,
             write_order=write_order,
             jev=jev,
-            # ADR 0016: the "/reset" dev command exists everywhere but prod.
-            reset_command_enabled=settings.environment != "production",
-            # ADR 0018: where nothing is written, a gate finding is recorded
-            # rather than derived. Tied to DRY_RUN so the two can never
-            # disagree: gates block exactly when a real write can happen.
+            reset_command_enabled=settings.environment != "production",  # ADR 0016
+            # ADR 0018: gates block exactly when a real write can happen.
             gates_report_only=settings.dry_run,
         )
         app.state.inbound = inbound
@@ -193,8 +198,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await asyncio.gather(worker_task, return_exceptions=True)
             langfuse = get_langfuse()
             if langfuse is not None:
-                # Langfuse batches spans in a background thread; without an
-                # explicit shutdown the last traces of a deploy are lost.
+                # Spans batch on a background thread; skip this and a deploy
+                # loses its last traces.
                 langfuse.shutdown()
             await engine.dispose()
 
@@ -206,16 +211,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(admin_auth_router)
     app.include_router(admin_router)
-    # Operator SPA (ADR 0027). Mounted after /admin so the API keeps the prefix.
+    # After /admin so the API keeps the prefix (ADR 0027).
     mount_admin_ui(app)
 
     @app.get("/health")
     async def health() -> dict[str, str]:
+        """Liveness for Railway / load balancers. Does not check Postgres or Meta."""
         return {"status": "ok", "environment": settings.environment}
 
     @app.get("/webhook/whatsapp")
     async def verify_webhook(request: Request) -> Response:
-        """Meta's subscription handshake: echo hub.challenge when the token matches."""
+        """Meta subscription handshake: echo ``hub.challenge`` when the token matches."""
         params = request.query_params
         if (
             params.get("hub.mode") == "subscribe"
@@ -228,11 +234,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/webhook/whatsapp")
     async def receive_webhook(request: Request, background: BackgroundTasks) -> Response:
+        """Accept a Meta callback: verify signature, enqueue inbound, return 200.
+
+        Signature is mandatory outside ``local``. Status callbacks with no
+        messages still get 200 so Meta does not retry the batch.
+        """
         raw_body = await request.body()
         if not settings.wa_app_secret:
-            # Deployed webhooks are publicly reachable: without a secret we
-            # cannot tell Meta's traffic from anyone else's. Only local
-            # development is allowed to skip the check.
+            # Public webhook: skip the HMAC only on a local box.
             if settings.environment != "local":
                 log.error("webhook.rejected_missing_app_secret")
                 return Response(status_code=403)
@@ -247,8 +256,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         messages = parse_webhook(payload)
         for message in messages:
             background.add_task(app.state.inbound.handle, message)
-        # Always 200, even for status callbacks we ignore: a non-200 makes Meta
-        # retry the whole batch.
         return Response(status_code=200)
 
     return app
