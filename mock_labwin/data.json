@@ -1683,6 +1683,14 @@
         "Metodo": ""
       },
       {
+        "Abrev": "HIV",
+        "Nombre": "VIH",
+        "Codigo": "660374",
+        "Precio": "5000",
+        "Unidades": "",
+        "Metodo": ""
+      },
+      {
         "Abrev": "VDR",
         "Nombre": "V.D.R.L CUALITATIVA",
         "Codigo": "660375",

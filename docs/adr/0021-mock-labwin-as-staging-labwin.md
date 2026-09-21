@@ -72,7 +72,8 @@ TRIGLICERIDOS" matched its own row plus two others and resolved to nothing.
   who names that study matches instead of handing off as unmatched.
   The same day, the mock gained the lab's own practice list (`660347`–`660375`).
   `UREMIA` is a second `URE` / `660020` row and `VDRL` is a second `VDR` /
-  `660375` row. TSH and PSA names were aligned to that list. Studies already
+  `660375` row. `VIH` is a second `HIV` / `660374` row, because the catalog
+  name is spelled HIV and patients write VIH. TSH and PSA names were aligned to that list. Studies already
   matched under another abbreviation (`HBA1C`, `CREA`, `URI`, `PXE`) were left
   as they were. `INSULINA GERICA` was not added: the row is `INSULINA SERICA`.
 - Staging's `DATABASE_URL` still points at the staging Postgres; only the LabWin
