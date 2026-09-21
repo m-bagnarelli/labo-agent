@@ -1,5 +1,5 @@
 import { FileTextIcon } from "lucide-react";
-import type { LabwinWriteStatus, OrderOut } from "../lib/types";
+import type { LabwinWriteStatus, OrderOut, RequestOut } from "../lib/types";
 import { writeStatusLabel } from "../lib/states";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 
@@ -18,10 +18,12 @@ function orderStatusLabel(status: string): string {
 type Props = {
   order: OrderOut | null;
   writeStatus: LabwinWriteStatus | null;
+  request: RequestOut | null;
 };
 
-export function DossierOrder({ order, writeStatus }: Props) {
+export function DossierOrder({ order, writeStatus, request }: Props) {
   if (!order) {
+    const walkIn = request?.kind === "estudio_sin_orden";
     return (
       <section className="px-4 py-4">
         <Empty className="border-0 p-0">
@@ -29,8 +31,12 @@ export function DossierOrder({ order, writeStatus }: Props) {
             <EmptyMedia variant="icon">
               <FileTextIcon />
             </EmptyMedia>
-            <EmptyTitle>Sin orden</EmptyTitle>
-            <EmptyDescription>Todavía no hay orden en este hilo.</EmptyDescription>
+            <EmptyTitle>{walkIn ? "Sin alta" : "Sin orden"}</EmptyTitle>
+            <EmptyDescription>
+              {walkIn
+                ? "No hay alta en LabWin. Se acerca a la sede."
+                : "Todavía no hay orden en este hilo."}
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       </section>

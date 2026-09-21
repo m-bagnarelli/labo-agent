@@ -40,7 +40,11 @@ export function DossierPane({ detail, sedes }: Props) {
       <Separator />
       <DossierRequest request={detail.request ?? null} sedes={sedes} sedeName={detail.sede_name} />
       <Separator />
-      <DossierOrder order={detail.order} writeStatus={detail.labwin_write_status} />
+      <DossierOrder
+        order={detail.order}
+        writeStatus={detail.labwin_write_status}
+        request={detail.request ?? null}
+      />
       {extraction ? (
         <>
           <Separator />

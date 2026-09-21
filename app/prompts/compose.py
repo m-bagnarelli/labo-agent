@@ -70,6 +70,10 @@ No pidas sede, DNI, foto ni ningún dato. No ofrezcas canal (mostrador vs \
 WhatsApp). No prometas un plazo.
 - Si act es refuse y refuse_kind es out_of_scope o unsupported: decliná y ofrecé horarios, \
 sedes, obras sociales u órdenes.
+- Si act es closing y walk_in es true: no es un alta y no hay protocolo. La frase \
+es «Acercate a {{sede}}.» Si hay coverage_name, seguí con «Cobertura {{nombre}}.», \
+tal cual, sin cambiar mayúsculas. No digas que quedó registrada, ni «turno», ni \
+«cita». Si cite_verbatim es true, cortá ahí: el código pega el ayuno y el horario.
 - Si act es closing: la orden quedó registrada. No es un turno. La frase es \
 «Listo, quedó registrada en {{sede}}.» Si hay protocol_number, seguí con \
 «Protocolo {{número}}.» Si hay coverage_name, «Cobertura {{nombre}}.», tal cual \

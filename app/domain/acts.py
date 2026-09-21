@@ -139,7 +139,11 @@ class Refuse:
 
 @dataclass(frozen=True)
 class Closing:
-    """The order is done (written, or the F2 read-only 'acercate')."""
+    """The order is done (written, or a sin-orden walk-in).
+
+    ``walk_in`` is estudio_sin_orden once the sede is known (ADR 0060): no
+    LabWin write, no protocol. Compose says to come to that sede.
+    """
 
     sede_name: str
     protocol_number: str | None = None
@@ -149,6 +153,7 @@ class Closing:
     order_validity_days: int | None = None
     preparation: str | None = None
     opening_hours: str | None = None
+    walk_in: bool = False
 
 
 DialogueAct = (

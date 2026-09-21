@@ -64,6 +64,7 @@ class ReplyBrief(BaseModel):
 
     protocol_number: str | None = None
     coverage_name: str | None = None
+    walk_in: bool = False
     requires_authorization: bool = False
     order_validity_days: int | None = None
     photo_retake: bool = False

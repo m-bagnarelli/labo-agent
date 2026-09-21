@@ -211,7 +211,9 @@ class RequestForm(BaseModel):
             needed.append("insurer")
         if self.slots.value_of("sede_id") is None:
             needed.append("sede")
-        if self.slots.value_of("dni") is None:
+        # Sin orden never writes LabWin, so a document number is not a slot
+        # (ADR 0060). A volunteered DNI can still sit on the paper.
+        if self.kind != RequestKind.ESTUDIO_SIN_ORDEN and self.slots.value_of("dni") is None:
             needed.append("dni")
         self.needed = needed
         return list(needed)
