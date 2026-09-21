@@ -17,7 +17,7 @@ export function DossierExtraction({ extraction }: { extraction: OrderExtraction 
   const unread = extraction.unread_practice_count ?? 0;
   return (
     <section className="px-4 py-4">
-      <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Lectura</p>
+      <h3 className="font-heading text-sm font-semibold">Lectura</h3>
       <dl className="mt-3 flex flex-col gap-2">
         {EXTRACTION_FIELDS.map(({ key, label }) => {
           const value = extraction[key];
@@ -31,9 +31,7 @@ export function DossierExtraction({ extraction }: { extraction: OrderExtraction 
         })}
       </dl>
       <div className="mt-4">
-        <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-          Prácticas leídas
-        </p>
+        <h4 className="font-heading text-sm font-semibold">Prácticas leídas</h4>
         {practices.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">Ninguna práctica leída.</p>
         ) : (
@@ -44,7 +42,7 @@ export function DossierExtraction({ extraction }: { extraction: OrderExtraction 
                 <span>
                   {practice.name}
                   {practice.abbreviation ? (
-                    <span className="ml-2 font-mono text-[11px] text-muted-foreground">
+                    <span className="ml-2 font-mono text-xs text-muted-foreground">
                       {practice.abbreviation}
                     </span>
                   ) : null}

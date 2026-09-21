@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { createClient } from "../lib/api";
+import { createClient, isAbortError } from "../lib/api";
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
+import { formatPhone } from "../lib/time";
 import {
   ApiError,
   type ConversationDetailOut,
@@ -45,12 +46,24 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const knownHuman = useRef<Set<string>>(new Set());
   const notifiedReady = useRef(false);
+  const selectedIdRef = useRef<string | null>(selectedId);
+  const pendingNotify = useRef<ConversationOut | null>(null);
   const selected = rows.find((row) => row.id === selectedId);
 
   useEffect(() => {
-    if (typeof Notification !== "undefined" && Notification.permission === "default") {
-      void Notification.requestPermission();
-    }
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    const ask = () => {
+      void requestNotifyPermission(pendingNotify);
+    };
+    window.addEventListener("pointerdown", ask, { once: true });
+    window.addEventListener("keydown", ask, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", ask);
+      window.removeEventListener("keydown", ask);
+    };
   }, []);
 
   useEffect(() => {
@@ -70,32 +83,47 @@ export function Console({ onLeave, onSessionLost }: Props) {
     };
   }, [client]);
 
-  const refreshList = useCallback(async () => {
-    const list = await client.listConversations({
-      state: stateFilter || undefined,
-      limit: 50,
-    });
-    setRows(list);
-    const humanIds = list.filter((row) => row.state === "DERIVADO_HUMANO").map((row) => row.id);
-    if (!notifiedReady.current) {
+  useEffect(() => {
+    const previous = document.title;
+    const name = selected?.patient_name?.trim() || (selected ? formatPhone(selected.wa_phone) : null);
+    document.title = name ? `${name} · ${labDisplayName}` : `${labDisplayName} — Consola`;
+    return () => {
+      document.title = previous;
+    };
+  }, [selected, labDisplayName]);
+
+  const refreshList = useCallback(
+    async (signal?: AbortSignal) => {
+      const list = await client.listConversations({
+        state: stateFilter || undefined,
+        limit: 50,
+        signal,
+      });
+      if (signal?.aborted) return;
+      setRows(list);
+      const humanIds = list.filter((row) => row.state === "DERIVADO_HUMANO").map((row) => row.id);
+      if (!notifiedReady.current) {
+        knownHuman.current = new Set(humanIds);
+        notifiedReady.current = true;
+        return;
+      }
+      const fresh = humanIds.filter((id) => !knownHuman.current.has(id));
+      if (fresh.length > 0) {
+        const first = list.find((row) => row.id === fresh[0]);
+        maybeNotify(first, pendingNotify);
+      }
       knownHuman.current = new Set(humanIds);
-      notifiedReady.current = true;
-      return;
-    }
-    const fresh = humanIds.filter((id) => !knownHuman.current.has(id));
-    if (fresh.length > 0) {
-      const first = list.find((row) => row.id === fresh[0]);
-      maybeNotify(first);
-    }
-    knownHuman.current = new Set(humanIds);
-  }, [client, stateFilter]);
+    },
+    [client, stateFilter],
+  );
 
   const refreshThread = useCallback(
-    async (id: string) => {
+    async (id: string, signal?: AbortSignal) => {
       const [nextDetail, nextMessages] = await Promise.all([
-        client.getConversation(id),
-        client.getMessages(id),
+        client.getConversation(id, signal),
+        client.getMessages(id, signal),
       ]);
+      if (signal?.aborted || selectedIdRef.current !== id) return;
       setDetail(nextDetail);
       setMessages(nextMessages);
     },
@@ -103,25 +131,28 @@ export function Console({ onLeave, onSessionLost }: Props) {
   );
 
   useEffect(() => {
-    let cancelled = false;
-    const tick = async () => {
+    const controller = new AbortController();
+    const tick = () => {
       if (document.visibilityState === "hidden") return;
-      try {
-        await refreshList();
-      } catch (err) {
-        if (cancelled) return;
+      void refreshList(controller.signal).catch((err) => {
+        if (controller.signal.aborted || isAbortError(err)) return;
         if (lostSession(err)) {
           onSessionLost();
           return;
         }
-        setNotice("No pude refrescar la cola.");
-      }
+        if (!controller.signal.aborted) setNotice("No pude refrescar la cola.");
+      });
     };
-    void tick();
-    const timer = window.setInterval(() => void tick(), LIST_MS);
+    tick();
+    const timer = window.setInterval(tick, LIST_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refreshList, onSessionLost]);
 
@@ -131,25 +162,28 @@ export function Console({ onLeave, onSessionLost }: Props) {
       setMessages([]);
       return;
     }
-    let cancelled = false;
-    const tick = async () => {
+    const controller = new AbortController();
+    const tick = () => {
       if (document.visibilityState === "hidden") return;
-      try {
-        await refreshThread(selectedId);
-      } catch (err) {
-        if (cancelled) return;
+      void refreshThread(selectedId, controller.signal).catch((err) => {
+        if (controller.signal.aborted || isAbortError(err)) return;
         if (lostSession(err)) {
           onSessionLost();
           return;
         }
-        setNotice("No pude refrescar el hilo.");
-      }
+        if (!controller.signal.aborted) setNotice("No pude refrescar el hilo.");
+      });
     };
-    void tick();
-    const timer = window.setInterval(() => void tick(), THREAD_MS);
+    tick();
+    const timer = window.setInterval(tick, THREAD_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [selectedId, refreshThread, onSessionLost]);
 
@@ -159,20 +193,23 @@ export function Console({ onLeave, onSessionLost }: Props) {
     setSelectedId((firstHuman ?? rows[0])?.id ?? null);
   }, [rows, selectedId]);
 
-  const runAction = async (action: () => Promise<unknown>) => {
+  const runAction = async (action: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
     setNotice(null);
     try {
       await action();
-      if (selectedId) await refreshThread(selectedId);
-      await refreshList();
+      const refreshers: Promise<unknown>[] = [refreshList()];
+      if (selectedId) refreshers.unshift(refreshThread(selectedId));
+      await Promise.all(refreshers);
+      return true;
     } catch (err) {
       if (lostSession(err)) {
         onSessionLost();
-        return;
+        return false;
       }
       if (err instanceof ApiError && err.status === 409) setNotice(CONFLICT);
       else setNotice(err instanceof Error ? err.message : "No se pudo");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -185,13 +222,14 @@ export function Console({ onLeave, onSessionLost }: Props) {
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-background text-foreground">
+    <div className="relative flex h-full min-h-0 flex-col bg-background text-foreground">
+      <a href="#hilo" className="skip-link">
+        Saltar al hilo
+      </a>
       <header className="flex h-12 shrink-0 items-center justify-between px-4">
         <div className="flex items-center gap-3">
-          <p className="font-heading text-lg font-semibold leading-none tracking-tight">{labDisplayName}</p>
-          <p className="font-mono text-[10px] font-medium uppercase leading-none tracking-[0.2em] text-muted-foreground">
-            Consola
-          </p>
+          <h1 className="font-heading text-lg font-semibold leading-none tracking-tight">{labDisplayName}</h1>
+          <p className="text-xs text-muted-foreground">Consola</p>
         </div>
         <div className="flex items-center gap-2">
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
@@ -226,9 +264,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
           notice={notice}
           onTake={() => void runAction(() => client.takeControl(selectedId!))}
           onReturn={() => void runAction(() => client.returnControl(selectedId!))}
-          onSend={async (body) => {
-            await runAction(() => client.sendMessage(selectedId!, body));
-          }}
+          onSend={(body) => runAction(() => client.sendMessage(selectedId!, body))}
         />
         <DossierPane detail={detail} sedes={sedes} />
       </div>
@@ -236,15 +272,26 @@ export function Console({ onLeave, onSessionLost }: Props) {
   );
 }
 
-function maybeNotify(row: ConversationOut | undefined): void {
+function requestNotifyPermission(pending: { current: ConversationOut | null }): void {
+  if (typeof Notification === "undefined") return;
+  if (Notification.permission !== "default") return;
+  void Notification.requestPermission().then((permission) => {
+    const row = pending.current;
+    pending.current = null;
+    if (permission === "granted" && row) pushNotify(row);
+  });
+}
+
+function maybeNotify(
+  row: ConversationOut | undefined,
+  pending: { current: ConversationOut | null },
+): void {
   if (!row || typeof Notification === "undefined") return;
-  if (Notification.permission === "default") {
-    void Notification.requestPermission().then((permission) => {
-      if (permission === "granted") pushNotify(row);
-    });
+  if (Notification.permission === "granted") {
+    pushNotify(row);
     return;
   }
-  if (Notification.permission === "granted") pushNotify(row);
+  if (Notification.permission === "default") pending.current = row;
 }
 
 function pushNotify(row: ConversationOut): void {

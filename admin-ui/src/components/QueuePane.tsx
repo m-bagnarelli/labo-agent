@@ -1,10 +1,12 @@
+import { InboxIcon } from "lucide-react";
+
 import type { ConversationOut, SedeOut } from "../lib/types";
 import { cn } from "@/lib/utils";
 import { groupQueue, matchesQuery, type QueueGroupId } from "../lib/queue";
 import { STATE_FILTER_OPTIONS, stateLabel } from "../lib/states";
 import { formatPhone, formatWait } from "../lib/time";
 import { Badge } from "@/components/ui/badge";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -65,7 +67,7 @@ export function QueuePane({
       <header className="px-4 py-4">
         <div className="flex items-baseline justify-between">
           <h2 className="font-heading text-lg font-semibold">Conversaciones</h2>
-          <p className="font-mono text-[11px] text-muted-foreground">{visible.length}</p>
+          <p className="font-mono text-xs text-muted-foreground">{visible.length}</p>
         </div>
         <FieldGroup className="mt-3">
           <Field>
@@ -127,8 +129,11 @@ export function QueuePane({
         {groups.length === 0 ? (
           <Empty className="border-0">
             <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <InboxIcon />
+              </EmptyMedia>
               <EmptyTitle>Nada en la cola</EmptyTitle>
-              <EmptyDescription>Nada en la cola con ese filtro.</EmptyDescription>
+              <EmptyDescription>Cambiá el filtro o esperá un hilo nuevo.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
@@ -136,12 +141,12 @@ export function QueuePane({
             <section key={group.id} className="border-b">
               <div className="sticky top-0 z-10 border-b bg-card px-4 pb-2.5 pt-3">
                 <div className="flex items-baseline justify-between gap-2">
-                  <p className={cn("text-xs font-semibold uppercase tracking-[0.14em]", GROUP_TONE[group.id])}>
+                  <h3 className={cn("text-xs font-semibold", GROUP_TONE[group.id])}>
                     {group.title}
-                  </p>
-                  <span className="font-mono text-[10px] text-muted-foreground">{group.rows.length}</span>
+                  </h3>
+                  <span className="font-mono text-xs text-muted-foreground">{group.rows.length}</span>
                 </div>
-                <p className="mt-1 text-[10px] leading-snug text-muted-foreground">{group.hint}</p>
+                <p className="mt-1 text-xs leading-snug text-muted-foreground">{group.hint}</p>
               </div>
               <ul className="pt-1">
                 {group.rows.map((row) => (
@@ -196,7 +201,7 @@ function QueueRow({
             <p className="truncate font-medium">{row.patient_name || formatPhone(row.wa_phone)}</p>
             <span
               className={cn(
-                "tabular shrink-0 font-mono text-[11px]",
+                "tabular shrink-0 font-mono text-xs",
                 shout
                   ? group === "labwin"
                     ? "text-destructive"
@@ -214,7 +219,7 @@ function QueueRow({
             <StateChip state={row.state} group={group} />
             {row.labwin_failed ? <Badge variant="destructive">Cargar a mano</Badge> : null}
             {row.sede_name ? (
-              <span className="text-[11px] text-muted-foreground">{row.sede_name}</span>
+              <span className="text-xs text-muted-foreground">{row.sede_name}</span>
             ) : null}
           </div>
         </div>

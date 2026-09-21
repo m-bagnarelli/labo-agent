@@ -4,6 +4,7 @@ import { login, logout, probeSession } from "./lib/api";
 import { applyTheme, readTheme } from "./lib/theme";
 import { Console } from "./components/Console";
 import { LoginScreen } from "./components/LoginScreen";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Gate = "checking" | "login" | "console";
 
@@ -12,9 +13,6 @@ export function App() {
 
   useEffect(() => {
     applyTheme(readTheme());
-    if (typeof Notification !== "undefined" && Notification.permission === "default") {
-      void Notification.requestPermission();
-    }
     let cancelled = false;
     void (async () => {
       try {
@@ -41,8 +39,9 @@ export function App() {
 
   if (gate === "checking") {
     return (
-      <div className="flex min-h-full items-center justify-center bg-background text-sm text-muted-foreground">
-        Abriendo la consola…
+      <div className="flex min-h-full flex-col items-center justify-center gap-3 bg-background">
+        <Skeleton className="h-4 w-40" />
+        <p className="text-sm text-muted-foreground">Abriendo la consola…</p>
       </div>
     );
   }

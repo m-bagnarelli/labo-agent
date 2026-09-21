@@ -1,5 +1,7 @@
+import { FolderOpenIcon } from "lucide-react";
+
 import type { ConversationDetailOut, SedeOut } from "../lib/types";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { DossierExtraction } from "./DossierExtraction";
 import { DossierHeader, LabwinError } from "./DossierHeader";
@@ -18,6 +20,9 @@ export function DossierPane({ detail, sedes }: Props) {
       <aside className="flex h-full min-h-0 items-center justify-center border-l bg-background">
         <Empty className="border-0">
           <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <FolderOpenIcon />
+            </EmptyMedia>
             <EmptyTitle>Sin expediente</EmptyTitle>
             <EmptyDescription>El expediente aparece cuando abrís un hilo.</EmptyDescription>
           </EmptyHeader>

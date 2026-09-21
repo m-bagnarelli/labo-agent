@@ -73,6 +73,8 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | In-flight text is silent; extraction/write outcome supersedes a queued Waiting (ADR 0047) | ☑ |
 | — | Operator console uses shadcn nova (login, queue, thread, dossier; ADR 0048) | ☑ |
 | — | Thread uses MessageScroller / Message / Bubble; order photo is Attachment (ADR 0048) | ☑ |
+| — | Operator console audit: abort on thread switch, restore draft on send fail, notify after gesture, landmarks/`h1`, InputGroup composer, MessageGroup + day Marker (ADR 0048) | ☑ |
+| — | Restore paper page background + grain on login and console after shadcn (ADR 0048) | ☑ |
 
 **Jev:** paused. The TypeSafe call does not run unless `JEV_SHADOW_ENABLED=true` and `TYPESAFE_API_KEY` is set. Code, `scripts/jev_agreement.py`, and `docs/jev-shadow-report.md` stay. Choice catalog remains message kind (ADR 0038). Promotion to guard is a later decision.
 

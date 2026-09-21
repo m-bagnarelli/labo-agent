@@ -1,10 +1,12 @@
 import { useState } from "react";
 
+import { SparklesIcon } from "lucide-react";
+
 import type { LlmCallOut, LlmTurnOut } from "../lib/types";
 import { formatClock } from "../lib/time";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import {
   Sheet,
   SheetContent,
@@ -77,6 +79,9 @@ export function DossierLlmDebug({ turns }: Props) {
             {turns.length === 0 ? (
               <Empty className="border-0">
                 <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <SparklesIcon />
+                  </EmptyMedia>
                   <EmptyTitle>Sin turnos de Haiku</EmptyTitle>
                   <EmptyDescription>
                     Todavía no hay un turno de texto con Haiku en este hilo.
@@ -108,7 +113,7 @@ function TurnCard({ turn, startOpen }: { turn: LlmTurnOut; startOpen: boolean })
         onToggle={(event) => setExpanded(event.currentTarget.open)}
       >
         <summary className="cursor-pointer px-4 py-3">
-          <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+          <span className="block font-mono text-xs text-muted-foreground">
             {formatClock(turn.created_at)}
           </span>
           <span className="mt-1 block text-sm leading-snug">{clip(excerpt, 140)}</span>
@@ -131,9 +136,9 @@ function HaikuPanel({ call }: { call: LlmCallOut }) {
   const read = parseHaiku(call);
   return (
     <article>
-      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-patient">
+      <p className="font-heading text-sm font-semibold text-patient">
         Haiku · interpretación
-      </h3>
+      </p>
       {empty ? <p className="mt-2 text-sm text-muted-foreground">{empty}</p> : null}
       {read.intent || read.proposedAction ? (
         <div className="mt-3">
@@ -168,9 +173,9 @@ function ComposePanel({ call }: { call?: LlmCallOut | null }) {
   const text = call ? composeReplyText(call) : null;
   return (
     <article>
-      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-ok">
+      <p className="font-heading text-sm font-semibold text-ok">
         Haiku · respuesta
-      </h3>
+      </p>
       {empty ? <p className="mt-2 text-sm text-muted-foreground">{empty}</p> : null}
       {text ? <p className="mt-2 text-sm leading-snug whitespace-pre-wrap">{text}</p> : null}
       <RawFold label="JSON crudo" text={call?.response} />
