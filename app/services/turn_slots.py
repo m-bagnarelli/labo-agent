@@ -512,7 +512,11 @@ class _SlotsMixin:
     # -- chain: sede → dni → confirm ------------------------------------------
 
     def _advance_flow(self, extraction: OrderExtraction | None = None) -> PolicyDecision:
-        """Ask the next missing slot: practices → insurer → sede → DNI → confirm."""
+        """Ask the next missing slot: practices → insurer → sede → DNI → confirm.
+
+        ``estudio_sin_orden`` stops at the sede and closes as a walk-in
+        (ADR 0060). It does not ask for a DNI or enqueue a LabWin write.
+        """
         context = self.form.context
         scratchpad = self.form.facts
         self.request.merge_scratchpad(scratchpad)
@@ -571,6 +575,11 @@ class _SlotsMixin:
                     PENDING_CONFIRM_KEY: None,
                 },
             )
+        if self.request.kind == RequestKind.ESTUDIO_SIN_ORDEN:
+            if self.request.slots.value_of("sede_id") is None:
+                self.request.slots.record("sede_id", sede_id, FactSource.STATED)
+            decision = self._walk_in_close(sede_id)
+            return replace(decision, context_updates={**filled, **decision.context_updates})
         dni = dni_in_play(context, scratchpad)
         if dni is None:
             inferred = scratchpad.value_of("dni", FactSource.INFERRED)
@@ -600,6 +609,36 @@ class _SlotsMixin:
             )
         decision = self._after_dni(sede_id, dni, extraction=extraction)
         return replace(decision, context_updates={**filled, **decision.context_updates})
+
+    def _walk_in_close(self, sede_id) -> PolicyDecision:
+        """Sin orden, sede known: tell them to come. No DNI, no confirm, no write."""
+        sede = self._sede(sede_id)
+        coverage = self.form.context.get("order_coverage") or {}
+        self._status_for(ConversationState.DONE)
+        return PolicyDecision(
+            acts=(
+                Closing(
+                    sede_name=sede.name if sede else "(sede pendiente)",
+                    coverage_name=self._confirm_insurer_label(),
+                    conditions_text=coverage.get("conditions_text"),
+                    requires_authorization=bool(coverage.get("requires_authorization")),
+                    order_validity_days=coverage.get("order_validity_days"),
+                    preparation=self.knowledge.preparation,
+                    opening_hours=sede.opening_hours if sede else None,
+                    walk_in=True,
+                ),
+            ),
+            state_target=ConversationState.DONE,
+            context_updates={
+                "order_preparation": self.knowledge.preparation,
+                "order_sede_id": sede_id,
+                "pending_question": None,
+                "pending_insurer_candidates": [],
+                PENDING_CONFIRM_KEY: None,
+                "sede_attempts": 0,
+                "deviation_count": 0,
+            },
+        )
 
     def _after_dni(
         self,

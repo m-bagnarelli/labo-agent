@@ -8,6 +8,8 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-09-21:** Expediente sin orden: Pedido muestra la práctica; Orden dice que no hay alta (ADR 0060).
+- **2026-09-21:** Sin orden: estudio, cobertura y sede; «Acercate a {sede}»; sin DNI ni alta en LabWin (ADR 0060).
 - **2026-09-21:** Cierre: cobertura con el mismo rótulo que la confirmación (`particular`, no `PARTICULAR`) (ADR 0059).
 - **2026-09-21:** Confirmación de alta: la pregunta es «¿Confirmás el alta?» (ADR 0058).
 - **2026-09-21:** Consulta de horarios: no pregunta sede ni estudio; el código pega los horarios (ADR 0057).
@@ -42,7 +44,7 @@ Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`
 - **2026-09-20:** Expediente: drawer Haiku/Jev con **filas** de todo el catálogo Choice (ids en title case + % reales, no chips ni `[num]` en scores), ganadora marcada; confianza aparte. Jev sigue en shadow.
 - **2026-09-20:** FAQ “¿atienden [obra social]?” sin estudio nombrado = sí/no de aceptación; nunca el blob `conditions_text` (ADR 0040). FAQ por práctica (ADR 0036) sigue sí/no del estudio.
 - **2026-09-20:** Expediente del hilo abierto muestra Haiku y Jev (prompt + respuesta por turno, ADR 0039) en `/admin-ui/`. Persistido en `turn_debug`, no Langfuse. Jev sigue en shadow.
-- **2026-09-20:** Camino vivo = mostrador (ADR 0029–0059): incrementos 0–3 + FAQ cobertura por práctica + match-before-claim (ADR 0037) + dual horarios+estudio (ADR 0042) + compose from facts (ADR 0043) + compose no-regreet/no-sheet-echo (ADR 0044) + libreto de slot / `compute_needed` / split de `turn.py` (ADR 0045) + `/reset` en silencio con 👍 (ADR 0046) + texto en vuelo sin Waiting (ADR 0047) + consola shadcn + cola subheaders/Item (ADR 0048) cerrados; Jev Choice = tipo de mensaje (ADR 0038) **apagado por ahora** (ni shadow). Pendiente 0.5 (fuera de horario). F3 y `docs/phases/` son históricos — no hay wizard en curso. Último ADR 0059. Panel `/admin-ui/` con Agente al pie del expediente (sin Jev ni Compuertas). Staging `DRY_RUN=false` vs `mock_labwin`; producción desconectada. Huecos: e2e WhatsApp→mock, BRISTOL/OSMEBA, T6/D3, T7. Sin suite; guard `assert_acts_declared()`. Detalle: `docs/roadmap.md`.
+- **2026-09-20:** Camino vivo = mostrador (ADR 0029–0060): incrementos 0–3 + FAQ cobertura por práctica + match-before-claim (ADR 0037) + dual horarios+estudio (ADR 0042) + compose from facts (ADR 0043) + compose no-regreet/no-sheet-echo (ADR 0044) + libreto de slot / `compute_needed` / split de `turn.py` (ADR 0045) + `/reset` en silencio con 👍 (ADR 0046) + texto en vuelo sin Waiting (ADR 0047) + consola shadcn + cola subheaders/Item (ADR 0048) cerrados; Jev Choice = tipo de mensaje (ADR 0038) **apagado por ahora** (ni shadow). Pendiente 0.5 (fuera de horario). F3 y `docs/phases/` son históricos — no hay wizard en curso. Último ADR 0060. Panel `/admin-ui/` con Agente al pie del expediente (sin Jev ni Compuertas). Staging `DRY_RUN=false` vs `mock_labwin`; producción desconectada. Huecos: e2e WhatsApp→mock, BRISTOL/OSMEBA, T6/D3, T7. Sin suite; guard `assert_acts_declared()`. Detalle: `docs/roadmap.md`.
 - **WhatsApp staging:** número de negocio LAB DEMO (no el test de Meta). `/reset` en no-producción (ADR 0016/0046): 👍, sin burbuja.
 - **Deploys:** push a `main` → staging; pre-deploy = Alembic + `seed_tenants` (ADR 0015).
 

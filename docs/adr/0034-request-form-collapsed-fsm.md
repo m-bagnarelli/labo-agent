@@ -5,6 +5,7 @@
 `VERIFICANDO_COBERTURA`, `ELIGIENDO_SEDE`, `PIDIENDO_DATOS`,
 `CONFIRMANDO_ALTA`, `CORRIGIENDO_DATOS`, `CARGANDO_LABWIN`, `CONFIRMADA`,
 `CONSULTA_GENERAL`).  
+**Amended by:** ADR 0060 (sin orden does not write LabWin; walk-in close after sede)  
 **Amends:** ADR 0017 (boot gate is now `ALLOWED_ACTS` / `assert_acts_declared`).
 
 ## Context

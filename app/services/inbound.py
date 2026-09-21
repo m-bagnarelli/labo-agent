@@ -1589,32 +1589,58 @@ class InboundService:
         """Preparation copy for every practice in the order, or None.
 
         All or nothing: a partial answer reads as complete, and the missing
-        study may be the one that needs the longest fast.
+        study may be the one that needs the longest fast. A sin-orden walk-in
+        has no order row, so the matched abbreviations on the open request
+        are the source (ADR 0060).
         """
         if self._knowledge is None:
             return None
-        if extraction is None:
-            if conversation_id is None:
-                return None
+        if extraction is None and conversation_id is not None:
             extraction = await self._latest_extraction(conversation_id)
-        if extraction is None or not extraction.practices:
+        keys: list[tuple[str | None, str]] = []
+        if extraction is not None and extraction.practices:
+            keys = [(practice.abbreviation, practice.name) for practice in extraction.practices]
+        if not keys:
+            keys = await self._matched_practice_keys(conversation_id)
+        if not keys:
             return None
         try:
             entries = []
-            for practice in extraction.practices:
+            for abbreviation, name in keys:
                 entry = None
-                if practice.abbreviation:
-                    entry = await self._knowledge.get_study(practice.abbreviation)
+                if abbreviation:
+                    entry = await self._knowledge.get_study(abbreviation)
+                if entry is None and name:
+                    entry = await self._knowledge.get_study(name)
                 if entry is None:
-                    entry = await self._knowledge.get_study(practice.name)
-                if entry is None:
-                    log.info("preparation.unresolved_practice", practice=practice.name)
+                    log.info("preparation.unresolved_practice", practice=name or abbreviation)
                     return None
                 entries.append(entry)
         except Exception as exc:  # noqa: BLE001 — an extra is never worth a failure
             log.warning("preparation.unavailable", error=repr(exc))
             return None
         return preparation_note(entries)
+
+    async def _matched_practice_keys(
+        self, conversation_id: uuid.UUID | None
+    ) -> list[tuple[str | None, str]]:
+        """Abbreviation and name for each practice already matched on the open request."""
+        if conversation_id is None:
+            return []
+        form = await self._latest_request(conversation_id, None)
+        raw = form.slots.value_of("practices") or []
+        if not isinstance(raw, list):
+            return []
+        keys: list[tuple[str | None, str]] = []
+        for item in raw:
+            if isinstance(item, str) and item.strip():
+                keys.append((None, item.strip()))
+            elif isinstance(item, dict):
+                name = str(item.get("name") or item.get("as_written") or "").strip()
+                abbreviation = str(item.get("abbreviation") or "").strip() or None
+                if name or abbreviation:
+                    keys.append((abbreviation, name))
+        return keys
 
     async def _patient_status(self, tenant_slug: str, sede_id, dni: str) -> str:
         """``ok`` patient exists, ``new`` they don't, ``unavailable`` lookup failed.

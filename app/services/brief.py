@@ -169,6 +169,7 @@ def _merge_act(brief: ReplyBrief, act: DialogueAct) -> ReplyBrief:
                 "sede": act.sede_name,
                 "protocol_number": act.protocol_number,
                 "coverage_name": act.coverage_name,
+                "walk_in": act.walk_in,
                 "requires_authorization": act.requires_authorization,
                 "order_validity_days": act.order_validity_days,
                 "cite_verbatim": cites,

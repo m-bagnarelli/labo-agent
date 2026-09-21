@@ -44,7 +44,7 @@ Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps 
 
 ---
 
-## ◐ Mostrador redesign (live track — ADR 0029–0059)
+## ◐ Mostrador redesign (live track — ADR 0029–0060)
 
 Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_RUN=false` against `mock_labwin` (ADR 0021).
 
@@ -96,6 +96,8 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Hours FAQ does not ask sede or study (ADR 0057) | ☑ |
 | — | Confirm list ends with «¿Confirmás el alta?» (ADR 0058) | ☑ |
 | — | Closing coverage label matches the confirmation (ADR 0059) | ☑ |
+| — | Sin orden closes as a walk-in after sede; no DNI and no LabWin write (ADR 0060) | ☑ |
+| — | Dossier sin orden: Pedido lists the practice; Orden says there is no alta (ADR 0060) | ☑ |
 | — | Dossier: drop LabWin sucursal; no Confirmación sí chip; write success = Registrada | ☑ |
 | — | Dossier Pedido/Agente: boolean values are Sí / No | ☑ |
 | — | Dossier: Agente last (operator copy, not “Haiku”); drop LabWin-backend chip | ☑ |

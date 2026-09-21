@@ -80,9 +80,9 @@ function slotValue(
   return String(value);
 }
 
-function showSlot(field: string, slot: RequestSlot): boolean {
+function showSlot(field: string, slot: RequestSlot, kind: string | null): boolean {
   if (slot.value == null) return false;
-  if (field === "practices") return false;
+  if (field === "practices") return kind === "estudio_sin_orden";
   if (field === "particular" && slot.value === false) return false;
   return true;
 }
@@ -126,7 +126,7 @@ export function DossierRequest({ request, sedes, sedeName }: Props) {
   const rows: { field: string; label: string; value: string }[] = Object.entries(request.slots)
     .filter((entry): entry is [string, RequestSlot] => {
       const slot = entry[1];
-      return Boolean(slot) && showSlot(entry[0], slot);
+      return Boolean(slot) && showSlot(entry[0], slot, request.kind);
     })
     .map(([field, slot]) => ({
       field,
