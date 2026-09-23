@@ -430,9 +430,8 @@ def _labwin_backend(settings, sede_url: str | None) -> str:
     """Whether writes in this environment hit mock_labwin.
 
     Prefer the sede that actually received the last write. Before any write,
-    `conversations.sede_id` is empty (the flow only stores
-    `context["order_sede_id"]`), so fall back to the tenant file: staging
-    points every sede at the mock; production does not.
+    fall back to the tenant file: staging points every sede at the mock;
+    production does not.
     """
     if sede_url and "mock-labwin" in sede_url:
         return "mock"

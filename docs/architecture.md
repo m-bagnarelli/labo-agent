@@ -5,95 +5,69 @@
 ```
 labo-agent/
 ├── app/
-│   ├── main.py                  # FastAPI app + WhatsApp webhook (verify + receive)
-│   ├── config.py                # Pydantic Settings: env, feature flags, DRY_RUN, tenants/sedes
-│   ├── db.py                    # Async engine + session factory (session_scope)
+│   ├── main.py                  # FastAPI app: webhook → IngestService; builds the desk engine + worker
+│   ├── config.py                # Pydantic Settings: env, DRY_RUN, model, tenants/sedes
+│   ├── db.py                    # Async engine + session factory
 │   ├── models.py                # SQLAlchemy ORM models (schema per docs/database.md)
-│   ├── observability.py         # structlog JSON + Sentry init (Langfuse in F1)
+│   ├── observability.py         # structlog JSON + Sentry + Langfuse (masking) + digit masking
 │   ├── domain/                  # Pure models, no I/O
-│   │   ├── conversation.py      # FSM states and valid transitions
-│   │   ├── order.py             # Medical order: raw extraction vs validated data
+│   │   ├── conversation.py      # Conversation states, valid transitions, state_for_form
+│   │   ├── form.py              # IntakeForm: the one store of request facts, missing(), fingerprint
+│   │   ├── order.py             # OrderExtraction (raw vision output), OrderStatus
 │   │   └── tenant.py            # Tenant, Sede
+│   ├── prompts/                 # desk.py (system prompt + state block), extraction.py (vision)
 │   ├── providers/               # One class per external service. All external I/O lives here.
-│   │   ├── llm.py               # LLMProvider: single gateway to the model (Haiku chat, Sonnet vision)
-│   │   ├── whatsapp.py          # Cloud API: send text/media, react, mark read, download media
-│   │   ├── labwin.py            # REST client per sede: get_table, find_patient, create_order
-│   │   ├── storage.py           # S3-compatible media bucket (Railway; R2-migrable)
-│   │   └── knowledge.py         # Coverage + studies via Google Drive/Sheets API, in-memory TTL cache
-│   ├── services/                # Use cases. Orchestrate domain + providers + repositories.
-│   │   ├── inbound.py           # Incoming message → dedupe → lock → FSM → reply
-│   │   ├── turn.py              # decide() router (ADR 0033/0045)
-│   │   ├── turn_types.py        # TurnForm, Knowledge, Gates, PolicyDecision
-│   │   ├── turn_parse.py        # Pure slot parsers (DNI, sede, particular)
-│   │   ├── turn_faq.py          # Hours / coverage / prep FAQ mixin
-│   │   ├── turn_slots.py        # Slot libretto + compute_needed chain
-│   │   ├── turn_coverage.py     # Coverage settlement + Nomen match
-│   │   ├── compose.py           # WhatsApp line from ReplyBrief (ADR 0043)
-│   │   ├── render.py            # apply ReplyBrief: compose_reply + cite_verbatim
-│   │   ├── extraction.py        # Order photo → structured data (vision) + image pre-processing
-│   │   ├── coverage.py          # Insurer matching (exact/unique prefix; ADR 0049–0051)
-│   │   ├── order_intent.py      # Deterministic detection of order announcements in text
-│   │   ├── gates.py             # Pre-write gates (validation against Nomen/ObraSoc) — F3
-│   │   ├── intake.py            # Patient confirmation → outbox → POST to LabWin — F3
-│   │   ├── security.py          # Deterministic prompt-injection refusal, pre-LLM
-│   │   ├── reset.py             # /reset wipe (non-prod); ack is a reaction, not text (ADR 0046)
-│   │   └── handoff.py           # DERIVADO_HUMANO / CONTROLADO_POR_HUMANO / return
+│   │   ├── llm.py               # desk_turn (one tool-loop step) + extract_order (vision)
+│   │   ├── whatsapp.py          # Cloud API: send text, react, download media
+│   │   ├── labwin.py            # REST client per sede: tables, find, create order
+│   │   ├── storage.py           # S3-compatible media bucket
+│   │   └── knowledge.py         # Coverage + studies via Google Sheets, in-memory TTL cache
+│   ├── services/
+│   │   ├── ingest.py            # Webhook: store message + schedule the conversation's turn (one tx)
+│   │   ├── desk/                # The tools engine (ADR 0061)
+│   │   │   ├── engine.py        # Turn job, photo outcome, LabWin write outcome, give_up
+│   │   │   ├── tools.py         # The model's tools; every value validated by code
+│   │   │   └── templates.py     # Messages with consequences (ack, summary, closing, handoff)
+│   │   ├── labwin_tables.py     # Per-tenant cache of Nomen / ObraSoc / Medicos
+│   │   ├── validators.py        # DNI, sede, insurer, practices → facts or nothing
+│   │   ├── coverage.py          # Insurer match: exact, prefix, name + plan (ADR 0049/0063)
+│   │   ├── coverage_practice.py # Sheet verdict for one practice
+│   │   ├── gates.py             # Pre-write gates against LabWin tables
+│   │   ├── intake.py            # Validated order → POST /Pacientes payload
+│   │   ├── extraction.py        # Photo: download → bucket → vision
+│   │   ├── preparation.py, opening_hours.py  # Inherited copy, never regenerated
+│   │   ├── handoff.py           # DERIVADO_HUMANO / take / return control
+│   │   └── reset.py             # /reset wipe (non-prod)
 │   ├── repositories/            # Postgres access, one class per aggregate
-│   ├── workers/                 # Outbox consumer (no retention purge exists yet)
-│   └── admin/                   # /admin/* API + SPA static mount (ADR 0027).
-                                 # Cookie login is operators per tenant (ADR 0028);
-                                 # bearer ADMIN_API_TOKEN is a superuser.
+│   ├── workers/outbox.py        # Leased, concurrent consumer; per-conversation order
+│   └── admin/                   # /admin/* API + SPA static mount (ADR 0027/0028)
 ├── admin-ui/                    # Operator console (Vite/React). Built into app/admin/static.
 ├── mock_labwin/                 # FastAPI server mimicking the Biodata API (invented data)
 ├── migrations/                  # Alembic
-├── tests/                       # deleted 2026-08-22; restore from 67a454e
+├── scripts/golden/              # Outcome-graded golden conversations (python -m scripts.golden)
 └── docs/
 ```
 
-Layering rule: `domain` imports nothing from the app; `providers` talk to one external system each; `services` orchestrate and own transactions; the LLM never calls LabWin — the FSM and gates (deterministic code) decide every transition and write.
+Layering rule: `domain` imports nothing from the app; `providers` talk to one external system each; `services` orchestrate and own transactions. The model talks only through the desk tools; it never calls LabWin, and a write only happens through the code-gated confirmation.
 
-## Conversation FSM (minimum states)
+## One patient turn (ADR 0061)
 
-```
-INICIO → COLLECTING → EXTRACTING → READY → WRITING → DONE
-```
+1. **Ingest.** The webhook stores the message (dedupe on `wa_message_id`) and upserts the conversation's pending `conversation_turn`, in one transaction. A burst pushes the turn's due time, so several messages become one turn.
+2. **Turn job.** The worker leases it (never two turns of one conversation at once) and `DeskEngine.process_turn` loads the open form, the full history and the unhandled messages.
+3. **Branches decided by code, no model:** `/reset`; a human owns the thread (silence); a photo or write in flight (text waits; a second photo is acknowledged); a new photo (ack template + `order_extract`); media that is not a photo.
+4. **Model.** Otherwise one conversation with the desk model: stable cached system prompt, the whole conversation, and a state block (form + `missing()` + events) in the last user message. The model calls tools; each validates with code and changes only the in-memory form. At most `DESK_MAX_STEPS` steps.
+5. **Reply.** A terminal tool (`complete_request`, `confirm_order`, `hand_off`) or a spent attempt budget makes the reply a template; otherwise it is the model's text, with inherited text (hours, preparation, a coverage excerpt) appended verbatim by code.
+6. **Apply.** One transaction with an optimistic `conversations.version` check: form → `requests`, messages marked handled, reply → outbox, conversation state mirrored from the form, any extraction or LabWin write enqueued, masked transcript → `turn_debug`.
+7. **Outcomes.** Vision stores only the `orders` row and schedules a turn; that turn puts the read on the form. The LabWin write commits a `started` audit before the POST and closes (template with protocol) or hands off.
+8. **Failures.** A transient model error retries the job with backoff; a dead-lettered turn, photo or write calls `give_up` (handoff notice, derive, form closed). The patient always gets a reply.
 
-Conversation state is the request's status (ADR 0034). General chat is
-`INICIO` (no open request) or `DONE` (a write already landed). Wizard names
-(`ESPERANDO_ORDEN`, `ELIGIENDO_SEDE`, `CONFIRMANDO_ALTA`, …) were mapped away;
-the paper is the `requests` row. Sede is still asked before the DNI — that
-order lives in `RequestForm.compute_needed` and `_advance_flow`
-(`turn_slots`), not in the state name. `pending_question` names which slot
-this utterance answers; it is not a second router (ADR 0045).
+## Conversation states
 
-A photo restarts extraction from every state that can still receive one,
-`DONE` included. Declining the confirmation asks which field to correct and
-returns to `COLLECTING`. A second photo while `EXTRACTING` is acked and
-ignored. Text while `EXTRACTING` or `WRITING` is stored and otherwise
-silent: the photo ack or the outcome is the next WhatsApp line (ADR 0047).
+`conversations.state` mirrors the open request's status (`state_for_form`): `INICIO` (no request), `COLLECTING`, `EXTRACTING`, `READY` (summary shown, waiting for yes), `WRITING`, `DONE`. Cross-cutting: `DERIVADO_HUMANO` and `CONTROLADO_POR_HUMANO` (an operator took over; the agent stays silent). `ESPERANDO_PAGO` / `PAGO_CONFIRMADO` are reserved for F4. `VALID_TRANSITIONS` in `app/domain/conversation.py` is checked on apply; an undeclared move derives (ADR 0017). `return_control` resumes the open request's status.
 
-Cross-cutting states reachable from anywhere: `DERIVADO_HUMANO` (universal
-safety net), `CONTROLADO_POR_HUMANO` (operator took over; the LLM stays
-silent until control is returned). Reserved for F4: `ESPERANDO_PAGO`,
-`PAGO_CONFIRMADO`. `return_control` resumes the open request's status
-(`COLLECTING` / `READY` / `EXTRACTING` / `WRITING`); a missing, `HUMAN` or
-`NONE` paper lands on `INICIO`, and a finished alta on `DONE` (ADR 0035).
-There is no auto-resume from `DERIVADO_HUMANO` without an operator.
+The request facts live in one place: the `IntakeForm` stored as the `requests` row. `conversations.context` is empty since ADR 0061.
 
-**`DERIVADO_HUMANO` is a one-way door.** Everything the patient writes
-afterwards is `inbound.silenced`, which is correct while an operator is
-watching the panel and strands them when nobody is. Roadmap T6/D3 and T7
-are the fixes.
-
-State lives in `conversations.state` and only there. Valid transitions are
-encoded in `app/domain/conversation.py`, and they are **authoritative**: a
-transition the table does not declare derives the conversation to a human
-rather than being skipped while the reply goes out anyway (ADR 0017).
-`ALLOWED_ACTS` declares every dialogue act `decide()` may apply in a given
-status, and `assert_acts_declared()` runs in `create_app`: **the app
-refuses to boot when the policy can emit an act the table does not allow**
-(ADR 0034, same spirit as the old `ROUTER_ROUTES` gate). `_apply_decision`
-fails closed on a disallowed act.
+**`DERIVADO_HUMANO` is a one-way door.** Everything the patient writes afterwards is silenced until an operator acts. Roadmap T6/D3 and T7 are the fixes.
 
 ## Knowledge bases (Google Drive/Sheets, no DB mirror)
 

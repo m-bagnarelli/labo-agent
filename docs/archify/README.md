@@ -1,5 +1,7 @@
 # Archify maps
 
+> **Outdated since ADR 0061 (2026-09-23).** These maps draw the `decide()` / compose pipeline that the tools engine replaced. Read `docs/architecture.md` («One patient turn») until they are redrawn.
+
 Presentable, validated diagrams of **staging as it runs today**. They illustrate; they do not govern.
 
 **Source of truth is the code** (`app/domain/conversation.py`, `app/services/inbound.py`, `app/services/turn.py` + mixins, `app/services/compose.py`, `app/services/handoff.py`, `app/admin/router.py`, outbox/gates/extraction, Railway config). Archify JSON is a drawing. If the drawing and the code disagree, the code wins. ADRs and `docs/architecture.md` stay the prose.

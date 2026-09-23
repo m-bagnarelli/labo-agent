@@ -736,6 +736,7 @@ class DeskEngine:
                 # on the database clock — the one `messages.created_at` uses.
                 form.summary_sent_at = (await session.execute(select(func.now()))).scalar_one()
             await RequestRepository(session).save_form(form)
+            await self._mirror_sede(session, conversation, snap.tenant.id, form)
             if outcome.validated_data is not None and form.order_id is not None:
                 order = await session.get(Order, form.order_id)
                 if order is not None:
@@ -776,6 +777,17 @@ class DeskEngine:
                         "sede_id": form.value("sede_id"),
                     },
                 )
+
+    @staticmethod
+    async def _mirror_sede(session, conversation, tenant_slug: str, form: IntakeForm) -> None:
+        """Keep `conversations.sede_id` on the form's sede: the operator queue
+        shows and filters by it."""
+        slug = form.value("sede_id")
+        if not slug:
+            return
+        sede = await TenantRepository(session).get_sede(tenant_slug, slug)
+        if sede is not None and conversation.sede_id != sede.id:
+            conversation.sede_id = sede.id
 
     async def _record_transcript(
         self, session: AsyncSession, snap: _Snapshot, outcome: _Outcome
