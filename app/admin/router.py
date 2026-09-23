@@ -1,5 +1,6 @@
 """Endpoints for the operator panel: list conversations, view a
-conversation's history, take control, write as a human, return control.
+conversation's history, take control, write as a human, return control,
+finalize a handed-off case (ADR 0065).
 
 The in-house SPA (``/admin-ui/``, ADR 0027) is the operator client. Cookie
 sessions are operators from the ``operators`` table, scoped to one tenant
@@ -38,12 +39,20 @@ from app.admin.session import (
     read_claims,
     verify_session,
 )
+from app.domain.resolution import PROTOCOL_MAX_LENGTH, CaseOutcome
 from app.models import Conversation, Message, Sede, Tenant
 from app.providers.storage import StorageError, media_key_candidates
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.operators import OperatorRepository
-from app.services.handoff import InvalidTransition, enqueue_reply, return_control, take_control
+from app.services.handoff import (
+    InvalidResolution,
+    InvalidTransition,
+    enqueue_reply,
+    finalize_case,
+    return_control,
+    take_control,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -68,6 +77,8 @@ class AdminPrincipal:
 
     tenant_id: uuid.UUID | None
     username: str | None = None
+    # The operator row behind a cookie session; None for the bearer.
+    operator_id: uuid.UUID | None = None
 
 
 def _patient_name(extraction: dict | None) -> str | None:
@@ -113,10 +124,11 @@ async def _cookie_principal(request: Request, *, secret: str) -> AdminPrincipal 
         password_hash = operator.password_hash
         tenant_id = operator.tenant_id
         username = operator.username
+        operator_id = operator.id
     verified = verify_session(value, secret=secret, password_hash=password_hash)
     if verified is None or verified.tenant_id != tenant_id:
         return None
-    return AdminPrincipal(tenant_id=tenant_id, username=username)
+    return AdminPrincipal(tenant_id=tenant_id, username=username, operator_id=operator_id)
 
 
 async def require_admin_token(request: Request) -> AdminPrincipal:
@@ -263,6 +275,17 @@ class RequestOut(BaseModel):
     confirm: str = "pending"
 
 
+class ResolutionOut(BaseModel):
+    """The latest operator close of a handed-off case (ADR 0065).
+    `operator` is null when the break-glass bearer closed it."""
+
+    outcome: str
+    protocol: str | None = None
+    operator: str | None = None
+    from_state: str
+    created_at: datetime
+
+
 class LlmCallOut(BaseModel):
     """One Haiku (or Jev) prompt/response block for the dossier (ADR 0039)."""
 
@@ -335,10 +358,17 @@ class ConversationDetailOut(BaseModel):
     # has been logged yet. ``patient_text`` (and Haiku prompts that embed it)
     # redact digit runs as ``[num]``. Jev scores stay floats. Never tokens.
     llm_turns: list[LlmTurnOut] = []
+    resolution: ResolutionOut | None = None
 
 
 class WriteMessageIn(BaseModel):
     body: str
+
+
+class FinalizeIn(BaseModel):
+    outcome: CaseOutcome
+    # Required for `loaded_by_hand`; ignored otherwise.
+    protocol: str | None = Field(default=None, max_length=PROTOCOL_MAX_LENGTH)
 
 
 class ConversationStateOut(BaseModel):
@@ -630,6 +660,17 @@ async def get_conversation(
         labwin_write_status=dossier.labwin_write_status,
         labwin_backend=_labwin_backend(request.app.state.settings, dossier.labwin_base_url),
         llm_turns=[_llm_turn_out(row) for row in dossier.llm_turns],
+        resolution=(
+            ResolutionOut(
+                outcome=dossier.resolution.resolution.outcome,
+                protocol=dossier.resolution.resolution.protocol,
+                operator=dossier.resolution.operator_username,
+                from_state=dossier.resolution.resolution.from_state,
+                created_at=dossier.resolution.resolution.created_at,
+            )
+            if dossier.resolution is not None
+            else None
+        ),
     )
 
 
@@ -738,6 +779,40 @@ async def return_control_endpoint(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         state = conversation.state
     log.info("admin.return_control", conversation_id=str(conversation_id))
+    return ConversationStateOut(id=conversation_id, state=state)
+
+
+@router.post("/conversations/{conversation_id}/finalize", response_model=ConversationStateOut)
+async def finalize_endpoint(
+    conversation_id: uuid.UUID, body: FinalizeIn, request: Request, principal: AdminUser
+) -> ConversationStateOut:
+    """Close a handed-off case with an outcome (ADR 0065). 409 unless the
+    conversation is DERIVADO_HUMANO or CONTROLADO_POR_HUMANO; 422 when a
+    hand-loaded order comes without a protocol. Sends nothing to the patient."""
+    sessionmaker = request.app.state.sessionmaker
+    async with sessionmaker() as session, session.begin():
+        conversations = ConversationRepository(session)
+        await conversations.acquire_lock(conversation_id)
+        conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
+        try:
+            await finalize_case(
+                session,
+                conversation,
+                body.outcome,
+                protocol=body.protocol,
+                operator_id=principal.operator_id,
+            )
+        except InvalidTransition as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except InvalidResolution as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        state = conversation.state
+    log.info(
+        "admin.finalized",
+        conversation_id=str(conversation_id),
+        outcome=body.outcome.value,
+        operator=principal.username,
+    )
     return ConversationStateOut(id=conversation_id, state=state)
 
 

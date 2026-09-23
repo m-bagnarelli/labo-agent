@@ -1,6 +1,6 @@
-import type { ConversationDetailOut } from "../lib/types";
-import { stateLabel, writeStatusLabel } from "../lib/states";
-import { formatPhone, formatWait } from "../lib/time";
+import type { ConversationDetailOut, ResolutionOut } from "../lib/types";
+import { outcomeLabel, stateLabel, writeStatusLabel } from "../lib/states";
+import { formatClock, formatDay, formatPhone, formatWait } from "../lib/time";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 
@@ -34,6 +34,20 @@ export function LabwinError({ message }: { message: string }) {
     <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
       <AlertTitle>Error LabWin</AlertTitle>
       <AlertDescription>{message}</AlertDescription>
+    </Alert>
+  );
+}
+
+/** The latest operator close (ADR 0065). The LabWin error above it, if any, is history. */
+export function CaseResolution({ resolution }: { resolution: ResolutionOut }) {
+  const who = resolution.operator ?? "token de administración";
+  return (
+    <Alert className="rounded-none border-x-0 border-t-0">
+      <AlertTitle>Caso finalizado: {outcomeLabel(resolution.outcome)}</AlertTitle>
+      <AlertDescription>
+        {resolution.protocol ? `Protocolo ${resolution.protocol} · ` : ""}
+        {who} · {formatDay(resolution.created_at)} {formatClock(resolution.created_at)}
+      </AlertDescription>
     </Alert>
   );
 }

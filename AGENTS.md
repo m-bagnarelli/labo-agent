@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-09-23:** «Finalizar» en el panel cierra un caso derivado o tomado con resultado (cargada a mano + protocolo, resuelto sin alta, descartado) en `case_resolutions`; sin mensaje al paciente (ADR 0065, T6/D3).
 - **2026-09-23:** Dependencias Python fijadas en `uv.lock` (`uv sync`), Python 3.13 en todos lados, langfuse `>=4,<5` (ADR 0064).
 - **2026-09-23:** Conversaciones golden: `python -m scripts.golden` (25 escenarios, calificados por resultado, modelo real + mock). Correrlas al tocar prompt, herramientas o motor.
 - **2026-09-23:** Alta en LabWin desde el motor nuevo: confirmación → `POST /Pacientes` con auditoría `started` previa (re-ejecución verifica antes de crear) → cierre «quedó registrada» con protocolo. «OSDE 210» matchea OSDE (ADR 0063).
@@ -19,7 +20,7 @@ Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`
 - **2026-09-23:** Dev con Postgres local (`docker compose up -d`, ADR 0062); SDK `anthropic` fijado en 1.x.
 - **2026-09-23:** Rediseño aprobado (ADR 0061): una llamada a Sonnet 5 por turno con herramientas, formulario único en `requests`, plantillas para mensajes con consecuencias, cola de turnos con lease. Reemplaza `decide()`/compose/scratchpad. Implementado — roadmap «Tools engine» 1–11.
 - **Hasta 2026-09-21:** pipeline «mostrador» (`decide()` + compose + scratchpad, ADR 0029–0060), reemplazado entero por ADR 0061. Las decisiones de copy y política de esos ADRs siguen vigentes donde el ADR 0061 no las toca (cierre «quedó registrada», «¿Confirmás el alta?», sin orden = acercate a la sede, cobertura exacta/prefijo). Detalle: `docs/roadmap.md`.
-- **Pendientes:** T6/D3 (cerrar derivados), T7 (watchdog), 0.5 (fuera de horario), proveedores por tenant antes de un segundo laboratorio, LabWin real (supuestos #1/#2/#7), planilla de estudios validada (#3).
+- **Pendientes:** T7 (watchdog), 0.5 (fuera de horario), proveedores por tenant antes de un segundo laboratorio, LabWin real (supuestos #1/#2/#7), planilla de estudios validada (#3).
 - **WhatsApp staging:** número de negocio LAB DEMO (no el test de Meta). `/reset` en no-producción (ADR 0016/0046): 👍, sin burbuja.
 - **Deploys:** push a `main` → staging; pre-deploy = Alembic + `seed_tenants` (ADR 0015).
 

@@ -2,19 +2,31 @@
 net) and CONTROLADO_POR_HUMANO (an operator took over).
 
 These helpers run inside the caller's transaction, so the state change and the
-outbox row it produces commit atomically (F0 invariant). Used by the inbound
-pipeline (derive on failure/request) and by the /admin endpoints (take/return
-control) in the next increment.
+outbox row it produces commit atomically (F0 invariant). Used by the desk
+engine (derive on failure/request) and by the /admin endpoints (take/return
+control, finalize a handed-off case — ADR 0065).
 """
+
+import uuid
 
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.conversation import ConversationState, can_transition, state_for_form
-from app.models import Conversation
+from app.domain.conversation import (
+    CROSS_CUTTING_STATES,
+    ConversationState,
+    can_transition,
+    state_for_form,
+)
+from app.domain.form import FormStatus
+from app.domain.order import OrderStatus
+from app.domain.resolution import PROTOCOL_MAX_LENGTH, CaseOutcome, state_after
+from app.models import CaseResolution, Conversation, Order, Request
 from app.repositories.conversations import ConversationRepository
+from app.repositories.messages import MessageRepository
 from app.repositories.outbox import OUTBOX_TYPE_SEND_TEXT, OutboxRepository
 from app.repositories.requests import RequestRepository, to_form
+from app.repositories.resolutions import ResolutionRepository
 from app.services.desk import templates
 
 log = structlog.get_logger(__name__)
@@ -100,3 +112,99 @@ async def return_control(session: AsyncSession, conversation: Conversation) -> N
         request_status=form.status.value if form else None,
         request_id=str(form.id) if form and form.id else None,
     )
+
+
+class InvalidResolution(ValueError):
+    """The finalize request itself is malformed (e.g. no protocol)."""
+
+
+async def finalize_case(
+    session: AsyncSession,
+    conversation: Conversation,
+    outcome: CaseOutcome,
+    *,
+    protocol: str | None = None,
+    operator_id: uuid.UUID | None = None,
+) -> CaseResolution:
+    """Operator closes a handed-off case (ADR 0065). The caller holds the
+    conversation lock.
+
+    Allowed from DERIVADO_HUMANO or CONTROLADO_POR_HUMANO. Closes any open
+    request (DONE for a hand-loaded order, HUMAN otherwise) so the agent does
+    not resume it; a hand-loaded order is stamped `loaded` with the protocol,
+    found through the case's request (never "the latest order"). Nothing is
+    written to LabWin or `labwin_writes`, and no message goes to the patient:
+    the operator writes their own. Pending inbound is marked handled and
+    `version` bumps, so a turn already queued or in flight replies to nothing.
+    """
+    current = ConversationState(conversation.state)
+    target = state_after(outcome)
+    if current not in CROSS_CUTTING_STATES or not can_transition(current, target):
+        raise InvalidTransition(f"finalize from {current}")
+    protocol = (protocol or "").strip() or None
+    if outcome is CaseOutcome.LOADED_BY_HAND:
+        if protocol is None:
+            raise InvalidResolution("protocol required for loaded_by_hand")
+        if len(protocol) > PROTOCOL_MAX_LENGTH:
+            raise InvalidResolution("protocol too long")
+    else:
+        protocol = None
+
+    requests = RequestRepository(session)
+    request: Request | None = await requests.get_open(conversation.id)
+    if request is not None and request.status == FormStatus.WRITING.value:
+        # The LabWin write is in flight and would land after the close; its
+        # outcome reaches the operator (the thread is theirs), then finalize.
+        raise InvalidTransition("finalize while the LabWin write is in flight")
+    if request is not None:
+        request.status = (
+            FormStatus.DONE.value
+            if outcome is CaseOutcome.LOADED_BY_HAND
+            else FormStatus.HUMAN.value
+        )
+    else:
+        # The case is the handed-off request. A latest one that is DONE is an
+        # earlier alta: this derive came from general chat and has no request.
+        # One already closed here belongs to an earlier case.
+        latest = await requests.latest_for_conversation(conversation.id)
+        request = (
+            latest
+            if latest is not None
+            and latest.status == FormStatus.HUMAN.value
+            and not await ResolutionRepository(session).exists_for_request(latest.id)
+            else None
+        )
+
+    order_id = request.order_id if request is not None else None
+    if outcome is CaseOutcome.LOADED_BY_HAND and order_id is not None:
+        order = await session.get(Order, order_id)
+        if order is not None:
+            order.status = OrderStatus.LOADED.value
+            order.labwin_numero = protocol
+
+    messages = MessageRepository(session)
+    pending = await messages.unhandled_inbound(conversation.id)
+    await messages.mark_handled([m.id for m in pending])
+
+    resolution = CaseResolution(
+        conversation_id=conversation.id,
+        request_id=request.id if request is not None else None,
+        order_id=order_id,
+        operator_id=operator_id,
+        outcome=outcome.value,
+        protocol=protocol,
+        from_state=current.value,
+    )
+    await ResolutionRepository(session).add(resolution)
+    await ConversationRepository(session).set_state(conversation, target.value)
+    conversation.version += 1
+    log.info(
+        "handoff.finalized",
+        conversation_id=str(conversation.id),
+        from_state=current.value,
+        to_state=target.value,
+        outcome=outcome.value,
+        request_id=str(request.id) if request is not None else None,
+        order_id=str(order_id) if order_id is not None else None,
+    )
+    return resolution

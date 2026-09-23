@@ -261,6 +261,29 @@ class LabwinWrite(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class CaseResolution(Base):
+    """An operator closed a handed-off case from the panel (ADR 0065).
+
+    Keyed by conversation, not request: a derive from general chat leaves no
+    HUMAN request behind. One row per close, so a conversation derived twice
+    keeps both. `operator_id` is null when the break-glass bearer closed it.
+    `/reset` deletes these before requests and orders (FK).
+    """
+
+    __tablename__ = "case_resolutions"
+    __table_args__ = (Index("ix_case_resolutions_conversation_id", "conversation_id"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"))
+    request_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("requests.id"))
+    order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id"))
+    operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
+    outcome: Mapped[str] = mapped_column(String(32))  # app.domain.resolution.CaseOutcome
+    protocol: Mapped[str | None] = mapped_column(String(32))
+    from_state: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = _created_at()
+
+
 class OutboxItem(Base):
     """Effect queue. Rows are enqueued in the same transaction as the state
     change that originates them; claimed with FOR UPDATE SKIP LOCKED and held

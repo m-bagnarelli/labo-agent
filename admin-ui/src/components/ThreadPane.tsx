@@ -1,8 +1,15 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { MessageSquareIcon } from "lucide-react";
 
-import type { AdminClient, ConversationDetailOut, ConversationOut, MessageOut } from "../lib/types";
+import type {
+  AdminClient,
+  CaseOutcome,
+  ConversationDetailOut,
+  ConversationOut,
+  MessageOut,
+} from "../lib/types";
 import { dayKey, formatClock, formatDay, formatPhone } from "../lib/time";
+import { FinalizeDialog } from "./FinalizeDialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
@@ -83,6 +90,7 @@ type Props = {
   notice: string | null;
   onTake: () => void;
   onReturn: () => void;
+  onFinalize: (outcome: CaseOutcome, protocol?: string) => Promise<boolean>;
   onSend: (body: string) => Promise<boolean>;
 };
 
@@ -95,9 +103,14 @@ export function ThreadPane({
   notice,
   onTake,
   onReturn,
+  onFinalize,
   onSend,
 }: Props) {
-  const taken = (detail?.state ?? conversation?.state) === "CONTROLADO_POR_HUMANO";
+  const state = detail?.state ?? conversation?.state;
+  const taken = state === "CONTROLADO_POR_HUMANO";
+  // The server refuses while the alta is in flight (ADR 0065): its outcome comes first.
+  const canFinalize =
+    (taken || state === "DERIVADO_HUMANO") && detail?.request?.status !== "WRITING";
   const canWrite = taken && !busy;
 
   if (!conversation) {
@@ -146,6 +159,7 @@ export function ThreadPane({
           )}
         </div>
         <div className="flex shrink-0 gap-2">
+          {canFinalize ? <FinalizeDialog busy={busy} onFinalize={onFinalize} /> : null}
           {taken ? (
             <Button type="button" variant="outline" size="sm" onClick={onReturn} disabled={busy}>
               Devolver el hilo

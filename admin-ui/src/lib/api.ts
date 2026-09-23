@@ -98,6 +98,12 @@ export function createClient(): AdminClient {
         method: "POST",
       });
     },
+    finalize(id, outcome, protocol) {
+      return request<ConversationStateOut>(`/admin/conversations/${id}/finalize`, {
+        method: "POST",
+        body: JSON.stringify({ outcome, protocol: protocol ?? null }),
+      });
+    },
     sendMessage(id, body) {
       return request<ConversationStateOut>(`/admin/conversations/${id}/messages`, {
         method: "POST",

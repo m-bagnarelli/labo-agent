@@ -67,7 +67,7 @@ Layering rule: `domain` imports nothing from the app; `providers` talk to one ex
 
 The request facts live in one place: the `IntakeForm` stored as the `requests` row. `conversations.context` is empty since ADR 0061.
 
-**`DERIVADO_HUMANO` is a one-way door.** Everything the patient writes afterwards is silenced until an operator acts. Roadmap T6/D3 and T7 are the fixes.
+**`DERIVADO_HUMANO` is a one-way door.** Everything the patient writes afterwards is silenced until an operator acts: take and return the thread, or **Finalizar** the case with an outcome (ADR 0065) — loaded by hand in LabWin (order → `loaded` with the protocol, conversation → `DONE`), resolved without an alta, or discarded (→ `INICIO`). Finalizar closes any open request, marks pending inbound handled, bumps `version` and sends the patient nothing. With nobody watching the panel the patient stays unanswered (roadmap T7).
 
 ## Knowledge bases (Google Drive/Sheets, no DB mirror)
 
