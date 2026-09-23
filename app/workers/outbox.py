@@ -1,19 +1,19 @@
-"""Outbox consumer: leases due items and runs them concurrently (ADR 0061).
+"""Outbox consumer: drains queued effects, one handler per item type.
 
-Each poll claims up to the free concurrency slots in one short transaction
-(`OutboxRepository.claim_due`: `processing` + `locked_until`) and commits.
-Every item then runs as its own task, outside any transaction — no effect
-holds a lock or a pooled connection while it waits on Meta, the model or
-LabWin (ADR 0005). The outcome is recorded in a fresh transaction: done, or
-back to pending with backoff, or dead-lettered after `outbox_max_attempts`.
+Most effects are fast and are claimed, executed and marked inside a single
+transaction — a crash mid-way leaves the row pending and it is retried, so
+handlers must be safe to re-run or guarded upstream (the LabWin POST handler
+in F3 verifies existence before retrying).
 
-Delivery is at-least-once. A worker that dies mid-item leaves the lease to
-expire and the next claim runs the item again, so handlers must be safe to
-re-run: turns only consume unhandled messages, extraction is keyed by
-`wa_message_id`, and a LabWin retry verifies before creating (ADR 0018).
-
-Ordering: sends and turns are claimed head-of-line per conversation, so two
-bubbles never race and a conversation never runs two turns at once.
+`order_extract` is different (F3.1): its handler runs the extraction pipeline
+(download → bucket → vision, seconds of model latency), which must not happen
+inside the claim transaction — ADR 0005 applies here as much as it does to the
+inbound pipeline, and holding a lock or a pooled connection across vision
+would serialize the queue. So slow items are claimed in the transaction (kept
+out of other workers' hands for the run), released, and processed *outside*
+it; their outcome commits atomically in a later transaction that also marks
+the item done. A crash before that transaction leaves the item pending and a
+retry redoes the pipeline idempotently (orders are keyed by `wa_message_id`).
 """
 
 import asyncio
@@ -27,21 +27,13 @@ from app.models import OutboxItem
 from app.providers.whatsapp import WhatsAppError, WhatsAppProvider
 from app.repositories.messages import MessageRepository
 from app.repositories.outbox import (
-    OUTBOX_TYPE_CONVERSATION_TURN,
     OUTBOX_TYPE_LABWIN_CREATE,
     OUTBOX_TYPE_ORDER_EXTRACT,
     OUTBOX_TYPE_SEND_TEXT,
-    STATUS_DONE,
-    STATUS_PROCESSING,
     OutboxRepository,
 )
 
 log = structlog.get_logger(__name__)
-
-# Effects whose permanent failure would otherwise leave the patient waiting.
-_GIVE_UP_TYPES = frozenset(
-    {OUTBOX_TYPE_CONVERSATION_TURN, OUTBOX_TYPE_ORDER_EXTRACT, OUTBOX_TYPE_LABWIN_CREATE}
-)
 
 
 class OutboxWorker:
@@ -50,153 +42,112 @@ class OutboxWorker:
         sessionmaker: async_sessionmaker[AsyncSession],
         settings: Settings,
         whatsapp: WhatsAppProvider,
-        desk=None,
+        inbound=None,
     ):
         self._sessionmaker = sessionmaker
         self._settings = settings
         self._whatsapp = whatsapp
-        self._desk = desk
+        self._inbound = inbound
         self._stopping = asyncio.Event()
-        self._running: set[asyncio.Task] = set()
 
     async def run_forever(self) -> None:
-        """Poll until stop() is called, keeping up to `outbox_concurrency`
-        items in flight."""
-        log.info(
-            "outbox.worker_started",
-            interval=self._settings.outbox_poll_interval_seconds,
-            concurrency=self._settings.outbox_concurrency,
-        )
-        try:
-            while not self._stopping.is_set():
-                free = self._settings.outbox_concurrency - len(self._running)
-                claimed = 0
-                if free > 0:
-                    try:
-                        claimed = await self._claim_and_start(free)
-                    except Exception:  # a worker must never die on one bad poll
-                        log.exception("outbox.claim_failed")
-                if claimed == 0 or free <= claimed:
-                    await self._idle()
-        finally:
-            for task in list(self._running):
-                task.cancel()
-            await asyncio.gather(*self._running, return_exceptions=True)
+        """Poll until stop() is called."""
+        log.info("outbox.worker_started", interval=self._settings.outbox_poll_interval_seconds)
+        while not self._stopping.is_set():
+            try:
+                processed = await self.run_once()
+            except Exception:  # a worker must never die on one bad batch
+                log.exception("outbox.batch_failed")
+                processed = 0
+            if processed == 0:
+                try:
+                    await asyncio.wait_for(
+                        self._stopping.wait(), timeout=self._settings.outbox_poll_interval_seconds
+                    )
+                except TimeoutError:
+                    pass
 
     def stop(self) -> None:
         self._stopping.set()
 
-    async def _idle(self) -> None:
-        """Wait for the poll interval, a finished item, or stop."""
-        waiters = [asyncio.create_task(self._stopping.wait())]
-        waiters.extend(self._running)
-        done, _ = await asyncio.wait(
-            waiters,
-            timeout=self._settings.outbox_poll_interval_seconds,
-            return_when=asyncio.FIRST_COMPLETED,
-        )
-        if waiters[0] not in done:
-            waiters[0].cancel()
-
-    async def _claim_and_start(self, limit: int) -> int:
+    async def run_once(self, batch_size: int = 10) -> int:
+        """Process one batch. Returns how many items were claimed."""
+        slow: list[OutboxItem] = []
         async with self._sessionmaker() as session, session.begin():
-            items = await OutboxRepository(session).claim_due(
-                limit=limit, lease_seconds=self._settings.outbox_lease_seconds
-            )
-            claimed = [(item.id, item.type, dict(item.payload), item.attempts) for item in items]
-        for item_id, item_type, payload, attempts in claimed:
-            task = asyncio.create_task(self._run(item_id, item_type, payload, attempts))
-            self._running.add(task)
-            task.add_done_callback(self._running.discard)
-        return len(claimed)
-
-    async def _run(self, item_id: int, item_type: str, payload: dict, attempts: int) -> None:
-        """Execute one leased item and record the outcome."""
-        logger = log.bind(outbox_id=item_id, type=item_type)
-        try:
-            await self._execute(item_id, item_type, payload, attempts)
-        except WhatsAppError as exc:
-            logger.warning("outbox.item_failed", error=str(exc), retryable=exc.retryable)
-            await self._fail(
-                item_id, str(exc), self._settings.outbox_max_attempts if exc.retryable else 1
-            )
-        except Exception as exc:
-            logger.exception("outbox.item_error", error=str(exc))
-            await self._fail(item_id, str(exc), self._settings.outbox_max_attempts)
-        else:
-            logger.info("outbox.item_done")
-
-    async def _execute(self, item_id: int, item_type: str, payload: dict, attempts: int) -> None:
-        if item_type == OUTBOX_TYPE_SEND_TEXT:
-            await self._send_text(item_id, payload)
-            return
-        if self._desk is None:
-            raise RuntimeError(f"desk engine not configured for {item_type}")
-        if item_type == OUTBOX_TYPE_CONVERSATION_TURN:
-            await self._desk.process_turn(
-                payload, attempts=attempts, max_attempts=self._settings.outbox_max_attempts
-            )
-        elif item_type == OUTBOX_TYPE_ORDER_EXTRACT:
-            await self._desk.process_extraction(payload, outbox_item_id=item_id)
-        elif item_type == OUTBOX_TYPE_LABWIN_CREATE:
-            await self._desk.process_write(
-                payload,
-                outbox_item_id=item_id,
-                dry_run=self._settings.dry_run,
-                attempts=attempts,
-                max_attempts=self._settings.outbox_max_attempts,
-            )
-        else:
-            raise ValueError(f"unknown outbox item type: {item_type}")
-        await self._finish(item_id)
-
-    async def _send_text(self, item_id: int, payload: dict) -> None:
-        """Send, then log the outbound and finish the item in one transaction."""
-        wa_message_id = await self._whatsapp.send_text(payload["to"], payload["body"])
-        async with self._sessionmaker() as session, session.begin():
-            await MessageRepository(session).append_outbound(
-                conversation_id=uuid.UUID(payload["conversation_id"]),
-                type="text",
-                content=payload["body"],
-                wa_message_id=wa_message_id or None,
-                # Old pending items predate the source field: all were agent writes.
-                source=payload.get("source", "agent"),
-            )
-            await self._finish_in(session, item_id)
-
-    async def _finish(self, item_id: int) -> None:
-        async with self._sessionmaker() as session, session.begin():
-            await self._finish_in(session, item_id)
-
-    @staticmethod
-    async def _finish_in(session: AsyncSession, item_id: int) -> None:
-        """Mark done unless the handler already did or the row is gone
-        (``/reset`` purges a conversation's queue, including a running turn)."""
-        item = await session.get(OutboxItem, item_id)
-        if item is not None and item.status != STATUS_DONE:
-            await OutboxRepository(session).mark_done(item)
-
-    async def _fail(self, item_id: int, error: str, max_attempts: int) -> None:
-        """Record the failure; a dead-lettered conversation effect hands the
-        patient to a person instead of leaving them without a reply."""
-        dead = False
-        conversation_id = None
-        item_type = None
-        try:
-            async with self._sessionmaker() as session, session.begin():
-                item = await session.get(OutboxItem, item_id)
-                if item is not None and item.status == STATUS_PROCESSING:
-                    dead = await OutboxRepository(session).mark_failed_attempt(
-                        item, error, max_attempts
-                    )
-                    conversation_id, item_type = item.conversation_id, item.type
-        except Exception:  # the lease expires and the item is retried
-            log.exception("outbox.fail_record_failed", outbox_id=item_id)
-            return
-        if dead and conversation_id is not None and item_type in _GIVE_UP_TYPES:
-            log.error("outbox.dead_letter", outbox_id=item_id, type=item_type)
-            if self._desk is not None:
+            repo = OutboxRepository(session)
+            items = await repo.claim_due(limit=batch_size)
+            for item in items:
+                logger = log.bind(outbox_id=item.id, type=item.type)
+                if item.type in (OUTBOX_TYPE_ORDER_EXTRACT, OUTBOX_TYPE_LABWIN_CREATE):
+                    # Slow effect: claim now (so the same run owns it) and
+                    # process after this transaction commits — the pipeline
+                    # must not hold a connection (ADR 0005).
+                    slow.append(item)
+                    continue
                 try:
-                    await self._desk.give_up(conversation_id, reason=f"{item_type} failed: {error}")
-                except Exception:  # the item is already dead; log, never loop
-                    log.exception("outbox.give_up_failed", outbox_id=item_id)
+                    await self._dispatch(session, item.type, item.payload)
+                except WhatsAppError as exc:
+                    logger.warning("outbox.item_failed", error=str(exc), retryable=exc.retryable)
+                    await repo.mark_failed_attempt(
+                        item,
+                        str(exc),
+                        max_attempts=self._settings.outbox_max_attempts if exc.retryable else 1,
+                    )
+                except Exception as exc:
+                    logger.exception("outbox.item_error")
+                    await repo.mark_failed_attempt(
+                        item, str(exc), max_attempts=self._settings.outbox_max_attempts
+                    )
+                else:
+                    await repo.mark_done(item)
+                    logger.info("outbox.item_done")
+        for item in slow:
+            await self._run_slow_item(item)
+        return len(items)
+
+    async def _run_slow_item(self, item: OutboxItem) -> None:
+        """Process one slow item outside any transaction; the outcome (order
+        row + transition + reply + audit + mark done) commits atomically inside
+        the inbound handler. Any unexpected error dead-letters the item after
+        the configured attempts."""
+        logger = log.bind(outbox_id=item.id, type=item.type)
+        try:
+            if self._inbound is None:
+                raise RuntimeError("inbound service not configured for slow items")
+            if item.type == OUTBOX_TYPE_ORDER_EXTRACT:
+                await self._inbound.process_order_extraction(item.payload, outbox_item_id=item.id)
+            elif item.type == OUTBOX_TYPE_LABWIN_CREATE:
+                await self._inbound.process_labwin_create(
+                    item.payload,
+                    outbox_item_id=item.id,
+                    dry_run=self._settings.dry_run,
+                    attempts=item.attempts,
+                    max_attempts=self._settings.outbox_max_attempts,
+                )
+            else:  # pragma: no cover - dispatch is symmetric with run_once
+                raise ValueError(f"unhandled slow item type: {item.type}")
+        except Exception as exc:
+            logger.exception("outbox.slow_item_failed", error=str(exc))
+            async with self._sessionmaker() as session, session.begin():
+                fresh = await session.get(OutboxItem, item.id)
+                if fresh is not None:
+                    await OutboxRepository(session).mark_failed_attempt(
+                        fresh, str(exc), max_attempts=self._settings.outbox_max_attempts
+                    )
+
+    async def _dispatch(self, session: AsyncSession, type: str, payload: dict) -> None:
+        if type == OUTBOX_TYPE_SEND_TEXT:
+            await self._send_text(session, payload)
+            return
+        raise ValueError(f"unknown outbox item type: {type}")
+
+    async def _send_text(self, session: AsyncSession, payload: dict) -> None:
+        wa_message_id = await self._whatsapp.send_text(payload["to"], payload["body"])
+        await MessageRepository(session).append_outbound(
+            conversation_id=uuid.UUID(payload["conversation_id"]),
+            type="text",
+            content=payload["body"],
+            wa_message_id=wa_message_id or None,
+            # Old pending items predate the source field: all of them were agent writes.
+            source=payload.get("source", "agent"),
+        )

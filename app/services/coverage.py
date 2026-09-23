@@ -4,9 +4,6 @@ The chain is deterministic (the LLM proposes, the code disposes):
 
 1. Exact normalized match on name or acronym (ADR 0008).
 2. Unambiguous prefix, for common short names ("PAMI" → "PAMI UGL X - XXXVII").
-3. A sheet name or acronym followed by a plan ("OSDE 210" → OSDE,
-   "Swiss Medical SMG20" → SWISS MEDICAL). The longest name wins; a tie is
-   ambiguous (ADR 0063).
 
 A shared acronym is a unique hit only when exactly one of those rows has that
 name ("OSDE" → the row named OSDE). Several remaining rows are ``candidates``
@@ -61,27 +58,4 @@ def match_insurer(entries: list[CoverageEntry], query: str) -> InsurerMatch | No
         if len(prefix) >= 2:
             return InsurerMatch(candidates=tuple(prefix))
 
-    return _match_with_plan(entries, query)
-
-
-# A name shorter than this followed by anything is too loose ("OS 210").
-_MIN_PLAN_BASE = 3
-
-
-def _match_with_plan(entries: list[CoverageEntry], query: str) -> InsurerMatch | None:
-    """The written insurer is a sheet row plus a plan suffix."""
-    best_len = 0
-    best: list[CoverageEntry] = []
-    for entry in entries:
-        for base in (normalize(entry.name), normalize(entry.acronym or "")):
-            if len(base) < _MIN_PLAN_BASE or not query.startswith(base + " "):
-                continue
-            if len(base) > best_len:
-                best_len, best = len(base), [entry]
-            elif len(base) == best_len and entry not in best:
-                best.append(entry)
-    if len(best) == 1:
-        return InsurerMatch(entry=best[0])
-    if best:
-        return InsurerMatch(candidates=tuple(best))
     return None

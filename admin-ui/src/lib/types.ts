@@ -129,25 +129,6 @@ export type LlmCallOut = {
   probabilities?: Record<string, number> | null;
 };
 
-export type DeskToolCallOut = {
-  name: string;
-  input: Record<string, unknown>;
-  result: Record<string, unknown>;
-  error: boolean;
-};
-
-export type DeskStepOut = {
-  text: string;
-  tools: DeskToolCallOut[];
-};
-
-export type DeskRunOut = {
-  status: string;
-  reason?: string | null;
-  reply?: string | null;
-  steps: DeskStepOut[];
-};
-
 export type LlmTurnOut = {
   id: string;
   inbound_message_id: string;
@@ -156,7 +137,6 @@ export type LlmTurnOut = {
   haiku: LlmCallOut;
   haiku_render?: LlmCallOut | null;
   jev: LlmCallOut;
-  desk?: DeskRunOut[] | null;
 };
 
 export type ConversationStateOut = {

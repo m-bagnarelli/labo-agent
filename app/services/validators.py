@@ -26,6 +26,7 @@ from app.domain.tenant import Sede
 from app.providers.knowledge import CoverageEntry, normalize
 from app.services.coverage import InsurerMatch, match_insurer
 from app.services.gates import is_administrative_practice, match_nomen
+from app.services.order_intent import text_without_order_negation
 
 __all__ = [
     "AMBIGUOUS",
@@ -267,12 +268,39 @@ _CATEGORY_PRACTICES = frozenset(
     }
 )
 
+# Leftover after stripping "no tengo orden" that is still not a study name.
+_NEGATION_GLUE = frozenset(
+    {
+        "",
+        "es",
+        "para",
+        "es para",
+        "y",
+        "o",
+        "tambien",
+        "lo",
+        "la",
+        "el",
+        "un",
+        "una",
+        "quiero",
+        "quiero hacer",
+        "hacerme",
+        "me quiero hacer",
+        "lo quiero hacer",
+        "x mi cuenta",
+        "por mi cuenta",
+    }
+)
+
 
 def claimed_practice_names(names: list[str] | None) -> list[str]:
     """Keep only strings that could be a named study.
 
-    Drops categories ("análisis de sangre") so they never land on the form
-    as `practices` and never go to Nomen as if they were one (ADR 0037).
+    Drops categories ("análisis de sangre") and order-negation phrases
+    ("no tengo orden", "no tengo pedido") so they never land on the paper as
+    `practices` and never go to Nomen as if they were one (ADR 0037). A mixed
+    phrase ("no tengo orden, es para un ADN") keeps the leftover study name.
     """
     out: list[str] = []
     seen: set[str] = set()
@@ -290,9 +318,34 @@ def claimed_practice_names(names: list[str] | None) -> list[str]:
 
 def _practice_claim(raw: str) -> str | None:
     name = (raw or "").strip()
-    if not name or normalize(name) in _CATEGORY_PRACTICES:
+    if not name:
         return None
+    query = normalize(name)
+    if query in _CATEGORY_PRACTICES:
+        return None
+    remainder = text_without_order_negation(name)
+    if remainder != query:
+        remainder = _strip_claim_glue(remainder)
+        if not remainder or remainder in _CATEGORY_PRACTICES or remainder in _NEGATION_GLUE:
+            return None
+        return remainder
     return name
+
+
+def _strip_claim_glue(remainder: str) -> str:
+    """Drop punctuation and filler left after removing an order-negation phrase."""
+    prefixes = ("es para ", "para ", "es ", "un ", "una ", "el ", "la ", "lo ")
+    text = remainder
+    changed = True
+    while changed:
+        changed = False
+        text = text.strip(" ,.;:-")
+        for prefix in prefixes:
+            if text.startswith(prefix):
+                text = text[len(prefix) :]
+                changed = True
+                break
+    return " ".join(text.split())
 
 
 @dataclass(frozen=True)

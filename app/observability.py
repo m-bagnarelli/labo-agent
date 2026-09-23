@@ -35,23 +35,6 @@ def mask_sensitive(data):
     return data
 
 
-# Any digit run, tolerating the dots/spaces Argentines write inside one
-# number ("30.111.222"), so a DNI is masked whole.
-_DIGIT_RUN_RE = re.compile(r"\d+(?:[. ]\d{3})+|\d+")
-
-
-def mask_digit_runs(data):
-    """Replace every digit run with `[num]`, recursively. For payloads kept
-    for operators (turn_debug), where a DNI must never be stored in clear."""
-    if isinstance(data, str):
-        return _DIGIT_RUN_RE.sub("[num]", data)
-    if isinstance(data, dict):
-        return {key: mask_digit_runs(value) for key, value in data.items()}
-    if isinstance(data, list):
-        return [mask_digit_runs(item) for item in data]
-    return data
-
-
 def get_langfuse():
     """The process-wide Langfuse client, or None when keys are not configured
     (tracing is then a no-op in LLMProvider)."""

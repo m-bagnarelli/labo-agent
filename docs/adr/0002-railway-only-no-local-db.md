@@ -1,6 +1,6 @@
 # ADR 0002 — No local database: dev and tests run against Railway staging
 
-**Date:** 2026-08-07 · **Status:** superseded for laptops by ADR 0062 (staging/production unchanged)
+**Date:** 2026-08-07 · **Status:** accepted
 
 ## Context
 

@@ -6,7 +6,7 @@ Phase F0 (foundations) is complete: a WhatsApp message arrives, is persisted exa
 
 ## Local setup
 
-Requires Python 3.12+ and Docker. Development runs against a local Postgres started with `docker compose up -d` ([ADR 0062](docs/adr/0062-local-postgres-for-dev.md)); staging and production stay on Railway.
+Requires Python 3.12+. **There is no local database**: development and tests use the Railway *staging* Postgres ([ADR 0002](docs/adr/0002-railway-only-no-local-db.md)).
 
 ```bash
 python3.12 -m venv .venv
@@ -18,10 +18,11 @@ cp tenants.example.json tenants.json
 
 Fill in `.env`:
 
-- `DATABASE_URL` — the local Postgres from `docker-compose.yml` (the value in `.env.example`). A plain `postgresql://` URL is rewritten onto the asyncpg driver by `Settings`. **Never point this at production.**
+- `DATABASE_URL` — the staging Postgres public URL (Railway dashboard → `labo-agent` → environment `staging` → Postgres → TCP proxy). Paste it as given: a plain `postgresql://` URL is rewritten onto the asyncpg driver by `Settings`. **Never point this at production.**
 - `WA_*` — the Meta credentials (see below).
 - `ADMIN_API_TOKEN` — shared bearer still accepted on `/admin/*` (scripts; sees every tenant). Also the HMAC key for the SPA session cookie.
-- `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` — seed the demo operator for LAB DEMO (`labdemo`) during `python -m scripts.seed_tenants`. Empty skips that seed. Login is the `operators` table, not these vars. Never commit real values.
+- `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` — seed the demo operator for LAB DEMO (`galizia`) during `python -m scripts.seed_tenants`. Empty skips that seed. Login is the `operators` table, not these vars. Never commit real values.
+- `TYPESAFE_API_KEY` (optional) — Jev shadow classifier ([ADR 0029](docs/adr/0029-jev-shadow-and-order-negation-veto.md)). **Paused:** the call stays off unless `JEV_SHADOW_ENABLED=true` *and* the key is set. Empty key also disables it. Never changes a reply or a state. Agreement report: `python -m scripts.jev_agreement` ([docs/jev-shadow-report.md](docs/jev-shadow-report.md), ADR 0035).
 
 Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped. If `ADMIN_UI_*` are set, the same command also upserts the LAB DEMO operator (hashed) into `operators`.
 
@@ -87,22 +88,70 @@ Two things to know:
 
 While a local app runs against the staging database, **two outbox consumers share one queue**: yours and the deployed staging one. `FOR UPDATE SKIP LOCKED` hands each item to whichever claims it first, which is safe but confusing when debugging — an item you enqueue locally may be delivered inside the Railway container, and its logs are the ones to read. Stop the local app when debugging outbox behaviour.
 
-## Golden conversations
+## Replay (offline conversation replay)
 
-Scripted patients against the real model, graded on outcomes (request
-status, LabWin write and its `HClin`/sede, handoff, forbidden words), never
-on wording (ADR 0061 §8). Scenarios live in `scripts/golden/scenarios.py`.
+`scripts/replay/` (entry point: `python -m scripts.replay`) reruns real or
+fixture conversations turn by turn against `DecideBrain` (ADR 0033: inbound
+`_decide` → `turn.decide` + `render`) with every side effect stubbed — no
+outbox rows, no WhatsApp, no LabWin, no S3, and by default no Anthropic call
+either — and prints
+`old_reply | new_reply | old_state → new_state | context delta` per turn to
+Markdown and CSV, plus a same/different/derives/re-asked-slots summary. See
+[ADR 0031](docs/adr/0031-replay-tool.md) for the harness and
+[ADR 0033](docs/adr/0033-decide-render.md) for the policy it now runs.
+`scripts/replay/models.py` is the `Brain` seam Phase 5 swaps.
+
+No database needed at all:
 
 ```bash
-docker compose up -d
-uvicorn mock_labwin.main:app --port 8078 &
-ANTHROPIC_API_KEY=... TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.golden
-python -m scripts.golden --only photo_happy_path --show   # one scenario, every reply
+python -m scripts.replay --fixture --out /tmp/replay/fixture-run
 ```
 
-It refuses any `DATABASE_URL` that is not localhost (it resets the golden
-conversations). A full run is ~80 model calls; it prints the tokens used.
-Run it at the close of any change to the prompt, the tools or the engine.
+Replays the three reference conversations from the mostrador plan, the real
+"no tengo orden" thread, the phase 2 typed-DNI-vs-OCR case, and the Phase 6
+take/return fixture, from `scripts/replay/fixtures/` (phone numbers
+redacted; no real staging data).
+Prints a summary line and writes `fixture-run.md` / `.csv` / `.summary.csv`.
+
+Add the interpreter's side of those turns to exercise the scratchpad
+(ADR 0032) — without it `--llm off` returns a proposal with no entities, so
+nothing is ever captured and the run reports that nothing changed:
+
+```bash
+python -m scripts.replay --fixture --llm off \
+  --proposals-cache scripts/replay/fixtures/proposals_reference.json \
+  --out /tmp/replay/fixture-run
+```
+
+Against a real tenant's conversations, from **`REPLAY_DATABASE_URL`** — a
+separate env var from this project's own `DATABASE_URL`, on purpose:
+
+```bash
+REPLAY_DATABASE_URL=postgresql://replay_ro:...@host/db \
+  python -m scripts.replay --tenant galizia --since 2026-09-01 --until 2026-09-19 \
+  --out /tmp/replay/staging-run --llm live --unmask
+```
+
+- **Point `REPLAY_DATABASE_URL` at a read-only role.** The tool opens the
+  session with `default_transaction_read_only=on` and refuses to run if
+  Postgres does not confirm it — but a role with write grants is still a
+  role you should not hand to a script, defense in depth is not a substitute
+  for the grant being right. **Never point it at staging's normal app role,
+  and never at this project's own `DATABASE_URL`.** This Cloud Agent VM
+  cannot reach staging at all; run this from a laptop with network access to
+  a read-only staging role, or against local Postgres for a smoke test (see
+  the ADR's "Testing" notes for exactly how to seed one).
+- `--llm off` (default) never calls Anthropic — a small deterministic stub
+  stands in, good enough to exercise the pipeline, not good enough to match
+  what the real model said historically (those turns show up "unknown" in
+  the summary, not "same"/"different"). `--llm cached` replays a
+  `--proposals-cache` JSON dump. `--llm live` calls the real `LLMProvider`
+  for text turns only — never vision; a photo's extraction is always read
+  from the order row (or the fixture), never re-run.
+- `--unmask` disables digit masking (DNI, phone numbers) in the output.
+  Local use only — never for output that leaves the machine.
+- `--format md|csv|both` (default `both`), `--limit` caps how many
+  conversations DB mode loads in one run (default 200).
 
 ## Environments (Railway)
 

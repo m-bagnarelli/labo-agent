@@ -2,7 +2,7 @@
 
 Idempotent: run it after editing tenants.json or after provisioning a new
 environment. When ``ADMIN_UI_USERNAME`` and ``ADMIN_UI_PASSWORD`` are set,
-also upserts the demo operator onto LAB DEMO (``labdemo``) or the first
+also upserts the demo operator onto LAB DEMO (``galizia``) or the first
 tenant — passwords are hashed, never written to the JSON file.
 
     python -m scripts.seed_tenants
@@ -27,7 +27,7 @@ async def main() -> None:
             for tenant_config in settings.load_tenants():
                 tenant = await repo.sync_from_config(tenant_config)
                 last = tenant
-                if tenant.slug == "labdemo":
+                if tenant.slug == "galizia":
                     demo_tenant = tenant
                 print(f"synced tenant {tenant.slug} ({len(tenant_config.sedes)} sedes)")
             target = demo_tenant or last

@@ -9,7 +9,18 @@ code — never by the LLM.
 
 from enum import StrEnum
 
-from app.domain.form import FormStatus, IntakeForm
+from app.domain.acts import (
+    AckPhoto,
+    AnswerFaq,
+    AskSlot,
+    Closing,
+    ConfirmList,
+    DialogueAct,
+    Handoff,
+    InvitePhoto,
+    Refuse,
+    Waiting,
+)
 
 
 class ConversationState(StrEnum):
@@ -42,6 +53,11 @@ CROSS_CUTTING_STATES = frozenset(
 # Happy-path and lateral transitions. Cross-cutting targets are implicit and
 # handled in can_transition().
 #
+# This table is authoritative: since ADR 0017 a transition it does not declare
+# derives the conversation instead of being skipped, so a missing edge is a
+# patient handed to a human, not a silent no-op. `ALLOWED_ACTS` below is the
+# matching act catalog; `assert_acts_declared()` refuses to boot when the
+# policy can emit an act this table does not allow in that status.
 VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
     ConversationState.INICIO: frozenset(
         {
@@ -101,6 +117,35 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
 }
 
 
+# Act types `decide()` may emit while the conversation is in this status.
+# `_apply_decision` fails closed (derive) on anything else. The boot gate
+# `assert_acts_declared` checks this table against `DECLARED_POLICY_ACTS`.
+ALLOWED_ACTS: dict[ConversationState, frozenset[type[DialogueAct]]] = {
+    ConversationState.INICIO: frozenset(
+        {AnswerFaq, AskSlot, ConfirmList, InvitePhoto, AckPhoto, Handoff, Refuse, Closing}
+    ),
+    ConversationState.COLLECTING: frozenset(
+        {AnswerFaq, AskSlot, ConfirmList, InvitePhoto, AckPhoto, Handoff, Refuse, Closing}
+    ),
+    ConversationState.EXTRACTING: frozenset(
+        {Waiting, AckPhoto, InvitePhoto, AskSlot, AnswerFaq, ConfirmList, Closing, Handoff, Refuse}
+    ),
+    ConversationState.READY: frozenset(
+        {ConfirmList, AskSlot, Waiting, AckPhoto, AnswerFaq, Handoff, Refuse, InvitePhoto}
+    ),
+    ConversationState.WRITING: frozenset({Waiting, Closing, AckPhoto, Handoff, Refuse}),
+    ConversationState.DONE: frozenset(
+        {AnswerFaq, InvitePhoto, AckPhoto, AskSlot, ConfirmList, Closing, Handoff, Refuse}
+    ),
+    # Unwired / human: the inbound pipeline never calls decide() here
+    # (HUMAN_STATES silence; payments have no routes). Empty on purpose.
+    ConversationState.ESPERANDO_PAGO: frozenset(),
+    ConversationState.PAGO_CONFIRMADO: frozenset(),
+    ConversationState.DERIVADO_HUMANO: frozenset(),
+    ConversationState.CONTROLADO_POR_HUMANO: frozenset(),
+}
+
+
 def can_transition(current: ConversationState, target: ConversationState) -> bool:
     """Whether moving current → target is allowed. Cross-cutting states are
     always reachable; self-transitions are no-ops and always allowed."""
@@ -111,19 +156,7 @@ def can_transition(current: ConversationState, target: ConversationState) -> boo
     return target in VALID_TRANSITIONS.get(current, frozenset())
 
 
-def state_for_form(form: IntakeForm | None, current: ConversationState) -> ConversationState:
-    """Conversation state that mirrors the request (ADR 0034/0061).
-
-    An open request maps 1:1; a finished one is DONE; a handed-off one is
-    DERIVADO_HUMANO. With no request the conversation stays in general chat
-    (INICIO, or DONE after an alta).
-    """
-    if form is None or form.status is FormStatus.NONE:
-        return (
-            current
-            if current in (ConversationState.INICIO, ConversationState.DONE)
-            else (ConversationState.INICIO)
-        )
-    if form.status is FormStatus.HUMAN:
-        return ConversationState.DERIVADO_HUMANO
-    return ConversationState(form.status.value)
+def act_allowed(state: ConversationState, act: DialogueAct | type[DialogueAct]) -> bool:
+    """Whether `act` may be applied while the conversation is in `state`."""
+    act_type = act if isinstance(act, type) else type(act)
+    return act_type in ALLOWED_ACTS.get(state, frozenset())

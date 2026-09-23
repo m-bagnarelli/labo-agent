@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { SparklesIcon } from "lucide-react";
 
-import type { DeskRunOut, DeskToolCallOut, LlmCallOut, LlmTurnOut } from "../lib/types";
+import type { LlmCallOut, LlmTurnOut } from "../lib/types";
 import { formatClock } from "../lib/time";
 import { yesNo } from "../lib/states";
 import { Badge } from "@/components/ui/badge";
@@ -56,7 +56,7 @@ export function DossierLlmDebug({ turns }: Props) {
     <section className="px-4 py-4">
       <h3 className="font-heading text-sm font-semibold">Agente</h3>
       <p className="mt-1 text-xs text-muted-foreground">
-        Qué anotó, qué consultó y qué respondió en cada turno.
+        Interpretación y respuesta al paciente de cada turno.
       </p>
       <p className="mt-2 text-xs text-muted-foreground">{countLabel}</p>
       <Sheet>
@@ -72,7 +72,7 @@ export function DossierLlmDebug({ turns }: Props) {
           <SheetHeader>
             <SheetTitle>Agente y respuesta</SheetTitle>
             <SheetDescription>
-              Turnos más nuevos primero: qué hizo el agente con cada mensaje y qué respondió.
+              Turnos más nuevos primero. Dos llamadas: interpretación y redacción del WhatsApp.
             </SheetDescription>
           </SheetHeader>
           <Separator />
@@ -119,114 +119,17 @@ function TurnCard({ turn, startOpen }: { turn: LlmTurnOut; startOpen: boolean })
           </span>
           <span className="mt-1 block text-sm leading-snug">{clip(excerpt, 140)}</span>
           <span className="mt-2 flex flex-wrap gap-1.5">
-            {turn.desk ? (
-              turn.desk.map((run, index) => <DeskChip key={index} run={run} />)
-            ) : (
-              <>
-                <StatusChip engine="agent" call={turn.haiku} />
-                {turn.haiku_render ? <StatusChip engine="Compose" call={turn.haiku_render} /> : null}
-              </>
-            )}
+            <StatusChip engine="agent" call={turn.haiku} />
+            {turn.haiku_render ? <StatusChip engine="Compose" call={turn.haiku_render} /> : null}
           </span>
         </summary>
-        {turn.desk ? (
-          <div className="flex flex-col gap-4 px-4 py-4">
-            {turn.desk.map((run, index) => (
-              <DeskRunPanel key={index} run={run} followup={index > 0} />
-            ))}
-          </div>
-        ) : (
-          <div className="llm-debug-calls px-4 py-4">
-            <HaikuPanel call={turn.haiku} />
-            <ComposePanel call={turn.haiku_render} />
-          </div>
-        )}
+        <div className="llm-debug-calls px-4 py-4">
+          <HaikuPanel call={turn.haiku} />
+          <ComposePanel call={turn.haiku_render} />
+        </div>
       </details>
     </li>
   );
-}
-
-const TOOL_LABELS: Record<string, string> = {
-  record_field: "Anotó un dato",
-  record_practices: "Anotó estudios",
-  lookup_coverage: "Consultó cobertura",
-  opening_hours: "Consultó horarios",
-  preparation: "Consultó preparación",
-  complete_request: "Completó el pedido",
-  confirm_order: "Confirmó el alta",
-  hand_off: "Derivó a una persona",
-};
-
-const FIELD_LABELS: Record<string, string> = {
-  insurer: "Cobertura",
-  particular: "Particular",
-  sede: "Sede",
-  dni: "DNI",
-  has_order: "Tiene orden",
-};
-
-function DeskChip({ run }: { run: DeskRunOut }) {
-  const derived = run.status === "derived";
-  return <Badge variant={derived ? "destructive" : "ok"}>{derived ? "Derivó" : "Respondió"}</Badge>;
-}
-
-function DeskRunPanel({ run, followup }: { run: DeskRunOut; followup: boolean }) {
-  const calls = run.steps.flatMap((step) => step.tools);
-  return (
-    <article>
-      <p className="font-heading text-sm font-semibold text-patient">
-        {followup ? "Agente · después de leer la orden" : "Agente · herramientas"}
-      </p>
-      {calls.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">Respondió sin usar herramientas.</p>
-      ) : (
-        <ol className="mt-2 flex flex-col gap-1.5 text-sm">
-          {calls.map((call, index) => (
-            <li key={index} className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-medium">{TOOL_LABELS[call.name] ?? call.name}</span>
-              <span className="text-muted-foreground">{toolInput(call)}</span>
-              <Badge variant={call.error ? "outline" : "ok"}>{toolResult(call)}</Badge>
-            </li>
-          ))}
-        </ol>
-      )}
-      {run.reason ? (
-        <p className="mt-2 text-xs text-muted-foreground">Motivo: {run.reason}</p>
-      ) : null}
-      <p className="mt-3 font-heading text-sm font-semibold text-ok">Respuesta</p>
-      {run.reply ? (
-        <p className="mt-1 text-sm leading-snug whitespace-pre-wrap">{run.reply}</p>
-      ) : (
-        <p className="mt-1 text-sm text-muted-foreground">Sin respuesta en este turno.</p>
-      )}
-      <RawFold label="Detalle completo" text={JSON.stringify(run.steps)} />
-    </article>
-  );
-}
-
-function toolInput(call: DeskToolCallOut): string {
-  const input = call.input;
-  if (call.name === "record_field") {
-    const field = String(input.field ?? "");
-    return `${FIELD_LABELS[field] ?? field}: ${String(input.value ?? "")}`;
-  }
-  if (call.name === "record_practices" && Array.isArray(input.names)) {
-    return input.names.map(String).join(", ");
-  }
-  if (call.name === "lookup_coverage") {
-    return [input.insurer, input.practice].filter(Boolean).map(String).join(" · ");
-  }
-  if (call.name === "opening_hours") {
-    return [input.sede, input.weekday].filter(Boolean).map(String).join(" · ") || "todas las sedes";
-  }
-  if (call.name === "hand_off") return String(input.reason ?? "");
-  return "";
-}
-
-function toolResult(call: DeskToolCallOut): string {
-  if (!call.error) return "ok";
-  const code = call.result.error;
-  return typeof code === "string" ? code.replaceAll("_", " ") : "error";
 }
 
 function HaikuPanel({ call }: { call: LlmCallOut }) {
