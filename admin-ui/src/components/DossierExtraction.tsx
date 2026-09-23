@@ -1,6 +1,7 @@
-import type { OrderExtraction } from "../lib/types";
+import type { GateFinding, OrderExtraction } from "../lib/types";
 import { formatDocumentNumber } from "../lib/time";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { DossierFindings } from "./DossierFindings";
 
 const EXTRACTION_FIELDS: { key: keyof OrderExtraction; label: string }[] = [
   { key: "patient_full_name", label: "Nombre" },
@@ -13,7 +14,13 @@ const EXTRACTION_FIELDS: { key: keyof OrderExtraction; label: string }[] = [
   { key: "order_date", label: "Fecha orden" },
 ];
 
-export function DossierExtraction({ extraction }: { extraction: OrderExtraction }) {
+export function DossierExtraction({
+  extraction,
+  findings,
+}: {
+  extraction: OrderExtraction;
+  findings?: GateFinding[] | null;
+}) {
   const practices = extraction.practices ?? [];
   const unread = extraction.unread_practice_count ?? 0;
   return (
@@ -67,6 +74,7 @@ export function DossierExtraction({ extraction }: { extraction: OrderExtraction 
           </p>
         ) : null}
       </div>
+      <DossierFindings findings={findings} className="px-0 pt-4 pb-0" />
     </section>
   );
 }

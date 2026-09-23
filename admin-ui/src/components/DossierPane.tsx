@@ -35,8 +35,7 @@ export function DossierPane({ detail, sedes }: Props) {
     );
   }
 
-  const extraction = detail.order?.extraction ?? null;
-  const showResolution = Boolean(detail.resolution) && !HANDED_OFF.has(detail.state);
+  const { extraction, resolution, findings, leadFindings } = dossierParts(detail);
 
   return (
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l bg-background">
@@ -45,11 +44,10 @@ export function DossierPane({ detail, sedes }: Props) {
         actions={<DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />}
       />
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
-      {showResolution && detail.resolution ? <CaseResolution resolution={detail.resolution} /> : null}
-      <DossierFindings
-        findings={detail.order?.validated_data?.report}
-        className={detail.labwin_error || showResolution ? "pt-4" : undefined}
-      />
+      {resolution ? <CaseResolution resolution={resolution} /> : null}
+      {leadFindings ? (
+        <DossierFindings findings={findings} className={detail.labwin_error ? "pt-4" : undefined} />
+      ) : null}
       <Separator />
       <DossierRequest request={detail.request ?? null} sedes={sedes} sedeName={detail.sede_name} />
       <Separator />
@@ -61,9 +59,20 @@ export function DossierPane({ detail, sedes }: Props) {
       {extraction ? (
         <>
           <Separator />
-          <DossierExtraction extraction={extraction} />
+          <DossierExtraction extraction={extraction} findings={leadFindings ? null : findings} />
         </>
       ) : null}
     </aside>
   );
+}
+
+function dossierParts(detail: ConversationDetailOut) {
+  const resolution = detail.resolution && !HANDED_OFF.has(detail.state) ? detail.resolution : null;
+  return {
+    extraction: detail.order?.extraction ?? null,
+    resolution,
+    findings: detail.order?.validated_data?.report,
+    // On a confirmed or finalized case the gate report is history, not a blocker.
+    leadFindings: detail.state !== "DONE" && !resolution,
+  };
 }
