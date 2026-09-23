@@ -41,30 +41,9 @@ Run the LabWin mock, when working on anything that talks to LabWin:
 uvicorn mock_labwin.main:app --port 8078
 ```
 
-There is no test suite. `tests/` was deleted on Mariano's call (2026-08-22): tests are
-deferred to the end of the project. Deleting the suite removed the mechanism, not the
-verification debt — F3.1–F3.3, [ADR 0017](docs/adr/0017-fail-closed-transitions.md) and
-[ADR 0018](docs/adr/0018-gates-report-only-and-first-attempt-writes.md) have no automated verification of any kind
-until tests come back. The boot gate from ADR 0017 guards router↔FSM divergence at startup
-and nothing else.
-
-To restore the suite when that time comes:
-
-```bash
-git checkout 67a454e -- tests/
-```
-
-Two things in there are worth knowing about before rewriting from scratch:
-`tests/conftest.py` held the only copy of the test-DB bootstrap (it recreates
-`labo_agent_test` on the staging instance and applies the real Alembic migrations, so a
-run also proved the migrations work; the app's own database is never touched), and
-`tests/fixtures/sample_order.png` is a real order photo. `pytest`/`pytest-asyncio` are
-still in `pyproject.toml`, so the deleted suite runs again as soon as it is checked out.
-
-⚠️ The suite was **not green** when it was deleted, and had not been since F2 — see the
-audit section in [docs/roadmap.md](docs/roadmap.md). `tests/test_order_flow.py` asserted a
-state the code could not produce until the ADR 0017 fix, and the F3 tests were never
-executed at all. Whoever restores it should expect failures and treat them as data.
+There is no unit test suite (deleted 2026-08-22; the old one at `67a454e` targets the
+pipeline ADR 0061 removed, so restoring it is not useful). Behaviour is verified with the
+golden conversations below; tests come back at the end of the project.
 
 Migrations and tenant sync normally need no manual run — every Railway deploy runs `alembic upgrade head` and then `python -m scripts.seed_tenants` as a pre-deploy step (the seed reads `TENANTS_CONFIG_PATH`; staging points it at `tenants.staging.json`, production keeps the default `tenants.json`). To apply migrations by hand:
 
@@ -78,14 +57,7 @@ Send **`/reset`** from the tester's WhatsApp. The conversation goes back to a fi
 
 The command is enabled whenever `ENVIRONMENT != "production"` (ADR 0016) — no extra configuration. In production it does not exist: the text is treated as an ordinary message, so a patient who types it gets a normal reply rather than a hint that the command is there.
 
-Two things to know:
-
-- **If a photo was mid-extraction, run `/reset` again.** A slow outbox item already claimed by a worker runs outside its transaction and can land after the purge, re-driving the conversation.
-- Order photos already uploaded stay in the bucket as unreachable objects — their keys are derived from the `wa_message_id` the reset deletes.
-
-### Two workers, one queue
-
-While a local app runs against the staging database, **two outbox consumers share one queue**: yours and the deployed staging one. `FOR UPDATE SKIP LOCKED` hands each item to whichever claims it first, which is safe but confusing when debugging — an item you enqueue locally may be delivered inside the Railway container, and its logs are the ones to read. Stop the local app when debugging outbox behaviour.
+Order photos already uploaded stay in the bucket as unreachable objects — their keys are derived from the `wa_message_id` the reset deletes.
 
 ## Golden conversations
 
@@ -205,11 +177,11 @@ Cursor loads `.cursor/rules/admin-ui.mdc` on `admin-ui/**` and the skills in `.a
 Endpoints:
 
 - `GET /webhook/whatsapp` — Meta's subscription handshake; echoes `hub.challenge` when `hub.verify_token` matches `WA_VERIFY_TOKEN`.
-- `POST /webhook/whatsapp` — validates `X-Hub-Signature-256` against `WA_APP_SECRET`, answers 200 immediately, processes in the background. Inbound messages are deduped by `wa_message_id`, so Meta's retries are harmless. Outside `ENVIRONMENT=local`, a missing `WA_APP_SECRET` makes the endpoint reject everything: a public URL with no signing secret would accept forged payloads.
+- `POST /webhook/whatsapp` — validates `X-Hub-Signature-256` against `WA_APP_SECRET`, stores the message and schedules the conversation's turn in one transaction, then answers 200; the outbox worker runs the turn (ADR 0061). A database failure answers 500 so Meta retries. Inbound messages are deduped by `wa_message_id`, so Meta's retries are harmless. Outside `ENVIRONMENT=local`, a missing `WA_APP_SECRET` makes the endpoint reject everything: a public URL with no signing secret would accept forged payloads.
 
 ### Current Meta setup
 
-App **LAC** (App ID `1688280395677086`), in development mode. Staging LAB DEMO sends from the **business** Cloud API number (phone number id `1385697831284957`, WABA Lab Demo `1098489773032378`; UI display often `+54 11 15-6572-3152` / E.164 `+54 9 11 6572-3152`), not the Meta test number (`+1 555-630-0178`, id `1040333952504598`). Webhooks stay on the LAC app, point at the staging URL above, and are subscribed to the `messages` field. Argentine `9` is stripped on send ([ADR 0004](docs/adr/0004-argentine-phone-normalization.md)).
+App **LAC** (App ID `1688280395677086`), in development mode (Meta documents that some webhooks are not sent in Dev mode; it has worked so far). Staging LAB DEMO sends from the **business** Cloud API number (phone number id `1385697831284957`, WABA Lab Demo `1098489773032378`; UI display often `+54 11 15-6572-3152` / E.164 `+54 9 11 6572-3152`), not the Meta test number (`+1 555-630-0178`, id `1040333952504598`). Webhooks stay on the LAC app, point at the staging URL above, and are subscribed to the `messages` field. Argentine `9` is stripped on send ([ADR 0004](docs/adr/0004-argentine-phone-normalization.md)).
 
 Four values go into the environment — `WA_VERIFY_TOKEN` (any random string you choose, which must match what you type in the Meta panel), `WA_APP_SECRET`, `WA_ACCESS_TOKEN` and `WA_PHONE_NUMBER_ID`.
 
@@ -220,6 +192,13 @@ curl -s -H "Authorization: Bearer <APP_ID>|<APP_SECRET>" "https://graph.facebook
 ```
 
 ### Gotchas that cost us time
+
+**Meta can stop delivering webhooks silently.** On 2026-09-23 no inbound reached staging for hours while the app subscription, the WABA subscription and the number all looked healthy (two grey ticks on the phone, no POST in the logs). Re-subscribing the WABA fixed it after a few minutes. Run it with the service's own variables, never a pasted token:
+
+```bash
+railway run --service api --environment staging -- python -c "import os, httpx; print(httpx.post(f'https://graph.facebook.com/{os.environ[\"WA_API_VERSION\"]}/1098489773032378/subscribed_apps', params={'access_token': os.environ['WA_ACCESS_TOKEN']}).text)"
+```
+
 
 **Test numbers only message allowlisted recipients.** Add each destination under WhatsApp → API Setup and complete its verification code, or sends fail with `(#131030)`.
 
