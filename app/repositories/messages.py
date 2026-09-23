@@ -1,4 +1,6 @@
-"""Message log persistence. Append-only: no update methods on purpose.
+"""Message log persistence. Append-only: content is never updated. The one
+update is `mark_handled`, which stamps `handled_at` once when a turn has
+consumed an inbound message (ADR 0061).
 
 One deliberate exception to "no delete": `delete_for_conversation`, which only
 the `/reset` dev command calls (ADR 0016). It is gated out of production and
@@ -8,7 +10,7 @@ patient-facing pipeline may delete from this table.
 
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,6 +47,32 @@ class MessageRepository:
         )
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def unhandled_inbound(self, conversation_id: uuid.UUID) -> list[Message]:
+        """Inbound messages no turn has consumed yet, oldest first.
+        Served by ix_messages_unhandled_inbound."""
+        stmt = (
+            select(Message)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.direction == "in",
+                Message.handled_at.is_(None),
+            )
+            .order_by(Message.created_at, Message.id)
+        )
+        return list((await self._session.execute(stmt)).scalars())
+
+    async def mark_handled(self, message_ids: list[uuid.UUID]) -> None:
+        """Stamp `handled_at` on inbound messages a turn consumed. Idempotent."""
+        if not message_ids:
+            return
+        stmt = (
+            update(Message)
+            .where(Message.id.in_(message_ids), Message.handled_at.is_(None))
+            .values(handled_at=func.now())
+            .execution_options(synchronize_session=False)
+        )
+        await self._session.execute(stmt)
 
     async def recent_history(
         self,

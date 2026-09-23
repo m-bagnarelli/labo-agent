@@ -28,8 +28,8 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from app.domain.conversation import ConversationState
+from app.domain.form import FormStatus
 from app.domain.order import OrderStatus
-from app.domain.request import ConfirmStatus, RequestStatus
 
 
 class Base(DeclarativeBase):
@@ -115,14 +115,26 @@ class Conversation(Base):
     state_changed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # Bumped by every applied turn; a turn whose snapshot is stale is retried
+    # instead of overwriting a newer one (ADR 0061).
+    version: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
 
 
 class Message(Base):
-    """Append-only message log. Never updated; the only delete is the non-prod
-    /reset command (ADR 0016), which wipes a whole conversation at once."""
+    """Append-only message log. Content never changes (only `handled_at` is
+    set once, ADR 0061); the only delete is the non-prod /reset command
+    (ADR 0016), which wipes a whole conversation at once."""
 
     __tablename__ = "messages"
-    __table_args__ = (Index("ix_messages_conversation_created", "conversation_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_messages_conversation_created", "conversation_id", "created_at"),
+        Index(
+            "ix_messages_unhandled_inbound",
+            "conversation_id",
+            "created_at",
+            postgresql_where=text("direction = 'in' AND handled_at IS NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"))
@@ -135,6 +147,9 @@ class Message(Base):
     # the operator panel tell the agent's replies apart from the operator's.
     source: Mapped[str | None] = mapped_column(String(16))
     media_ref: Mapped[str | None] = mapped_column(String(512))  # R2 object key (F2)
+    # Inbound only: set when a turn consumed this message. NULL = not yet
+    # answered; a burst of NULL rows is one turn (ADR 0061).
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
 
 
@@ -210,12 +225,20 @@ class Request(Base):
     id: Mapped[uuid.UUID] = _uuid_pk()
     conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"))
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
-    status: Mapped[str] = mapped_column(String(32), default=RequestStatus.NONE.value)
+    status: Mapped[str] = mapped_column(String(32), default=FormStatus.NONE.value)
     kind: Mapped[str | None] = mapped_column(String(32))
     slots: Mapped[dict] = mapped_column(JSONB, default=dict)
     needed: Mapped[list] = mapped_column(ARRAY(Text), default=list)
-    confirm: Mapped[str] = mapped_column(String(16), default=ConfirmStatus.PENDING.value)
+    # Legacy column (ADR 0034); the tools engine guards with confirmation_hash.
+    confirm: Mapped[str] = mapped_column(String(16), default="pending")
     order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id"))
+    # Failed validations per field; code derives when a budget is spent.
+    attempts: Mapped[dict] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb"), default=dict, nullable=False
+    )
+    # Guard for confirm_order: the form the patient saw, and when (ADR 0061).
+    confirmation_hash: Mapped[str | None] = mapped_column(String(64))
+    summary_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
@@ -234,21 +257,35 @@ class LabwinWrite(Base):
     payload: Mapped[dict] = mapped_column(JSONB)
     response: Mapped[dict | None] = mapped_column(JSONB)
     status_code: Mapped[int | None] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(String(16))  # success | failed | dry_run
+    status: Mapped[str] = mapped_column(String(16))  # started | success | failed | dry_run
     created_at: Mapped[datetime] = _created_at()
 
 
 class OutboxItem(Base):
     """Effect queue. Rows are enqueued in the same transaction as the state
-    change that originates them; consumed with FOR UPDATE SKIP LOCKED."""
+    change that originates them; claimed with FOR UPDATE SKIP LOCKED and held
+    by a lease (`processing` until `locked_until`) while they run."""
 
     __tablename__ = "outbox"
-    __table_args__ = (Index("ix_outbox_pending", "status", "next_retry_at"),)
+    __table_args__ = (
+        Index("ix_outbox_pending", "status", "next_retry_at"),
+        Index("ix_outbox_conversation_id", "conversation_id"),
+        # One pending turn per conversation: a burst refreshes it (ADR 0061).
+        Index(
+            "ux_outbox_one_pending_turn",
+            "conversation_id",
+            unique=True,
+            postgresql_where=text("type = 'conversation_turn' AND status = 'pending'"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    type: Mapped[str] = mapped_column(String(32))  # wa_send_text | labwin_create_order | ...
+    type: Mapped[str] = mapped_column(String(32))  # conversation_turn | wa_send_text | ...
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("conversations.id"))
     payload: Mapped[dict] = mapped_column(JSONB)
-    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | done | failed
+    # pending | processing | done | failed
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_retry_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

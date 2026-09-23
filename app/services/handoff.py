@@ -10,20 +10,17 @@ control) in the next increment.
 import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.conversation import ConversationState, can_transition
-from app.domain.request import resume_conversation_state
+from app.domain.conversation import ConversationState, can_transition, state_for_form
 from app.models import Conversation
 from app.repositories.conversations import ConversationRepository
 from app.repositories.outbox import OUTBOX_TYPE_SEND_TEXT, OutboxRepository
-from app.repositories.requests import RequestRepository
+from app.repositories.requests import RequestRepository, to_form
+from app.services.desk import templates
 
 log = structlog.get_logger(__name__)
 
-# Patient-facing copy is rioplatense Spanish.
-DERIVATION_REPLY = (
-    "Le paso tu consulta a una persona del laboratorio para que te responda. "
-    "Te van a contactar por este medio. Gracias por aguardar."
-)
+# Patient-facing copy lives with the other desk templates.
+DERIVATION_REPLY = templates.HANDOFF
 
 
 class InvalidTransition(RuntimeError):
@@ -92,17 +89,14 @@ async def return_control(session: AsyncSession, conversation: Conversation) -> N
     current = ConversationState(conversation.state)
     if current != ConversationState.CONTROLADO_POR_HUMANO:
         raise InvalidTransition(f"return_control from {current}")
-    repo = RequestRepository(session)
-    row = await repo.get_open(conversation.id)
-    if row is None:
-        row = await repo.latest_for_conversation(conversation.id)
-    form = repo.to_form(row)
-    target = resume_conversation_state(form)
+    row = await RequestRepository(session).get_open(conversation.id)
+    form = to_form(row) if row is not None else None
+    target = state_for_form(form, ConversationState.INICIO)
     await ConversationRepository(session).set_state(conversation, target.value)
     log.info(
         "handoff.returned",
         conversation_id=str(conversation.id),
         to_state=target.value,
-        request_status=form.status.value,
-        request_id=str(form.id) if form.id else None,
+        request_status=form.status.value if form else None,
+        request_id=str(form.id) if form and form.id else None,
     )
