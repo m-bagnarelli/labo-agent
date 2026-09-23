@@ -27,11 +27,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.conversation import ConversationState, can_transition, state_for_form
 from app.domain.form import FactSource, FormStatus, IntakeForm, Practice
-from app.domain.order import OrderExtraction
+from app.domain.order import OrderExtraction, OrderStatus
 from app.domain.tenant import Tenant as TenantConfig
-from app.models import Conversation, Message, Order, Tenant
+from app.models import Conversation, LabwinWrite, Message, Order, Request, Tenant
 from app.observability import mask_digit_runs
 from app.prompts.desk import build_desk_system, state_block
+from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.llm import LLMError
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
@@ -42,12 +43,20 @@ from app.repositories.outbox import (
     OutboxRepository,
 )
 from app.repositories.requests import RequestRepository, to_form
+from app.repositories.tenants import TenantRepository
 from app.repositories.turn_debug import TurnDebugRepository
 from app.services.coverage import match_insurer
 from app.services.desk import templates
-from app.services.desk.tools import TOOL_DEFINITIONS, DeskTools, DeskTurn, tool_result_block
+from app.services.desk.tools import (
+    TOOL_DEFINITIONS,
+    DeskTools,
+    DeskTurn,
+    preparation_for,
+    tool_result_block,
+)
 from app.services.extraction import ExtractionError
 from app.services.handoff import derive_to_human, enqueue_reply
+from app.services.intake import build_pacientes_payload
 from app.services.reset import RESET_ACK_EMOJI, reset_conversation
 from app.services.validators import validate_dni
 
@@ -248,6 +257,14 @@ class DeskEngine:
                 )
         return None, [" ".join(parts)]
 
+    async def _close_audit(
+        self, audit_id, status: str, response: dict | None, status_code: int | None
+    ) -> None:
+        async with self._sessionmaker() as session, session.begin():
+            row = await session.get(LabwinWrite, audit_id)
+            if row is not None:
+                row.status, row.response, row.status_code = status, response, status_code
+
     async def _insurer_entry(self, mention: str):
         if self._knowledge is None:
             return None
@@ -317,8 +334,159 @@ class DeskEngine:
                 max_wait_seconds=0,
             )
 
-    async def process_write(self, payload: dict, **_: object) -> None:
-        raise NotImplementedError("LabWin write: ADR 0061 increment 8")
+    async def process_write(
+        self,
+        payload: dict,
+        *,
+        outbox_item_id: int,
+        dry_run: bool,
+        attempts: int = 0,
+        max_attempts: int = 1,
+    ) -> None:
+        """`POST /Pacientes` for a confirmed request, then close or hand off.
+
+        The payload is built from the stored order and the form (the DNI the
+        patient confirmed). A retryable LabWin error re-raises while attempts
+        remain; the retry verifies before creating (ADR 0018). Every attempt
+        that reaches a decision is audited in `labwin_writes`, even when an
+        operator took the thread meanwhile.
+        """
+        conversation_id = uuid.UUID(payload["conversation_id"])
+        tenant = self._tenants.get(payload["tenant_slug"])
+        sede_id = payload.get("sede_id")
+        async with self._sessionmaker() as session:
+            request_row = (
+                await session.get(Request, uuid.UUID(payload["request_id"]))
+                if payload.get("request_id")
+                else None
+            )
+            order = (
+                await session.get(Order, uuid.UUID(payload["order_id"]))
+                if payload.get("order_id")
+                else None
+            )
+            conversation = await session.get(Conversation, conversation_id)
+            sede_row = await TenantRepository(session).get_sede(payload["tenant_slug"], sede_id)
+        sede = tenant.get_sede(sede_id) if tenant else None
+        if None in (request_row, order, conversation, sede_row, sede) or not order.extraction:
+            await self.give_up(conversation_id, reason="write references missing")
+            return
+        form = to_form(request_row)
+        if form.status is not FormStatus.WRITING:
+            # Already applied by an earlier run of this item (at-least-once).
+            log.info("desk.write_already_applied", status=form.status.value)
+            return
+        extraction = OrderExtraction.model_validate(order.extraction)
+        dni = form.value("dni")
+        body = build_pacientes_payload(
+            extraction=extraction,
+            validated_data=order.validated_data or {},
+            dni=dni,
+            wa_phone=conversation.wa_phone,
+        )
+        audit = {
+            "order_id": order.id,
+            "sede_id": sede_row.id,
+            "endpoint": "/Pacientes",
+            "payload": body,
+            "response": None,
+            "status_code": None,
+            "status": "dry_run",
+        }
+        protocol = None
+        ok = True
+        audit_id = None
+        if not dry_run:
+            # Commit "started" before the POST: a run that dies after LabWin
+            # answered leaves this row, and the next run verifies before
+            # creating instead of writing a second protocol (ADR 0018).
+            async with self._sessionmaker() as session, session.begin():
+                earlier = (
+                    await session.execute(
+                        select(func.count())
+                        .select_from(LabwinWrite)
+                        .where(
+                            LabwinWrite.order_id == order.id,
+                            LabwinWrite.status.in_(("started", "failed")),
+                        )
+                    )
+                ).scalar_one()
+                started = LabwinWrite(**{**audit, "status": "started"})
+                session.add(started)
+                await session.flush()
+                audit_id = started.id
+            try:
+                provider = LabWinProvider(sede.labwin_base_url, sede.labwin_bearer_token)
+                response = await provider.create_order_if_missing(
+                    body,
+                    "0",
+                    dni or extraction.document_number or "",
+                    verify_first=attempts > 0 or earlier > 0,
+                )
+                protocol = response.get("Numero")
+                audit.update(response=response, status_code=200, status="success")
+            except LabWinError as exc:
+                if exc.retryable and attempts + 1 < max_attempts:
+                    await self._close_audit(audit_id, "failed", {"error": str(exc)}, None)
+                    raise
+                log.warning("desk.write_failed", error=str(exc), retryable=exc.retryable)
+                audit.update(status="failed", response={"error": str(exc)})
+                ok = False
+
+        if ok:
+            entry = (
+                await self._insurer_entry(form.value("insurer")) if form.value("insurer") else None
+            )
+            reply = templates.closing_registered(
+                sede_name=sede.name,
+                protocol_number=protocol,
+                coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
+                requires_authorization=bool(entry and entry.requires_authorization),
+                validity_days=entry.order_validity_days if entry else None,
+            )
+            extras = [
+                await preparation_for(self._knowledge, form.practice_list()),
+                templates.sede_hours_line(sede),
+            ]
+            reply = "\n\n".join([reply, *[e for e in extras if e]])
+        else:
+            reply = templates.HANDOFF
+
+        async with self._sessionmaker() as session, session.begin():
+            await ConversationRepository(session).acquire_lock(conversation_id)
+            conversation = await session.get(Conversation, conversation_id)
+            if audit_id is None:
+                session.add(LabwinWrite(**audit))
+            else:
+                row = await session.get(LabwinWrite, audit_id)
+                row.status = audit["status"]
+                row.response = audit["response"]
+                row.status_code = audit["status_code"]
+            stored = await session.get(Order, order.id)
+            if ok:
+                stored.status = (
+                    OrderStatus.LOADED.value if protocol else OrderStatus.CONFIRMED.value
+                )
+                stored.labwin_numero = protocol
+                stored.labwin_sucursal = (audit["response"] or {}).get("Sucursal")
+            else:
+                stored.status = OrderStatus.FAILED.value
+            form.status = FormStatus.DONE if ok else FormStatus.HUMAN
+            await RequestRepository(session).save_form(form)
+            conversation.version += 1
+            current = ConversationState(conversation.state)
+            if current in HUMAN_STATES:
+                log.info("desk.write_outcome_to_operator", conversation_id=str(conversation_id))
+                return
+            await enqueue_reply(session, conversation, reply)
+            if ok:
+                await ConversationRepository(session).set_state(
+                    conversation, ConversationState.DONE.value
+                )
+            else:
+                await derive_to_human(
+                    session, conversation, reason="labwin write failed", notify=False
+                )
 
     # -- load --------------------------------------------------------------------
 

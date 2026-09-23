@@ -298,26 +298,7 @@ class DeskTools:
         return ", ".join(sede.name for sede in self.turn.tenant.sedes)
 
     async def _preparation_note(self) -> str | None:
-        """All-or-nothing: a partial preparation reads as complete."""
-        practices = self.form.practice_list()
-        if not practices or self.turn.knowledge is None:
-            return None
-        entries: list[StudyEntry] = []
-        try:
-            for practice in practices:
-                if is_administrative_practice(practice.as_written, practice.abbreviation):
-                    continue
-                entry = None
-                for key in (practice.abbreviation, practice.name, practice.as_written):
-                    if key and entry is None:
-                        entry = await self.turn.knowledge.get_study(key)
-                if entry is None:
-                    return None
-                entries.append(entry)
-        except Exception as exc:  # noqa: BLE001 — an extra is never worth a failure
-            log.warning("desk.preparation_unavailable", error=repr(exc))
-            return None
-        return preparation_note(entries)
+        return await preparation_for(self.turn.knowledge, self.form.practice_list())
 
     # -- recording -------------------------------------------------------------
 
@@ -633,6 +614,32 @@ class DeskTools:
     async def _hand_off(self, reason: str) -> tuple[dict, bool]:
         self.turn.end("handoff", templates.HANDOFF, reason=f"model: {reason}")
         return {"ok": True, "handed_off": True}, False
+
+
+async def preparation_for(
+    knowledge: KnowledgeSource | None, practices: list[Practice]
+) -> str | None:
+    """Preparation for every study, or None. All-or-nothing: a partial
+    preparation reads as complete, and the missing study may need the
+    longest fast."""
+    if not practices or knowledge is None:
+        return None
+    entries: list[StudyEntry] = []
+    try:
+        for practice in practices:
+            if is_administrative_practice(practice.as_written, practice.abbreviation):
+                continue
+            entry = None
+            for key in (practice.abbreviation, practice.name, practice.as_written):
+                if key and entry is None:
+                    entry = await knowledge.get_study(key)
+            if entry is None:
+                return None
+            entries.append(entry)
+    except Exception as exc:  # noqa: BLE001 — an extra is never worth a failure
+        log.warning("desk.preparation_unavailable", error=repr(exc))
+        return None
+    return preparation_note(entries)
 
 
 def tool_result_block(tool_use_id: str, result: dict, is_error: bool) -> dict:
