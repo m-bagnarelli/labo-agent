@@ -36,7 +36,7 @@ from app.providers.llm import LLMError
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.outbox import OUTBOX_TYPE_LABWIN_CREATE, OutboxRepository
-from app.repositories.requests import RequestRepository
+from app.repositories.requests import RequestRepository, to_form
 from app.repositories.turn_debug import TurnDebugRepository
 from app.services.desk import templates
 from app.services.desk.tools import TOOL_DEFINITIONS, DeskTools, DeskTurn, tool_result_block
@@ -70,6 +70,9 @@ class _Snapshot:
     extraction: OrderExtraction | None
     history: list[Message]
     pending: list[Message]
+    # The last closed request, when none is open: so a question after the
+    # closing is answered instead of re-opening the same request.
+    previous: dict | None = None
 
 
 @dataclass
@@ -193,9 +196,13 @@ class DeskEngine:
             messages = MessageRepository(session)
             pending = await messages.unhandled_inbound(conversation_id)
             history = await self._history(session, conversation_id)
-            form = await RequestRepository(session).load_open_form(
-                conversation_id, conversation.tenant_id
-            )
+            requests = RequestRepository(session)
+            form = await requests.load_open_form(conversation_id, conversation.tenant_id)
+            previous = None
+            if form.id is None:
+                latest = await requests.latest_for_conversation(conversation_id)
+                if latest is not None:
+                    previous = to_form(latest).state_for_model()
             extraction = None
             if form.order_id is not None:
                 order = await session.get(Order, form.order_id)
@@ -212,6 +219,7 @@ class DeskEngine:
                 extraction=extraction,
                 history=history,
                 pending=pending,
+                previous=previous,
             )
 
     async def _history(self, session: AsyncSession, conversation_id: uuid.UUID) -> list[Message]:
@@ -248,7 +256,9 @@ class DeskEngine:
         messages = self._messages(snap)
         system = build_desk_system(snap.tenant)
         transcript: list[dict] = []
-        text_out = ""
+        # Text the model writes next to its tool calls is part of the reply:
+        # all steps are joined into one message (never several bubbles).
+        said: list[str] = []
         finished = False
 
         for step in range(1, self._max_steps + 1):
@@ -278,6 +288,8 @@ class DeskEngine:
                     transcript=transcript,
                 )
             text_out = "".join(b.text for b in response.content if b.type == "text").strip()
+            if text_out:
+                said.append(text_out)
             tool_uses = [b for b in response.content if b.type == "tool_use"]
             entry: dict = {
                 "step": step,
@@ -310,18 +322,21 @@ class DeskEngine:
         )
         if turn.terminal is not None:
             outcome.reply = turn.terminal.message
+            if _first_touch(snap) and turn.terminal.kind != "handoff":
+                outcome.reply = f"{templates.greeting(snap.tenant.name)} {outcome.reply}"
             if turn.terminal.kind == "closing_walk_in" and turn.citations:
                 outcome.reply += "\n\n" + "\n\n".join(turn.citations)
             outcome.derive = turn.terminal.kind == "handoff"
             outcome.summary_sent = turn.terminal.kind == "summary"
             outcome.reason = turn.terminal.reason
             return outcome
-        if not finished or not text_out:
+        reply = "\n\n".join(said)
+        if not finished or not reply:
             outcome.reply = templates.HANDOFF
             outcome.derive = True
             outcome.reason = "no reply after tool loop" if not finished else "empty reply"
             return outcome
-        outcome.reply = text_out
+        outcome.reply = reply
         if turn.citations:
             outcome.reply += "\n\n" + "\n\n".join(turn.citations)
         return outcome
@@ -345,10 +360,7 @@ class DeskEngine:
                 items.append({"role": role, "content": text})
         while items and items[0]["role"] == "assistant":
             items.pop(0)
-        # First turn of the thread: nothing sent and nothing answered before.
-        # Checking only outbound rows would re-greet while the first reply
-        # still sits in the outbox.
-        first_touch = not any(m.direction == "out" or m.id not in pending_ids for m in snap.history)
+        first_touch = _first_touch(snap)
         burst = "\n".join(t for t in (_render(m) for m in snap.pending) if t)
         items.append(
             {
@@ -357,7 +369,11 @@ class DeskEngine:
                     {"type": "text", "text": burst or "[Sistema] (mensaje vacío)"},
                     {
                         "type": "text",
-                        "text": state_block(snap.form.state_for_model(), first_touch=first_touch),
+                        "text": state_block(
+                            snap.form.state_for_model(),
+                            first_touch=first_touch,
+                            previous=snap.previous,
+                        ),
                     },
                 ],
             }
@@ -465,6 +481,14 @@ class DeskEngine:
             await self._whatsapp.react(snap.wa_phone, command.wa_message_id, RESET_ACK_EMOJI)
         except Exception as exc:  # noqa: BLE001 — the wipe already committed
             log.warning("desk.reset_react_failed", error=repr(exc))
+
+
+def _first_touch(snap: _Snapshot) -> bool:
+    """First turn of the thread: nothing sent and nothing answered before.
+    Checking only outbound rows would re-greet while the first reply still
+    sits in the outbox."""
+    pending_ids = {m.id for m in snap.pending}
+    return not any(m.direction == "out" or m.id not in pending_ids for m in snap.history)
 
 
 def _render(message: Message) -> str:

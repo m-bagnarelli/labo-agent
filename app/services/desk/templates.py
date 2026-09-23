@@ -30,6 +30,12 @@ WRITING = "Perfecto, estoy registrando la orden. Te aviso en un momento."
 CONFIRM_QUESTION = "¿Confirmás el alta?"  # ADR 0058
 
 
+def greeting(lab_name: str) -> str:
+    """First-touch line (ADR 0044). Code prefixes it when the very first
+    turn ends in a template, where the model's own text is dropped."""
+    return f"Hola, gracias por comunicarte con {lab_name}."
+
+
 def coverage_label(insurer: str | None, particular: bool) -> str | None:
     """How coverage is named to the patient: the sheet name as written, or
     `particular` in lowercase (ADR 0059)."""

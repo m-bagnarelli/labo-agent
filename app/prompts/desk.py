@@ -57,6 +57,9 @@ pedir el dato explicando qué pasó.
 - Cuando `missing` está vacío, llamá `complete_request`. Con orden, el sistema le manda el \
 resumen para confirmar el alta; sin orden, le dice a qué sede acercarse. Ese mensaje lo \
 escribe el sistema, no vos.
+- Si en el estado figura `previous_request`, ese pedido ya se cerró (o pasó a una persona): \
+no lo vuelvas a anotar ni a completar. Respondé lo que pregunte. Abrí un pedido nuevo solo si \
+pide otro estudio.
 - Si el paciente responde que sí a ese resumen, llamá `confirm_order`. Si quiere cambiar algo, \
 anotá el dato nuevo y volvé a llamar `complete_request` para mostrarle el resumen nuevo.
 
@@ -85,9 +88,17 @@ ahí.
 paciente."""
 
 
-def state_block(state: dict, *, first_touch: bool, events: list[str] | None = None) -> str:
+def state_block(
+    state: dict,
+    *,
+    first_touch: bool,
+    previous: dict | None = None,
+    events: list[str] | None = None,
+) -> str:
     """Per-turn state, appended to the last user message."""
     payload = {**state, "first_touch": first_touch}
+    if previous is not None:
+        payload["previous_request"] = previous
     lines = ["[Sistema] Estado del pedido (lo mantiene el sistema):"]
     lines.append(json.dumps(payload, ensure_ascii=False))
     for event in events or []:

@@ -170,7 +170,9 @@ TOOL_DEFINITIONS: list[dict] = [
         "input_schema": _object(
             {
                 "sede": {"type": ["string", "null"]},
-                "weekday": {"type": ["string", "null"], "enum": [*WEEKDAYS, None]},
+                "weekday": {
+                    "anyOf": [{"type": "string", "enum": list(WEEKDAYS)}, {"type": "null"}]
+                },
             },
             ["sede", "weekday"],
         ),
