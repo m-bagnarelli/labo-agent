@@ -64,7 +64,9 @@ class LabWinProvider:
             # has to be built explicitly. Every read — find_patient, the gate
             # tables, the write's verify — comes through here, and none of them
             # had ever run against a real client until 2026-08-22.
-            response = await client.request("GET", url, json=payload, headers=headers)
+            response = await client.request(
+                "GET", url, json=payload, headers=headers, timeout=self._timeout
+            )
         except httpx.RequestError as exc:  # unreachable LAN/host: worth retrying later
             raise LabWinError(f"labwin unreachable: {exc}", retryable=True) from exc
         finally:
@@ -111,7 +113,7 @@ class LabWinProvider:
         url = f"{self._base_url}/{path.lstrip('/')}"
         client = self._client or httpx.AsyncClient(timeout=self._timeout)
         try:
-            response = await client.post(url, json=payload, headers=headers)
+            response = await client.post(url, json=payload, headers=headers, timeout=self._timeout)
         except httpx.RequestError as exc:  # unreachable LAN/host: worth retrying later
             raise LabWinError(f"labwin unreachable: {exc}", retryable=True) from exc
         finally:

@@ -302,7 +302,9 @@ class KnowledgeProvider:
         headers = {"Authorization": f"Bearer {token}"}
         client = self._client or httpx.AsyncClient(timeout=10.0)
         try:
-            response = await client.get(url, headers=headers, params={"majorDimension": "ROWS"})
+            response = await client.get(
+                url, headers=headers, params={"majorDimension": "ROWS"}, timeout=10.0
+            )
         finally:
             if self._client is None:
                 await client.aclose()

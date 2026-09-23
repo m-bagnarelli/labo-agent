@@ -131,7 +131,9 @@ class WhatsAppProvider:
         headers = {"Authorization": f"Bearer {self._access_token}"}
         client = self._client or httpx.AsyncClient(timeout=timeout)
         try:
-            response = await client.request(method, url, json=json_payload, headers=headers)
+            response = await client.request(
+                method, url, json=json_payload, headers=headers, timeout=timeout
+            )
         except httpx.RequestError as exc:  # network trouble: worth retrying
             raise WhatsAppError(f"request failed: {exc}", retryable=True) from exc
         finally:

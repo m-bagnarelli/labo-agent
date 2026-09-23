@@ -18,6 +18,7 @@ last attempt derives. The patient is never left without a reply.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -121,6 +122,7 @@ class DeskEngine:
         reset_command_enabled: bool = False,
         history_limit: int = 60,
         max_steps: int = 4,
+        labwin_factory: Callable[[str, str | None], LabWinProvider] = LabWinProvider,
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
@@ -133,6 +135,7 @@ class DeskEngine:
         self._reset_enabled = reset_command_enabled
         self._history_limit = history_limit
         self._max_steps = max_steps
+        self._labwin_factory = labwin_factory
 
     # -- entry points ------------------------------------------------------------
 
@@ -416,7 +419,7 @@ class DeskEngine:
                 await session.flush()
                 audit_id = started.id
             try:
-                provider = LabWinProvider(sede.labwin_base_url, sede.labwin_bearer_token)
+                provider = self._labwin_factory(sede.labwin_base_url, sede.labwin_bearer_token)
                 response = await provider.create_order_if_missing(
                     body,
                     "0",
