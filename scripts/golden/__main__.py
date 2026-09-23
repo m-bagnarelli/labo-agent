@@ -1,0 +1,361 @@
+"""Run the golden conversations against the live model (ADR 0061 §8).
+
+    docker compose up -d
+    uvicorn mock_labwin.main:app --port 8078 &
+    ANTHROPIC_API_KEY=... python -m scripts.golden [--only name ...]
+
+Each scenario drives the real desk engine, ingest and repositories against
+the local database and `mock_labwin` (real LabWin writes to the mock). The
+model is real; vision is scripted by the scenario; coverage comes from
+`fixtures/knowledge_coverage.json` and studies from `data/studies_mock.csv`.
+The outbox worker is simulated in-process so the run is deterministic in
+order: turns, photo reads, writes and sends happen one after another.
+
+Refuses to run unless DATABASE_URL points at localhost: it resets the
+golden conversations it uses. Costs money (one model call per step);
+the run prints tokens used.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import csv
+import json
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlparse
+
+from sqlalchemy import select, text
+
+from app.config import get_settings
+from app.db import create_engine_and_sessionmaker
+from app.models import Conversation, LabwinWrite, Order, OutboxItem, Request, Sede, Tenant
+from app.providers.knowledge import CoverageEntry, StudyEntry, normalize
+from app.providers.llm import LLMProvider
+from app.providers.whatsapp import InboundMessage
+from app.repositories.messages import MessageRepository
+from app.repositories.outbox import (
+    OUTBOX_TYPE_LABWIN_CREATE,
+    OUTBOX_TYPE_ORDER_EXTRACT,
+    OUTBOX_TYPE_SEND_TEXT,
+    OutboxRepository,
+)
+from app.services.desk.engine import DeskEngine
+from app.services.ingest import IngestService
+from app.services.labwin_tables import LabwinTables
+from app.services.reset import reset_conversation
+
+from .scenarios import SCENARIOS, Photo, Scenario
+
+FIXTURES = Path(__file__).parent / "fixtures"
+TENANT_SLUG = "labdemo"
+
+
+class FixtureKnowledge:
+    """Coverage fixture + the local studies CSV, same shapes as Sheets."""
+
+    def __init__(self) -> None:
+        raw = json.loads((FIXTURES / "knowledge_coverage.json").read_text())
+        self._coverage = [CoverageEntry(**row) for row in raw]
+        self._studies = [
+            StudyEntry(
+                labwin_abbreviation=row["labwin_abbreviation"],
+                alternative_names=[n.strip() for n in row["alternative_names"].split(",")],
+                fasting_hours=int(row["fasting_hours"]) if row["fasting_hours"] else None,
+                preanalytic_requirements=row["preanalytic_requirements"],
+            )
+            for row in csv.DictReader(open("data/studies_mock.csv"))
+        ]
+
+    async def list_coverage(self) -> list[CoverageEntry]:
+        return self._coverage
+
+    async def get_study(self, name: str) -> StudyEntry | None:
+        key = normalize(name)
+        for study in self._studies:
+            names = [normalize(n) for n in study.alternative_names]
+            if normalize(study.labwin_abbreviation) == key or key in names:
+                return study
+        return None
+
+
+class ScriptedVision:
+    def __init__(self) -> None:
+        self.queue: list = []
+
+    async def extract_photo(self, **_: object):
+        return self.queue.pop(0)
+
+
+class MeteredLLM:
+    def __init__(self, inner: LLMProvider) -> None:
+        self._inner = inner
+        self.usage = {"input": 0, "cache_write": 0, "cache_read": 0, "output": 0, "calls": 0}
+
+    async def desk_turn(self, **kwargs):
+        response = await self._inner.desk_turn(**kwargs)
+        u = response.usage
+        self.usage["calls"] += 1
+        self.usage["input"] += u.input_tokens
+        self.usage["cache_write"] += getattr(u, "cache_creation_input_tokens", 0) or 0
+        self.usage["cache_read"] += getattr(u, "cache_read_input_tokens", 0) or 0
+        self.usage["output"] += u.output_tokens
+        return response
+
+
+@dataclass
+class Run:
+    replies: list[str] = field(default_factory=list)
+    closed_at_turn: int | None = None
+
+
+async def drive(ctx, scenario: Scenario, phone: str) -> tuple[Run, object]:
+    sm, desk, ingest, vision, wa_number = ctx
+    run = Run()
+    async with sm() as session, session.begin():
+        existing = (
+            await session.execute(select(Conversation.id).where(Conversation.wa_phone == phone))
+        ).scalar_one_or_none()
+        if existing is not None:
+            await reset_conversation(session, existing)
+
+    counter = 0
+    conversation_id = None
+    for index, turn in enumerate(scenario.turns, start=1):
+        for item in turn if isinstance(turn, list) else [turn]:
+            counter += 1
+            wa_id = f"wamid.golden.{phone}.{counter}"
+            if isinstance(item, Photo):
+                vision.queue.append(item.reads_as)
+                message = InboundMessage(
+                    wa_message_id=wa_id,
+                    from_phone=phone,
+                    phone_number_id=wa_number,
+                    type="image",
+                    media_id=f"media-{counter}",
+                )
+            else:
+                message = InboundMessage(
+                    wa_message_id=wa_id,
+                    from_phone=phone,
+                    phone_number_id=wa_number,
+                    type="text",
+                    text=item,
+                )
+            await ingest.accept(message)
+        if conversation_id is None:
+            async with sm() as session:
+                conversation_id = (
+                    await session.execute(
+                        select(Conversation.id).where(Conversation.wa_phone == phone)
+                    )
+                ).scalar_one()
+        await drain(sm, desk, conversation_id, run)
+        if run.closed_at_turn is None:
+            async with sm() as session:
+                status = (
+                    await session.execute(
+                        select(Request.status)
+                        .where(Request.conversation_id == conversation_id)
+                        .order_by(Request.created_at.desc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+            if status in ("DONE", "HUMAN"):
+                run.closed_at_turn = index
+    return run, conversation_id
+
+
+async def drain(sm, desk, conversation_id, run: Run) -> None:
+    """Play the worker for one conversation until its queue is empty."""
+    for _ in range(20):
+        async with sm() as session, session.begin():
+            items = (
+                (
+                    await session.execute(
+                        select(OutboxItem)
+                        .where(
+                            OutboxItem.conversation_id == conversation_id,
+                            OutboxItem.status == "pending",
+                        )
+                        .order_by(OutboxItem.id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for item in items:
+                item.status = "processing"
+            claimed = [(i.id, i.type, dict(i.payload)) for i in items]
+        if not claimed:
+            return
+        for item_id, item_type, payload in claimed:
+            if item_type == OUTBOX_TYPE_SEND_TEXT:
+                run.replies.append(payload["body"])
+                async with sm() as session, session.begin():
+                    await MessageRepository(session).append_outbound(
+                        conversation_id=conversation_id, type="text", content=payload["body"]
+                    )
+            elif item_type == OUTBOX_TYPE_ORDER_EXTRACT:
+                await desk.process_extraction(payload, outbox_item_id=item_id)
+            elif item_type == OUTBOX_TYPE_LABWIN_CREATE:
+                await desk.process_write(
+                    payload, outbox_item_id=item_id, dry_run=False, attempts=0, max_attempts=1
+                )
+            else:
+                await desk.process_turn(payload, attempts=0, max_attempts=1)
+            async with sm() as session, session.begin():
+                row = await session.get(OutboxItem, item_id)
+                if row is not None:
+                    await OutboxRepository(session).mark_done(row)
+
+
+async def evaluate(sm, scenario: Scenario, run: Run, conversation_id) -> list[str]:
+    e = scenario.expect
+    failures: list[str] = []
+    async with sm() as session:
+        requests = (
+            (
+                await session.execute(
+                    select(Request)
+                    .where(Request.conversation_id == conversation_id)
+                    .order_by(Request.created_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        writes = (
+            await session.execute(
+                select(LabwinWrite, Sede.slug)
+                .join(Order, Order.id == LabwinWrite.order_id)
+                .join(Sede, Sede.id == LabwinWrite.sede_id)
+                .where(Order.conversation_id == conversation_id, LabwinWrite.status == "success")
+            )
+        ).all()
+        state = (await session.get(Conversation, conversation_id)).state
+    last = requests[-1] if requests else None
+    status = last.status if last else "NONE"
+
+    def check(ok: bool, what: str) -> None:
+        if not ok:
+            failures.append(what)
+
+    if e.request_status is not None:
+        check(status == e.request_status, f"request status {status} != {e.request_status}")
+    if e.request_kind is not None:
+        kind = last.kind if last else None
+        check(kind == e.request_kind, f"request kind {kind} != {e.request_kind}")
+    if e.requests is not None:
+        check(len(requests) == e.requests, f"{len(requests)} requests != {e.requests}")
+    if e.written is not None:
+        check(bool(writes) == e.written, f"written={bool(writes)} != {e.written}")
+    if e.hclin is not None:
+        hclin = writes[-1][0].payload.get("HClin") if writes else None
+        check(hclin == e.hclin, f"HClin {hclin} != {e.hclin}")
+    if e.sede is not None:
+        if writes:
+            sede = writes[-1][1]
+        else:
+            slot = (last.slots or {}).get("sede_id") if last else None
+            sede = slot.get("value") if isinstance(slot, dict) else None
+        check(sede == e.sede, f"sede {sede} != {e.sede}")
+    if e.derived is not None:
+        derived = state == "DERIVADO_HUMANO"
+        check(derived == e.derived, f"derived={derived} != {e.derived}")
+    joined = "\n".join(run.replies).lower()
+    for needle in e.reply_contains:
+        check(needle.lower() in joined, f"no reply contains {needle!r}")
+    for needle in e.reply_excludes:
+        check(needle.lower() not in joined, f"a reply contains {needle!r}")
+    if e.first_reply_starts is not None:
+        first = run.replies[0] if run.replies else ""
+        check(first.startswith(e.first_reply_starts), "first reply does not start with greeting")
+    if e.max_turns is not None:
+        check(
+            run.closed_at_turn is not None and run.closed_at_turn <= e.max_turns,
+            f"closed at turn {run.closed_at_turn}, max {e.max_turns}",
+        )
+    return failures
+
+
+def _refuse_non_local(url: str) -> None:
+    host = urlparse(url.replace("+asyncpg", "")).hostname
+    if host not in ("localhost", "127.0.0.1"):
+        sys.exit(f"golden: DATABASE_URL host is {host!r}; refusing to reset conversations there")
+
+
+async def main(only: list[str], labwin_url: str, show: bool) -> int:
+    settings = get_settings()
+    _refuse_non_local(settings.database_url)
+    if not settings.anthropic_api_key:
+        sys.exit("golden: ANTHROPIC_API_KEY is required")
+    engine, sm = create_engine_and_sessionmaker(settings.database_url)
+    async with sm() as session:
+        tenant_row = (
+            await session.execute(select(Tenant).where(Tenant.slug == TENANT_SLUG))
+        ).scalar_one()
+    tenants = {t.id: t for t in settings.load_tenants()}
+    tenant = tenants[TENANT_SLUG]
+    for sede in tenant.sedes:
+        sede.labwin_base_url = labwin_url
+    llm = MeteredLLM(
+        LLMProvider(
+            api_key=settings.anthropic_api_key,
+            model=settings.llm_model,
+            max_tokens=settings.llm_max_tokens,
+            timeout_seconds=settings.llm_timeout_seconds,
+            effort=settings.llm_effort or None,
+        )
+    )
+    vision = ScriptedVision()
+    desk = DeskEngine(
+        sm,
+        llm=llm,
+        knowledge=FixtureKnowledge(),
+        tables=LabwinTables(tenants),
+        tenants_by_slug=tenants,
+        extraction=vision,
+        gates_report_only=False,
+    )
+    ingest = IngestService(sm, debounce_seconds=0, max_wait_seconds=0)
+    ctx = (sm, desk, ingest, vision, tenant_row.wa_phone_number_id)
+
+    scenarios = [s for s in SCENARIOS if not only or s.name in only]
+    passed = 0
+    for number, scenario in enumerate(scenarios, start=1):
+        phone = f"549000000{SCENARIOS.index(scenario):04d}"
+        try:
+            run, conversation_id = await drive(ctx, scenario, phone)
+            failures = await evaluate(sm, scenario, run, conversation_id)
+        except Exception as exc:  # noqa: BLE001 — a crash is a failed scenario
+            run, failures = Run(), [f"crashed: {exc!r}"]
+        mark = "PASS" if not failures else "FAIL"
+        passed += not failures
+        print(f"[{number:02d}] {mark} {scenario.name}")
+        for failure in failures:
+            print(f"       - {failure}")
+        if show or failures:
+            for turn, reply in enumerate(run.replies, start=1):
+                print(f"       {turn}> " + reply.replace("\n", "\n          "))
+    usage = llm.usage
+    print(f"\n{passed}/{len(scenarios)} passed · model calls {usage['calls']}")
+    print(
+        f"tokens: input {usage['input']}, cache write {usage['cache_write']}, "
+        f"cache read {usage['cache_read']}, output {usage['output']}"
+    )
+    async with sm() as session:
+        await session.execute(text("select 1"))
+    await engine.dispose()
+    return 0 if passed == len(scenarios) else 1
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(prog="python -m scripts.golden")
+    parser.add_argument("--only", nargs="*", default=[])
+    parser.add_argument("--labwin-url", default="http://localhost:8078")
+    parser.add_argument("--show", action="store_true", help="print every reply")
+    args = parser.parse_args()
+    sys.exit(asyncio.run(main(args.only, args.labwin_url, args.show)))

@@ -89,9 +89,20 @@ While a local app runs against the staging database, **two outbox consumers shar
 
 ## Golden conversations
 
-The replay tool that drove the old `decide()` pipeline was removed with it
-(ADR 0061). Its reference conversations live in `scripts/golden/fixtures/`
-and seed the outcome-graded golden set (roadmap «Tools engine» #9).
+Scripted patients against the real model, graded on outcomes (request
+status, LabWin write and its `HClin`/sede, handoff, forbidden words), never
+on wording (ADR 0061 §8). Scenarios live in `scripts/golden/scenarios.py`.
+
+```bash
+docker compose up -d
+uvicorn mock_labwin.main:app --port 8078 &
+ANTHROPIC_API_KEY=... TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.golden
+python -m scripts.golden --only photo_happy_path --show   # one scenario, every reply
+```
+
+It refuses any `DATABASE_URL` that is not localhost (it resets the golden
+conversations). A full run is ~80 model calls; it prints the tokens used.
+Run it at the close of any change to the prompt, the tools or the engine.
 
 ## Environments (Railway)
 
