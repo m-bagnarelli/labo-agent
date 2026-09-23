@@ -40,7 +40,7 @@ F3 increments 1–3 shipped the durable extraction pipeline (ADR 0011), gates + 
 
 **What remains from F3 in production code:** extraction, gates, `POST /Pacientes` via outbox, sin-orden and particular write (doctor skipped for `estudio_sin_orden`), patient confirmation before write. **Patient-facing flow** is the mostrador pipeline above — not the wizard states.
 
-Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps in `docs/archify/`.
+Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023.
 
 ---
 
@@ -60,7 +60,7 @@ Approved 2026-09-23. Replaces the mostrador pipeline (`decide()` / compose / scr
 | 8 | Write path: `confirm_order` → `process_write` (intake payload with the form's DNI, `started` audit before the POST, verify on any re-run, closing template or handoff). Insurer with plan suffix matches its row (ADR 0063) | ☑ |
 | 9 | Golden conversations (25, outcome-graded) + `python -m scripts.golden`; 3 live runs 75/75 after one prompt fix («turno») | ☑ |
 | 10 | Observability: masked tool transcript in `turn_debug` (photo follow-ups appended); dossier «Agente» lists tool calls, results and the reply per turn; old Haiku rows still render | ☑ |
-| 11 | Cleanup: `conversations.state`/`sede_id` mirror the form, legacy `context` cleared (migration), architecture/database/AGENTS.md rewritten, Archify flagged outdated | ☑ |
+| 11 | Cleanup: `conversations.state`/`sede_id` mirror the form, legacy `context` cleared (migration), architecture/database/AGENTS.md rewritten | ☑ |
 
 **Parallel, not part of this track but blocking production:** real LabWin (assumptions #1, #2, #7), T6/T7 derive SLA + watchdog, per-tenant providers (WhatsApp, sheets) before a second lab, validated studies sheet (#3).
 

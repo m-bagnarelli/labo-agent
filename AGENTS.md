@@ -57,7 +57,6 @@ No introduzcas dependencias nuevas sin justificarlas antes.
 | Archivo | Contenido |
 |---|---|
 | `docs/architecture.md` | Layout del repo, reglas de capas, FSM, bases de conocimiento (Drive/Sheets + cache TTL), colas e idempotencia |
-| `docs/archify/` | Mapas Archify (JSON + HTML) del runtime de staging y la FSM; ilustran el código, no lo reemplazan |
 | `docs/database.md` | Esquema Postgres tabla por tabla |
 | `docs/labwin-api.md` | Contrato de la API de LabWin (extraído del PDF; el mock lo implementa) |
 | `docs/roadmap.md` | Fases F0–F5 con alcance, criterios de salida y estado por incremento |
@@ -71,14 +70,14 @@ No introduzcas dependencias nuevas sin justificarlas antes.
 
 ## Kickoff (qué abrir por tipo de ticket)
 
-Siempre: este índice (principios + Estado) + la asignación. Tocá solo el camino del ticket. **No** abras al arrancar Archify `*.html`, `docs/LabWin__WebService.pdf` ni el roadmap entero.
+Siempre: este índice (principios + Estado) + la asignación. Tocá solo el camino del ticket. **No** abras al arrancar `docs/LabWin__WebService.pdf` ni el roadmap entero.
 
 | Si el ticket es… | Abrí | Linkeá, no inlines |
 |---|---|---|
-| Cualquiera | Principios + Estado de este archivo; código del camino | Roadmap, phases, Archify HTML, PDF, Project store salvo que la asignación los nombre |
+| Cualquiera | Principios + Estado de este archivo; código del camino | Roadmap, phases, PDF, Project store salvo que la asignación los nombre |
 | Motor / turnos / handoff | `docs/architecture.md` («One patient turn») + `app/services/desk/` + `app/domain/form.py` + `app/domain/conversation.py` | ADR 0017/0034/0045/0047 si cambiás actos, estados, el libreto de slots o el silencio en vuelo |
 | LabWin / gates / mock | `docs/labwin-api.md` (no el PDF primero), ADR 0021, 0023, 0012/0018 según haga falta | Dumps de `mock_labwin/data.json`; planilla de cobertura |
-| SPA operador | `.cursor/rules/admin-ui.mdc` + ADR 0027 **y 0028** + ADR 0048 + `app/admin/router.py` | Archify; prompts de WhatsApp; PDF de LabWin |
+| SPA operador | `.cursor/rules/admin-ui.mdc` + ADR 0027 **y 0028** + ADR 0048 + `app/admin/router.py` | Prompts de WhatsApp; PDF de LabWin |
 | Schema / `/reset` | `docs/database.md` + ADR 0016/0046 | Roadmap entero |
 | Env / Railway / Cloud VM | `README.md`; si es Cloud Agent, `.cursor/install.sh` | Runbook ADR 0015 salvo que estés deployando |
 | Copy al paciente | `app/prompts/desk.py` + `app/services/desk/templates.py` (ADR 0061); reglas de idioma de este índice; correr `python -m scripts.golden` | Copy del panel operador |
