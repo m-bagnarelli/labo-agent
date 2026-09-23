@@ -47,5 +47,8 @@ Resulting contrast on the light page: muted text 5.4, `--human` 5.1, `--ok` 5.6,
 
 - New shadcn primitives pick up the warm neutrals with no per-component
   overrides.
-- Queue, thread, dossier and login layout changes are separate increments;
-  this ADR is tokens and surfaces only.
+- Queue, thread, dossier and login layout changes are separate increments
+  under this ADR; they add no tokens.
+- Debug folds in the agent Sheet stay native `<details>` (ADR 0048 point 3,
+  and find-in-page reaches them); the summary hides the UA marker and uses a
+  lucide chevron instead. Radix Collapsible is not used for them.

@@ -1,7 +1,6 @@
-import type { GateFinding, OrderExtraction } from "../lib/types";
+import type { OrderExtraction } from "../lib/types";
 import { formatDocumentNumber } from "../lib/time";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { DossierFindings } from "./DossierFindings";
 
 const EXTRACTION_FIELDS: { key: keyof OrderExtraction; label: string }[] = [
   { key: "patient_full_name", label: "Nombre" },
@@ -14,13 +13,7 @@ const EXTRACTION_FIELDS: { key: keyof OrderExtraction; label: string }[] = [
   { key: "order_date", label: "Fecha orden" },
 ];
 
-export function DossierExtraction({
-  extraction,
-  findings,
-}: {
-  extraction: OrderExtraction;
-  findings?: GateFinding[] | null;
-}) {
+export function DossierExtraction({ extraction }: { extraction: OrderExtraction }) {
   const practices = extraction.practices ?? [];
   const unread = extraction.unread_practice_count ?? 0;
   return (
@@ -40,7 +33,7 @@ export function DossierExtraction({
         })}
       </dl>
       <div className="mt-4">
-        <h4 className="font-heading text-sm font-semibold">Prácticas leídas</h4>
+        <h4 className="text-xs font-medium text-muted-foreground">Prácticas leídas</h4>
         {practices.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">Ninguna práctica leída.</p>
         ) : (
@@ -74,7 +67,6 @@ export function DossierExtraction({
           </p>
         ) : null}
       </div>
-      <DossierFindings findings={findings} />
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { SparklesIcon } from "lucide-react";
+import { ChevronRightIcon, SparklesIcon } from "lucide-react";
 
 import type { DeskRunOut, DeskToolCallOut, LlmCallOut, LlmTurnOut } from "../lib/types";
 import { formatClock } from "../lib/time";
@@ -45,61 +45,50 @@ const HAIKU_ACTION_LABELS: Record<string, string> = {
 };
 
 export function DossierLlmDebug({ turns }: Props) {
-  const countLabel =
-    turns.length === 0
-      ? "Todavía no hay un turno de texto del agente en este hilo."
-      : turns.length === 1
-        ? "1 turno en este hilo"
-        : `${turns.length} turnos en este hilo`;
-
   return (
-    <section className="px-4 py-4">
-      <h3 className="font-heading text-sm font-semibold">Agente</h3>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Qué anotó, qué consultó y qué respondió en cada turno.
-      </p>
-      <p className="mt-2 text-xs text-muted-foreground">{countLabel}</p>
-      <Sheet>
-        <SheetTrigger asChild>
-          <Button type="button" variant="outline" size="sm" className="mt-3">
-            Ver al agente
-          </Button>
-        </SheetTrigger>
-        <SheetContent
-          side="right"
-          className="w-full gap-0 p-0 data-[side=right]:sm:max-w-[min(96vw,96rem)]"
-        >
-          <SheetHeader>
-            <SheetTitle>Agente y respuesta</SheetTitle>
-            <SheetDescription>
-              Turnos más nuevos primero: qué hizo el agente con cada mensaje y qué respondió.
-            </SheetDescription>
-          </SheetHeader>
-          <Separator />
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
-            {turns.length === 0 ? (
-              <Empty className="border-0">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <SparklesIcon />
-                  </EmptyMedia>
-                  <EmptyTitle>Sin turnos del agente</EmptyTitle>
-                  <EmptyDescription>
-                    Todavía no hay un turno de texto del agente en este hilo.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              <ol className="flex flex-col gap-3">
-                {turns.map((turn, index) => (
-                  <TurnCard key={turn.id} turn={turn} startOpen={index === 0} />
-                ))}
-              </ol>
-            )}
-          </div>
-        </SheetContent>
-      </Sheet>
-    </section>
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button type="button" variant="outline" size="sm" className="shrink-0">
+          <SparklesIcon data-icon="inline-start" />
+          Agente
+          {turns.length > 0 ? (
+            <Badge variant="secondary" className="tabular">
+              {turns.length}
+            </Badge>
+          ) : null}
+        </Button>
+      </SheetTrigger>
+      <SheetContent side="right" className="w-full gap-0 p-0 data-[side=right]:sm:max-w-2xl">
+        <SheetHeader>
+          <SheetTitle>Agente y respuesta</SheetTitle>
+          <SheetDescription>
+            Turnos más nuevos primero: qué anotó, qué consultó y qué respondió con cada mensaje.
+          </SheetDescription>
+        </SheetHeader>
+        <Separator />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+          {turns.length === 0 ? (
+            <Empty className="border-0">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <SparklesIcon />
+                </EmptyMedia>
+                <EmptyTitle>Sin turnos del agente</EmptyTitle>
+                <EmptyDescription>
+                  Todavía no hay un turno de texto del agente en este hilo.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <ol className="flex flex-col gap-3">
+              {turns.map((turn, index) => (
+                <TurnCard key={turn.id} turn={turn} startOpen={index === 0} />
+              ))}
+            </ol>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -109,24 +98,30 @@ function TurnCard({ turn, startOpen }: { turn: LlmTurnOut; startOpen: boolean })
   return (
     <li>
       <details
-        className="rounded-md border bg-background"
+        className="group/turn rounded-lg border bg-card"
         open={expanded}
         onToggle={(event) => setExpanded(event.currentTarget.open)}
       >
-        <summary className="cursor-pointer px-4 py-3">
-          <span className="block font-mono text-xs text-muted-foreground">
-            {formatClock(turn.created_at)}
-          </span>
-          <span className="mt-1 block text-sm leading-snug">{clip(excerpt, 140)}</span>
-          <span className="mt-2 flex flex-wrap gap-1.5">
-            {turn.desk ? (
-              turn.desk.map((run, index) => <DeskChip key={index} run={run} />)
-            ) : (
-              <>
-                <StatusChip engine="agent" call={turn.haiku} />
-                {turn.haiku_render ? <StatusChip engine="Compose" call={turn.haiku_render} /> : null}
-              </>
-            )}
+        <summary className="flex cursor-pointer list-none items-start gap-3 rounded-lg px-4 py-3 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+          <ChevronRightIcon
+            aria-hidden
+            className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-open/turn:rotate-90"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block font-mono text-xs text-muted-foreground">
+              {formatClock(turn.created_at)}
+            </span>
+            <span className="mt-1 block text-sm leading-snug">{clip(excerpt, 140)}</span>
+            <span className="mt-2 flex flex-wrap gap-1.5">
+              {turn.desk ? (
+                turn.desk.map((run, index) => <DeskChip key={index} run={run} />)
+              ) : (
+                <>
+                  <StatusChip engine="agent" call={turn.haiku} />
+                  {turn.haiku_render ? <StatusChip engine="Compose" call={turn.haiku_render} /> : null}
+                </>
+              )}
+            </span>
           </span>
         </summary>
         {turn.desk ? (
@@ -285,8 +280,11 @@ function ComposePanel({ call }: { call?: LlmCallOut | null }) {
 function RawFold({ label, text }: { label: string; text?: string | null }) {
   if (!text) return null;
   return (
-    <details className="mt-3">
-      <summary className="cursor-pointer text-xs text-muted-foreground">{label}</summary>
+    <details className="group/raw mt-3">
+      <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
+        <ChevronRightIcon aria-hidden className="size-3.5 transition-transform group-open/raw:rotate-90" />
+        {label}
+      </summary>
       <figure className="mt-2">
         <pre className="llm-debug-pre" tabIndex={0}>
           <code>{pretty(text)}</code>

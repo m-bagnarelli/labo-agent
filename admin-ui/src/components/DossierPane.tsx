@@ -4,6 +4,7 @@ import type { ConversationDetailOut, SedeOut } from "../lib/types";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { DossierExtraction } from "./DossierExtraction";
+import { DossierFindings } from "./DossierFindings";
 import { CaseResolution, DossierHeader, LabwinError } from "./DossierHeader";
 import { DossierLlmDebug } from "./DossierLlmDebug";
 import { DossierOrder } from "./DossierOrder";
@@ -35,14 +36,20 @@ export function DossierPane({ detail, sedes }: Props) {
   }
 
   const extraction = detail.order?.extraction ?? null;
+  const showResolution = Boolean(detail.resolution) && !HANDED_OFF.has(detail.state);
 
   return (
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l bg-background">
-      <DossierHeader detail={detail} />
+      <DossierHeader
+        detail={detail}
+        actions={<DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />}
+      />
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
-      {detail.resolution && !HANDED_OFF.has(detail.state) ? (
-        <CaseResolution resolution={detail.resolution} />
-      ) : null}
+      {showResolution && detail.resolution ? <CaseResolution resolution={detail.resolution} /> : null}
+      <DossierFindings
+        findings={detail.order?.validated_data?.report}
+        className={detail.labwin_error || showResolution ? "pt-4" : undefined}
+      />
       <Separator />
       <DossierRequest request={detail.request ?? null} sedes={sedes} sedeName={detail.sede_name} />
       <Separator />
@@ -54,14 +61,9 @@ export function DossierPane({ detail, sedes }: Props) {
       {extraction ? (
         <>
           <Separator />
-          <DossierExtraction
-            extraction={extraction}
-            findings={detail.order?.validated_data?.report}
-          />
+          <DossierExtraction extraction={extraction} />
         </>
       ) : null}
-      <Separator />
-      <DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />
     </aside>
   );
 }
