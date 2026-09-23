@@ -14,7 +14,7 @@ Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`
 - **2026-09-23:** El motor nuevo responde por WhatsApp (`app/services/desk/engine.py`, prompt `app/prompts/desk.py`, Sonnet 5 + herramientas). Borrados `decide()`/compose/scratchpad/interpret, Jev y replay.
 - **2026-09-23:** Formulario (`app/domain/form.py`), herramientas y plantillas del mostrador (`app/services/desk/`), caché de tablas LabWin. Aún sin conectar a WhatsApp.
 - **2026-09-23:** Runtime de turnos: el webhook guarda el mensaje + agenda el turno en una tx (sin `BackgroundTasks`); ráfagas = un turno; outbox con lease, en paralelo y en orden por conversación. Arreglado B1 (`RecordingLLM` por `ContextVar`).
-- **2026-09-23:** Esquema del runtime de turnos (versión, `handled_at`, lease del outbox, guardas de confirmación); tenant `labdemo` (antes `galizia`).
+- **2026-09-23:** Esquema del runtime de turnos (versión, `handled_at`, lease del outbox, guardas de confirmación); tenant `labdemo`.
 - **2026-09-23:** Dev con Postgres local (`docker compose up -d`, ADR 0062); SDK `anthropic` fijado en 1.x.
 - **2026-09-23:** Rediseño aprobado (ADR 0061): una llamada a Sonnet 5 por turno con herramientas, formulario único en `requests`, plantillas para mensajes con consecuencias, cola de turnos con lease. Reemplaza `decide()`/compose/scratchpad. Implementado — roadmap «Tools engine» 1–11.
 - **Hasta 2026-09-21:** pipeline «mostrador» (`decide()` + compose + scratchpad, ADR 0029–0060), reemplazado entero por ADR 0061. Las decisiones de copy y política de esos ADRs siguen vigentes donde el ADR 0061 no las toca (cierre «quedó registrada», «¿Confirmás el alta?», sin orden = acercate a la sede, cobertura exacta/prefijo). Detalle: `docs/roadmap.md`.

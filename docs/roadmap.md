@@ -52,7 +52,7 @@ Approved 2026-09-23. Replaces the mostrador pipeline (`decide()` / compose / scr
 |---|------|--------|
 | 1 | ADR 0061 + AGENTS.md principle 1 + this section | ☑ |
 | 2 | Dev foundations: local Postgres (ADR 0062, reverses ADR 0002 for laptops) + pin/upgrade the `anthropic` SDK for Sonnet 5, strict tools and `output_config` | ☑ |
-| 3 | Schema: `conversations.version`, request form fields (attempts, confirmation hash, summary timestamp), outbox lease (`processing` + `locked_until`), one pending `conversation_turn` per conversation; tenant slug `galizia` → `labdemo` | ☑ |
+| 3 | Schema: `conversations.version`, request form fields (attempts, confirmation hash, summary timestamp), outbox lease (`processing` + `locked_until`), one pending `conversation_turn` per conversation; tenant slug `labdemo` | ☑ |
 | 4 | Turn runtime: webhook → message + turn job in one tx; worker lease, burst coalescing, slow items concurrent under a semaphore. Bridge: the turn feeds unhandled messages one by one to the current pipeline. Optimistic `version` apply and retry-then-derive land with the engine (#6) | ☑ |
 | 5 | Form (`missing()`, attempt budgets) + tools with code validation + cached LabWin tables + templates (photo ack, confirmation, closing, handoff) — `app/domain/form.py`, `app/services/desk/`, `app/services/labwin_tables.py` | ☑ |
 | 6 | Model loop (Sonnet 5, cached system, full history, state block, ≤4 tool iterations, terminal tools) wired end to end for text; legacy policy, prompts, Jev and replay deleted. Photos derive and writes fail until #7/#8 | ☑ |
