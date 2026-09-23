@@ -4,6 +4,7 @@ import { EyeIcon, EyeOffIcon } from "lucide-react";
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
 import { ApiError } from "../lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -23,6 +24,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { ThemeToggle } from "./ThemeToggle";
+
+// Same chips the queue uses, so the legend reads like the console.
+const LEGEND = [
+  { label: "En curso", variant: "outline", text: "La atención sigue por WhatsApp." },
+  { label: "Confirmada", variant: "ok", text: "La orden quedó registrada." },
+  { label: "Derivada", variant: "human", text: "Hay que responderle al paciente." },
+  { label: "Cargar a mano", variant: "destructive", text: "Hay que registrar el alta en LabWin." },
+] as const;
 
 type Props = {
   onLogin: (username: string, password: string) => Promise<void>;
@@ -73,7 +82,7 @@ export function LoginScreen({ onLogin }: Props) {
   };
 
   return (
-    <div className="relative min-h-full overflow-hidden bg-background text-foreground">
+    <div className="relative grid min-h-full overflow-hidden bg-background text-foreground">
       <div
         aria-hidden
         className="pointer-events-none absolute -left-24 top-0 size-120 rounded-full bg-primary opacity-[0.07] blur-3xl"
@@ -81,31 +90,26 @@ export function LoginScreen({ onLogin }: Props) {
       <div className="absolute right-4 top-4 z-10">
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
       </div>
-      <div className="relative mx-auto grid min-h-full max-w-6xl items-center gap-16 px-8 py-16 lg:grid-cols-[1.15fr_0.85fr]">
+      <div className="relative mx-auto grid w-full max-w-6xl items-center gap-16 px-8 py-16 lg:grid-cols-[1.15fr_0.85fr]">
         <div>
           <p className="text-xs text-muted-foreground">Laboratorio · WhatsApp</p>
-          <h1 className="mt-6 font-heading text-6xl font-semibold leading-[1.05] tracking-tight sm:text-7xl">
+          <h1 className="mt-4 font-heading text-5xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">
             Labo
             <span className="block text-muted-foreground">Consola</span>
           </h1>
-          <p className="mt-8 max-w-md text-lg text-muted-foreground">
+          <p className="mt-6 max-w-md text-base text-muted-foreground">
             Conversaciones de WhatsApp del laboratorio, el chat con el paciente y los datos de cada
             orden.
           </p>
-          <ul className="mt-10 flex flex-col gap-3 font-mono text-xs text-muted-foreground">
-            <li className="flex gap-3">
-              <span>○</span> En curso: la atención sigue por WhatsApp
-            </li>
-            <li className="flex gap-3">
-              <span className="text-ok">●</span> Confirmada: la orden quedó registrada
-            </li>
-            <li className="flex gap-3">
-              <span className="text-human">●</span> Derivada: hay que responderle al paciente
-            </li>
-            <li className="flex gap-3">
-              <span className="text-destructive">◆</span> Alta a mano: hay que registrarla en el
-              sistema
-            </li>
+          <ul className="mt-10 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2.5 text-sm text-muted-foreground">
+            {LEGEND.map((item) => (
+              <li key={item.label} className="col-span-2 grid grid-cols-subgrid items-center">
+                <Badge variant={item.variant} className="justify-self-start">
+                  {item.label}
+                </Badge>
+                <span>{item.text}</span>
+              </li>
+            ))}
           </ul>
         </div>
 

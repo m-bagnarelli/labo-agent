@@ -103,6 +103,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Queue: search with icon, sede/estado on one row, group hints as Tooltip, state chip only under «En curso», selected row as card (ADR 0066) | ☑ |
 | — | Thread: one time per message group, locked composer is a single muted line, Kbd hints, send button uses aria-disabled so the composer stays white (ADR 0066) | ☑ |
 | — | Dossier: gate findings lead (critical first, with icons), «Agente» button in the header with turn count, narrower agent Sheet, chevron summaries on `<details>` (ADR 0066) | ☑ |
+| — | Login: state legend uses the queue's Badge variants, smaller hero, content centered vertically (ADR 0066) | ☑ |
 | — | Skip Acto Bioquímico in gates; mock Nomen aliases plaquetas → hemograma | ☑ |
 | — | Mock Nomen adds CORTISOL PLASMATICO (`COR`) | ☑ |
 | — | Orden Blanca: mock Nomen `INSU`; vision one printed line = one practice; handoff compose does not ask sede/channel | ☑ |
