@@ -1,6 +1,6 @@
 const THEME_KEY = "labo-admin-theme";
-const LIGHT_THEME_COLOR = "#ffffff";
-const DARK_THEME_COLOR = "#252525";
+const LIGHT_THEME_COLOR = "#f5f3ed";
+const DARK_THEME_COLOR = "#0d0c0a";
 
 export type Theme = "dark" | "light";
 

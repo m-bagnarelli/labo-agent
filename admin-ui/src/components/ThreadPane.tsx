@@ -50,11 +50,11 @@ function identityOf(message: MessageOut): Identity {
 
 const LOOK: Record<
   Identity,
-  { label: string; align: "start" | "end"; variant: "outline" | "muted" | "default" }
+  { label: string; align: "start" | "end"; variant: "outline" | "muted" | "tinted" }
 > = {
   patient: { label: "Paciente", align: "start", variant: "outline" },
   agent: { label: "Labo", align: "end", variant: "muted" },
-  operator: { label: "Operador", align: "end", variant: "default" },
+  operator: { label: "Operador", align: "end", variant: "tinted" },
 };
 
 type ThreadBlock =
@@ -118,7 +118,7 @@ export function ThreadPane({
       <main
         id="hilo"
         tabIndex={-1}
-        className="flex h-full min-h-0 items-center justify-center bg-background outline-none"
+        className="flex h-full min-h-0 items-center justify-center bg-card outline-none"
       >
         <Empty className="border-0">
           <EmptyHeader>
@@ -138,7 +138,7 @@ export function ThreadPane({
   const blocks = threadBlocks(messages);
 
   return (
-    <main id="hilo" tabIndex={-1} className="flex h-full min-h-0 min-w-0 flex-col bg-background outline-none">
+    <main id="hilo" tabIndex={-1} className="flex h-full min-h-0 min-w-0 flex-col bg-card outline-none">
       <header className="flex items-center justify-between gap-3 px-5 py-3">
         <div className="min-w-0">
           {patientName ? (

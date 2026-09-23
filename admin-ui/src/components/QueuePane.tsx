@@ -46,7 +46,7 @@ const ALL = "__all__";
 const GROUP_TONE: Record<QueueGroupId, string> = {
   human: "text-human",
   labwin: "text-destructive",
-  taken: "text-primary",
+  taken: "text-foreground",
   open: "text-muted-foreground",
   done: "text-ok",
 };

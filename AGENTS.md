@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-09-23:** Tema del panel: lima solo como acento sobre neutros papel (sin grano), hilo sobre `--card`, Geist Mono, burbuja del operador `tinted` (ADR 0066).
 - **2026-09-23:** «Finalizar» en el panel cierra un caso derivado o tomado con resultado (cargada a mano + protocolo, resuelto sin alta, descartado) en `case_resolutions`; sin mensaje al paciente (ADR 0065, T6/D3).
 - **2026-09-23:** Dependencias Python fijadas en `uv.lock` (`uv sync`), Python 3.13 en todos lados, langfuse `>=4,<5` (ADR 0064).
 - **2026-09-23:** Conversaciones golden: `python -m scripts.golden` (25 escenarios, calificados por resultado, modelo real + mock). Correrlas al tocar prompt, herramientas o motor.
