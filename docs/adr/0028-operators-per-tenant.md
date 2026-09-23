@@ -34,7 +34,7 @@ still authenticates `/admin/*` and sees every tenant (scripts / break-glass).
 The SPA never sends it.
 
 **5. Env vars seed, they do not authenticate.** `ADMIN_UI_USERNAME` /
-`ADMIN_UI_PASSWORD` upsert the demo operator onto `galizia` (else the first
+`ADMIN_UI_PASSWORD` upsert the demo operator onto `labdemo` (else the first
 tenant) during `python -m scripts.seed_tenants`. Empty skips the seed; login
 then requires a row already in `operators`. `ADMIN_API_TOKEN` remains required
 to sign cookies and to accept the bearer.
