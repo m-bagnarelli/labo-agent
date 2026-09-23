@@ -1,19 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { EyeIcon, EyeOffIcon } from "lucide-react";
+import { CircleAlertIcon, EyeIcon, EyeOffIcon, FlaskConicalIcon } from "lucide-react";
 
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
 import { ApiError } from "../lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import {
   InputGroup,
@@ -23,15 +14,8 @@ import {
 } from "@/components/ui/input-group";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { LoginPreview } from "./LoginPreview";
 import { ThemeToggle } from "./ThemeToggle";
-
-// Same chips the queue uses, so the legend reads like the console.
-const LEGEND = [
-  { label: "En curso", variant: "outline", text: "La atención sigue por WhatsApp." },
-  { label: "Confirmada", variant: "ok", text: "La orden quedó registrada." },
-  { label: "Derivada", variant: "human", text: "Hay que responderle al paciente." },
-  { label: "Cargar a mano", variant: "destructive", text: "Hay que registrar el alta en LabWin." },
-] as const;
 
 type Props = {
   onLogin: (username: string, password: string) => Promise<void>;
@@ -82,106 +66,95 @@ export function LoginScreen({ onLogin }: Props) {
   };
 
   return (
-    <div className="relative grid min-h-full overflow-hidden bg-background text-foreground">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -left-24 top-0 size-120 rounded-full bg-primary opacity-[0.07] blur-3xl"
-      />
-      <div className="absolute right-4 top-4 z-10">
-        <ThemeToggle theme={theme} onToggle={toggleTheme} />
-      </div>
-      <div className="relative mx-auto grid w-full max-w-6xl items-center gap-16 px-8 py-16 lg:grid-cols-[1.15fr_0.85fr]">
-        <div>
-          <p className="text-xs text-muted-foreground">Laboratorio · WhatsApp</p>
-          <h1 className="mt-4 font-heading text-5xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">
-            Labo
-            <span className="block text-muted-foreground">Consola</span>
-          </h1>
-          <p className="mt-6 max-w-md text-base text-muted-foreground">
-            Conversaciones de WhatsApp del laboratorio, el chat con el paciente y los datos de cada
-            orden.
-          </p>
-          <ul className="mt-10 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2.5 text-sm text-muted-foreground">
-            {LEGEND.map((item) => (
-              <li key={item.label} className="col-span-2 grid grid-cols-subgrid items-center">
-                <Badge variant={item.variant} className="justify-self-start">
-                  {item.label}
-                </Badge>
-                <span>{item.text}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+    <div className="grid min-h-full bg-background text-foreground lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="flex flex-col gap-6 p-6 md:p-10">
+        <header className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <FlaskConicalIcon className="size-4.5" aria-hidden />
+            </span>
+            <span className="font-heading text-base font-semibold tracking-tight">Labo</span>
+            <span className="text-sm text-muted-foreground">Consola</span>
+          </div>
+          <ThemeToggle theme={theme} onToggle={toggleTheme} />
+        </header>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Entrá a la consola</CardTitle>
-            <CardDescription>Usuario y contraseña del laboratorio.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form id="login-form" onSubmit={submit}>
-              <FieldGroup>
-                <Field data-invalid={invalidUser || undefined}>
-                  <FieldLabel htmlFor="admin-username">Usuario</FieldLabel>
-                  <Input
-                    id="admin-username"
-                    type="text"
-                    name="username"
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    spellCheck={false}
+        <main className="flex flex-1 items-center justify-center">
+          <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-8">
+            <div className="flex flex-col gap-2">
+              <h1 className="font-heading text-2xl font-semibold tracking-tight">Entrá a la consola</h1>
+              <p className="text-sm text-balance text-muted-foreground">
+                Usá el usuario y la contraseña que te dio el laboratorio.
+              </p>
+            </div>
+            <FieldGroup>
+              <Field data-invalid={invalidUser || undefined}>
+                <FieldLabel htmlFor="admin-username">Usuario</FieldLabel>
+                <Input
+                  id="admin-username"
+                  type="text"
+                  name="username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  required
+                  aria-invalid={invalidUser || undefined}
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  className="h-10"
+                />
+              </Field>
+              <Field data-invalid={invalidPassword || undefined}>
+                <FieldLabel htmlFor="current-password">Contraseña</FieldLabel>
+                <InputGroup className="h-10">
+                  <InputGroupInput
+                    id="current-password"
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    autoComplete="current-password"
+                    enterKeyHint="go"
                     required
-                    aria-invalid={invalidUser || undefined}
-                    value={username}
-                    onChange={(event) => setUsername(event.target.value)}
+                    aria-invalid={invalidPassword || undefined}
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
                   />
-                </Field>
-                <Field data-invalid={invalidPassword || undefined}>
-                  <FieldLabel htmlFor="current-password">Contraseña</FieldLabel>
-                  <InputGroup>
-                    <InputGroupInput
-                      id="current-password"
-                      type={showPassword ? "text" : "password"}
-                      name="password"
-                      autoComplete="current-password"
-                      required
-                      aria-invalid={invalidPassword || undefined}
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                    />
-                    <InputGroupAddon align="inline-end">
-                      <InputGroupButton
-                        aria-pressed={showPassword}
-                        aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-                        title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-                        onClick={() => setShowPassword((visible) => !visible)}
-                      >
-                        {showPassword ? (
-                          <EyeOffIcon data-icon="inline-start" />
-                        ) : (
-                          <EyeIcon data-icon="inline-start" />
-                        )}
-                      </InputGroupButton>
-                    </InputGroupAddon>
-                  </InputGroup>
-                </Field>
-                {error ? (
-                  <Alert variant="destructive">
-                    <AlertTitle>No se pudo entrar</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
-                  </Alert>
-                ) : null}
-              </FieldGroup>
-            </form>
-          </CardContent>
-          <CardFooter>
-            <Button type="submit" form="login-form" disabled={busy} className="w-full">
-              {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
-              {busy ? "Entrando…" : "Entrar"}
-            </Button>
-          </CardFooter>
-        </Card>
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      aria-pressed={showPassword}
+                      aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                      title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                      onClick={() => setShowPassword((visible) => !visible)}
+                    >
+                      {showPassword ? (
+                        <EyeOffIcon data-icon="inline-start" />
+                      ) : (
+                        <EyeIcon data-icon="inline-start" />
+                      )}
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                </InputGroup>
+              </Field>
+              {error ? (
+                <Alert variant="destructive">
+                  <CircleAlertIcon />
+                  <AlertTitle>No se pudo entrar</AlertTitle>
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              ) : null}
+              <Button type="submit" size="lg" disabled={busy} className="h-10 w-full">
+                {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+                {busy ? "Entrando…" : "Entrar"}
+              </Button>
+            </FieldGroup>
+            <p className="text-center text-xs text-balance text-muted-foreground">
+              ¿No podés entrar? Pedile acceso a quien administra la consola del laboratorio.
+            </p>
+          </form>
+        </main>
       </div>
+
+      <LoginPreview />
     </div>
   );
 }
