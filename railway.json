@@ -10,7 +10,8 @@
       "scripts/**",
       "data/**",
       "pyproject.toml",
-      "requirements.txt",
+      "uv.lock",
+      ".python-version",
       "tenants.json",
       "railway.json",
       "tenants.staging.json"

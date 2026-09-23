@@ -6,12 +6,11 @@ Phase F0 (foundations) is complete: a WhatsApp message arrives, is persisted exa
 
 ## Local setup
 
-Requires Python 3.12+ and Docker. Development runs against a local Postgres started with `docker compose up -d` ([ADR 0062](docs/adr/0062-local-postgres-for-dev.md)); staging and production stay on Railway.
+Requires [uv](https://docs.astral.sh/uv/) and Docker; uv installs the Python pinned in `.python-version` (3.13). Development runs against a local Postgres started with `docker compose up -d` ([ADR 0062](docs/adr/0062-local-postgres-for-dev.md)); staging and production stay on Railway.
 
 ```bash
-python3.12 -m venv .venv
+uv sync                     # creates .venv from uv.lock (runtime + dev group)
 source .venv/bin/activate
-pip install -e ".[dev]"
 cp .env.example .env
 cp tenants.example.json tenants.json
 ```

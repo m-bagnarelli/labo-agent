@@ -2,7 +2,7 @@
 # Idempotent repository bootstrap for the labo-agent Cloud Agent environment.
 #
 # Prepares everything a fresh checkout needs to run the API and the LabWin mock:
-# system packages, a Python 3.12 virtualenv with the project installed, a local
+# system packages, a uv-managed virtualenv synced from uv.lock (Python from .python-version), a local
 # Postgres cluster, the schema (Alembic), and the seeded tenant rows.
 #
 # Design note: the project's human dev workflow uses the Railway *staging*
@@ -26,18 +26,19 @@ echo "==> [1/6] System packages"
 if ! command -v "$PGBIN/initdb" >/dev/null 2>&1; then
   sudo apt-get update -qq
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
-    postgresql postgresql-contrib python3.12-venv build-essential
+    postgresql postgresql-contrib build-essential
 fi
 export PATH="$PGBIN:$PATH"
 
 echo "==> [2/6] Python virtualenv + dependencies"
-if [ ! -x "$VENV/bin/python" ]; then
-  python3.12 -m venv "$VENV"
+if ! command -v uv >/dev/null 2>&1; then
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  export PATH="$HOME/.local/bin:$PATH"
 fi
+# start.sh and environment.json activate $HOME/venv, so uv syncs into it.
+UV_PROJECT_ENVIRONMENT="$VENV" uv sync --locked -q
 # shellcheck disable=SC1091
 source "$VENV/bin/activate"
-pip install --upgrade pip -q
-pip install -e ".[dev]" -q
 
 echo "==> [3/6] Local Postgres cluster"
 if [ ! -f "$PGDATA/PG_VERSION" ]; then
