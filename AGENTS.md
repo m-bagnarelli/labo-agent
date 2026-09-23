@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-09-23:** Foto de la orden en el motor nuevo: acuse por plantilla, la visión guarda solo `orders` y agenda un turno; el turno anota la lectura y el modelo sigue. Ilegible → otra foto; dos → persona.
 - **2026-09-23:** El motor nuevo responde por WhatsApp (`app/services/desk/engine.py`, prompt `app/prompts/desk.py`, Sonnet 5 + herramientas). Borrados `decide()`/compose/scratchpad/interpret, Jev y replay. Fotos derivan y escrituras fallan hasta #7/#8.
 - **2026-09-23:** Formulario (`app/domain/form.py`), herramientas y plantillas del mostrador (`app/services/desk/`), caché de tablas LabWin. Aún sin conectar a WhatsApp.
 - **2026-09-23:** Runtime de turnos: el webhook guarda el mensaje + agenda el turno en una tx (sin `BackgroundTasks`); ráfagas = un turno; outbox con lease, en paralelo y en orden por conversación. Arreglado B1 (`RecordingLLM` por `ContextVar`).

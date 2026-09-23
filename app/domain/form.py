@@ -65,6 +65,8 @@ class RequestKind(StrEnum):
 
 # Failed validations per field before code hands the thread to a person.
 ATTEMPT_BUDGET = 3
+# Unreadable photos before a person takes over (ADR 0020).
+ATTEMPT_BUDGETS = {"order_photo": 2}
 
 # Fields `record` accepts. `insurer` is a coverage-sheet row name.
 FIELDS = ("practices", "insurer", "particular", "sede_id", "dni", "has_order")
@@ -102,6 +104,8 @@ class IntakeForm(BaseModel):
     attempts: dict[str, int] = Field(default_factory=dict)
     confirmation_hash: str | None = None
     summary_sent_at: datetime | None = None
+    # wa_message_id of the photo being read while status is EXTRACTING.
+    awaiting_photo: str | None = None
 
     # -- reading ---------------------------------------------------------------
 
@@ -193,7 +197,18 @@ class IntakeForm(BaseModel):
         return self.attempts[field]
 
     def budget_spent(self, field: str) -> bool:
-        return self.attempts.get(field, 0) >= ATTEMPT_BUDGET
+        return self.attempts.get(field, 0) >= ATTEMPT_BUDGETS.get(field, ATTEMPT_BUDGET)
+
+    def start_photo(self, wa_message_id: str) -> None:
+        """A photo arrived: read it. Voids any confirmation already shown —
+        the order being confirmed may be about to change."""
+        if self.status is FormStatus.NONE:
+            self.status = FormStatus.COLLECTING
+        self.record("has_order", True)
+        self.status = FormStatus.EXTRACTING
+        self.awaiting_photo = wa_message_id
+        self.confirmation_hash = None
+        self.summary_sent_at = None
 
     def fingerprint(self) -> str:
         """Hash of what the patient confirms. Changes if anything written changes."""

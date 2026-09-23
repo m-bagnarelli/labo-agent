@@ -40,6 +40,32 @@ class TurnDebugRepository:
         self._session.add(row)
         await self._session.flush()
 
+    async def record_turn(
+        self,
+        *,
+        conversation_id: uuid.UUID,
+        inbound_message_id: uuid.UUID,
+        patient_text: str | None,
+        payload: dict,
+    ) -> None:
+        """One desk turn. A later turn anchored on the same message (the photo
+        outcome after its ack) is appended under `followups`."""
+        row = await self._by_inbound(inbound_message_id)
+        if row is None:
+            await self.insert(
+                conversation_id=conversation_id,
+                inbound_message_id=inbound_message_id,
+                patient_text=patient_text,
+                haiku=payload,
+                jev={},
+            )
+            return
+        haiku = dict(row.haiku or {})
+        haiku["followups"] = [*haiku.get("followups", []), payload]
+        row.haiku = haiku
+        row.updated_at = datetime.now(UTC)
+        await self._session.flush()
+
     async def patch_haiku_render(self, inbound_message_id: uuid.UUID, render: dict) -> None:
         row = await self._by_inbound(inbound_message_id)
         if row is None:

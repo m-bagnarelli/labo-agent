@@ -56,7 +56,7 @@ Approved 2026-09-23. Replaces the mostrador pipeline (`decide()` / compose / scr
 | 4 | Turn runtime: webhook → message + turn job in one tx; worker lease, burst coalescing, slow items concurrent under a semaphore. Bridge: the turn feeds unhandled messages one by one to the current pipeline. Optimistic `version` apply and retry-then-derive land with the engine (#6) | ☑ |
 | 5 | Form (`missing()`, attempt budgets) + tools with code validation + cached LabWin tables + templates (photo ack, confirmation, closing, handoff) — `app/domain/form.py`, `app/services/desk/`, `app/services/labwin_tables.py` | ☑ |
 | 6 | Model loop (Sonnet 5, cached system, full history, state block, ≤4 tool iterations, terminal tools) wired end to end for text; legacy policy, prompts, Jev and replay deleted. Photos derive and writes fail until #7/#8 | ☑ |
-| 7 | Photo path: extraction → form `from_order` → event turn | ☐ |
+| 7 | Photo path: image → ack template + `order_extract`; vision stores only the `orders` row and schedules a turn; the turn puts the read on the form (`from_order`) and the model continues; unreadable → retake, second → handoff | ☑ |
 | 8 | Write path: `request_confirmation` / `confirm_order` guards → existing gates + intake + outbox write | ☐ |
 | 9 | Golden conversations (25–40, outcome-graded) + runner; first live run | ☐ |
 | 10 | Observability: tool transcript in `turn_debug` + Langfuse with masking; dossier «Agente» shows it | ☐ |

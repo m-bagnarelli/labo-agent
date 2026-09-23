@@ -128,6 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tables=tables,
             tenants_by_slug=tenants_by_slug,
             whatsapp=whatsapp,
+            extraction=extraction,
             # ADR 0018: gates block exactly when a real write can happen.
             gates_report_only=settings.dry_run,
             reset_command_enabled=settings.environment != "production",  # ADR 0016

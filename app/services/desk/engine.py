@@ -26,7 +26,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.conversation import ConversationState, can_transition, state_for_form
-from app.domain.form import FormStatus, IntakeForm
+from app.domain.form import FactSource, FormStatus, IntakeForm, Practice
 from app.domain.order import OrderExtraction
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, Message, Order, Tenant
@@ -35,13 +35,21 @@ from app.prompts.desk import build_desk_system, state_block
 from app.providers.llm import LLMError
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
-from app.repositories.outbox import OUTBOX_TYPE_LABWIN_CREATE, OutboxRepository
+from app.repositories.orders import OrderRepository
+from app.repositories.outbox import (
+    OUTBOX_TYPE_LABWIN_CREATE,
+    OUTBOX_TYPE_ORDER_EXTRACT,
+    OutboxRepository,
+)
 from app.repositories.requests import RequestRepository, to_form
 from app.repositories.turn_debug import TurnDebugRepository
+from app.services.coverage import match_insurer
 from app.services.desk import templates
 from app.services.desk.tools import TOOL_DEFINITIONS, DeskTools, DeskTurn, tool_result_block
+from app.services.extraction import ExtractionError
 from app.services.handoff import derive_to_human, enqueue_reply
 from app.services.reset import RESET_ACK_EMOJI, reset_conversation
+from app.services.validators import validate_dni
 
 log = structlog.get_logger(__name__)
 
@@ -49,9 +57,6 @@ RESET_COMMAND = "/reset"
 HUMAN_STATES = frozenset(
     {ConversationState.DERIVADO_HUMANO, ConversationState.CONTROLADO_POR_HUMANO}
 )
-# A photo or a LabWin write is in flight: text is stored, not answered; the
-# outcome is the next line (ADR 0047).
-IN_FLIGHT = frozenset({FormStatus.EXTRACTING, FormStatus.WRITING})
 
 
 class StaleTurn(RuntimeError):
@@ -70,6 +75,10 @@ class _Snapshot:
     extraction: OrderExtraction | None
     history: list[Message]
     pending: list[Message]
+    # The order row of the photo the form is waiting for, once vision wrote
+    # it: that row is the "order was read" event (ADR 0061 #7).
+    photo_order: Order | None = None
+    photo_message_id: uuid.UUID | None = None
     # The last closed request, when none is open: so a question after the
     # closing is answered instead of re-opening the same request.
     previous: dict | None = None
@@ -83,6 +92,8 @@ class _Outcome:
     enqueue_write: bool = False
     validated_data: dict | None = None
     summary_sent: bool = False
+    # Photo to read: (wa_message_id, media_id).
+    extract: tuple[str, str] | None = None
     transcript: list[dict] = field(default_factory=list)
 
 
@@ -96,6 +107,7 @@ class DeskEngine:
         tables,
         tenants_by_slug: dict[str, TenantConfig],
         whatsapp=None,
+        extraction=None,
         gates_report_only: bool = False,
         reset_command_enabled: bool = False,
         history_limit: int = 60,
@@ -107,6 +119,7 @@ class DeskEngine:
         self._tables = tables
         self._tenants = tenants_by_slug
         self._whatsapp = whatsapp
+        self._extraction = extraction
         self._gates_report_only = gates_report_only
         self._reset_enabled = reset_command_enabled
         self._history_limit = history_limit
@@ -119,7 +132,7 @@ class DeskEngine:
     ) -> None:
         conversation_id = uuid.UUID(payload["conversation_id"])
         snap = await self._load(conversation_id)
-        if snap is None or not snap.pending:
+        if snap is None or (not snap.pending and snap.photo_order is None):
             return
         logger = log.bind(conversation_id=str(conversation_id))
 
@@ -131,17 +144,27 @@ class DeskEngine:
             await self._mark_handled(snap)
             logger.info("desk.silenced", state=snap.state.value)
             return
-        if snap.form.status in IN_FLIGHT:
-            await self._mark_handled(snap)
+        images = [m for m in snap.pending if m.type == "image" and m.media_ref]
+        if snap.form.status is FormStatus.WRITING or (
+            snap.form.status is FormStatus.EXTRACTING and snap.photo_order is None
+        ):
+            # In flight (ADR 0047): text waits for the outcome; a second photo
+            # is acknowledged and not read.
+            if images and snap.form.status is FormStatus.EXTRACTING:
+                await self._apply(snap, _Outcome(reply=templates.PHOTO_WHILE_READING))
+            else:
+                await self._mark_handled(snap)
             logger.info("desk.in_flight_held", status=snap.form.status.value)
             return
 
         texts = [m for m in snap.pending if m.type == "text" and (m.content or "").strip()]
-        if any(m.type == "image" for m in snap.pending):
-            # The photo path lands with ADR 0061 increment 7.
-            outcome = _Outcome(
-                reply=templates.HANDOFF, derive=True, reason="photo path not wired yet"
-            )
+        events: list[str] = []
+        if snap.photo_order is not None:
+            outcome, events = await self._read_order(snap)
+            if outcome is None:
+                outcome = await self._converse(snap, texts, attempts, max_attempts, events)
+        elif images:
+            outcome = self._start_photo(snap, images[-1])
         elif not texts:
             outcome = _Outcome(reply=templates.UNSUPPORTED_MEDIA)
         else:
@@ -153,6 +176,88 @@ class DeskEngine:
             status=snap.form.status.value,
             steps=len(outcome.transcript),
         )
+
+    def _start_photo(self, snap: _Snapshot, image: Message) -> _Outcome:
+        """A photo is not a model turn: read it, and say so."""
+        if self._extraction is None:
+            return _Outcome(reply=templates.HANDOFF, derive=True, reason="vision not configured")
+        snap.form.start_photo(image.wa_message_id)
+        reply = templates.PHOTO_ACK
+        if _first_touch(snap):
+            reply = f"{templates.greeting(snap.tenant.name)} {reply}"
+        return _Outcome(reply=reply, extract=(image.wa_message_id, image.media_ref))
+
+    async def _read_order(self, snap: _Snapshot) -> tuple[_Outcome | None, list[str]]:
+        """Put what vision read on the form. An unreadable photo asks for
+        another (code, no model); a read order becomes an event line for the
+        model, which continues the request from there."""
+        form = snap.form
+        extraction = OrderExtraction.model_validate(snap.photo_order.extraction or {})
+        form.awaiting_photo = None
+        form.status = FormStatus.COLLECTING
+        practices = [p for p in extraction.practices if (p.name or "").strip()]
+        if not extraction.is_medical_order or not practices:
+            used = form.note_failure("order_photo")
+            if form.budget_spent("order_photo"):
+                return _Outcome(
+                    reply=templates.HANDOFF,
+                    derive=True,
+                    reason=f"order photo unreadable after {used} tries",
+                ), []
+            return _Outcome(reply=templates.PHOTO_RETAKE), []
+
+        form.order_id = snap.photo_order.id
+        snap.extraction = extraction
+        form.unread_practice_count = int(extraction.unread_practice_count or 0)
+        form.record(
+            "practices",
+            [
+                Practice(as_written=p.name.strip(), abbreviation=p.abbreviation).model_dump()
+                for p in practices
+            ],
+            FactSource.FROM_ORDER,
+        )
+        form.record("has_order", True, FactSource.FROM_ORDER)
+        dni = validate_dni(candidate=extraction.document_number or "")
+        if dni:
+            form.record("dni", dni, FactSource.FROM_ORDER)
+
+        parts = [
+            "Se leyó la orden. Estudios: " + ", ".join(p.name.strip() for p in practices) + "."
+        ]
+        if form.unread_practice_count:
+            parts.append(
+                f"{form.unread_practice_count} renglón(es) no se pudieron leer; se revisan en "
+                "el mostrador."
+            )
+        parts.append(
+            "El DNI se leyó de la orden."
+            if dni
+            else "El DNI no se pudo leer de la orden: pedíselo."
+        )
+        insurer = (extraction.insurer_name or "").strip()
+        if insurer:
+            entry = await self._insurer_entry(insurer)
+            if entry is not None:
+                form.record("insurer", entry.name, FactSource.FROM_ORDER)
+                parts.append(f"La obra social de la orden es {entry.name}; quedó anotada.")
+            else:
+                parts.append(
+                    "La obra social escrita en la orden no figura en la planilla: preguntale "
+                    "con qué cobertura se atiende."
+                )
+        return None, [" ".join(parts)]
+
+    async def _insurer_entry(self, mention: str):
+        if self._knowledge is None:
+            return None
+        try:
+            entries = await self._knowledge.list_coverage()
+        except Exception as exc:  # noqa: BLE001 — the model asks instead
+            log.warning("desk.coverage_unavailable", error=str(exc))
+            return None
+        match = match_insurer(entries, mention)
+        return match.entry if match is not None else None
 
     async def give_up(self, conversation_id: uuid.UUID, *, reason: str) -> None:
         """A conversation effect failed for good: tell the patient a person
@@ -176,7 +281,41 @@ class DeskEngine:
             await derive_to_human(session, conversation, reason=reason, notify=False)
 
     async def process_extraction(self, payload: dict, *, outbox_item_id: int) -> None:
-        raise NotImplementedError("order extraction outcome: ADR 0061 increment 7")
+        """Read one order photo, store the `orders` row, and ask for a turn.
+
+        The form is not touched here: the turn reads the row under
+        per-conversation serialization, so a running turn cannot overwrite
+        what vision found. Transient failures raise (the worker retries,
+        then `give_up`); a photo vision rejects outright is stored as
+        unreadable so the patient is asked for another.
+        """
+        conversation_id = uuid.UUID(payload["conversation_id"])
+        if self._extraction is None:
+            await self.give_up(conversation_id, reason="vision not configured")
+            return
+        try:
+            extraction = await self._extraction.extract_photo(
+                tenant_slug=payload["tenant_slug"],
+                conversation_id=conversation_id,
+                wa_message_id=payload["wa_message_id"],
+                media_id=payload["media_id"],
+            )
+        except ExtractionError as exc:
+            cause = exc.__cause__
+            if not (isinstance(cause, LLMError) and not cause.retryable):
+                raise
+            log.warning("desk.photo_rejected", error=str(exc))
+            extraction = OrderExtraction(is_medical_order=False, illegible_fields=["image"])
+        async with self._sessionmaker() as session, session.begin():
+            await OrderRepository(session).create_or_reuse(
+                conversation_id, payload["wa_message_id"], extraction.model_dump()
+            )
+            await OutboxRepository(session).schedule_turn(
+                conversation_id,
+                payload["tenant_slug"],
+                debounce_seconds=0,
+                max_wait_seconds=0,
+            )
 
     async def process_write(self, payload: dict, **_: object) -> None:
         raise NotImplementedError("LabWin write: ADR 0061 increment 8")
@@ -203,6 +342,19 @@ class DeskEngine:
                 latest = await requests.latest_for_conversation(conversation_id)
                 if latest is not None:
                     previous = to_form(latest).state_for_model()
+            photo_order = None
+            photo_message_id = None
+            if form.status is FormStatus.EXTRACTING and form.awaiting_photo:
+                photo_order = (
+                    await session.execute(
+                        select(Order).where(Order.wa_message_id == form.awaiting_photo)
+                    )
+                ).scalar_one_or_none()
+                photo_message_id = (
+                    await session.execute(
+                        select(Message.id).where(Message.wa_message_id == form.awaiting_photo)
+                    )
+                ).scalar_one_or_none()
             extraction = None
             if form.order_id is not None:
                 order = await session.get(Order, form.order_id)
@@ -220,6 +372,8 @@ class DeskEngine:
                 history=history,
                 pending=pending,
                 previous=previous,
+                photo_order=photo_order,
+                photo_message_id=photo_message_id,
             )
 
     async def _history(self, session: AsyncSession, conversation_id: uuid.UUID) -> list[Message]:
@@ -236,7 +390,12 @@ class DeskEngine:
     # -- the model -----------------------------------------------------------------
 
     async def _converse(
-        self, snap: _Snapshot, texts: list[Message], attempts: int, max_attempts: int
+        self,
+        snap: _Snapshot,
+        texts: list[Message],
+        attempts: int,
+        max_attempts: int,
+        events: list[str] | None = None,
     ) -> _Outcome:
         if self._llm is None:
             return _Outcome(reply=templates.HANDOFF, derive=True, reason="model not configured")
@@ -248,12 +407,12 @@ class DeskEngine:
             extraction=snap.extraction,
             patient_text="\n".join(m.content or "" for m in texts),
             now=datetime.now(UTC),
-            last_inbound_at=max(m.created_at for m in snap.pending),
+            last_inbound_at=max((m.created_at for m in snap.pending), default=None),
             ready_at_start=snap.form.status is FormStatus.READY,
             gates_report_only=self._gates_report_only,
         )
         tools = DeskTools(turn)
-        messages = self._messages(snap)
+        messages = self._messages(snap, events or [])
         system = build_desk_system(snap.tenant)
         transcript: list[dict] = []
         # Text the model writes next to its tool calls is part of the reply:
@@ -341,7 +500,7 @@ class DeskEngine:
             outcome.reply += "\n\n" + "\n\n".join(turn.citations)
         return outcome
 
-    def _messages(self, snap: _Snapshot) -> list[dict]:
+    def _messages(self, snap: _Snapshot, events: list[str]) -> list[dict]:
         """The conversation as API messages, append-only so the prefix caches.
 
         The unhandled burst is the last user message, with the state block."""
@@ -362,6 +521,8 @@ class DeskEngine:
             items.pop(0)
         first_touch = _first_touch(snap)
         burst = "\n".join(t for t in (_render(m) for m in snap.pending) if t)
+        if not burst and events:
+            burst = "[Sistema] Terminé de leer la orden que mandó el paciente."
         items.append(
             {
                 "role": "user",
@@ -373,6 +534,7 @@ class DeskEngine:
                             snap.form.state_for_model(),
                             first_touch=first_touch,
                             previous=snap.previous,
+                            events=events,
                         ),
                     },
                 ],
@@ -424,6 +586,17 @@ class DeskEngine:
                     )
                     return
                 await conversations.set_state(conversation, target.value)
+            if outcome.extract is not None:
+                wa_message_id, media_id = outcome.extract
+                await OutboxRepository(session).enqueue(
+                    OUTBOX_TYPE_ORDER_EXTRACT,
+                    {
+                        "conversation_id": str(snap.conversation_id),
+                        "tenant_slug": snap.tenant.id,
+                        "wa_message_id": wa_message_id,
+                        "media_id": media_id,
+                    },
+                )
             if outcome.enqueue_write:
                 await OutboxRepository(session).enqueue(
                     OUTBOX_TYPE_LABWIN_CREATE,
@@ -440,12 +613,14 @@ class DeskEngine:
         self, session: AsyncSession, snap: _Snapshot, outcome: _Outcome
     ) -> None:
         """One dossier row per turn, on the last message of the burst. Digits masked."""
-        last = snap.pending[-1]
-        await TurnDebugRepository(session).insert(
+        anchor = snap.pending[-1].id if snap.pending else snap.photo_message_id
+        if anchor is None:
+            return
+        await TurnDebugRepository(session).record_turn(
             conversation_id=snap.conversation_id,
-            inbound_message_id=last.id,
+            inbound_message_id=anchor,
             patient_text=mask_digit_runs("\n".join(_render(m) for m in snap.pending)),
-            haiku=mask_digit_runs(
+            payload=mask_digit_runs(
                 {
                     "engine": "desk",
                     "status": "derived" if outcome.derive else "ok",
@@ -454,7 +629,6 @@ class DeskEngine:
                     "transcript": outcome.transcript,
                 }
             ),
-            jev={},
         )
 
     async def _mark_handled(self, snap: _Snapshot) -> None:

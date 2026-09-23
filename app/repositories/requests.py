@@ -28,6 +28,7 @@ _SLOT_KEYS = {
     "has_order": "has_order",
 }
 _UNREAD_KEY = "unread_practice_count"
+_AWAITING_PHOTO_KEY = "_awaiting_photo"
 
 _CLOSED = (FormStatus.DONE.value, FormStatus.NONE.value, FormStatus.HUMAN.value)
 
@@ -114,6 +115,7 @@ def to_form(row: Request) -> IntakeForm:
         attempts=dict(row.attempts or {}),
         confirmation_hash=row.confirmation_hash,
         summary_sent_at=row.summary_sent_at,
+        awaiting_photo=slots.get(_AWAITING_PHOTO_KEY),
         **fields,
     )
 
@@ -137,4 +139,6 @@ def _slots(form: IntakeForm) -> dict:
         out[_UNREAD_KEY] = Fact(
             value=form.unread_practice_count, source=FactSource.FROM_ORDER
         ).model_dump(mode="json")
+    if form.awaiting_photo:
+        out[_AWAITING_PHOTO_KEY] = form.awaiting_photo
     return out

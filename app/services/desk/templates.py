@@ -21,6 +21,11 @@ PHOTO_ACK = "Recibí la foto de la orden. La estoy leyendo y te escribo en un mo
 
 PHOTO_WHILE_READING = "Ya estoy leyendo una orden. Cuando termine te aviso."
 
+PHOTO_RETAKE = (
+    "No pude leer bien la orden. ¿Me mandás otra foto, de frente, con buena luz y que se vea "
+    "entera?"
+)
+
 UNSUPPORTED_MEDIA = (
     "Por ahora puedo leer mensajes de texto y fotos de órdenes médicas. ¿Me lo escribís?"
 )
