@@ -2,6 +2,7 @@
 
 **Date:** 2026-09-21 · **Status:** accepted  
 **Amends:** ADR 0027 (visual kit of `/admin-ui/`)  
+**Amended by:** ADR 0066 (theme: lime as accent on warm paper neutrals, no grain)  
 **Does not change:** Cookie login, same-origin `/admin/*`, three panes, polling,
 take/return, light default, operator copy.
 

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { ConversationDetailOut, ResolutionOut } from "../lib/types";
 import { outcomeLabel, stateLabel, writeStatusLabel } from "../lib/states";
 import { formatClock, formatDay, formatPhone, formatWait } from "../lib/time";
@@ -6,13 +8,19 @@ import { Badge } from "@/components/ui/badge";
 
 type Props = {
   detail: ConversationDetailOut;
+  actions?: ReactNode;
 };
 
-export function DossierHeader({ detail }: Props) {
+export function DossierHeader({ detail, actions }: Props) {
   return (
     <header className="px-4 py-4">
-      <h2 className="font-heading text-lg font-semibold">Expediente</h2>
-      <p className="mt-1 font-mono text-xs text-muted-foreground">{formatPhone(detail.wa_phone)}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-heading text-base font-semibold">Expediente</h2>
+          <p className="mt-1 font-mono text-xs text-muted-foreground">{formatPhone(detail.wa_phone)}</p>
+        </div>
+        {actions}
+      </div>
       <div className="mt-3 flex flex-wrap gap-1.5">
         <Badge variant="outline">{stateLabel(detail.state)}</Badge>
         {detail.labwin_write_status ? (

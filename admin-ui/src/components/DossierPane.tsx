@@ -4,6 +4,7 @@ import type { ConversationDetailOut, SedeOut } from "../lib/types";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { DossierExtraction } from "./DossierExtraction";
+import { DossierFindings } from "./DossierFindings";
 import { CaseResolution, DossierHeader, LabwinError } from "./DossierHeader";
 import { DossierLlmDebug } from "./DossierLlmDebug";
 import { DossierOrder } from "./DossierOrder";
@@ -34,14 +35,18 @@ export function DossierPane({ detail, sedes }: Props) {
     );
   }
 
-  const extraction = detail.order?.extraction ?? null;
+  const { extraction, resolution, findings, leadFindings } = dossierParts(detail);
 
   return (
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l bg-background">
-      <DossierHeader detail={detail} />
+      <DossierHeader
+        detail={detail}
+        actions={<DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />}
+      />
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
-      {detail.resolution && !HANDED_OFF.has(detail.state) ? (
-        <CaseResolution resolution={detail.resolution} />
+      {resolution ? <CaseResolution resolution={resolution} /> : null}
+      {leadFindings ? (
+        <DossierFindings findings={findings} className={detail.labwin_error ? "pt-4" : undefined} />
       ) : null}
       <Separator />
       <DossierRequest request={detail.request ?? null} sedes={sedes} sedeName={detail.sede_name} />
@@ -54,14 +59,20 @@ export function DossierPane({ detail, sedes }: Props) {
       {extraction ? (
         <>
           <Separator />
-          <DossierExtraction
-            extraction={extraction}
-            findings={detail.order?.validated_data?.report}
-          />
+          <DossierExtraction extraction={extraction} findings={leadFindings ? null : findings} />
         </>
       ) : null}
-      <Separator />
-      <DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />
     </aside>
   );
+}
+
+function dossierParts(detail: ConversationDetailOut) {
+  const resolution = detail.resolution && !HANDED_OFF.has(detail.state) ? detail.resolution : null;
+  return {
+    extraction: detail.order?.extraction ?? null,
+    resolution,
+    findings: detail.order?.validated_data?.report,
+    // On a confirmed or finalized case the gate report is history, not a blocker.
+    leadFindings: detail.state !== "DONE" && !resolution,
+  };
 }

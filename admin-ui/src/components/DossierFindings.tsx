@@ -1,23 +1,40 @@
+import { CircleAlertIcon, InfoIcon } from "lucide-react";
+
 import type { GateFinding } from "../lib/types";
+import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
-export function DossierFindings({ findings }: { findings: GateFinding[] | null | undefined }) {
+export function DossierFindings({
+  findings,
+  className,
+}: {
+  findings: GateFinding[] | null | undefined;
+  className?: string;
+}) {
   if (!findings || findings.length === 0) return null;
+  // Critical findings block the alta; they lead.
+  const ordered = [...findings].sort(
+    (a, b) => Number(b.level === "critical") - Number(a.level === "critical"),
+  );
   return (
-    <div className="mt-4 flex flex-col gap-2">
-      {findings.map((finding) => {
+    <section
+      aria-label="Hallazgos de la validación"
+      className={cn("flex flex-col gap-2 px-4 pb-4", className)}
+    >
+      {ordered.map((finding) => {
         const critical = finding.level === "critical";
         return (
           <Alert
             key={`${finding.level ?? ""}:${finding.item ?? ""}:${finding.detail ?? ""}`}
             variant={critical ? "destructive" : "default"}
           >
+            {critical ? <CircleAlertIcon /> : <InfoIcon />}
             <AlertTitle>{findingTitle(finding)}</AlertTitle>
             <AlertDescription>{findingBody(finding)}</AlertDescription>
           </Alert>
         );
       })}
-    </div>
+    </section>
   );
 }
 

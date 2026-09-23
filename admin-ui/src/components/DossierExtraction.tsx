@@ -40,7 +40,7 @@ export function DossierExtraction({
         })}
       </dl>
       <div className="mt-4">
-        <h4 className="font-heading text-sm font-semibold">Prácticas leídas</h4>
+        <h4 className="text-xs font-medium text-muted-foreground">Prácticas leídas</h4>
         {practices.length === 0 ? (
           <p className="mt-2 text-sm text-muted-foreground">Ninguna práctica leída.</p>
         ) : (
@@ -74,7 +74,7 @@ export function DossierExtraction({
           </p>
         ) : null}
       </div>
-      <DossierFindings findings={findings} />
+      <DossierFindings findings={findings} className="px-0 pt-4 pb-0" />
     </section>
   );
 }

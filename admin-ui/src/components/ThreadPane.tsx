@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { MessageSquareIcon } from "lucide-react";
+import { LockIcon, MessageSquareIcon } from "lucide-react";
 
 import type {
   AdminClient,
@@ -15,6 +15,8 @@ import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Item, ItemContent, ItemDescription, ItemMedia } from "@/components/ui/item";
+import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import {
   InputGroup,
   InputGroupAddon,
@@ -50,11 +52,11 @@ function identityOf(message: MessageOut): Identity {
 
 const LOOK: Record<
   Identity,
-  { label: string; align: "start" | "end"; variant: "outline" | "muted" | "default" }
+  { label: string; align: "start" | "end"; variant: "outline" | "muted" | "tinted" }
 > = {
   patient: { label: "Paciente", align: "start", variant: "outline" },
   agent: { label: "Labo", align: "end", variant: "muted" },
-  operator: { label: "Operador", align: "end", variant: "default" },
+  operator: { label: "Operador", align: "end", variant: "tinted" },
 };
 
 type ThreadBlock =
@@ -118,7 +120,7 @@ export function ThreadPane({
       <main
         id="hilo"
         tabIndex={-1}
-        className="flex h-full min-h-0 items-center justify-center bg-background outline-none"
+        className="flex h-full min-h-0 items-center justify-center bg-card outline-none"
       >
         <Empty className="border-0">
           <EmptyHeader>
@@ -138,12 +140,12 @@ export function ThreadPane({
   const blocks = threadBlocks(messages);
 
   return (
-    <main id="hilo" tabIndex={-1} className="flex h-full min-h-0 min-w-0 flex-col bg-background outline-none">
+    <main id="hilo" tabIndex={-1} className="flex h-full min-h-0 min-w-0 flex-col bg-card outline-none">
       <header className="flex items-center justify-between gap-3 px-5 py-3">
         <div className="min-w-0">
           {patientName ? (
             <>
-              <h2 className="truncate font-medium">{patientName}</h2>
+              <h2 className="truncate font-semibold">{patientName}</h2>
               <p className="font-mono text-xs text-muted-foreground">
                 {phone}
                 {conversation.sede_name ? ` · ${conversation.sede_name}` : ""}
@@ -151,7 +153,7 @@ export function ThreadPane({
             </>
           ) : (
             <>
-              <h2 className="truncate font-medium font-mono">{phone}</h2>
+              <h2 className="truncate font-mono font-semibold">{phone}</h2>
               {conversation.sede_name ? (
                 <p className="text-xs text-muted-foreground">{conversation.sede_name}</p>
               ) : null}
@@ -212,7 +214,9 @@ export function ThreadPane({
                                   ) : null}
                                 </BubbleContent>
                               </Bubble>
-                              <MessageFooter>{formatClock(message.created_at)}</MessageFooter>
+                              {index === block.messages.length - 1 ? (
+                                <MessageFooter>{formatClock(message.created_at)}</MessageFooter>
+                              ) : null}
                             </MessageContent>
                           </Message>
                         ))}
@@ -268,15 +272,33 @@ function ThreadComposer({
     void submit();
   };
 
+  const alert = notice ? (
+    <Alert variant="destructive" className="mb-2">
+      <AlertTitle>No se pudo</AlertTitle>
+      <AlertDescription>{notice}</AlertDescription>
+    </Alert>
+  ) : null;
+
+  if (!taken) {
+    return (
+      <div className="px-5 py-3">
+        {alert}
+        <Item variant="muted" size="sm">
+          <ItemMedia variant="icon">
+            <LockIcon />
+          </ItemMedia>
+          <ItemContent>
+            <ItemDescription>Tomá el hilo para escribirle al paciente.</ItemDescription>
+          </ItemContent>
+        </Item>
+      </div>
+    );
+  }
+
   return (
     <form onSubmit={submit} className="px-5 py-3">
-      {notice ? (
-        <Alert variant="destructive" className="mb-2">
-          <AlertTitle>No se pudo</AlertTitle>
-          <AlertDescription>{notice}</AlertDescription>
-        </Alert>
-      ) : null}
-      <FieldGroup>
+      {alert}
+      <FieldGroup className="gap-2">
         <Field data-disabled={!canWrite || undefined}>
           <FieldLabel htmlFor="thread-draft" className="sr-only">
             Mensaje al paciente
@@ -290,27 +312,31 @@ function ThreadComposer({
               onKeyDown={onKey}
               rows={2}
               disabled={!canWrite}
-              placeholder={taken ? "Escribí al paciente…" : "Tomá el hilo para escribir"}
+              placeholder="Escribí al paciente…"
               aria-describedby="thread-draft-hint"
               className="min-h-16"
             />
-            <InputGroupAddon align="block-end" className="justify-end">
+            <InputGroupAddon align="block-end" className="justify-between">
+              <p id="thread-draft-hint" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Kbd>Enter</Kbd> envía ·
+                <KbdGroup>
+                  <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd>
+                </KbdGroup>
+                renglón
+              </p>
+              {/* aria-disabled, not disabled: InputGroup greys itself out for any disabled child. */}
               <InputGroupButton
                 type="submit"
                 variant="default"
                 size="sm"
-                disabled={!canWrite || !draft.trim()}
+                aria-disabled={!canWrite || !draft.trim() || undefined}
+                className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
               >
                 Enviar
               </InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
         </Field>
-        <p id="thread-draft-hint" className="text-xs text-muted-foreground">
-          {taken
-            ? "Enter envía · Shift+Enter renglón"
-            : "Tomá el hilo para poder escribirle al paciente"}
-        </p>
       </FieldGroup>
     </form>
   );

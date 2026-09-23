@@ -12,6 +12,7 @@ import {
 } from "../lib/types";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { DossierPane } from "./DossierPane";
 import { QueuePane } from "./QueuePane";
 import { ThemeToggle } from "./ThemeToggle";
@@ -222,56 +223,58 @@ export function Console({ onLeave, onSessionLost }: Props) {
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-background text-foreground">
-      <a href="#hilo" className="skip-link">
-        Saltar al hilo
-      </a>
-      <header className="flex h-12 shrink-0 items-center justify-between px-4">
-        <div className="flex items-center gap-3">
-          <h1 className="font-heading text-lg font-semibold leading-none tracking-tight">{labDisplayName}</h1>
-          <p className="text-xs text-muted-foreground">Consola</p>
+    <TooltipProvider delayDuration={300}>
+      <div className="relative flex h-full min-h-0 flex-col bg-background text-foreground">
+        <a href="#hilo" className="skip-link">
+          Saltar al hilo
+        </a>
+        <header className="flex h-12 shrink-0 items-center justify-between px-4">
+          <div className="flex items-center gap-3">
+            <h1 className="font-heading text-lg font-semibold leading-none tracking-tight">{labDisplayName}</h1>
+            <p className="text-xs text-muted-foreground">Consola</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
+            <Button type="button" variant="ghost" size="sm" onClick={onLeave}>
+              Salir
+            </Button>
+          </div>
+        </header>
+        <Separator />
+        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)_340px]">
+          <QueuePane
+            rows={rows}
+            selectedId={selectedId}
+            query={query}
+            stateFilter={stateFilter}
+            sedeFilter={sedeFilter}
+            sedes={sedes}
+            onQuery={setQuery}
+            onStateFilter={setStateFilter}
+            onSedeFilter={setSedeFilter}
+            onSelect={(id) => {
+              setNotice(null);
+              setSelectedId(id);
+            }}
+          />
+          <ThreadPane
+            client={client}
+            conversation={selected}
+            detail={detail}
+            messages={messages}
+            busy={busy}
+            notice={notice}
+            onTake={() => void runAction(() => client.takeControl(selectedId!))}
+            onReturn={() => void runAction(() => client.returnControl(selectedId!))}
+            onFinalize={(outcome, protocol) =>
+              runAction(() => client.finalize(selectedId!, outcome, protocol))
+            }
+            onSend={(body) => runAction(() => client.sendMessage(selectedId!, body))}
+          />
+          <DossierPane detail={detail} sedes={sedes} />
         </div>
-        <div className="flex items-center gap-2">
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
-          <Button type="button" variant="ghost" size="sm" onClick={onLeave}>
-            Salir
-          </Button>
-        </div>
-      </header>
-      <Separator />
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)_340px]">
-        <QueuePane
-          rows={rows}
-          selectedId={selectedId}
-          query={query}
-          stateFilter={stateFilter}
-          sedeFilter={sedeFilter}
-          sedes={sedes}
-          onQuery={setQuery}
-          onStateFilter={setStateFilter}
-          onSedeFilter={setSedeFilter}
-          onSelect={(id) => {
-            setNotice(null);
-            setSelectedId(id);
-          }}
-        />
-        <ThreadPane
-          client={client}
-          conversation={selected}
-          detail={detail}
-          messages={messages}
-          busy={busy}
-          notice={notice}
-          onTake={() => void runAction(() => client.takeControl(selectedId!))}
-          onReturn={() => void runAction(() => client.returnControl(selectedId!))}
-          onFinalize={(outcome, protocol) =>
-            runAction(() => client.finalize(selectedId!, outcome, protocol))
-          }
-          onSend={(body) => runAction(() => client.sendMessage(selectedId!, body))}
-        />
-        <DossierPane detail={detail} sedes={sedes} />
       </div>
-    </div>
+    </TooltipProvider>
   );
 }
 
