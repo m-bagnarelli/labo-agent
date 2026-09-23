@@ -62,7 +62,7 @@ Approved 2026-09-23. Replaces the mostrador pipeline (`decide()` / compose / scr
 | 10 | Observability: masked tool transcript in `turn_debug` (photo follow-ups appended); dossier «Agente» lists tool calls, results and the reply per turn; old Haiku rows still render | ☑ |
 | 11 | Cleanup: `conversations.state`/`sede_id` mirror the form, legacy `context` cleared (migration), architecture/database/AGENTS.md rewritten | ☑ |
 
-**Parallel, not part of this track but blocking production:** real LabWin (assumptions #1, #2, #7), T6/T7 derive SLA + watchdog, per-tenant providers (WhatsApp, sheets) before a second lab, validated studies sheet (#3).
+**Parallel, not part of this track but blocking production:** real LabWin (assumptions #1, #2, #7), T7 watchdog, per-tenant providers (WhatsApp, sheets) before a second lab, validated studies sheet (#3).
 
 ---
 
@@ -137,7 +137,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 
 **Product / ops**
 
-- ☐ **T6 / D3 — Finalise:** operator action to close a derived case and clear it from the queue (`orders.status` stays `extracted`, `labwin_failed` persists). `return_control` resume is fixed (ADR 0035); exit from `DERIVADO_HUMANO` without an operator is not.
+- ☑ **T6 / D3 — Finalise (ADR 0065):** «Finalizar» in the panel closes a derived or taken case with an outcome (loaded by hand + protocol, resolved without alta, discarded), recorded in `case_resolutions`. No patient message; the operator writes their own.
 - ☐ **T7 — Watchdog:** nothing notices conversations stranded in non-terminal states (`state_changed_at` idle).
 - ☐ **Mostrador 0.5** — out-of-hours / deferred resume after derive.
 

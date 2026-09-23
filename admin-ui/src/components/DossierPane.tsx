@@ -4,10 +4,13 @@ import type { ConversationDetailOut, SedeOut } from "../lib/types";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { DossierExtraction } from "./DossierExtraction";
-import { DossierHeader, LabwinError } from "./DossierHeader";
+import { CaseResolution, DossierHeader, LabwinError } from "./DossierHeader";
 import { DossierLlmDebug } from "./DossierLlmDebug";
 import { DossierOrder } from "./DossierOrder";
 import { DossierRequest } from "./DossierRequest";
+
+// A close shown on a case that is handed off again would read as current.
+const HANDED_OFF = new Set(["DERIVADO_HUMANO", "CONTROLADO_POR_HUMANO"]);
 
 type Props = {
   detail: ConversationDetailOut | null;
@@ -37,6 +40,9 @@ export function DossierPane({ detail, sedes }: Props) {
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l bg-background">
       <DossierHeader detail={detail} />
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
+      {detail.resolution && !HANDED_OFF.has(detail.state) ? (
+        <CaseResolution resolution={detail.resolution} />
+      ) : null}
       <Separator />
       <DossierRequest request={detail.request ?? null} sedes={sedes} sedeName={detail.sede_name} />
       <Separator />

@@ -1,5 +1,7 @@
 /** Spanish labels for FSM states — shared by queue chips, filters, and dossier. */
 
+import type { CaseOutcome } from "./types";
+
 export const STATE_LABELS: Record<string, string> = {
   INICIO: "Inicio",
   COLLECTING: "Juntando datos",
@@ -40,4 +42,15 @@ export function writeStatusLabel(status: string): string {
 
 export function yesNo(value: boolean): "Sí" | "No" {
   return value ? "Sí" : "No";
+}
+
+/** How an operator closed a handed-off case (ADR 0065). */
+export const OUTCOME_LABELS: Record<CaseOutcome, string> = {
+  loaded_by_hand: "Cargada a mano en LabWin",
+  resolved_without_alta: "Resuelto sin alta",
+  discarded: "Descartado",
+};
+
+export function outcomeLabel(outcome: string): string {
+  return OUTCOME_LABELS[outcome as CaseOutcome] ?? outcome;
 }

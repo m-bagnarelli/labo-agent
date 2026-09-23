@@ -264,6 +264,9 @@ export function Console({ onLeave, onSessionLost }: Props) {
           notice={notice}
           onTake={() => void runAction(() => client.takeControl(selectedId!))}
           onReturn={() => void runAction(() => client.returnControl(selectedId!))}
+          onFinalize={(outcome, protocol) =>
+            runAction(() => client.finalize(selectedId!, outcome, protocol))
+          }
           onSend={(body) => runAction(() => client.sendMessage(selectedId!, body))}
         />
         <DossierPane detail={detail} sedes={sedes} />

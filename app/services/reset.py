@@ -14,7 +14,8 @@ lives behind an environment flag:
 
 The purge order is strict — no foreign key in this schema declares
 ON DELETE CASCADE, so children must go before parents:
-outbox → labwin_writes → requests → orders → turn_debug → messages → conversation update.
+outbox → case_resolutions → labwin_writes → requests → orders → turn_debug →
+messages → conversation update.
 
 The `conversations` row itself is updated in place, not deleted: the outbox
 worker still has FKs onto it, and keeping the id keeps the panel URL valid.
@@ -35,6 +36,7 @@ from app.repositories.messages import MessageRepository
 from app.repositories.orders import OrderRepository
 from app.repositories.outbox import OutboxRepository
 from app.repositories.requests import RequestRepository
+from app.repositories.resolutions import ResolutionRepository
 from app.repositories.turn_debug import TurnDebugRepository
 
 RESET_ACK_EMOJI = "👍"
@@ -44,6 +46,7 @@ class ResetCounts(NamedTuple):
     """Rows removed per table — logged by the caller."""
 
     outbox: int
+    case_resolutions: int
     labwin_writes: int
     requests: int
     orders: int
@@ -65,6 +68,10 @@ async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
         raise LookupError(f"conversation {conversation_id} not found")
 
     outbox_deleted = await OutboxRepository(session).delete_for_conversation(conversation_id)
+    # case_resolutions → requests / orders, so they go first.
+    resolutions_deleted = await ResolutionRepository(session).delete_for_conversation(
+        conversation_id
+    )
     # requests.order_id → orders, so the request rows have to go before
     # OrderRepository drops the order (and its labwin_writes).
     requests_deleted = await RequestRepository(session).delete_for_conversation(conversation_id)
@@ -88,6 +95,7 @@ async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
 
     return ResetCounts(
         outbox=outbox_deleted,
+        case_resolutions=resolutions_deleted,
         labwin_writes=writes_deleted,
         requests=requests_deleted,
         orders=orders_deleted,

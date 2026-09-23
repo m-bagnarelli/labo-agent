@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Conversation, LabwinWrite, Message, Order, Request, Sede, TurnDebug
 from app.repositories.requests import RequestRepository
+from app.repositories.resolutions import ResolutionRepository, ResolutionView
 from app.repositories.turn_debug import TurnDebugRepository
 
 
@@ -41,6 +42,8 @@ class Dossier(NamedTuple):
     labwin_base_url: str | None
     request: Request | None
     llm_turns: list[TurnDebug]
+    # The latest operator close (ADR 0065), if the case was ever finalized.
+    resolution: ResolutionView | None = None
 
 
 def _write_error(write: LabwinWrite) -> str:
@@ -219,6 +222,9 @@ class ConversationRepository:
             labwin_base_url=labwin_base_url,
             request=request,
             llm_turns=await TurnDebugRepository(self._session).list_for_conversation(
+                conversation_id
+            ),
+            resolution=await ResolutionRepository(self._session).latest_for_conversation(
                 conversation_id
             ),
         )

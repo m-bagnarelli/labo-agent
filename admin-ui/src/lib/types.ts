@@ -101,6 +101,16 @@ export type RequestOut = {
   confirm: string;
 };
 
+export type CaseOutcome = "loaded_by_hand" | "resolved_without_alta" | "discarded";
+
+export type ResolutionOut = {
+  outcome: CaseOutcome;
+  protocol: string | null;
+  operator: string | null;
+  from_state: string;
+  created_at: string;
+};
+
 export type ConversationDetailOut = {
   id: string;
   wa_phone: string;
@@ -115,6 +125,7 @@ export type ConversationDetailOut = {
   labwin_write_status: LabwinWriteStatus | null;
   labwin_backend: LabwinBackend;
   llm_turns?: LlmTurnOut[];
+  resolution?: ResolutionOut | null;
 };
 
 export type LlmCallOut = {
@@ -190,5 +201,6 @@ export type AdminClient = {
   getMedia: (messageId: string, signal?: AbortSignal) => Promise<MediaOut>;
   takeControl: (id: string) => Promise<ConversationStateOut>;
   returnControl: (id: string) => Promise<ConversationStateOut>;
+  finalize: (id: string, outcome: CaseOutcome, protocol?: string) => Promise<ConversationStateOut>;
   sendMessage: (id: string, body: string) => Promise<ConversationStateOut>;
 };
