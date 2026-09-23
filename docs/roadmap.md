@@ -59,7 +59,7 @@ Approved 2026-09-23. Replaces the mostrador pipeline (`decide()` / compose / scr
 | 7 | Photo path: image → ack template + `order_extract`; vision stores only the `orders` row and schedules a turn; the turn puts the read on the form (`from_order`) and the model continues; unreadable → retake, second → handoff | ☑ |
 | 8 | Write path: `confirm_order` → `process_write` (intake payload with the form's DNI, `started` audit before the POST, verify on any re-run, closing template or handoff). Insurer with plan suffix matches its row (ADR 0063) | ☑ |
 | 9 | Golden conversations (25, outcome-graded) + `python -m scripts.golden`; 3 live runs 75/75 after one prompt fix («turno») | ☑ |
-| 10 | Observability: tool transcript in `turn_debug` + Langfuse with masking; dossier «Agente» shows it | ☐ |
+| 10 | Observability: masked tool transcript in `turn_debug` (photo follow-ups appended); dossier «Agente» lists tool calls, results and the reply per turn; old Haiku rows still render | ☑ |
 | 11 | Cleanup: collapse FSM, drop orphan `context` keys, delete Jev and dead prompts; update architecture, database, AGENTS.md, Archify | ☐ |
 
 **Parallel, not part of this track but blocking production:** real LabWin (assumptions #1, #2, #7), T6/T7 derive SLA + watchdog, per-tenant providers (WhatsApp, sheets) before a second lab, validated studies sheet (#3).

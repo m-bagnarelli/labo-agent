@@ -26,7 +26,7 @@ from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.admin.passwords import hash_password, verify_password
@@ -277,8 +277,30 @@ class LlmCallOut(BaseModel):
     probabilities: dict[str, float] | None = None
 
 
+class DeskToolCallOut(BaseModel):
+    name: str
+    input: dict = Field(default_factory=dict)
+    result: dict = Field(default_factory=dict)
+    error: bool = False
+
+
+class DeskStepOut(BaseModel):
+    text: str = ""
+    tools: list[DeskToolCallOut] = Field(default_factory=list)
+
+
+class DeskRunOut(BaseModel):
+    """One model run of a desk turn (ADR 0061). Digits are masked."""
+
+    status: str
+    reason: str | None = None
+    reply: str | None = None
+    steps: list[DeskStepOut] = Field(default_factory=list)
+
+
 class LlmTurnOut(BaseModel):
-    """One inbound text turn's Haiku interpret + compose + Jev debug. Newest first."""
+    """One turn of the agent, newest first. `desk` for the tools engine
+    (ADR 0061); `haiku`/`haiku_render`/`jev` only on rows from before it."""
 
     id: uuid.UUID
     inbound_message_id: uuid.UUID
@@ -287,6 +309,7 @@ class LlmTurnOut(BaseModel):
     haiku: LlmCallOut
     haiku_render: LlmCallOut | None = None
     jev: LlmCallOut
+    desk: list[DeskRunOut] | None = None
 
 
 class ConversationDetailOut(BaseModel):
@@ -476,14 +499,6 @@ def _llm_call_out(payload: dict | None, *, jev: bool = False) -> LlmCallOut:
         parsed_choice = parsed.get("choice") if parsed is not None else None
         choice = parsed_choice if isinstance(parsed_choice, str) and parsed_choice else None
     response = data.get("response") if isinstance(data.get("response"), str) else None
-    if response is None and data.get("engine") == "desk":
-        # Tools engine (ADR 0061): the whole turn until the dossier gets its
-        # own view of the tool transcript.
-        response = json.dumps(
-            {"reply": data.get("reply"), "transcript": data.get("transcript")},
-            ensure_ascii=False,
-            indent=2,
-        )
     if jev:
         if isinstance(response, str) and "[num]" in response:
             response = None
@@ -517,6 +532,10 @@ def _llm_call_out(payload: dict | None, *, jev: bool = False) -> LlmCallOut:
 def _llm_turn_out(row) -> LlmTurnOut:
     haiku = row.haiku if isinstance(row.haiku, dict) else {}
     render = haiku.get("render") if isinstance(haiku.get("render"), dict) else None
+    desk = None
+    if haiku.get("engine") == "desk":
+        runs = [haiku, *[f for f in haiku.get("followups", []) if isinstance(f, dict)]]
+        desk = [_desk_run_out(run) for run in runs]
     return LlmTurnOut(
         id=row.id,
         inbound_message_id=row.inbound_message_id,
@@ -525,6 +544,31 @@ def _llm_turn_out(row) -> LlmTurnOut:
         haiku=_llm_call_out(haiku),
         haiku_render=_llm_call_out(render) if render is not None else None,
         jev=_llm_call_out(row.jev if isinstance(row.jev, dict) else {}, jev=True),
+        desk=desk,
+    )
+
+
+def _desk_run_out(run: dict) -> DeskRunOut:
+    steps = []
+    for step in run.get("transcript") or []:
+        if not isinstance(step, dict):
+            continue
+        tools = [
+            DeskToolCallOut(
+                name=str(t.get("name") or ""),
+                input=t.get("input") if isinstance(t.get("input"), dict) else {},
+                result=t.get("result") if isinstance(t.get("result"), dict) else {},
+                error=bool(t.get("error")),
+            )
+            for t in step.get("tools") or []
+            if isinstance(t, dict)
+        ]
+        steps.append(DeskStepOut(text=str(step.get("text") or ""), tools=tools))
+    return DeskRunOut(
+        status=str(run.get("status") or "ok"),
+        reason=run.get("reason") or None,
+        reply=run.get("reply"),
+        steps=steps,
     )
 
 
