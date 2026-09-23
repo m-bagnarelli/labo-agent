@@ -295,6 +295,11 @@ class LLMProvider:
                     "input": usage.input_tokens,
                     "output": usage.output_tokens,
                     "cache_read_input_tokens": getattr(usage, "cache_read_input_tokens", 0) or 0,
+                    # Cache writes bill above the input rate; without this key
+                    # Langfuse undercounts every turn that extends the cache.
+                    "cache_creation_input_tokens": (
+                        getattr(usage, "cache_creation_input_tokens", 0) or 0
+                    ),
                 },
                 metadata={"stop_reason": response.stop_reason},
             )

@@ -14,7 +14,9 @@ The outbox worker is an asyncio task in this same process
 
 import asyncio
 from contextlib import asynccontextmanager
+from functools import partial
 
+import httpx
 import structlog
 from fastapi import FastAPI, Request, Response
 
@@ -25,6 +27,7 @@ from app.config import Settings, get_settings
 from app.db import create_engine_and_sessionmaker
 from app.observability import configure_observability, get_langfuse
 from app.providers.knowledge import KnowledgeProvider
+from app.providers.labwin import LabWinProvider
 from app.providers.llm import LLMProvider
 from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
@@ -55,10 +58,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         boot. ``app.state`` is how ``/admin`` reaches the same objects.
         """
         engine, sessionmaker = create_engine_and_sessionmaker(settings.database_url)
+        # One pooled client for Meta, Sheets and LabWin: reuses connections
+        # (and TLS) across turns. Each provider passes its own timeout per call.
+        http = httpx.AsyncClient()
+        labwin_factory = partial(LabWinProvider, client=http)
         whatsapp = WhatsAppProvider(
             access_token=settings.wa_access_token,
             phone_number_id=settings.wa_phone_number_id,
             api_version=settings.wa_api_version,
+            client=http,
         )
         llm = LLMProvider(
             api_key=settings.anthropic_api_key,
@@ -95,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 studies_sheet_id=settings.studies_sheet_id,
                 studies_file_path=settings.studies_file_path,
                 ttl_seconds=settings.knowledge_cache_ttl_seconds,
+                client=http,
             )
         # Boot snapshot: a missing token otherwise shows up as failed outbox
         # items minutes later.
@@ -120,7 +129,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.knowledge = knowledge
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
 
-        tables = LabwinTables(tenants_by_slug)
+        tables = LabwinTables(tenants_by_slug, provider_factory=labwin_factory)
         desk = DeskEngine(
             sessionmaker,
             llm=llm if settings.anthropic_api_key else None,
@@ -134,6 +143,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             reset_command_enabled=settings.environment != "production",  # ADR 0016
             history_limit=settings.desk_history_limit,
             max_steps=settings.desk_max_steps,
+            labwin_factory=labwin_factory,
         )
         app.state.desk = desk
         app.state.extraction = extraction
@@ -155,6 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 # Spans batch on a background thread; skip this and a deploy
                 # loses its last traces.
                 langfuse.shutdown()
+            await http.aclose()
             await engine.dispose()
 
     app = FastAPI(
