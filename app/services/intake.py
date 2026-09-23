@@ -6,7 +6,8 @@ persists; the caller (the `labwin_create_order` outbox handler in
 `services/inbound.py`) builds the payload with this and sends it.
 
 Field mapping:
-- `HClin` = the patient's document number (identity = TipoDoc 0/DNI + HClin).
+- `HClin` = the patient's document number from the form (typed beats OCR;
+  identity = TipoDoc 0/DNI + HClin).
 - `Mutual` = the ObraSoc number the gates resolved (`validated_data.mutual`).
 - `Medico`/`NumMedico` = the referring doctor, best-effort (null code allowed).
 - `Determinaciones` = only the practices the gates matched, keyed by `Abrev`.
@@ -48,7 +49,7 @@ def build_pacientes_payload(
     *,
     extraction: OrderExtraction,
     validated_data: dict,
-    context: dict,
+    dni: str | None,
     wa_phone: str,
     include_doctor: bool = True,
 ) -> dict:
@@ -64,7 +65,7 @@ def build_pacientes_payload(
         if p.get("status") == "matched" and p.get("abbreviation")
     ]
     doctor = validated_data.get("doctor") or {}
-    dni = context.get("order_document_number") or extraction.document_number
+    dni = dni or extraction.document_number
     payload = {
         "Table": "Pacientes",
         "HClin": dni,

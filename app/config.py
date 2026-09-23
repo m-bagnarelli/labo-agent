@@ -30,13 +30,18 @@ class Settings(BaseSettings):
     wa_phone_number_id: str = ""
     wa_api_version: str = "v21.0"
 
-    # Anthropic (LLM) — Haiku for conversation per the closed stack decision.
+    # Anthropic: the desk model converses with tools, one step per call
+    # (ADR 0061). Adaptive thinking is on by default on Sonnet 5; effort
+    # trades depth for latency and is tuned against the golden set.
     anthropic_api_key: str = ""
-    llm_model: str = "claude-haiku-4-5"
-    llm_max_tokens: int = 1024
-    # A degenerate generation can otherwise burn the SDK's 10-minute default
-    # while a patient waits; one retry fits inside a sane WhatsApp latency.
-    llm_timeout_seconds: float = 25.0
+    llm_model: str = "claude-sonnet-5"
+    llm_max_tokens: int = 4096
+    llm_effort: str = "low"
+    # One step's budget; a turn is at most `desk_max_steps` steps.
+    llm_timeout_seconds: float = 45.0
+    desk_max_steps: int = 4
+    # Messages of history sent each turn (patient, lab and operator).
+    desk_history_limit: int = 60
 
     # Vision extraction (F2) — Sonnet reads order photos into structured JSON.
     # Separate budget: image payloads are slower and the output is larger.
@@ -79,21 +84,6 @@ class Settings(BaseSettings):
     studies_file_path: Path = Path("data/studies_mock.csv")
     knowledge_cache_ttl_seconds: int = 300
 
-    # TypeSafe Jev (System One) — paused. Code and ADR 0029 remain; the
-    # shadow call does not run unless JEV_SHADOW_ENABLED is explicitly true
-    # *and* TYPESAFE_API_KEY is set. Never affects the reply or the FSM.
-    typesafe_api_key: str = ""
-    typesafe_base_url: str = "https://api.typesafe.ai"
-    jev_shadow_enabled: bool = False
-
-    def jev_shadow_active(self) -> bool:
-        """Whether the shadow call should run this boot.
-
-        Off by default. Both the key and ``JEV_SHADOW_ENABLED=true`` are
-        required to turn it back on.
-        """
-        return bool(self.typesafe_api_key) and self.jev_shadow_enabled
-
     # /admin/* : bearer token still accepted as a superuser (scripts; sees every
     # tenant). SPA login is operators in Postgres (ADR 0028). These two seed
     # the demo operator onto LAB DEMO during `seed_tenants`. Empty = skip seed.
@@ -107,6 +97,14 @@ class Settings(BaseSettings):
     # Outbox worker tuning
     outbox_poll_interval_seconds: float = 1.0
     outbox_max_attempts: int = 5
+    # Items running at once; each holds a lease this long (ADR 0061). Longer
+    # than the slowest effect (vision timeout) so a live run is never reclaimed.
+    outbox_concurrency: int = 8
+    outbox_lease_seconds: float = 300.0
+    # A burst is one turn: each message pushes the turn by the debounce, never
+    # past max_wait after the first message.
+    turn_debounce_seconds: float = 2.0
+    turn_max_wait_seconds: float = 8.0
 
     @field_validator("database_url")
     @classmethod
