@@ -40,7 +40,7 @@ F3 increments 1–3 shipped the durable extraction pipeline (ADR 0011), gates + 
 
 **What remains from F3 in production code:** extraction, gates, `POST /Pacientes` via outbox, sin-orden and particular write (doctor skipped for `estudio_sin_orden`), patient confirmation before write. **Patient-facing flow** is the mostrador pipeline above — not the wizard states.
 
-Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps in `docs/archify/`.
+Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023.
 
 ---
 

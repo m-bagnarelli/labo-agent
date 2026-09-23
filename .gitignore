@@ -31,9 +31,6 @@ htmlcov/
 .DS_Store
 sample_order*.png
 
-# Archify visual-check sidecars (local Chrome evidence, not the delivered HTML)
-docs/archify/*.visual-check.*
-
 # Operator SPA (built into app/admin/static by Vite / Railpack)
 admin-ui/node_modules/
 admin-ui/dist/

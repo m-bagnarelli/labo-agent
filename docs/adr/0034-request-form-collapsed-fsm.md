@@ -97,8 +97,7 @@ practices from chat↔Nomen.
   Nomen (ADN, Glucemia, Hemograma) plus PARTICULAR/OSDE. It cannot POST
   `mock_labwin`; a sin-orden write is asserted as a `labwin_create_order`
   effect on the confirm turn.
-- Wizard names remain in historical ADRs, Archify maps, and closed phase
-  notes. Runtime code uses the collapsed set.
+- Wizard names remain in historical ADRs and closed phase notes. Runtime code uses the collapsed set.
 
 ## Alternatives considered
 

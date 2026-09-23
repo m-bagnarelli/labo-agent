@@ -41,5 +41,4 @@ LLM router.
 
 - Acts, `ALLOWED_ACTS`, and compose-from-brief (ADR 0043/0044) are unchanged.
 - Replay metrics import DNI/sede parsers from `turn_parse`.
-- Archify maps and `docs/architecture.md` name this split; they do not
-  replace `decide()`.
+- `docs/architecture.md` names this split; it does not replace `decide()`.
