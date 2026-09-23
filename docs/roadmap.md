@@ -4,7 +4,7 @@ Each phase ends with its exit criteria met and **review with Mariano before movi
 
 Status legend: ☐ pending · ◐ in progress · ☑ done
 
-**Live track (2026-09-21):** the **mostrador** redesign (ADR 0029–0048) — `interpret_turn` → validators/scratchpad → `decide()` → `compose_reply` → apply; collapsed FSM (`INICIO` / `COLLECTING` / `EXTRACTING` / `READY` / `WRITING` / `DONE` + human states + reserved F4); durable paper in `requests`; boot gate `ALLOWED_ACTS` + `assert_acts_declared()`. F3 and `docs/phases/` are historical context, not the current plan.
+**Live track (2026-09-23):** the **tools engine** (ADR 0061) — one Sonnet 5 call per turn with desk tools (`app/services/desk/`), the intake form in `requests` (`app/domain/form.py`), templates for messages with consequences, and a leased turn queue in `outbox`. Items 1–11 below are done; what is left is the open gaps and the production blockers. The mostrador pipeline (ADR 0029–0060), F3 and `docs/phases/` are historical context, not the current plan.
 
 ---
 
@@ -133,7 +133,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 
 ---
 
-## Open gaps (still true on main, 2026-09-20)
+## Open gaps (still true on main, 2026-09-23)
 
 **Product / ops**
 
@@ -141,11 +141,11 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 - ☐ **T7 — Watchdog:** nothing notices conversations stranded in non-terminal states (`state_changed_at` idle).
 - ☐ **Mostrador 0.5** — out-of-hours / deferred resume after derive.
 
-**Engineering (latent — from 2026-08 audit; not re-verified post-mostrador)**
+**Engineering (2026-08 audit — re-verified against the tools engine, 2026-09-23)**
 
-- Advisory lock taken after a stale `conversations.state` read under concurrent messages (audit B7).
-- Slow-item outbox claim not durable at >1 worker (B9).
-- Prompt-injection refusal runs before state routing and can eat closed-question answers (B12).
+- ☑ B7 — stale state read before the advisory lock: `DeskEngine._apply` takes the lock, re-reads the conversation and raises `StaleTurn` on a `version` mismatch.
+- ☑ B9 — slow-item claim not durable at >1 worker: every claim is a lease (`processing` + `locked_until`, `OutboxRepository.claim_due`); an expired lease is claimable again.
+- ☑ B12 — prompt-injection refusal eating closed-question answers: the pre-routing refusal went away with the mostrador pipeline; only the model's own `refusal` stop reason remains, and it derives.
 
 ---
 
