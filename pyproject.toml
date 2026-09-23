@@ -15,7 +15,8 @@ dependencies = [
     "structlog>=24.4",
     "sentry-sdk[fastapi]>=2.14",
     "langfuse>=2.50",
-    "anthropic>=0.40",
+    # 1.x: httpx2 transport, Sonnet 5, strict tools, messages.parse (ADR 0061).
+    "anthropic>=1.8,<2",
     # Signs service-account JWTs for the Sheets API; the HTTP calls themselves
     # go through httpx (no google-api-python-client).
     "google-auth>=2.35",

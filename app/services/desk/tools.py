@@ -1,0 +1,645 @@
+"""Desk tools: what the model may do in a turn, each checked by code (ADR 0061).
+
+The model converses; these are its hands. Every value goes through the same
+deterministic validators the old pipeline used (DNI rules, sede tokens,
+insurer exact/prefix, Nomen) before it touches the form. Tools only mutate
+the in-memory `DeskTurn`: nothing is sent, enqueued or written to LabWin
+here. The engine applies the turn in one transaction afterwards.
+
+Terminal tools (`complete_request`, `confirm_order`, `hand_off`) end the turn
+and set its outbound message to a template. A spent attempt budget ends it
+too, with the handoff notice — the code derives, not the model.
+
+Descriptions and hints are Spanish because the model reads them while
+talking to a patient in Spanish; names and codes are English.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, Literal, Protocol
+
+import structlog
+
+from app.domain.form import FactSource, FormStatus, IntakeForm, Practice, RequestKind
+from app.domain.order import OrderExtraction
+from app.domain.tenant import Sede
+from app.domain.tenant import Tenant as TenantConfig
+from app.providers.knowledge import CoverageEntry, StudyEntry, normalize
+from app.services.coverage import match_insurer
+from app.services.coverage_practice import evaluate_practice_coverage
+from app.services.desk import templates
+from app.services.gates import is_administrative_practice, run_gates
+from app.services.labwin_tables import LabwinTables, TablesUnavailable
+from app.services.opening_hours import hours_clause_for_day
+from app.services.preparation import preparation_note
+from app.services.validators import (
+    Ambiguous,
+    claimed_practice_names,
+    match_practices,
+    resolve_sede,
+    validate_dni,
+)
+
+log = structlog.get_logger(__name__)
+
+WEEKDAYS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
+RECORDABLE = ("insurer", "particular", "sede", "dni", "has_order")
+
+
+class KnowledgeSource(Protocol):
+    async def list_coverage(self) -> list[CoverageEntry]: ...
+
+    async def get_study(self, name: str) -> StudyEntry | None: ...
+
+
+TerminalKind = Literal["summary", "closing_walk_in", "writing", "handoff"]
+
+
+@dataclass
+class Terminal:
+    kind: TerminalKind
+    message: str
+    reason: str = ""
+
+
+@dataclass
+class DeskTurn:
+    """Everything one turn's tools read and change. Outputs are applied by
+    the engine in a single transaction."""
+
+    tenant: TenantConfig
+    form: IntakeForm
+    knowledge: KnowledgeSource | None
+    tables: LabwinTables | None
+    extraction: OrderExtraction | None
+    patient_text: str
+    now: datetime
+    # Database clock (`messages.created_at`), like `form.summary_sent_at`.
+    last_inbound_at: datetime | None = None
+    # The form was already READY when this turn began: the summary was
+    # committed in an earlier turn.
+    ready_at_start: bool = False
+    gates_report_only: bool = False
+    # outputs
+    citations: list[str] = field(default_factory=list)
+    terminal: Terminal | None = None
+    validated_data: dict | None = None
+    enqueue_write: bool = False
+
+    def cite(self, text: str | None) -> None:
+        """Inherited text (hours, preparation, a coverage excerpt) the engine
+        appends verbatim after the model's message."""
+        text = (text or "").strip()
+        if text and text not in self.citations:
+            self.citations.append(text)
+
+    def end(self, kind: TerminalKind, message: str, reason: str = "") -> None:
+        self.terminal = Terminal(kind=kind, message=message, reason=reason)
+        if kind == "handoff" and self.form.status is not FormStatus.NONE:
+            self.form.status = FormStatus.HUMAN
+
+
+def _object(properties: dict, required: list[str]) -> dict:
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": False,
+    }
+
+
+TOOL_DEFINITIONS: list[dict] = [
+    {
+        "name": "record_field",
+        "description": (
+            "Anotá en el pedido un dato que el paciente te dio. field: insurer (obra social o "
+            "prepaga, como la escribió), particular ('true' si paga de su bolsillo, 'false' si "
+            "va con cobertura), sede (nombre o id de la sede), dni (el número que dio como su "
+            "documento), has_order ('true' si tiene orden médica, 'false' si no). El sistema "
+            "valida el dato; si no valida, te devuelve el motivo y lo volvés a pedir."
+        ),
+        "strict": True,
+        "input_schema": _object(
+            {
+                "field": {"type": "string", "enum": list(RECORDABLE)},
+                "value": {"type": "string"},
+            },
+            ["field", "value"],
+        ),
+    },
+    {
+        "name": "record_practices",
+        "description": (
+            "Anotá los estudios que el paciente nombra cuando NO tiene orden (con orden, "
+            "los estudios salen de la foto). Pasá los nombres como los escribió. Una categoría "
+            "('análisis de sangre') no es un estudio. Solo los que el nomenclador reconoce "
+            "quedan anotados."
+        ),
+        "strict": True,
+        "input_schema": _object(
+            {"names": {"type": "array", "items": {"type": "string"}}},
+            ["names"],
+        ),
+    },
+    {
+        "name": "lookup_coverage",
+        "description": (
+            "Consultá si trabajamos con una obra social o prepaga y, si nombró un estudio, "
+            "qué dice la planilla para ese estudio. No anota nada en el pedido."
+        ),
+        "strict": True,
+        "input_schema": _object(
+            {
+                "insurer": {"type": "string"},
+                "practice": {"type": ["string", "null"]},
+            },
+            ["insurer", "practice"],
+        ),
+    },
+    {
+        "name": "opening_hours",
+        "description": (
+            "Horarios y dirección de una sede, o de todas si sede es null. Si preguntó por un "
+            "día, pasalo en weekday. El sistema agrega el texto de horarios al final de tu "
+            "mensaje: no lo copies."
+        ),
+        "strict": True,
+        "input_schema": _object(
+            {
+                "sede": {"type": ["string", "null"]},
+                "weekday": {"type": ["string", "null"], "enum": [*WEEKDAYS, None]},
+            },
+            ["sede", "weekday"],
+        ),
+    },
+    {
+        "name": "preparation",
+        "description": (
+            "Preparación (ayuno, indicaciones) para los estudios anotados en el pedido. El "
+            "sistema agrega el texto al final de tu mensaje: no lo copies."
+        ),
+        "strict": True,
+        "input_schema": _object({}, []),
+    },
+    {
+        "name": "complete_request",
+        "description": (
+            "Llamala cuando missing esté vacío. Con orden, le muestra al paciente el resumen "
+            "para confirmar el alta. Sin orden, cierra diciéndole a qué sede acercarse. "
+            "Termina el turno: el mensaje lo pone el sistema."
+        ),
+        "strict": True,
+        "input_schema": _object({}, []),
+    },
+    {
+        "name": "confirm_order",
+        "description": (
+            "Llamala solo cuando el paciente responde que sí al resumen que le mostraste en "
+            "un mensaje anterior. Registra la orden. Termina el turno."
+        ),
+        "strict": True,
+        "input_schema": _object({}, []),
+    },
+    {
+        "name": "hand_off",
+        "description": (
+            "Pasale la conversación a una persona del laboratorio: si pide hablar con alguien, "
+            "si está molesto, o si no podés resolver lo que necesita. Termina el turno."
+        ),
+        "strict": True,
+        "input_schema": _object({"reason": {"type": "string"}}, ["reason"]),
+    },
+]
+
+TERMINAL_TOOLS = frozenset({"complete_request", "confirm_order", "hand_off"})
+
+
+class DeskTools:
+    """Dispatch one tool call. Returns `(result, is_error)`; never raises."""
+
+    def __init__(self, turn: DeskTurn):
+        self.turn = turn
+        self._handlers = {
+            "record_field": self._record_field,
+            "record_practices": self._record_practices,
+            "lookup_coverage": self._lookup_coverage,
+            "opening_hours": self._opening_hours,
+            "preparation": self._preparation,
+            "complete_request": self._complete_request,
+            "confirm_order": self._confirm_order,
+            "hand_off": self._hand_off,
+        }
+
+    async def run(self, name: str, tool_input: dict[str, Any]) -> tuple[dict, bool]:
+        if self.turn.terminal is not None:
+            return {"ok": False, "error": "turn_closed"}, True
+        handler = self._handlers.get(name)
+        if handler is None:
+            return {"ok": False, "error": "unknown_tool"}, True
+        try:
+            return await handler(**tool_input)
+        except Exception as exc:  # a tool bug is an error result, not a crash
+            log.exception("desk.tool_failed", tool=name)
+            return {"ok": False, "error": "internal", "detail": type(exc).__name__}, True
+
+    # -- helpers ---------------------------------------------------------------
+
+    @property
+    def form(self) -> IntakeForm:
+        return self.turn.form
+
+    def _ok(self, **extra) -> tuple[dict, bool]:
+        return {"ok": True, **extra, "missing": self.form.missing()}, False
+
+    def _fail(
+        self, field: str | None, error: str, hint: str, *, count: bool = True, **extra
+    ) -> tuple[dict, bool]:
+        """A value that did not validate. Counted fields hand off when the
+        budget is spent."""
+        if count and field is not None:
+            used = self.form.note_failure(field)
+            if self.form.budget_spent(field):
+                self.turn.end(
+                    "handoff", templates.HANDOFF, reason=f"{field} not resolved after {used} tries"
+                )
+                return {"ok": False, "error": error, "handed_off": True}, True
+        return {"ok": False, "error": error, "hint": hint, **extra}, True
+
+    async def _coverage(self) -> list[CoverageEntry] | None:
+        if self.turn.knowledge is None:
+            return None
+        try:
+            return await self.turn.knowledge.list_coverage()
+        except Exception as exc:  # noqa: BLE001 — Sheets down is a fact for the model
+            log.warning("desk.coverage_unavailable", error=str(exc))
+            return None
+
+    async def _coverage_entry(self) -> CoverageEntry | None:
+        name = self.form.value("insurer")
+        if not name:
+            return None
+        entries = await self._coverage() or []
+        return next((e for e in entries if e.name == name), None)
+
+    def _sede(self, mention: str | None) -> Sede | Ambiguous | None:
+        if not mention:
+            return None
+        exact = self.turn.tenant.get_sede(mention.strip())
+        if exact is not None:
+            return exact
+        return resolve_sede(mention, list(self.turn.tenant.sedes))
+
+    def _sede_names(self) -> str:
+        return ", ".join(sede.name for sede in self.turn.tenant.sedes)
+
+    async def _preparation_note(self) -> str | None:
+        """All-or-nothing: a partial preparation reads as complete."""
+        practices = self.form.practice_list()
+        if not practices or self.turn.knowledge is None:
+            return None
+        entries: list[StudyEntry] = []
+        try:
+            for practice in practices:
+                if is_administrative_practice(practice.as_written, practice.abbreviation):
+                    continue
+                entry = None
+                for key in (practice.abbreviation, practice.name, practice.as_written):
+                    if key and entry is None:
+                        entry = await self.turn.knowledge.get_study(key)
+                if entry is None:
+                    return None
+                entries.append(entry)
+        except Exception as exc:  # noqa: BLE001 — an extra is never worth a failure
+            log.warning("desk.preparation_unavailable", error=repr(exc))
+            return None
+        return preparation_note(entries)
+
+    # -- recording -------------------------------------------------------------
+
+    async def _record_field(self, field: str, value: str) -> tuple[dict, bool]:
+        value = (value or "").strip()
+        if field == "sede":
+            sede = self._sede(value)
+            if isinstance(sede, Sede):
+                self.form.record("sede_id", sede.id)
+                return self._ok(recorded="sede", sede=sede.name)
+            if isinstance(sede, Ambiguous):
+                return self._fail(
+                    "sede_id", "ambiguous_sede", "Nombró más de una sede; preguntale cuál."
+                )
+            return self._fail(
+                "sede_id",
+                "unknown_sede",
+                f"No es una de nuestras sedes. Las sedes son: {self._sede_names()}.",
+            )
+        if field == "dni":
+            dni = validate_dni(self.turn.patient_text, candidate=value)
+            if dni is None:
+                return self._fail(
+                    "dni",
+                    "invalid_dni",
+                    "Tiene que ser el número de documento, 7 u 8 dígitos (no teléfono ni "
+                    "credencial). Pedíselo de nuevo.",
+                )
+            self.form.record("dni", dni)
+            return self._ok(recorded="dni")
+        if field == "insurer":
+            return await self._record_insurer(value)
+        if field in ("particular", "has_order"):
+            flag = normalize(value) in ("true", "si", "yes", "1")
+            if field == "has_order" and self.form.order_read:
+                return self._ok(recorded="has_order", note="La orden ya se leyó.")
+            self.form.record(field, flag)
+            return self._ok(recorded=field)
+        return {"ok": False, "error": "unknown_field"}, True
+
+    async def _record_insurer(self, mention: str) -> tuple[dict, bool]:
+        entries = await self._coverage()
+        if entries is None:
+            return self._fail(
+                None,
+                "coverage_unavailable",
+                "No puedo consultar la planilla de coberturas ahora. Derivá con hand_off.",
+                count=False,
+            )
+        match = match_insurer(entries, mention)
+        if match is not None and match.entry is not None:
+            self.form.record("insurer", match.entry.name)
+            return self._ok(recorded="insurer", insurer=match.entry.name)
+        if match is not None and match.candidates:
+            # ADR 0050: ask again openly, no shortlist.
+            return self._fail(
+                "insurer",
+                "ambiguous_insurer",
+                "Hay más de una cobertura con ese nombre. Pedile que la precise (nombre y "
+                "plan), sin ofrecerle una lista.",
+            )
+        # ADR 0051: an unknown insurer is a no, not a failed attempt.
+        return self._fail(
+            None,
+            "insurer_not_accepted",
+            "No trabajamos con esa cobertura. Decíselo; si quiere, puede atenderse como "
+            "particular.",
+            count=False,
+        )
+
+    async def _record_practices(self, names: list[str]) -> tuple[dict, bool]:
+        if self.form.order_read:
+            return self._fail(
+                None,
+                "order_is_authoritative",
+                "Los estudios salen de la orden. Si quiere cambiarlos, derivá con hand_off.",
+                count=False,
+            )
+        claimed = claimed_practice_names(names)
+        if not claimed:
+            return self._fail(
+                "practices",
+                "not_a_study",
+                "Eso no es el nombre de un estudio. Preguntale qué estudio se quiere hacer.",
+            )
+        if self.turn.tables is None:
+            return self._fail(
+                None,
+                "nomenclator_unavailable",
+                "No puedo verificar estudios ahora. Derivá con hand_off.",
+                count=False,
+            )
+        try:
+            tables = await self.turn.tables.get(self.turn.tenant.id)
+        except TablesUnavailable:
+            return self._fail(
+                None,
+                "nomenclator_unavailable",
+                "No puedo verificar estudios ahora. Derivá con hand_off.",
+                count=False,
+            )
+        matches = match_practices(claimed, tables.nomen)
+        if matches.unmatched:
+            return self._fail(
+                "practices",
+                "unknown_practices",
+                "No figuran en el nomenclador: no digas que los hacemos. Preguntale cómo "
+                "figura el estudio.",
+                unknown=list(matches.unmatched),
+            )
+        practices = [
+            Practice(
+                as_written=m.as_written, abbreviation=m.abbreviation, code=m.codigo, name=m.name
+            ).model_dump()
+            for m in matches.matched
+        ]
+        self.form.record("practices", practices, FactSource.STATED)
+        return self._ok(recorded="practices", practices=[p["as_written"] for p in practices])
+
+    # -- lookups ---------------------------------------------------------------
+
+    async def _lookup_coverage(self, insurer: str, practice: str | None) -> tuple[dict, bool]:
+        entries = await self._coverage()
+        if entries is None:
+            return self._fail(
+                None,
+                "coverage_unavailable",
+                "No puedo consultar la planilla ahora. Derivá con hand_off.",
+                count=False,
+            )
+        match = match_insurer(entries, insurer)
+        if match is None:
+            return {"ok": True, "accepted": False}, False
+        if match.entry is None:
+            return {"ok": True, "accepted": None, "ambiguous": True}, False
+        entry = match.entry
+        result: dict[str, Any] = {
+            "ok": True,
+            "accepted": True,
+            "insurer": entry.name,
+            "requires_authorization": entry.requires_authorization,
+            "order_validity_days": entry.order_validity_days,
+        }
+        if practice:
+            result.update(await self._practice_verdict(entry, practice))
+        return result, False
+
+    async def _practice_verdict(self, entry: CoverageEntry, practice: str) -> dict:
+        if self.turn.tables is None:
+            return {"practice_verdict": "unknown"}
+        try:
+            tables = await self.turn.tables.get(self.turn.tenant.id)
+        except TablesUnavailable:
+            return {"practice_verdict": "unknown"}
+        matches = match_practices(claimed_practice_names([practice]), tables.nomen)
+        if not matches.matched:
+            return {"practice_known": False}
+        verdict = evaluate_practice_coverage(entry, matches.matched[0])
+        if verdict.excerpt:
+            self.turn.cite(verdict.excerpt)
+        return {"practice_known": True, "practice_verdict": verdict.verdict.value}
+
+    async def _opening_hours(self, sede: str | None, weekday: str | None) -> tuple[dict, bool]:
+        if sede:
+            found = self._sede(sede)
+            if not isinstance(found, Sede):
+                return {
+                    "ok": False,
+                    "error": "unknown_sede",
+                    "hint": f"Las sedes son: {self._sede_names()}.",
+                }, True
+            sedes = [found]
+        else:
+            sedes = list(self.turn.tenant.sedes)
+        open_that_day: list[str] = []
+        for candidate in sedes:
+            if weekday:
+                clause = hours_clause_for_day(candidate.opening_hours, weekday)
+                if clause is None:
+                    continue
+                self.turn.cite(templates.sede_hours_line(candidate, clause))
+            else:
+                self.turn.cite(templates.sede_card(candidate))
+            open_that_day.append(candidate.name)
+        return {"ok": True, "sedes": open_that_day, "weekday": weekday, "cited": True}, False
+
+    async def _preparation(self) -> tuple[dict, bool]:
+        if not self.form.practice_list():
+            return {"ok": False, "error": "no_practices"}, True
+        note = await self._preparation_note()
+        if note is None:
+            return {"ok": True, "available": False}, False
+        self.turn.cite(note)
+        return {"ok": True, "available": True, "cited": True}, False
+
+    # -- terminal --------------------------------------------------------------
+
+    async def _complete_request(self) -> tuple[dict, bool]:
+        form = self.form
+        if form.status in (FormStatus.WRITING, FormStatus.DONE, FormStatus.HUMAN):
+            return {"ok": False, "error": f"request_{form.status.value.lower()}"}, True
+        missing = form.missing()
+        if missing:
+            return {"ok": False, "error": "incomplete", "missing": missing}, True
+        sede = self.turn.tenant.get_sede(form.value("sede_id"))
+        if sede is None:
+            return {"ok": False, "error": "unknown_sede"}, True
+        entry = await self._coverage_entry()
+        coverage = templates.coverage_label(form.value("insurer"), form.is_particular())
+        authorization = bool(entry.requires_authorization) if entry else False
+
+        if form.kind is RequestKind.WALK_IN:
+            self.turn.cite(await self._preparation_note())
+            self.turn.cite(templates.sede_hours_line(sede))
+            form.status = FormStatus.DONE
+            self.turn.end(
+                "closing_walk_in",
+                templates.closing_walk_in(
+                    sede_name=sede.name,
+                    coverage=coverage,
+                    requires_authorization=authorization,
+                ),
+            )
+            return {"ok": True, "closed": "walk_in"}, False
+
+        if self.turn.extraction is None:
+            self.turn.end("handoff", templates.HANDOFF, reason="order read but extraction missing")
+            return {"ok": False, "error": "order_missing", "handed_off": True}, True
+        gated = await self._run_gates(entry)
+        if gated is not None:
+            return gated
+        form.status = FormStatus.READY
+        form.confirmation_hash = form.fingerprint()
+        # Stamped with the database clock when the turn commits.
+        form.summary_sent_at = None
+        practices = [
+            p.label()
+            for p in form.practice_list()
+            if not is_administrative_practice(p.as_written, p.abbreviation)
+        ]
+        self.turn.end(
+            "summary",
+            templates.confirmation_summary(
+                practices=practices,
+                unread_count=form.unread_practice_count,
+                sede_name=sede.name,
+                coverage=coverage,
+                dni=form.value("dni"),
+            ),
+        )
+        return {"ok": True, "summary_sent": True}, False
+
+    async def _run_gates(self, entry: CoverageEntry | None) -> tuple[dict, bool] | None:
+        """Pre-write gates (ADR 0012/0018). None = proceed."""
+        report_only = self.turn.gates_report_only
+        try:
+            if self.turn.tables is None:
+                raise TablesUnavailable("no tables reader")
+            tables = await self.turn.tables.get(self.turn.tenant.id)
+        except TablesUnavailable as exc:
+            if report_only:
+                log.warning("desk.gates_unavailable_report_only", error=str(exc))
+                return None
+            self.turn.end("handoff", templates.HANDOFF, reason=f"gates unavailable: {exc}")
+            return {"ok": False, "error": "gates_unavailable", "handed_off": True}, True
+        particular = self.form.is_particular()
+        report = run_gates(
+            self.turn.extraction,
+            entry,
+            nomen_rows=tables.nomen,
+            obrasoc_rows=tables.obrasoc,
+            medicos_rows=tables.medicos,
+            particular=particular,
+            skip_photo_order=particular,
+        )
+        self.turn.validated_data = report.validated_data
+        if report.critical and not report_only:
+            self.turn.end("handoff", templates.HANDOFF, reason="gates failed")
+            return {"ok": False, "error": "gates_failed", "handed_off": True}, True
+        return None
+
+    async def _confirm_order(self) -> tuple[dict, bool]:
+        form = self.form
+        if not self.turn.ready_at_start or form.status is not FormStatus.READY:
+            return {
+                "ok": False,
+                "error": "no_pending_confirmation",
+                "hint": "Primero mostrale el resumen con complete_request.",
+            }, True
+        answered = (
+            form.summary_sent_at is not None
+            and self.turn.last_inbound_at is not None
+            and self.turn.last_inbound_at > form.summary_sent_at
+        )
+        if not answered:
+            return {
+                "ok": False,
+                "error": "summary_not_answered",
+                "hint": "El paciente todavía no respondió el resumen; esperá su respuesta.",
+            }, True
+        if form.confirmation_hash != form.fingerprint():
+            return {
+                "ok": False,
+                "error": "form_changed",
+                "hint": "Cambió algo desde el resumen. Llamá complete_request para mostrarle "
+                "el resumen nuevo.",
+            }, True
+        form.status = FormStatus.WRITING
+        self.turn.enqueue_write = True
+        self.turn.end("writing", templates.WRITING)
+        return {"ok": True, "registering": True}, False
+
+    async def _hand_off(self, reason: str) -> tuple[dict, bool]:
+        self.turn.end("handoff", templates.HANDOFF, reason=f"model: {reason}")
+        return {"ok": True, "handed_off": True}, False
+
+
+def tool_result_block(tool_use_id: str, result: dict, is_error: bool) -> dict:
+    """Shape one result for the Messages API."""
+    block = {
+        "type": "tool_result",
+        "tool_use_id": tool_use_id,
+        "content": json.dumps(result, ensure_ascii=False),
+    }
+    if is_error:
+        block["is_error"] = True
+    return block

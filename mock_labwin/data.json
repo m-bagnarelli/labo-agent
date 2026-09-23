@@ -1850,12 +1850,12 @@
     "rows": [
       {
         "Numero": "1",
-        "Nombre": "LABORATORIO GALIZIA",
+        "Nombre": "LABORATORIO LAB DEMO",
         "MatProv": "4410"
       },
       {
         "Numero": "2",
-        "Nombre": "GALIZIA, ANA",
+        "Nombre": "DEMO, ANA",
         "MatProv": "5120"
       }
     ]

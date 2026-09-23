@@ -1,8 +1,11 @@
-"""Request persistence.
+"""Request persistence: the `requests` row is the stored `IntakeForm`.
 
-The request is the durable paper of a study intake (ADR 0034). One open
-request per conversation is enforced by a partial unique index; historical
-DONE/HUMAN rows stay. `/reset` deletes every row for the conversation.
+One open request per conversation is enforced by a partial unique index;
+historical DONE/HUMAN rows stay. `/reset` deletes every row for the
+conversation.
+
+`slots` keeps the shape the operator dossier reads — `{field: {value,
+source, at}}` — with the insurer under `coverage` (ADR 0034 naming).
 """
 
 from __future__ import annotations
@@ -12,8 +15,21 @@ import uuid
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.request import RequestForm, RequestStatus, load_request
+from app.domain.form import Fact, FactSource, FormStatus, IntakeForm
 from app.models import Request
+
+# Form field → key in `requests.slots`.
+_SLOT_KEYS = {
+    "practices": "practices",
+    "insurer": "coverage",
+    "particular": "particular",
+    "sede_id": "sede_id",
+    "dni": "dni",
+    "has_order": "has_order",
+}
+_UNREAD_KEY = "unread_practice_count"
+
+_CLOSED = (FormStatus.DONE.value, FormStatus.NONE.value, FormStatus.HUMAN.value)
 
 
 class RequestRepository:
@@ -24,16 +40,7 @@ class RequestRepository:
         """The in-flight request, if any. DONE/HUMAN/NONE do not count."""
         stmt = (
             select(Request)
-            .where(Request.conversation_id == conversation_id)
-            .where(
-                Request.status.notin_(
-                    [
-                        RequestStatus.DONE.value,
-                        RequestStatus.NONE.value,
-                        RequestStatus.HUMAN.value,
-                    ]
-                )
-            )
+            .where(Request.conversation_id == conversation_id, Request.status.notin_(_CLOSED))
             .order_by(Request.created_at.desc(), Request.id.desc())
             .limit(1)
         )
@@ -48,77 +55,34 @@ class RequestRepository:
         )
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
-    async def get(self, request_id: uuid.UUID) -> Request | None:
-        return await self._session.get(Request, request_id)
-
-    def to_form(self, row: Request | None) -> RequestForm:
+    async def load_open_form(self, conversation_id: uuid.UUID, tenant_id: uuid.UUID) -> IntakeForm:
+        """The open request as a form, or a blank one for this conversation."""
+        row = await self.get_open(conversation_id)
         if row is None:
-            return RequestForm()
-        snapshot = {
-            "id": row.id,
-            "conversation_id": row.conversation_id,
-            "tenant_id": row.tenant_id,
-            "kind": row.kind,
-            "status": row.status,
-            "slots": row.slots or {},
-            "needed": list(row.needed or []),
-            "confirm": row.confirm,
-            "order_id": row.order_id,
-        }
-        form = load_request(snapshot)
-        # load_request treats missing slots as empty RequestSlots; the row
-        # stores the slots object itself (not wrapped). Re-parse if needed.
-        if (
-            isinstance(row.slots, dict)
-            and row.slots
-            and not any(
-                getattr(form.slots, field) is not None
-                for field in ("practices", "coverage", "particular", "sede_id", "dni", "has_order")
-            )
-        ):
-            # slots JSON is the RequestSlots dump, not the whole form.
-            wrapped = dict(snapshot)
-            wrapped["slots"] = row.slots
-            form = load_request(wrapped)
-        form.id = row.id
-        form.conversation_id = row.conversation_id
-        form.tenant_id = row.tenant_id
-        form.order_id = row.order_id
-        return form
+            return IntakeForm(conversation_id=conversation_id, tenant_id=tenant_id)
+        return to_form(row)
 
-    async def upsert(
-        self, form: RequestForm, *, conversation_id: uuid.UUID, tenant_id: uuid.UUID
-    ) -> Request:
-        """Insert or update the open request from a `decide()` snapshot."""
-        row = None
-        if form.id is not None:
-            row = await self.get(form.id)
-        if row is None:
-            row = await self.get_open(conversation_id)
-        slots_dump = form.slots.model_dump(mode="json", exclude_none=True)
+    async def save_form(self, form: IntakeForm) -> Request | None:
+        """Insert or update the form's row. A blank form is not stored."""
+        if form.status is FormStatus.NONE and form.id is None:
+            return None
+        row = await self._session.get(Request, form.id) if form.id is not None else None
         if row is None:
             row = Request(
-                id=form.id or uuid.uuid4(),
-                conversation_id=conversation_id,
-                tenant_id=tenant_id,
-                status=form.status.value,
-                kind=form.kind.value if form.kind else None,
-                slots=slots_dump,
-                needed=list(form.needed),
-                confirm=form.confirm.value,
-                order_id=form.order_id,
+                id=uuid.uuid4(),
+                conversation_id=form.conversation_id,
+                tenant_id=form.tenant_id,
             )
             self._session.add(row)
-            await self._session.flush()
-            form.id = row.id
-            return row
         row.status = form.status.value
         row.kind = form.kind.value if form.kind else None
-        row.slots = slots_dump
-        row.needed = list(form.needed)
-        row.confirm = form.confirm.value
-        if form.order_id is not None:
-            row.order_id = form.order_id
+        row.slots = _slots(form)
+        row.needed = form.missing()
+        row.order_id = form.order_id
+        row.attempts = dict(form.attempts)
+        row.confirmation_hash = form.confirmation_hash
+        row.summary_sent_at = form.summary_sent_at
+        row.confirm = "yes" if form.status in (FormStatus.WRITING, FormStatus.DONE) else "pending"
         await self._session.flush()
         form.id = row.id
         return row
@@ -131,3 +95,46 @@ class RequestRepository:
             .execution_options(synchronize_session=False)
         )
         return result.rowcount
+
+
+def to_form(row: Request) -> IntakeForm:
+    slots = row.slots or {}
+    fields: dict[str, Fact | None] = {}
+    for field, key in _SLOT_KEYS.items():
+        raw = slots.get(key)
+        fields[field] = _fact(raw)
+    unread = _fact(slots.get(_UNREAD_KEY))
+    return IntakeForm(
+        id=row.id,
+        conversation_id=row.conversation_id,
+        tenant_id=row.tenant_id,
+        status=FormStatus(row.status),
+        order_id=row.order_id,
+        unread_practice_count=int(unread.value) if unread is not None else 0,
+        attempts=dict(row.attempts or {}),
+        confirmation_hash=row.confirmation_hash,
+        summary_sent_at=row.summary_sent_at,
+        **fields,
+    )
+
+
+def _fact(raw) -> Fact | None:
+    if not isinstance(raw, dict) or "value" not in raw:
+        return None
+    source = raw.get("source")
+    if source not in (FactSource.STATED.value, FactSource.FROM_ORDER.value):
+        source = FactSource.STATED.value
+    return Fact.model_validate({**raw, "source": source})
+
+
+def _slots(form: IntakeForm) -> dict:
+    out: dict = {}
+    for field, key in _SLOT_KEYS.items():
+        fact = getattr(form, field)
+        if fact is not None:
+            out[key] = fact.model_dump(mode="json")
+    if form.unread_practice_count:
+        out[_UNREAD_KEY] = Fact(
+            value=form.unread_practice_count, source=FactSource.FROM_ORDER
+        ).model_dump(mode="json")
+    return out

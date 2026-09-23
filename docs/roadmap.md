@@ -44,7 +44,29 @@ Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023. Archify maps 
 
 ---
 
-## ◐ Mostrador redesign (live track — ADR 0029–0060)
+## ◐ Tools engine (live track — ADR 0061)
+
+Approved 2026-09-23. Replaces the mostrador pipeline (`decide()` / compose / scratchpad) in place — no feature flag, no parallel legacy engine. Breaking staging mid-way is accepted.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | ADR 0061 + AGENTS.md principle 1 + this section | ☑ |
+| 2 | Dev foundations: local Postgres (ADR 0062, reverses ADR 0002 for laptops) + pin/upgrade the `anthropic` SDK for Sonnet 5, strict tools and `output_config` | ☑ |
+| 3 | Schema: `conversations.version`, request form fields (attempts, confirmation hash, summary timestamp), outbox lease (`processing` + `locked_until`), one pending `conversation_turn` per conversation; tenant slug `galizia` → `labdemo` | ☑ |
+| 4 | Turn runtime: webhook → message + turn job in one tx; worker lease, burst coalescing, slow items concurrent under a semaphore. Bridge: the turn feeds unhandled messages one by one to the current pipeline. Optimistic `version` apply and retry-then-derive land with the engine (#6) | ☑ |
+| 5 | Form (`missing()`, attempt budgets) + tools with code validation + cached LabWin tables + templates (photo ack, confirmation, closing, handoff) — `app/domain/form.py`, `app/services/desk/`, `app/services/labwin_tables.py` | ☑ |
+| 6 | Model loop (Sonnet 5, cached system, full history, state block, ≤4 tool iterations, terminal tools) wired end to end for text; legacy policy, prompts, Jev and replay deleted. Photos derive and writes fail until #7/#8 | ☑ |
+| 7 | Photo path: extraction → form `from_order` → event turn | ☐ |
+| 8 | Write path: `request_confirmation` / `confirm_order` guards → existing gates + intake + outbox write | ☐ |
+| 9 | Golden conversations (25–40, outcome-graded) + runner; first live run | ☐ |
+| 10 | Observability: tool transcript in `turn_debug` + Langfuse with masking; dossier «Agente» shows it | ☐ |
+| 11 | Cleanup: collapse FSM, drop orphan `context` keys, delete Jev and dead prompts; update architecture, database, AGENTS.md, Archify | ☐ |
+
+**Parallel, not part of this track but blocking production:** real LabWin (assumptions #1, #2, #7), T6/T7 derive SLA + watchdog, per-tenant providers (WhatsApp, sheets) before a second lab, validated studies sheet (#3).
+
+---
+
+## ☑ Mostrador redesign (superseded by ADR 0061 — ADR 0029–0060)
 
 Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_RUN=false` against `mock_labwin` (ADR 0021).
 

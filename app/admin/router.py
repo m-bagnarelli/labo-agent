@@ -476,6 +476,14 @@ def _llm_call_out(payload: dict | None, *, jev: bool = False) -> LlmCallOut:
         parsed_choice = parsed.get("choice") if parsed is not None else None
         choice = parsed_choice if isinstance(parsed_choice, str) and parsed_choice else None
     response = data.get("response") if isinstance(data.get("response"), str) else None
+    if response is None and data.get("engine") == "desk":
+        # Tools engine (ADR 0061): the whole turn until the dossier gets its
+        # own view of the tool transcript.
+        response = json.dumps(
+            {"reply": data.get("reply"), "transcript": data.get("transcript")},
+            ensure_ascii=False,
+            indent=2,
+        )
     if jev:
         if isinstance(response, str) and "[num]" in response:
             response = None

@@ -104,12 +104,13 @@ The knowledge provider queries the Sheets API directly with an in-memory TTL cac
 
 ## Queueing & idempotency
 
-- `outbox` table in Postgres consumed with `FOR UPDATE SKIP LOCKED`; no Redis/broker. Outbox rows are written **in the same transaction** as the state change that originates them.
-- Conversation-level serialization via Postgres advisory locks.
-- Inbound dedupe: `messages.wa_message_id` UNIQUE (Meta retries webhooks). The webhook answers 200 for every well-signed payload — including status callbacks it ignores — because a non-200 makes Meta retry the whole batch; processing happens in a background task.
-- The outbox consumer runs as an asyncio task inside the API process (ADR 0003); `SKIP LOCKED` already makes N consumers safe, so splitting it out later is a deployment change, not a code change.
-- Delivery is **at-least-once**: for fast effects, claim, execute and mark all happen in one transaction, so a crash mid-flight leaves the item pending for retry. Handlers must be safe to re-run or guarded upstream.
-- **Slow effects are the exception** (`order_extract`, `labwin_create_order`): they are claimed in the transaction, which then commits, and the pipeline runs outside it — model latency must not hold a lock or a pooled connection (ADR 0005). Their outcome commits atomically in a later transaction that also marks the item done. Note the claim is not durable: the row stays `pending` while it is processed, so **ownership holds only because a single worker runs today**. Two replicas would each pick up the same item; a lease (`status="processing"` or a pushed `next_retry_at`) is a prerequisite for scaling out.
+- `outbox` table in Postgres; no Redis/broker. Outbox rows are written **in the same transaction** as the state change that originates them.
+- **Inbound is durable (ADR 0061).** The webhook stores the message (dedupe: `messages.wa_message_id` UNIQUE) and upserts the conversation's pending `conversation_turn` in one transaction, then answers 200. A database failure answers 500 so Meta retries. Status callbacks with no messages still get 200. No `BackgroundTasks`.
+- **Bursts are one turn.** One pending `conversation_turn` per conversation (partial unique index); each new message pushes its due time by `TURN_DEBOUNCE_SECONDS`, never past `TURN_MAX_WAIT_SECONDS` after the first. The turn consumes every inbound row with `handled_at IS NULL`.
+- **Lease.** `claim_due` picks due rows with `FOR UPDATE SKIP LOCKED`, moves them to `processing` with `locked_until`, and commits. Items run concurrently (`OUTBOX_CONCURRENCY`) outside any transaction; the outcome (`done`, pending with backoff, or `failed`) commits in a fresh transaction. An expired lease makes the row claimable again, so N workers are safe.
+- **Per-conversation order.** Sends and turns are claimed head-of-line per conversation and type: bubbles never race, and a conversation never runs two turns at once.
+- Delivery is **at-least-once**: handlers must be safe to re-run. Turns only consume unhandled messages; extraction is keyed by `wa_message_id`; a LabWin retry verifies before creating.
+- The consumer runs as an asyncio task inside the API process (ADR 0003); splitting it out is a deployment change.
 - Every LabWin write audited in `labwin_writes`.
 - `POST /Pacientes` creates on the first attempt and only **verifies before creating on a retry** (ADR 0018) — the verification window matches any protocol the patient already has from the same day, which on a first attempt silently swallows the new order.
 - `DRY_RUN=true` (the default, and what production still runs): external writes (LabWin, later payments) are logged, not executed. It also puts the **pre-write gates in report-only mode** (ADR 0018): findings are still persisted to `orders.validated_data` but do not derive the conversation. The two are deliberately tied to one setting so gates block exactly when a real write can happen.

@@ -8,6 +8,12 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-09-23:** El motor nuevo responde por WhatsApp (`app/services/desk/engine.py`, prompt `app/prompts/desk.py`, Sonnet 5 + herramientas). Borrados `decide()`/compose/scratchpad/interpret, Jev y replay. Fotos derivan y escrituras fallan hasta #7/#8.
+- **2026-09-23:** Formulario (`app/domain/form.py`), herramientas y plantillas del mostrador (`app/services/desk/`), caché de tablas LabWin. Aún sin conectar a WhatsApp.
+- **2026-09-23:** Runtime de turnos: el webhook guarda el mensaje + agenda el turno en una tx (sin `BackgroundTasks`); ráfagas = un turno; outbox con lease, en paralelo y en orden por conversación. Arreglado B1 (`RecordingLLM` por `ContextVar`).
+- **2026-09-23:** Esquema del runtime de turnos (versión, `handled_at`, lease del outbox, guardas de confirmación); tenant `labdemo` (antes `galizia`).
+- **2026-09-23:** Dev con Postgres local (`docker compose up -d`, ADR 0062); SDK `anthropic` fijado en 1.x.
+- **2026-09-23:** Rediseño aprobado (ADR 0061): una llamada a Sonnet 5 por turno con herramientas, formulario único en `requests`, plantillas para mensajes con consecuencias, cola de turnos con lease. Reemplaza `decide()`/compose/scratchpad. En curso — ver roadmap «Tools engine».
 - **2026-09-21:** Mock Nomen: «VIH» aliasa la fila `HIV` (`660374`) (ADR 0021).
 - **2026-09-21:** Mock Nomen: prácticas del listado que faltaban; «uremia» y «vdrl» aliasan filas que ya estaban (ADR 0021).
 - **2026-09-21:** Mock Nomen: fila `ADN` (`660346`); «adn» matchea en vez de derivar (ADR 0021).
@@ -53,7 +59,7 @@ Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`
 
 ## Principios no negociables
 
-1. **El LLM propone, el código dispone.** El LLM conversa y extrae datos; toda transición de estado, validación y escritura la ejecuta código determinístico. El LLM jamás llama a LabWin.
+1. **El LLM conversa, el código custodia.** El LLM conversa y pide lecturas y anotaciones mediante herramientas que el código valida; el formulario, las transiciones y toda escritura los ejecuta código determinístico. Toda escritura pasa por una confirmación que el código habilita: el LLM nunca la dispara solo y jamás llama a LabWin (ADR 0061).
 2. **Autonomía con compuertas:** validaciones determinísticas pre-escritura + confirmación del paciente antes del alta + supervisión por panel con toma de control. Si algo no valida → derivar, nunca un write dudoso.
 3. **`DERIVADO_HUMANO` es la red universal.** Ninguna falla, ambigüedad o caso raro deja a un paciente sin respuesta.
 4. **Heredar, no regenerar:** el contenido curado (condiciones de cobertura, textos institucionales) se cita textual; el LLM no lo reescribe.
@@ -63,7 +69,7 @@ Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`
 
 ## Stack (decisiones cerradas)
 
-Python 3.12+ / FastAPI / POO · SDK de Anthropic directo (Haiku conversación, visión `claude-sonnet-4-5` hasta pedido explícito de migrar; **sin LangChain/LangGraph**) · FSM propia persistida en Postgres · Meta WhatsApp Cloud API directo (sin BSP) · Postgres en Railway (laptops: staging, ADR 0002; las VMs de Cloud Agent pueden levantar Postgres local) · SQLAlchemy 2.0 + Alembic + asyncpg (lazy loading prohibido, `selectinload` explícito) · cola = tabla `outbox` con `FOR UPDATE SKIP LOCKED` (sin Redis) · media en object storage S3-compatible (bucket de Railway; migrable a Cloudflare R2 con solo cambiar endpoint/credenciales — ADR 0009) · consola operador `admin-ui/` same-origin en `/admin-ui/` (ADR 0027; Baseline 2024) · Langfuse (masking) + Sentry + structlog JSON · pagos Mercado Pago solo diseñado (F4) · `mock_labwin` como server FastAPI aparte, desplegado como el LabWin de staging (ADR 0021) · **sin suite de tests** (borrada el 2026-08-22, se retoma al final del proyecto).
+Python 3.12+ / FastAPI / POO · SDK de Anthropic directo (`claude-sonnet-5` conversación con herramientas — ADR 0061; visión `claude-sonnet-4-5` hasta pedido explícito de migrar; **sin LangChain/LangGraph**) · FSM propia persistida en Postgres · Meta WhatsApp Cloud API directo (sin BSP) · Postgres en Railway para staging/producción; en laptops Postgres local con `docker compose` (ADR 0062) · SQLAlchemy 2.0 + Alembic + asyncpg (lazy loading prohibido, `selectinload` explícito) · cola = tabla `outbox` con `FOR UPDATE SKIP LOCKED` (sin Redis) · media en object storage S3-compatible (bucket de Railway; migrable a Cloudflare R2 con solo cambiar endpoint/credenciales — ADR 0009) · consola operador `admin-ui/` same-origin en `/admin-ui/` (ADR 0027; Baseline 2024) · Langfuse (masking) + Sentry + structlog JSON · pagos Mercado Pago solo diseñado (F4) · `mock_labwin` como server FastAPI aparte, desplegado como el LabWin de staging (ADR 0021) · **sin suite de tests** (borrada el 2026-08-22, se retoma al final del proyecto); el rediseño se verifica con conversaciones golden calificadas por resultado (ADR 0061).
 
 No introduzcas dependencias nuevas sin justificarlas antes.
 
