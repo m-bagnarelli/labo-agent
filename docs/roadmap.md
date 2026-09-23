@@ -100,6 +100,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 | — | Restore paper page background + grain on login and console after shadcn (ADR 0048) | ☑ |
 | — | Queue groups are sticky subheaders; conversations are shadcn Item rows (ADR 0048) | ☑ |
 | — | Console theme: lime as accent on warm paper neutrals, no grain, card thread surface, Geist Mono, tinted operator bubble (ADR 0066) | ☑ |
+| — | Queue: search with icon, sede/estado on one row, group hints as Tooltip, state chip only under «En curso», selected row as card (ADR 0066) | ☑ |
 | — | Skip Acto Bioquímico in gates; mock Nomen aliases plaquetas → hemograma | ☑ |
 | — | Mock Nomen adds CORTISOL PLASMATICO (`COR`) | ☑ |
 | — | Orden Blanca: mock Nomen `INSU`; vision one printed line = one practice; handoff compose does not ask sede/channel | ☑ |

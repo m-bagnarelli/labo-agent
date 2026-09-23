@@ -1,4 +1,4 @@
-import { InboxIcon } from "lucide-react";
+import { InboxIcon, SearchIcon } from "lucide-react";
 
 import type { ConversationOut, SedeOut } from "../lib/types";
 import { cn } from "@/lib/utils";
@@ -8,16 +8,8 @@ import { formatPhone, formatWait } from "../lib/time";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemFooter,
-  ItemGroup,
-  ItemTitle,
-} from "@/components/ui/item";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import {
   Select,
   SelectContent,
@@ -27,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 type Props = {
   rows: ConversationOut[];
@@ -49,6 +42,19 @@ const GROUP_TONE: Record<QueueGroupId, string> = {
   taken: "text-foreground",
   open: "text-muted-foreground",
   done: "text-ok",
+};
+
+const RAIL: Partial<Record<QueueGroupId, string>> = {
+  human: "bg-human",
+  labwin: "bg-destructive",
+};
+
+const WAIT_TONE: Record<QueueGroupId, string> = {
+  human: "text-human",
+  labwin: "text-destructive",
+  taken: "text-muted-foreground",
+  open: "text-muted-foreground",
+  done: "text-muted-foreground",
 };
 
 const GROUP_BADGE: Record<QueueGroupId, "human" | "destructive" | "secondary" | "ok"> = {
@@ -81,64 +87,77 @@ export function QueuePane({
 
   return (
     <aside className="flex h-full min-h-0 flex-col border-r bg-background">
-      <header className="px-4 py-4">
+      <header className="flex flex-col gap-3 px-4 pt-4 pb-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-heading text-lg font-semibold">Conversaciones</h2>
-          <p className="font-mono text-xs text-muted-foreground">{visible.length}</p>
+          <h2 className="font-heading text-base font-semibold">Conversaciones</h2>
+          <p className="tabular font-mono text-xs text-muted-foreground">{visible.length}</p>
         </div>
-        <FieldGroup className="mt-3">
+        <FieldGroup className="gap-2">
           <Field>
-            <FieldLabel htmlFor="queue-search">Buscar</FieldLabel>
-            <Input
-              id="queue-search"
-              type="search"
-              value={query}
-              onChange={(event) => onQuery(event.target.value)}
-              placeholder="Nombre, teléfono o mensaje"
-              autoComplete="off"
-            />
+            <FieldLabel htmlFor="queue-search" className="sr-only">
+              Buscar
+            </FieldLabel>
+            <InputGroup>
+              <InputGroupInput
+                id="queue-search"
+                type="search"
+                value={query}
+                onChange={(event) => onQuery(event.target.value)}
+                placeholder="Nombre, teléfono o mensaje"
+                autoComplete="off"
+              />
+              <InputGroupAddon align="inline-start">
+                <SearchIcon />
+              </InputGroupAddon>
+            </InputGroup>
           </Field>
-          <Field>
-            <FieldLabel htmlFor="queue-sede">Sede</FieldLabel>
-            <Select
-              value={sedeFilter || ALL}
-              onValueChange={(value) => onSedeFilter(value === ALL ? "" : value)}
-            >
-              <SelectTrigger id="queue-sede" className="w-full">
-                <SelectValue placeholder="Todas las sedes" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={ALL}>Todas las sedes</SelectItem>
-                  {sedes.map((sede) => (
-                    <SelectItem key={sede.id} value={sede.id}>
-                      {sede.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="queue-state">Estado</FieldLabel>
-            <Select
-              value={stateFilter || ALL}
-              onValueChange={(value) => onStateFilter(value === ALL ? "" : value)}
-            >
-              <SelectTrigger id="queue-state" className="w-full">
-                <SelectValue placeholder="Todas" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {STATE_FILTER_OPTIONS.map((option) => (
-                    <SelectItem key={option.value || ALL} value={option.value || ALL}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field>
+              <FieldLabel htmlFor="queue-sede" className="sr-only">
+                Sede
+              </FieldLabel>
+              <Select
+                value={sedeFilter || ALL}
+                onValueChange={(value) => onSedeFilter(value === ALL ? "" : value)}
+              >
+                <SelectTrigger id="queue-sede" size="sm" className="w-full">
+                  <SelectValue placeholder="Sede: todas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value={ALL}>Sede: todas</SelectItem>
+                    {sedes.map((sede) => (
+                      <SelectItem key={sede.id} value={sede.id}>
+                        {sede.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="queue-state" className="sr-only">
+                Estado
+              </FieldLabel>
+              <Select
+                value={stateFilter || ALL}
+                onValueChange={(value) => onStateFilter(value === ALL ? "" : value)}
+              >
+                <SelectTrigger id="queue-state" size="sm" className="w-full">
+                  <SelectValue placeholder="Estado: todos" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {STATE_FILTER_OPTIONS.map((option) => (
+                      <SelectItem key={option.value || ALL} value={option.value || ALL}>
+                        {option.value ? option.label : "Estado: todos"}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
         </FieldGroup>
       </header>
       <Separator />
@@ -157,19 +176,21 @@ export function QueuePane({
           groups.map((group, index) => (
             <section key={group.id}>
               {index > 0 ? <Separator /> : null}
-              <div className="sticky top-0 z-10 bg-background px-4 py-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h3
-                    title={group.hint}
-                    className={cn("text-sm font-medium", GROUP_TONE[group.id])}
-                  >
-                    {group.title}
-                    <span className="sr-only">. {group.hint}</span>
-                  </h3>
-                  <Badge variant={GROUP_BADGE[group.id]}>{group.rows.length}</Badge>
-                </div>
+              <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-background px-4 py-2">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <h3 className={cn("w-fit text-sm font-medium", GROUP_TONE[group.id])}>
+                      {group.title}
+                      <span className="sr-only">. {group.hint}</span>
+                    </h3>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">
+                    {group.hint}
+                  </TooltipContent>
+                </Tooltip>
+                <Badge variant={GROUP_BADGE[group.id]}>{group.rows.length}</Badge>
               </div>
-              <ItemGroup className="px-1 pb-2">
+              <ItemGroup className="gap-1 px-2 pb-3 has-data-[size=sm]:gap-1">
                 {group.rows.map((row) => (
                   <QueueRow
                     key={row.id}
@@ -200,56 +221,51 @@ function QueueRow({
   onSelect: (id: string) => void;
 }) {
   const wait = formatWait(row.state_changed_at);
-  const shout = group === "human" || group === "labwin";
-  const rail =
-    group === "human" ? "bg-human" : group === "labwin" ? "bg-destructive" : null;
+  // The group already names the state; only "En curso" mixes several.
+  const showState = group === "open";
 
   return (
     <Item
       asChild
       size="sm"
-      className={cn("relative px-4 hover:bg-muted", selected && "bg-muted")}
+      variant={selected ? "outline" : "default"}
+      className={cn(
+        "relative px-3 hover:bg-muted/70",
+        selected && "bg-card shadow-xs hover:bg-card",
+      )}
     >
-      <button type="button" onClick={() => onSelect(row.id)}>
-        {rail ? (
-          <span className={cn("absolute bottom-2 left-0 top-2 w-0.75 rounded-full", rail)} />
+      <button type="button" aria-current={selected || undefined} onClick={() => onSelect(row.id)}>
+        {RAIL[group] ? (
+          <span
+            aria-hidden
+            className={cn("absolute top-2.5 bottom-2.5 left-0 w-0.75 rounded-full", RAIL[group])}
+          />
         ) : null}
-        <ItemContent className="min-w-0">
-          <ItemTitle>{row.patient_name || formatPhone(row.wa_phone)}</ItemTitle>
+        <ItemContent className="min-w-0 gap-0.5">
+          <div className="flex min-w-0 items-baseline justify-between gap-3">
+            <ItemTitle className="min-w-0 truncate">
+              {row.patient_name || formatPhone(row.wa_phone)}
+            </ItemTitle>
+            <span className={cn("tabular shrink-0 font-mono text-xs", WAIT_TONE[group])}>
+              {wait}
+            </span>
+          </div>
           <ItemDescription className="line-clamp-1">
             {row.last_message || "Sin mensajes"}
           </ItemDescription>
+          {showState || row.sede_name || row.labwin_failed ? (
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {showState ? <Badge variant="outline">{stateLabel(row.state)}</Badge> : null}
+              {row.labwin_failed && group !== "labwin" ? (
+                <Badge variant="destructive">Cargar a mano</Badge>
+              ) : null}
+              {row.sede_name ? (
+                <span className="text-xs text-muted-foreground">{row.sede_name}</span>
+              ) : null}
+            </div>
+          ) : null}
         </ItemContent>
-        <ItemActions>
-          <span
-            className={cn(
-              "tabular font-mono text-xs",
-              shout
-                ? group === "labwin"
-                  ? "text-destructive"
-                  : "text-human"
-                : "text-muted-foreground",
-            )}
-          >
-            {wait}
-          </span>
-        </ItemActions>
-        <ItemFooter>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <StateChip state={row.state} group={group} />
-            {row.labwin_failed ? <Badge variant="destructive">Cargar a mano</Badge> : null}
-            {row.sede_name ? (
-              <span className="text-xs text-muted-foreground">{row.sede_name}</span>
-            ) : null}
-          </div>
-        </ItemFooter>
       </button>
     </Item>
   );
-}
-
-function StateChip({ state, group }: { state: string; group: QueueGroupId }) {
-  const variant =
-    group === "human" ? "human" : group === "labwin" ? "destructive" : "outline";
-  return <Badge variant={variant}>{stateLabel(state)}</Badge>;
 }
