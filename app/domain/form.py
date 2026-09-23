@@ -114,7 +114,25 @@ class IntakeForm(BaseModel):
         return fact.value if fact is not None else None
 
     def practice_list(self) -> list[Practice]:
-        return [Practice.model_validate(p) for p in (self.value("practices") or [])]
+        """The practices on the form. Tolerates rows written before ADR 0061,
+        which stored bare names or dicts without `as_written`."""
+        out: list[Practice] = []
+        raw = self.value("practices")
+        for item in raw if isinstance(raw, list) else []:
+            if isinstance(item, str) and item.strip():
+                out.append(Practice(as_written=item.strip()))
+            elif isinstance(item, dict):
+                label = item.get("as_written") or item.get("name") or item.get("abbreviation")
+                if label:
+                    out.append(
+                        Practice(
+                            as_written=str(label),
+                            abbreviation=item.get("abbreviation"),
+                            code=item.get("code") or item.get("codigo"),
+                            name=item.get("name"),
+                        )
+                    )
+        return out
 
     @property
     def order_read(self) -> bool:

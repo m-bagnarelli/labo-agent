@@ -140,14 +140,14 @@ class DeskEngine:
         self, payload: dict, *, attempts: int = 0, max_attempts: int = 1
     ) -> None:
         conversation_id = uuid.UUID(payload["conversation_id"])
+        logger = log.bind(conversation_id=str(conversation_id))
+        # Before anything reads the form: `/reset` must work on a thread
+        # whose stored state this code cannot read.
+        if await self._reset_if_requested(conversation_id):
+            logger.info("desk.reset")
+            return
         snap = await self._load(conversation_id)
         if snap is None or (not snap.pending and snap.photo_order is None):
-            return
-        logger = log.bind(conversation_id=str(conversation_id))
-
-        if self._is_reset(snap.pending):
-            await self._reset(snap)
-            logger.info("desk.reset")
             return
         if snap.state in HUMAN_STATES:
             await self._mark_handled(snap)
@@ -509,7 +509,10 @@ class DeskEngine:
             if form.id is None:
                 latest = await requests.latest_for_conversation(conversation_id)
                 if latest is not None:
-                    previous = to_form(latest).state_for_model()
+                    try:
+                        previous = to_form(latest).state_for_model()
+                    except Exception as exc:  # noqa: BLE001 — context only, never a crash
+                        log.warning("desk.previous_unreadable", error=repr(exc))
             photo_order = None
             photo_message_id = None
             if form.status is FormStatus.EXTRACTING and form.awaiting_photo:
@@ -817,24 +820,34 @@ class DeskEngine:
 
     # -- /reset (non-production, ADR 0016/0046) ----------------------------------
 
-    def _is_reset(self, pending: list[Message]) -> bool:
-        return self._reset_enabled and any(
-            m.type == "text" and (m.content or "").strip().lower() == RESET_COMMAND for m in pending
-        )
-
-    async def _reset(self, snap: _Snapshot) -> None:
-        """Wipe first, then 👍 on the command: testers read it as "ready"."""
+    async def _reset_if_requested(self, conversation_id: uuid.UUID) -> bool:
+        """Wipe first, then 👍 on the command: testers read it as "ready".
+        Reads only messages, never the form, so it rescues any thread."""
+        if not self._reset_enabled:
+            return False
+        async with self._sessionmaker() as session:
+            pending = await MessageRepository(session).unhandled_inbound(conversation_id)
+            conversation = await session.get(Conversation, conversation_id)
         command = next(
-            m for m in snap.pending if (m.content or "").strip().lower() == RESET_COMMAND
+            (
+                m
+                for m in pending
+                if m.type == "text" and (m.content or "").strip().lower() == RESET_COMMAND
+            ),
+            None,
         )
+        if command is None or conversation is None:
+            return False
         async with self._sessionmaker() as session, session.begin():
-            await reset_conversation(session, snap.conversation_id)
-        if self._whatsapp is None or not command.wa_message_id:
-            return
-        try:
-            await self._whatsapp.react(snap.wa_phone, command.wa_message_id, RESET_ACK_EMOJI)
-        except Exception as exc:  # noqa: BLE001 — the wipe already committed
-            log.warning("desk.reset_react_failed", error=repr(exc))
+            await reset_conversation(session, conversation_id)
+        if self._whatsapp is not None and command.wa_message_id:
+            try:
+                await self._whatsapp.react(
+                    conversation.wa_phone, command.wa_message_id, RESET_ACK_EMOJI
+                )
+            except Exception as exc:  # noqa: BLE001 — the wipe already committed
+                log.warning("desk.reset_react_failed", error=repr(exc))
+        return True
 
 
 def _first_touch(snap: _Snapshot) -> bool:
