@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-09-26:** Panel → «Configuración» (`#/config`): tabla de obras sociales con estado del código LabWin, editor con vista previa de WhatsApp y advertencias antes de guardar, «Probar», historial con restaurar y exportar a Excel; operadores en solo lectura (ADR 0067, 4/5).
 - **2026-09-26:** Importar obras sociales desde Excel/CSV/link de Google Sheet con vista previa (reemplazar o combinar; columnas ausentes conservan valores; borrados masivos piden confirmar el número) y exportar a Excel; `openpyxl` (ADR 0067, 3/5).
 - **2026-09-26:** API del panel de configuración para obras sociales (`/admin/config/coverage`): editar con revisiones y 409 por versión vieja, historial y restaurar, «probar», hallazgos contra LabWin; solo `admin` escribe (ADR 0067, 2/5).
 - **2026-09-26:** Cobertura (obras sociales) en Postgres por tenant, con revisiones; el motor la lee por tenant; el Sheet queda como importación (`python -m scripts.import_coverage`) y puente para tenants sin importar. Rol `admin` en operadores (ADR 0067, panel de configuración 1/5).

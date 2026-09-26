@@ -10,34 +10,40 @@ import type {
 } from "./types";
 import { ApiError } from "./types";
 
-async function parseDetail(response: Response): Promise<string> {
+async function parseDetail(response: Response): Promise<{ message: string; data: ApiError["data"] }> {
   try {
     const body: unknown = await response.json();
     if (body && typeof body === "object" && "detail" in body) {
       const detail = (body as { detail: unknown }).detail;
-      if (typeof detail === "string") return detail;
+      if (typeof detail === "string") return { message: detail, data: null };
+      if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+        const data = detail as NonNullable<ApiError["data"]>;
+        const message = typeof data.message === "string" ? data.message : String(data.code ?? "error");
+        return { message, data };
+      }
     }
   } catch {
     // fall through
   }
-  return response.statusText || "error";
+  return { message: response.statusText || "error", data: null };
 }
 
 export function isAbortError(err: unknown): boolean {
   return (err instanceof DOMException || err instanceof Error) && err.name === "AbortError";
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     credentials: "same-origin",
     ...init,
     headers: {
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...(typeof init?.body === "string" ? { "Content-Type": "application/json" } : {}),
       ...init?.headers,
     },
   });
   if (!response.ok) {
-    throw new ApiError(response.status, await parseDetail(response));
+    const { message, data } = await parseDetail(response);
+    throw new ApiError(response.status, message, data);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
