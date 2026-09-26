@@ -138,6 +138,20 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 
 ---
 
+## ☐ Configuration panel (ADR 0067)
+
+Laboratory admins see and edit their configuration in the operator panel. First scope: insurer coverage, moved from the Google Sheet to Postgres per tenant; a sheet or Excel/CSV is an import with a diff preview. Later candidates: studies (after assumption #3), sede address/hours (seed ownership split), holidays/closures (0.5), panel users, integration status.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | Backend base: `coverage_entries` + `coverage_revisions`, `operators.role`, per-tenant `KnowledgeDirectory` in the desk, sheet bridge for tenants not yet imported, `python -m scripts.import_coverage` | ☑ |
+| 2 | Admin API (`app/admin/config.py`): list with `ObraSoc` status, add/edit/rename/delete with `base_revision` (409 on a stale one; tenant advisory lock), history/detail/restore, «probar» (what the matcher picks), review findings (missing/unknown code, ambiguity, shared acronym, WhatsApp length); admin-only writes, bearer refused, no edits before the first import, never an empty list | ☑ |
+| 3 | Import API: preview/apply for CSV, xlsx and a Google Sheet link; diff, `ObraSoc` validation, ambiguity and deletion guards; xlsx export (moved from #2, needs `openpyxl`) | ☐ |
+| 4 | Panel UI: navigation, table, editor, probar, history (read-only for operators) | ☐ |
+| 5 | Panel UI: import dialog with diff and confirmations; remove the sheet bridge | ☐ |
+
+---
+
 ## Open gaps (still true on main, 2026-09-23)
 
 **Product / ops**

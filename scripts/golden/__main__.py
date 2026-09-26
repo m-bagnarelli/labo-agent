@@ -314,7 +314,7 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
     desk = DeskEngine(
         sm,
         llm=llm,
-        knowledge=FixtureKnowledge(),
+        knowledge_for=lambda _slug, fixture=FixtureKnowledge(): fixture,
         tables=LabwinTables(tenants),
         tenants_by_slug=tenants,
         extraction=vision,

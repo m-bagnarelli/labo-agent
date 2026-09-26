@@ -8,6 +8,8 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-09-26:** API del panel de configuración para obras sociales (`/admin/config/coverage`): editar con revisiones y 409 por versión vieja, historial y restaurar, «probar», hallazgos contra LabWin; solo `admin` escribe (ADR 0067, 2/5).
+- **2026-09-26:** Cobertura (obras sociales) en Postgres por tenant, con revisiones; el motor la lee por tenant; el Sheet queda como importación (`python -m scripts.import_coverage`) y puente para tenants sin importar. Rol `admin` en operadores (ADR 0067, panel de configuración 1/5).
 - **2026-09-23:** Panel: lima solo como acento sobre neutros papel; cola, hilo, expediente y login pulidos con shadcn (ADR 0066).
 - **2026-09-23:** «Finalizar» en el panel cierra un caso derivado o tomado con resultado (cargada a mano + protocolo, resuelto sin alta, descartado) en `case_resolutions`; sin mensaje al paciente (ADR 0065, T6/D3).
 - **2026-09-23:** Dependencias Python fijadas en `uv.lock` (`uv sync`), Python 3.13 en todos lados, langfuse `>=4,<5` (ADR 0064).

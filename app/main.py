@@ -20,6 +20,7 @@ import httpx
 import structlog
 from fastapi import FastAPI, Request, Response
 
+from app.admin.config import router as admin_config_router
 from app.admin.router import auth_router as admin_auth_router
 from app.admin.router import router as admin_router
 from app.admin.spa import mount_admin_ui
@@ -35,6 +36,7 @@ from app.services.desk.engine import DeskEngine
 from app.services.extraction import ExtractionService
 from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
+from app.services.tenant_knowledge import KnowledgeDirectory
 from app.workers.outbox import OutboxWorker
 
 log = structlog.get_logger(__name__)
@@ -95,16 +97,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             else None
         )
         google_info = settings.load_google_service_account_info()
-        knowledge = None
-        if google_info is not None and settings.coverage_sheet_id:
-            knowledge = KnowledgeProvider(
-                service_account_info=google_info,
-                coverage_sheet_id=settings.coverage_sheet_id,
-                studies_sheet_id=settings.studies_sheet_id,
-                studies_file_path=settings.studies_file_path,
-                ttl_seconds=settings.knowledge_cache_ttl_seconds,
-                client=http,
-            )
+        sheets = KnowledgeProvider(
+            service_account_info=google_info,
+            coverage_sheet_id=settings.coverage_sheet_id,
+            studies_sheet_id=settings.studies_sheet_id,
+            studies_file_path=settings.studies_file_path,
+            ttl_seconds=settings.knowledge_cache_ttl_seconds,
+            client=http,
+        )
+        # Coverage lives in Postgres per tenant; studies still come from the
+        # sheet or the local CSV, under the same condition as before. The
+        # coverage sheet is read only for a tenant never imported (ADR 0067).
+        sheets_configured = google_info is not None and bool(settings.coverage_sheet_id)
+        sheet_bridge = sheets if sheets_configured else None
+        knowledge = KnowledgeDirectory(
+            sessionmaker, studies=sheet_bridge, sheet_bridge=sheet_bridge
+        )
         # Boot snapshot: a missing token otherwise shows up as failed outbox
         # items minutes later.
         log.info(
@@ -118,7 +126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             llm_model=settings.llm_model,
             vision_model=settings.vision_model,
             langfuse_configured=get_langfuse() is not None,
-            knowledge_configured=knowledge is not None,
+            coverage_sheet_bridge=sheet_bridge is not None,
             media_storage_configured=storage is not None,
             llm_effort=settings.llm_effort,
         )
@@ -133,7 +141,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         desk = DeskEngine(
             sessionmaker,
             llm=llm if settings.anthropic_api_key else None,
-            knowledge=knowledge,
+            knowledge_for=knowledge.for_tenant,
             tables=tables,
             tenants_by_slug=tenants_by_slug,
             whatsapp=whatsapp,
@@ -146,6 +154,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             labwin_factory=labwin_factory,
         )
         app.state.desk = desk
+        app.state.tables = tables
         app.state.extraction = extraction
         app.state.ingest = IngestService(
             sessionmaker,
@@ -176,6 +185,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(admin_auth_router)
     app.include_router(admin_router)
+    app.include_router(admin_config_router)
     # After /admin so the API keeps the prefix (ADR 0027).
     mount_admin_ui(app)
 

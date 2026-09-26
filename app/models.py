@@ -14,6 +14,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -91,6 +92,51 @@ class Operator(Base):
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
     username: Mapped[str] = mapped_column(String(64))
     password_hash: Mapped[str] = mapped_column(String(255))
+    # operator | admin. Only an admin edits the laboratory's configuration.
+    role: Mapped[str] = mapped_column(String(16), server_default="operator", nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+
+
+class CoverageRecord(Base):
+    """One insurer the laboratory works with (ADR 0067). Postgres is the
+    source of truth; a spreadsheet is only an import. `conditions_text` is
+    curated and quoted verbatim to the patient (AGENTS.md principle 4)."""
+
+    __tablename__ = "coverage_entries"
+    __table_args__ = (UniqueConstraint("tenant_id", "name_key", name="uq_coverage_tenant_name"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    name: Mapped[str] = mapped_column(String(255))
+    # normalize(name): accent/case-insensitive identity, what the matcher sees.
+    name_key: Mapped[str] = mapped_column(String(255))
+    acronym: Mapped[str] = mapped_column(String(64), default="")
+    conditions_text: Mapped[str] = mapped_column(Text, default="")
+    requires_authorization: Mapped[bool] = mapped_column(Boolean, default=False)
+    order_validity_days: Mapped[int | None] = mapped_column(Integer)
+    accepts_photo_order: Mapped[bool] = mapped_column(Boolean, default=True)
+    labwin_code: Mapped[str] = mapped_column(String(32), default="")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class CoverageRevision(Base):
+    """Every change to a tenant's coverage list, written in the same
+    transaction as the change. `snapshot` is the whole list afterwards, so
+    any revision can be restored; the highest id is the current one."""
+
+    __tablename__ = "coverage_revisions"
+    __table_args__ = (Index("ix_coverage_revisions_tenant_id", "tenant_id", "id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
+    # manual | upload | sheet | migration | rollback
+    source: Mapped[str] = mapped_column(String(16))
+    # {"added": [names], "changed": [names], "removed": [names]}
+    summary: Mapped[dict] = mapped_column(JSONB, default=dict)
+    snapshot: Mapped[list] = mapped_column(JSONB, default=list)
     created_at: Mapped[datetime] = _created_at()
 
 

@@ -79,6 +79,8 @@ class AdminPrincipal:
     username: str | None = None
     # The operator row behind a cookie session; None for the bearer.
     operator_id: uuid.UUID | None = None
+    # operator | admin (ADR 0067); None for the bearer.
+    role: str | None = None
 
 
 def _patient_name(extraction: dict | None) -> str | None:
@@ -125,10 +127,13 @@ async def _cookie_principal(request: Request, *, secret: str) -> AdminPrincipal 
         tenant_id = operator.tenant_id
         username = operator.username
         operator_id = operator.id
+        role = operator.role
     verified = verify_session(value, secret=secret, password_hash=password_hash)
     if verified is None or verified.tenant_id != tenant_id:
         return None
-    return AdminPrincipal(tenant_id=tenant_id, username=username, operator_id=operator_id)
+    return AdminPrincipal(
+        tenant_id=tenant_id, username=username, operator_id=operator_id, role=role
+    )
 
 
 async def require_admin_token(request: Request) -> AdminPrincipal:
@@ -379,6 +384,8 @@ class ConversationStateOut(BaseModel):
 class SessionOut(BaseModel):
     username: str | None = None
     tenant_display_name: str | None = None
+    # operator | admin; None for the bearer. Only an admin edits configuration.
+    role: str | None = None
 
 
 def _tenant_display_name(name: str) -> str:
@@ -440,6 +447,7 @@ async def get_session(request: Request, principal: AdminUser) -> SessionOut:
     return SessionOut(
         username=principal.username,
         tenant_display_name=tenant_display_name,
+        role=principal.role,
     )
 
 
