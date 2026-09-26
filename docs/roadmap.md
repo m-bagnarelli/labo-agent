@@ -146,7 +146,7 @@ Laboratory admins see and edit their configuration in the operator panel. First 
 |---|------|--------|
 | 1 | Backend base: `coverage_entries` + `coverage_revisions`, `operators.role`, per-tenant `KnowledgeDirectory` in the desk, sheet bridge for tenants not yet imported, `python -m scripts.import_coverage` | ☑ |
 | 2 | Admin API (`app/admin/config.py`): list with `ObraSoc` status, add/edit/rename/delete with `base_revision` (409 on a stale one; tenant advisory lock), history/detail/restore, «probar» (what the matcher picks), review findings (missing/unknown code, ambiguity, shared acronym, WhatsApp length); admin-only writes, bearer refused, no edits before the first import, never an empty list | ☑ |
-| 3 | Import API: preview/apply for CSV, xlsx and a Google Sheet link; diff, `ObraSoc` validation, ambiguity and deletion guards; xlsx export (moved from #2, needs `openpyxl`) | ☐ |
+| 3 | Import API: preview/apply for CSV, xlsx and a Google Sheet link (any tab); `replace`/`merge`, missing columns keep current values, field-level diff, row issues, `ObraSoc` validation, mass-removal confirmation (also on restore); xlsx export that round-trips; `openpyxl` | ☑ |
 | 4 | Panel UI: navigation, table, editor, probar, history (read-only for operators) | ☐ |
 | 5 | Panel UI: import dialog with diff and confirmations; remove the sheet bridge | ☐ |
 

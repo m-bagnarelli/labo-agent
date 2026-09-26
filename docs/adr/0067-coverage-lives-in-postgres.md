@@ -64,11 +64,25 @@ panel, and update it by uploading an Excel/CSV or pointing at a Google Sheet.
    - Rows are addressed by `normalize(name)`; a rename updates the row in
      place and is recorded as a change.
 
-Imports into the panel (next increments) are deterministic: tolerant headers
-(the existing aliases), a diff preview (added / changed field by field /
-removed), validation against LabWin `ObraSoc`, warnings for missing codes,
-prefix ambiguity introduced by a new row and mass deletions, and an explicit
-confirmation. No LLM rewrites or maps cells.
+8. **Imports are deterministic** (`app/services/coverage_import.py`): an
+   `.xlsx` (first tab with a recognizable header; raw request body, no
+   multipart dependency), a CSV as Excel saves it (UTF-8 or Windows-1252;
+   comma, semicolon or tab) or a Google Sheet link (any tab by `gid`, shared
+   with the service account) is parsed by the **same** `parse_coverage_rows`
+   the bot's sheet read uses (title rows above the header tolerated, row
+   issues reported). No LLM maps columns or touches cells.
+   - `replace` makes the file the whole list; `merge` adds and updates and
+     removes nothing. A column the file lacks keeps every insurer's current
+     value (a file without «Código LabWin» does not wipe the codes).
+   - Preview first (`import/preview`, `import/preview-sheet`): parse info,
+     row issues, added / changed field by field / removed, findings. Apply
+     sends the parsed rows back; the server recombines under the lock (409
+     if the list moved).
+   - Removing more than max(5, 20 %) of the list at once — by import or by
+     restore — needs `confirm_removals` equal to the exact count (409
+     `confirm_removals` otherwise).
+   - Export (`export.xlsx`) writes headers the parser reads, so a downloaded
+     file edited in Excel imports back unchanged.
 
 ## Consequences
 

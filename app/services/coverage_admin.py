@@ -40,6 +40,22 @@ class Applied:
     revision: CoverageRevision
     before: list[CoverageEntry]
     after: list[CoverageEntry]
+    # Set when the removals exceed the guard: the count to confirm.
+    confirm_removals_required: int | None = None
+
+
+class RemovalsNeedConfirmation(Exception):
+    """The change removes many insurers at once: the admin must confirm the
+    exact count (each removed name becomes a "no trabajamos con…")."""
+
+    def __init__(self, count: int):
+        super().__init__(f"{count} removals need confirmation")
+        self.count = count
+
+
+def removals_need_confirmation(current_count: int, removed_count: int) -> bool:
+    """More than 5 rows or 20% of the list at once."""
+    return removed_count > max(5, current_count // 5)
 
 
 class RevisionConflict(Exception):
@@ -67,10 +83,15 @@ async def apply_change(
     source: str,
     operator_id: uuid.UUID | None,
     renamed: dict[str, str] | None = None,
+    confirm_removals: int | None = None,
+    enforce_removal_guard: bool = True,
 ) -> Applied:
     """Lock, check `base_revision` is current, save `change(current)`.
 
-    `change` may raise to refuse (e.g. `KeyError` for an entry that is gone).
+    `change` may raise to refuse (e.g. `InsurerNotFound`). Removing more rows
+    than `removals_need_confirmation` allows raises `RemovalsNeedConfirmation`
+    unless `confirm_removals` is exactly that count; a dry run passes
+    `enforce_removal_guard=False` and reads the count off the result.
     """
     repo = CoverageRepository(session)
     await repo.lock(tenant_id)
@@ -81,10 +102,51 @@ async def apply_change(
     after = change(list(before))
     if not after:
         raise EmptyCoverage("a coverage list cannot be empty")
+    kept = {normalize(e.name) for e in after} | set((renamed or {}).values())
+    removed = sum(1 for e in before if normalize(e.name) not in kept)
+    required = removed if removals_need_confirmation(len(before), removed) else None
+    if required is not None and enforce_removal_guard and confirm_removals != required:
+        raise RemovalsNeedConfirmation(required)
     revision = await repo.save(
         tenant_id, after, source=source, operator_id=operator_id, renamed=renamed
     )
-    return Applied(revision=revision, before=before, after=after)
+    return Applied(
+        revision=revision, before=before, after=after, confirm_removals_required=required
+    )
+
+
+FIELD_LABELS = {
+    "name": "Nombre",
+    "acronym": "Sigla",
+    "conditions_text": "Condiciones",
+    "requires_authorization": "Requiere autorización",
+    "order_validity_days": "Vigencia (días)",
+    "accepts_photo_order": "Acepta orden por foto",
+    "labwin_code": "Código LabWin",
+}
+
+
+@dataclass(frozen=True)
+class FieldChange:
+    name: str  # the insurer
+    field: str
+    before: object
+    after: object
+
+
+def field_changes(before: list[CoverageEntry], after: list[CoverageEntry]) -> list[FieldChange]:
+    """Cell-level differences for insurers on both lists (matched by name)."""
+    old = {normalize(e.name): e for e in before}
+    out: list[FieldChange] = []
+    for entry in after:
+        previous = old.get(normalize(entry.name))
+        if previous is None or previous == entry:
+            continue
+        for name in FIELD_LABELS:
+            a, b = getattr(previous, name), getattr(entry, name)
+            if a != b:
+                out.append(FieldChange(entry.name, name, a, b))
+    return out
 
 
 def labwin_status(entry: CoverageEntry, obrasoc_rows: list[dict] | None) -> str:

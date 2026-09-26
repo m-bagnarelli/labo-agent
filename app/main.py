@@ -135,6 +135,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.storage = storage
         app.state.llm = llm
         app.state.knowledge = knowledge
+        # Reads a sheet by link for the panel import (ADR 0067).
+        app.state.sheets = sheets
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
 
         tables = LabwinTables(tenants_by_slug, provider_factory=labwin_factory)

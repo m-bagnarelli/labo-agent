@@ -31,6 +31,7 @@ labo-agent/
 │   │   ├── labwin_tables.py     # Per-tenant cache of Nomen / ObraSoc / Medicos
 │   │   ├── tenant_knowledge.py  # Per-tenant KnowledgeSource: coverage from Postgres (ADR 0067)
 │   │   ├── coverage_admin.py    # Coverage edits: lock + base revision, findings (ADR 0067)
+│   │   ├── coverage_import.py   # Coverage import (xlsx/csv/sheet → replace|merge) and xlsx export
 │   │   ├── validators.py        # DNI, sede, insurer, practices → facts or nothing
 │   │   ├── coverage.py          # Insurer match: exact, prefix, name + plan (ADR 0049/0063)
 │   │   ├── coverage_practice.py # Sheet verdict for one practice
