@@ -8,11 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
-- **2026-09-28:** «Importar» en Configuración: Excel/CSV o link de Google Sheet → vista previa (nuevas, cambios por campo, eliminadas, filas con problemas) → confirmar; también la primera importación. El puente al Sheet se saca recién después de importar en staging y producción (ADR 0067, 5/6).
-- **2026-09-26:** Panel → «Configuración» (`#/config`): tabla de obras sociales con estado del código LabWin, editor con vista previa de WhatsApp y advertencias antes de guardar, «Probar», historial con restaurar y exportar a Excel; operadores en solo lectura (ADR 0067, 4/5).
-- **2026-09-26:** Importar obras sociales desde Excel/CSV/link de Google Sheet con vista previa (reemplazar o combinar; columnas ausentes conservan valores; borrados masivos piden confirmar el número) y exportar a Excel; `openpyxl` (ADR 0067, 3/5).
-- **2026-09-26:** API del panel de configuración para obras sociales (`/admin/config/coverage`): editar con revisiones y 409 por versión vieja, historial y restaurar, «probar», hallazgos contra LabWin; solo `admin` escribe (ADR 0067, 2/5).
-- **2026-09-26:** Cobertura (obras sociales) en Postgres por tenant, con revisiones; el motor la lee por tenant; el Sheet queda como importación (`python -m scripts.import_coverage`) y puente para tenants sin importar. Rol `admin` en operadores (ADR 0067, panel de configuración 1/5).
+- **2026-09-28:** Obras sociales en Postgres por laboratorio, con revisiones. Panel → «Configuración»: editar, importar (Excel/CSV/link de Sheet con vista previa), exportar, «Probar» e historial con restaurar; solo `admin` escribe. El bot sigue leyendo el Sheet hasta la primera importación de cada tenant; el puente se saca después de importar staging y producción (ADR 0067, roadmap «Configuration panel»).
 - **2026-09-23:** Panel: lima solo como acento sobre neutros papel; cola, hilo, expediente y login pulidos con shadcn (ADR 0066).
 - **2026-09-23:** «Finalizar» en el panel cierra un caso derivado o tomado con resultado (cargada a mano + protocolo, resuelto sin alta, descartado) en `case_resolutions`; sin mensaje al paciente (ADR 0065, T6/D3).
 - **2026-09-23:** Dependencias Python fijadas en `uv.lock` (`uv sync`), Python 3.13 en todos lados, langfuse `>=4,<5` (ADR 0064).
