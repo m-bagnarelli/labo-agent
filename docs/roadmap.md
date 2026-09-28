@@ -148,7 +148,8 @@ Laboratory admins see and edit their configuration in the operator panel. First 
 | 2 | Admin API (`app/admin/config.py`): list with `ObraSoc` status, add/edit/rename/delete with `base_revision` (409 on a stale one; tenant advisory lock), history/detail/restore, «probar» (what the matcher picks), review findings (missing/unknown code, ambiguity, shared acronym, WhatsApp length); admin-only writes, bearer refused, no edits before the first import, never an empty list | ☑ |
 | 3 | Import API: preview/apply for CSV, xlsx and a Google Sheet link (any tab); `replace`/`merge`, missing columns keep current values, field-level diff, row issues, `ObraSoc` validation, mass-removal confirmation (also on restore); xlsx export that round-trips; `openpyxl` | ☑ |
 | 4 | Panel UI (`admin-ui`, hash nav «Conversaciones · Configuración»): searchable table with LabWin code status, side-sheet editor with WhatsApp preview and warnings reviewed before saving (dry run), delete with confirmation, «Probar», history with restore (typed count on mass removals), xlsx export; read-only for operators. shadcn `table`, `checkbox`, `alert-dialog` added | ☑ |
-| 5 | Panel UI: import dialog with diff and confirmations; remove the sheet bridge | ☐ |
+| 5 | Panel UI: «Importar» (Excel/CSV or Google Sheet link, replace or merge) → preview with counts, removed/added names, field-level changes, missing columns, row issues and findings → typed count on mass removals → apply. Also the first import of a tenant with no list | ☑ |
+| 6 | Import the list on staging and production (panel «Importar» with the current sheet link, or `scripts.import_coverage`), then remove the sheet bridge (`KnowledgeDirectory(sheet_bridge=…)`, coverage read of `COVERAGE_SHEET_ID`). Not before: a tenant without a list has no coverage and derives | ☐ |
 
 ---
 

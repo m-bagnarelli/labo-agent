@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-09-28:** «Importar» en Configuración: Excel/CSV o link de Google Sheet → vista previa (nuevas, cambios por campo, eliminadas, filas con problemas) → confirmar; también la primera importación. El puente al Sheet se saca recién después de importar en staging y producción (ADR 0067, 5/6).
 - **2026-09-26:** Panel → «Configuración» (`#/config`): tabla de obras sociales con estado del código LabWin, editor con vista previa de WhatsApp y advertencias antes de guardar, «Probar», historial con restaurar y exportar a Excel; operadores en solo lectura (ADR 0067, 4/5).
 - **2026-09-26:** Importar obras sociales desde Excel/CSV/link de Google Sheet con vista previa (reemplazar o combinar; columnas ausentes conservan valores; borrados masivos piden confirmar el número) y exportar a Excel; `openpyxl` (ADR 0067, 3/5).
 - **2026-09-26:** API del panel de configuración para obras sociales (`/admin/config/coverage`): editar con revisiones y 409 por versión vieja, historial y restaurar, «probar», hallazgos contra LabWin; solo `admin` escribe (ADR 0067, 2/5).
@@ -25,7 +26,7 @@ Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`
 - **2026-09-23:** Dev con Postgres local (`docker compose up -d`, ADR 0062); SDK `anthropic` fijado en 1.x.
 - **2026-09-23:** Rediseño aprobado (ADR 0061): una llamada a Sonnet 5 por turno con herramientas, formulario único en `requests`, plantillas para mensajes con consecuencias, cola de turnos con lease. Reemplaza `decide()`/compose/scratchpad. Implementado — roadmap «Tools engine» 1–11.
 - **Hasta 2026-09-21:** pipeline «mostrador» (`decide()` + compose + scratchpad, ADR 0029–0060), reemplazado entero por ADR 0061. Las decisiones de copy y política de esos ADRs siguen vigentes donde el ADR 0061 no las toca (cierre «quedó registrada», «¿Confirmás el alta?», sin orden = acercate a la sede, cobertura exacta/prefijo). Detalle: `docs/roadmap.md`.
-- **Pendientes:** T7 (watchdog), 0.5 (fuera de horario), proveedores por tenant antes de un segundo laboratorio, LabWin real (supuestos #1/#2/#7), planilla de estudios validada (#3).
+- **Pendientes:** importar obras sociales en staging/producción y sacar el puente al Sheet (roadmap «Configuration panel» #6), T7 (watchdog), 0.5 (fuera de horario), proveedores por tenant antes de un segundo laboratorio, LabWin real (supuestos #1/#2/#7), planilla de estudios validada (#3).
 - **WhatsApp staging:** número de negocio LAB DEMO (no el test de Meta). `/reset` en no-producción (ADR 0016/0046): 👍, sin burbuja.
 - **Deploys:** push a `main` → staging; pre-deploy = Alembic + `seed_tenants` (ADR 0015).
 

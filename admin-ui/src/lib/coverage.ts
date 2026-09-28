@@ -64,6 +64,45 @@ export type MatchResult = {
   entries: string[];
 };
 
+export type ImportMode = "replace" | "merge";
+
+export type FieldChange = { name: string; field: string; label: string; before: string; after: string };
+
+export type ImportPreview = {
+  base_revision: number | null;
+  mode: ImportMode;
+  source: "upload" | "sheet";
+  entries: CoverageEntry[];
+  present_fields: string[];
+  file: {
+    source: string;
+    sheet_name: string | null;
+    header_row: number;
+    rows: number;
+    columns_missing: string[];
+  };
+  issues: { row: number; name: string; message: string }[];
+  added: string[];
+  changed: FieldChange[];
+  removed: string[];
+  unchanged: number;
+  findings: Finding[];
+  confirm_removals_required: number | null;
+};
+
+export type ImportInfo = { service_account_email: string | null; max_upload_bytes: number };
+
+/** Column names as the panel shows them (the fields a file may lack). */
+export const FIELD_NAMES: Record<string, string> = {
+  name: "Nombre",
+  acronym: "Sigla",
+  conditions_text: "Condiciones",
+  requires_authorization: "Requiere autorización",
+  order_validity_days: "Vigencia (días)",
+  accepts_photo_order: "Acepta orden por foto",
+  labwin_code: "Código LabWin",
+};
+
 export const SOURCE_LABELS: Record<RevisionSource, string> = {
   manual: "Edición",
   upload: "Excel / CSV",
@@ -128,7 +167,45 @@ export const coverageApi = {
     return request<MatchResult>(`${BASE}/match?${new URLSearchParams({ q: query })}`, { signal });
   },
   exportUrl: `${BASE}/export.xlsx`,
+  importInfo(signal?: AbortSignal) {
+    return request<ImportInfo>(`${BASE}/import/info`, { signal });
+  },
+  /** The file goes as the raw body; its extension picks the parser. */
+  previewFile(file: File, format: "xlsx" | "csv", mode: ImportMode) {
+    return request<ImportPreview>(`${BASE}/import/preview?${new URLSearchParams({ format, mode })}`, {
+      method: "POST",
+      body: file,
+      headers: { "Content-Type": "application/octet-stream" },
+    });
+  },
+  previewSheet(url: string, mode: ImportMode) {
+    return request<ImportPreview>(`${BASE}/import/preview-sheet?${new URLSearchParams({ mode })}`, {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    });
+  },
+  applyImport(preview: ImportPreview, confirmRemovals: number | null) {
+    return request<WriteResult>(`${BASE}/import/apply`, {
+      method: "POST",
+      body: JSON.stringify({
+        base_revision: preview.base_revision,
+        mode: preview.mode,
+        source: preview.source,
+        entries: preview.entries,
+        present_fields: preview.present_fields,
+        confirm_removals: confirmRemovals,
+      }),
+    });
+  },
 };
+
+/** "xlsx" | "csv" from a file name, or null when it is neither. */
+export function fileFormat(name: string): "xlsx" | "csv" | null {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".xlsx")) return "xlsx";
+  if (lower.endsWith(".csv")) return "csv";
+  return null;
+}
 
 /** A finding as one line, naming the insurer when the message does not. */
 export function findingText(finding: Finding): string {

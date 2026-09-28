@@ -29,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CoverageEditor, type SaveRequest } from "./CoverageEditor";
 import { CoverageHistory } from "./CoverageHistory";
+import { CoverageImport } from "./CoverageImport";
 import { CoverageProbe } from "./CoverageProbe";
 
 type Filter = "all" | "missing" | "unknown_code";
@@ -169,6 +170,13 @@ export function CoverageConfig({ onSessionLost }: Props) {
           <div className="flex flex-wrap gap-2">
             <CoverageProbe />
             <CoverageHistory revision={revision} canEdit={canEdit} error={errorText} onRestore={restore} />
+            {list?.can_edit ? (
+              <CoverageImport
+                error={errorText}
+                highlight={revision === null}
+                onApply={(run) => write(run, false, "Importé la lista.")}
+              />
+            ) : null}
             <Button asChild variant="outline" size="sm">
               <a href={coverageApi.exportUrl} download>
                 <DownloadIcon data-icon="inline-start" />
@@ -334,7 +342,8 @@ function CoverageNotices({ notice, list, missingCount }: NoticesProps) {
           <InfoIcon />
           <AlertTitle>Todavía no se importó la lista</AlertTitle>
           <AlertDescription>
-            El bot sigue leyendo la planilla de Google. Importala para verla y editarla acá.
+            El bot sigue leyendo la planilla de Google. Importala con «Importar» (sirve el link de esa
+            planilla) para verla y editarla acá.
           </AlertDescription>
         </Alert>
       ) : null}
