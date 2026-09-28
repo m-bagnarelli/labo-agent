@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   flexRender,
   getCoreRowModel,
@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { WhatsAppText } from "./WhatsAppText";
 
 const NAME_COLLATOR = new Intl.Collator("es", { sensitivity: "base" });
@@ -56,6 +57,50 @@ function SortHeader({ column, label, end }: { column: Column<CoverageEntryOut>; 
       {label}
       <Icon data-icon="inline-end" className={sorted ? undefined : "opacity-40"} />
     </Button>
+  );
+}
+
+/**
+ * The name, cut to two lines. Long names differ at the end («…INDUSTRIA
+ * LECHERA» vs «…MADERERA»), so two lines keep most of them apart; when it is
+ * still cut, a tooltip shows it whole (the editor always does).
+ */
+function ClampedName({ entry, onOpen }: { entry: CoverageEntryOut; onOpen: (entry: CoverageEntryOut) => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [cut, setCut] = useState(false);
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const measure = () => setCut(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [entry.name]);
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          ref={ref}
+          type="button"
+          className="line-clamp-2 w-64 min-w-56 text-left font-medium whitespace-normal break-words underline-offset-4 hover:underline focus-visible:underline"
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpen(entry);
+          }}
+        >
+          {entry.name}
+        </button>
+      </TooltipTrigger>
+      {/* Mounted always (so the button keeps its node); content only when cut. */}
+      {cut ? (
+        <TooltipContent side="top" align="start" className="max-w-sm">
+          {entry.name}
+        </TooltipContent>
+      ) : null}
+    </Tooltip>
   );
 }
 
@@ -100,18 +145,7 @@ function columns(onOpen: (entry: CoverageEntryOut) => void): ColumnDef<CoverageE
       accessorFn: (entry) => entry.name,
       sortingFn: (a, b) => NAME_COLLATOR.compare(a.original.name, b.original.name),
       header: ({ column }) => <SortHeader column={column} label="Nombre" />,
-      cell: ({ row }) => (
-        <button
-          type="button"
-          className="min-w-40 max-w-xs text-left font-medium whitespace-normal underline-offset-4 hover:underline focus-visible:underline"
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpen(row.original);
-          }}
-        >
-          {row.original.name}
-        </button>
-      ),
+      cell: ({ row }) => <ClampedName entry={row.original} onOpen={onOpen} />,
     },
     {
       id: "acronym",
@@ -119,7 +153,7 @@ function columns(onOpen: (entry: CoverageEntryOut) => void): ColumnDef<CoverageE
       header: "Sigla",
       cell: ({ row }) =>
         row.original.acronym ? (
-          <span className="block max-w-40 whitespace-normal text-muted-foreground">{row.original.acronym}</span>
+          <span className="line-clamp-2 max-w-40 whitespace-normal text-muted-foreground" title={row.original.acronym}>{row.original.acronym}</span>
         ) : (
           <Muted />
         ),
@@ -132,7 +166,7 @@ function columns(onOpen: (entry: CoverageEntryOut) => void): ColumnDef<CoverageE
         row.original.conditions_text ? (
           <WhatsAppText
             text={row.original.conditions_text}
-            className="line-clamp-2 min-w-56 max-w-sm text-xs text-muted-foreground"
+            className="line-clamp-2 min-w-48 max-w-sm text-xs text-muted-foreground"
           />
         ) : (
           <Muted />
