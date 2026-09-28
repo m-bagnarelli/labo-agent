@@ -12,6 +12,7 @@ export type CoverageEntry = {
   order_validity_days: number | null;
   accepts_photo_order: boolean;
   labwin_code: string;
+  mutual_code: string;
 };
 
 export type CoverageEntryOut = CoverageEntry & {
@@ -41,6 +42,7 @@ export type WriteResult = {
   added: string[];
   changed: string[];
   removed: string[];
+  reordered: boolean;
   findings: Finding[];
   confirm_removals_required: number | null;
 };
@@ -55,6 +57,7 @@ export type Revision = {
   added: string[];
   changed: string[];
   removed: string[];
+  reordered: boolean;
 };
 
 export type RevisionDetail = Revision & { entries: CoverageEntryOut[] };
@@ -86,6 +89,7 @@ export type ImportPreview = {
   changed: FieldChange[];
   removed: string[];
   unchanged: number;
+  reordered: boolean;
   findings: Finding[];
   confirm_removals_required: number | null;
 };
@@ -94,13 +98,14 @@ export type ImportInfo = { service_account_email: string | null; max_upload_byte
 
 /** Column names as the panel shows them (the fields a file may lack). */
 export const FIELD_NAMES: Record<string, string> = {
+  mutual_code: "Código Mutual",
+  labwin_code: "Código LabWin",
   name: "Nombre",
   acronym: "Sigla",
-  conditions_text: "Condiciones",
+  conditions_text: "Condiciones de atención",
   requires_authorization: "Requiere autorización",
-  order_validity_days: "Vigencia (días)",
-  accepts_photo_order: "Acepta orden por foto",
-  labwin_code: "Código LabWin",
+  order_validity_days: "Vencimiento de la orden (días)",
+  accepts_photo_order: "Acepta la orden por foto",
 };
 
 export const SOURCE_LABELS: Record<RevisionSource, string> = {
@@ -119,6 +124,7 @@ export const EMPTY_ENTRY: CoverageEntry = {
   order_validity_days: null,
   accepts_photo_order: true,
   labwin_code: "",
+  mutual_code: "",
 };
 
 /** Rows per page offered by the coverage table. */

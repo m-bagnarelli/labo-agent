@@ -148,13 +148,13 @@ export function CoverageConfig({ onSessionLost }: Props) {
   const entries = (list?.entries ?? []).filter((entry) => {
     if (filter !== "all" && entry.labwin_status !== filter) return false;
     if (!needle) return true;
-    return fold(`${entry.name} ${entry.acronym} ${entry.labwin_code}`).includes(needle);
+    return fold(`${entry.name} ${entry.acronym} ${entry.labwin_code} ${entry.mutual_code}`).includes(needle);
   });
   const missingCount = list?.entries.filter((e) => e.labwin_status === "missing").length ?? 0;
 
   return (
     <main className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6 sm:px-6">
+      <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6 sm:px-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div className="grid gap-1">
             <h2 className="font-heading text-xl font-semibold tracking-tight">Obras sociales</h2>

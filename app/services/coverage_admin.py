@@ -115,14 +115,16 @@ async def apply_change(
     )
 
 
+# In the lab's sheet column order.
 FIELD_LABELS = {
+    "mutual_code": "Código Mutual",
+    "labwin_code": "Código LabWin",
     "name": "Nombre",
     "acronym": "Sigla",
-    "conditions_text": "Condiciones",
+    "conditions_text": "Condiciones de atención",
     "requires_authorization": "Requiere autorización",
-    "order_validity_days": "Vigencia (días)",
-    "accepts_photo_order": "Acepta orden por foto",
-    "labwin_code": "Código LabWin",
+    "order_validity_days": "Vencimiento de la orden (días)",
+    "accepts_photo_order": "Acepta la orden por foto",
 }
 
 
@@ -152,7 +154,7 @@ def field_changes(before: list[CoverageEntry], after: list[CoverageEntry]) -> li
 def labwin_status(entry: CoverageEntry, obrasoc_rows: list[dict] | None) -> str:
     """`ok` | `missing` (no code: every order derives) | `unknown_code` (not
     in LabWin's ObraSoc) | `unverified` (LabWin tables unreachable)."""
-    if not entry.labwin_code.strip():
+    if not entry.obrasoc_code:
         return "missing"
     if obrasoc_rows is None:
         return "unverified"
@@ -192,7 +194,7 @@ def findings(
                     "warning",
                     "unknown_labwin_code",
                     entry.name,
-                    f"El código {entry.labwin_code} no existe en las obras sociales de LabWin.",
+                    f"El código {entry.obrasoc_code} no existe en las obras sociales de LabWin.",
                 )
             )
         if len(entry.conditions_text) > WHATSAPP_TEXT_LIMIT:

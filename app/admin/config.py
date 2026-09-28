@@ -96,8 +96,9 @@ class CoverageEntryIn(BaseModel):
     order_validity_days: int | None = Field(default=None, ge=0, le=3650)
     accepts_photo_order: bool = True
     labwin_code: str = Field(default="", max_length=32)
+    mutual_code: str = Field(default="", max_length=32)
 
-    @field_validator("name", "acronym", "conditions_text", "labwin_code")
+    @field_validator("name", "acronym", "conditions_text", "labwin_code", "mutual_code")
     @classmethod
     def _trim(cls, value: str) -> str:
         return value.strip()
@@ -122,6 +123,8 @@ class CoverageEntryOut(BaseModel):
     order_validity_days: int | None
     accepts_photo_order: bool
     labwin_code: str
+    mutual_code: str
+    # Of the effective code (LabWin, else Mutual):
     # ok | missing | unknown_code | unverified
     labwin_status: str
 
@@ -147,6 +150,7 @@ class WriteOut(BaseModel):
     added: list[str]
     changed: list[str]
     removed: list[str]
+    reordered: bool = False
     findings: list[FindingOut]
     # Set when the change removes too many insurers at once: send this exact
     # number back as `confirm_removals` to save it.
@@ -172,6 +176,8 @@ class RevisionOut(BaseModel):
     added: list[str]
     changed: list[str]
     removed: list[str]
+    # The shared rows changed order (older revisions: False).
+    reordered: bool = False
 
 
 class RevisionDetailOut(RevisionOut):
@@ -227,6 +233,7 @@ def _revision_out(revision, username: str | None) -> RevisionOut:
         added=summary.get("added", []),
         changed=summary.get("changed", []),
         removed=summary.get("removed", []),
+        reordered=summary.get("reordered", False),
     )
 
 
@@ -295,6 +302,7 @@ def _write_out(applied: Applied, obrasoc: list[dict] | None, *, dry_run: bool) -
         added=summary["added"],
         changed=summary["changed"],
         removed=summary["removed"],
+        reordered=summary["reordered"],
         findings=[
             FindingOut(**f.__dict__) for f in findings(applied.before, applied.after, obrasoc)
         ],
@@ -313,6 +321,14 @@ def _require_imported(base_revision: int | None) -> None:
     """Manual edits start from an imported list (see module docstring)."""
     if base_revision is None:
         raise HTTPException(status_code=409, detail={"code": "not_imported"})
+
+
+def _replace(entries: list[CoverageEntry], key: str, entry: CoverageEntry) -> list[CoverageEntry]:
+    """The list with `key`'s row replaced in place (its position is kept)."""
+    index = next((i for i, e in enumerate(entries) if normalize(e.name) == key), None)
+    if index is None:
+        raise InsurerNotFound(key)
+    return [*entries[:index], entry, *entries[index + 1 :]]
 
 
 def _without(entries: list[CoverageEntry], key: str) -> list[CoverageEntry]:
@@ -369,7 +385,7 @@ async def update_entry(
     return await _write(
         request,
         principal,
-        lambda entries: [*_without(entries, key), entry],
+        lambda entries: _replace(entries, key, entry),
         dry_run=dry_run,
         base_revision=body.base_revision,
         source="manual",
@@ -510,6 +526,8 @@ class ImportPreviewOut(BaseModel):
     changed: list[FieldChangeOut]
     removed: list[str]
     unchanged: int
+    # Applying it changes the order of the insurers both lists share.
+    reordered: bool
     findings: list[FindingOut]
     confirm_removals_required: int | None
 
@@ -623,6 +641,7 @@ async def _preview(
         ],
         removed=summary["removed"],
         unchanged=len(applied.after) - len(summary["added"]) - len(summary["changed"]),
+        reordered=summary["reordered"],
         findings=[
             FindingOut(**f.__dict__) for f in findings(applied.before, applied.after, obrasoc)
         ],

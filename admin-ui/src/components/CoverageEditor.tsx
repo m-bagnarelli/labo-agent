@@ -141,37 +141,55 @@ function EditorSheet({ entry, open, canEdit, error, onOpenChange, onSave, onDele
                   («OSDE 210»).
                 </FieldDescription>
               </Field>
-              <div className="grid grid-cols-2 gap-4">
-                <Field>
-                  <FieldLabel htmlFor="coverage-acronym">Sigla</FieldLabel>
-                  <Input
-                    id="coverage-acronym"
-                    name="acronym"
-                    value={draft.acronym}
-                    onChange={(event) => set("acronym", event.target.value)}
-                    maxLength={64}
-                    autoComplete="off"
-                    disabled={readOnly}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="coverage-code">Código LabWin</FieldLabel>
-                  <Input
-                    id="coverage-code"
-                    name="labwin_code"
-                    value={draft.labwin_code}
-                    onChange={(event) => set("labwin_code", event.target.value)}
-                    maxLength={32}
-                    autoComplete="off"
-                    className="font-mono"
-                    disabled={readOnly}
-                    aria-describedby="coverage-code-help"
-                  />
-                  <FieldDescription id="coverage-code-help">Sin código, las altas se derivan.</FieldDescription>
-                </Field>
+              <Field>
+                <FieldLabel htmlFor="coverage-acronym">Sigla</FieldLabel>
+                <Input
+                  id="coverage-acronym"
+                  name="acronym"
+                  value={draft.acronym}
+                  onChange={(event) => set("acronym", event.target.value)}
+                  maxLength={64}
+                  autoComplete="off"
+                  disabled={readOnly}
+                />
+              </Field>
+              <div className="grid gap-2">
+                <div className="grid grid-cols-2 gap-4">
+                  <Field>
+                    <FieldLabel htmlFor="coverage-mutual">Código Mutual</FieldLabel>
+                    <Input
+                      id="coverage-mutual"
+                      name="mutual_code"
+                      value={draft.mutual_code}
+                      onChange={(event) => set("mutual_code", event.target.value)}
+                      maxLength={32}
+                      autoComplete="off"
+                      className="font-mono"
+                      disabled={readOnly}
+                      aria-describedby="coverage-code-help"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="coverage-code">Código LabWin</FieldLabel>
+                    <Input
+                      id="coverage-code"
+                      name="labwin_code"
+                      value={draft.labwin_code}
+                      onChange={(event) => set("labwin_code", event.target.value)}
+                      maxLength={32}
+                      autoComplete="off"
+                      className="font-mono"
+                      disabled={readOnly}
+                      aria-describedby="coverage-code-help"
+                    />
+                  </Field>
+                </div>
+                <FieldDescription id="coverage-code-help">
+                  El bot usa el Código LabWin y, si está vacío, el Mutual. Sin ninguno, las altas se derivan.
+                </FieldDescription>
               </div>
-              <Field className="max-w-48">
-                <FieldLabel htmlFor="coverage-validity">Vigencia de la orden (días)</FieldLabel>
+              <Field className="max-w-64">
+                <FieldLabel htmlFor="coverage-validity">Vencimiento de la orden (días)</FieldLabel>
                 <Input
                   id="coverage-validity"
                   name="order_validity_days"
@@ -184,7 +202,7 @@ function EditorSheet({ entry, open, canEdit, error, onOpenChange, onSave, onDele
                   disabled={readOnly}
                   aria-describedby="coverage-validity-help"
                 />
-                <FieldDescription id="coverage-validity-help">Vacío si la planilla no lo dice.</FieldDescription>
+                <FieldDescription id="coverage-validity-help">Vacío si no está definido.</FieldDescription>
               </Field>
               <FieldSet>
                 <FieldLegend variant="label">Condiciones</FieldLegend>

@@ -84,6 +84,16 @@ panel, and update it by uploading an Excel/CSV or pointing at a Google Sheet.
    - Export (`export.xlsx`) writes headers the parser reads, so a downloaded
      file edited in Excel imports back unchanged.
 
+9. **The lab's order and columns** (2026-09-28). The list keeps the lab's
+   own row order (`coverage_entries.position`): `replace` imports take the
+   file's order, `merge` keeps the current order and appends new insurers,
+   a manual add goes last and an edit or rename stays in place; a pure
+   reorder is recorded (`summary.reordered`). The sheet's two code columns
+   are stored as written (`mutual_code`, `labwin_code`) instead of being
+   merged at parse time; `CoverageEntry.obrasoc_code` (LabWin, else Mutual)
+   is what the gates and findings use, so ADR 0023's fallback is unchanged.
+   The panel table and the export follow the sheet's columns and order.
+
 ## Consequences
 
 - The laboratory's list is per tenant; the «per-tenant sheets» blocker is

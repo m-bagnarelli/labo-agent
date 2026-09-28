@@ -151,6 +151,7 @@ Laboratory admins see and edit their configuration in the operator panel. First 
 | 5 | Panel UI: «Importar» (Excel/CSV or Google Sheet link, replace or merge) → preview with counts, removed/added names, field-level changes, missing columns, row issues and findings → typed count on mass removals → apply. Also the first import of a tenant with no list | ☑ |
 | 6 | Sheet bridge removed: the bot never reads the coverage sheet; a tenant with no list has no coverage. Staging imported 2026-09-28 right after the deploy (87 insurers, revision 3, via the panel API with the sheet link); production must be imported before it gets this code (☐) | ☑ staging |
 | 7 | Coverage table as a shadcn Data Table (`@tanstack/react-table`): sortable name / LabWin code / validity (first click ascending, blanks last) and pagination (25/50/100 rows, range and page count; search and filter go back to page 1, edits keep the page) | ☑ |
+| 8 | The lab's order and columns: `position` (file order on replace imports; merge/manual keep it; reorders recorded) and `mutual_code` stored apart from `labwin_code` (gates use LabWin, else Mutual); table and export in the sheet's columns and order. Staging needs a re-import after the deploy to take the sheet's order and split the codes (☐) | ☑ code |
 
 ---
 

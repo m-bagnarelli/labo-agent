@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { WhatsAppText } from "./WhatsAppText";
 
 const NAME_COLLATOR = new Intl.Collator("es", { sensitivity: "base" });
 const CODE_COLLATOR = new Intl.Collator("es", { numeric: true });
@@ -58,66 +59,103 @@ function SortHeader({ column, label, end }: { column: Column<CoverageEntryOut>; 
   );
 }
 
+/** Whether `id` holds the code the bot uses (LabWin, else Mutual; LabWin when neither). */
+function isEffective(entry: CoverageEntryOut, id: "mutual_code" | "labwin_code"): boolean {
+  if (entry.labwin_code) return id === "labwin_code";
+  return entry.mutual_code ? id === "mutual_code" : id === "labwin_code";
+}
+
+function codeColumn(id: "mutual_code" | "labwin_code", label: string): ColumnDef<CoverageEntryOut> {
+  return {
+    id,
+    // Empty codes sort last in either direction.
+    accessorFn: (entry) => entry[id] || undefined,
+    sortUndefined: "last",
+    sortingFn: (a, b) => CODE_COLLATOR.compare(a.original[id], b.original[id]),
+    header: ({ column }) => <SortHeader column={column} label={label} />,
+    cell: ({ row }) => {
+      const entry = row.original;
+      const withStatus = isEffective(entry, id);
+      return (
+        <span className="flex flex-wrap items-center gap-1.5">
+          {entry[id] ? <span className="font-mono">{entry[id]}</span> : <Muted />}
+          {withStatus && entry.labwin_status === "missing" ? <Badge variant="destructive">Sin código</Badge> : null}
+          {withStatus && entry.labwin_status === "unknown_code" ? (
+            <Badge variant="destructive">No está en LabWin</Badge>
+          ) : null}
+        </span>
+      );
+    },
+  };
+}
+
+/** The lab's sheet columns, in the sheet's order. */
 function columns(onOpen: (entry: CoverageEntryOut) => void): ColumnDef<CoverageEntryOut>[] {
   return [
+    // The status badge sits next to the code the bot uses.
+    codeColumn("mutual_code", "Código Mutual"),
+    codeColumn("labwin_code", "Código LabWin"),
     {
       id: "name",
       accessorFn: (entry) => entry.name,
       sortingFn: (a, b) => NAME_COLLATOR.compare(a.original.name, b.original.name),
-      header: ({ column }) => <SortHeader column={column} label="Obra social" />,
+      header: ({ column }) => <SortHeader column={column} label="Nombre" />,
       cell: ({ row }) => (
-        <div className="max-w-md whitespace-normal">
-          <button
-            type="button"
-            className="text-left font-medium underline-offset-4 hover:underline focus-visible:underline"
-            onClick={(event) => {
-              event.stopPropagation();
-              onOpen(row.original);
-            }}
-          >
-            {row.original.name}
-          </button>
-          {row.original.acronym ? <p className="text-xs text-muted-foreground">{row.original.acronym}</p> : null}
-        </div>
+        <button
+          type="button"
+          className="min-w-40 max-w-xs text-left font-medium whitespace-normal underline-offset-4 hover:underline focus-visible:underline"
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpen(row.original);
+          }}
+        >
+          {row.original.name}
+        </button>
       ),
     },
     {
-      id: "labwin_code",
-      // Empty codes sort last in either direction.
-      accessorFn: (entry) => entry.labwin_code || undefined,
-      sortUndefined: "last",
-      sortingFn: (a, b) => CODE_COLLATOR.compare(a.original.labwin_code, b.original.labwin_code),
-      header: ({ column }) => <SortHeader column={column} label="Código LabWin" />,
-      cell: ({ row }) => {
-        const entry = row.original;
-        return (
-          <span className="flex flex-wrap items-center gap-1.5">
-            {entry.labwin_code ? <span className="font-mono">{entry.labwin_code}</span> : null}
-            {entry.labwin_status === "missing" ? <Badge variant="destructive">Sin código</Badge> : null}
-            {entry.labwin_status === "unknown_code" ? <Badge variant="destructive">No está en LabWin</Badge> : null}
-          </span>
-        );
-      },
+      id: "acronym",
+      enableSorting: false,
+      header: "Sigla",
+      cell: ({ row }) =>
+        row.original.acronym ? (
+          <span className="block max-w-40 whitespace-normal text-muted-foreground">{row.original.acronym}</span>
+        ) : (
+          <Muted />
+        ),
+    },
+    {
+      id: "conditions_text",
+      enableSorting: false,
+      header: "Condiciones de atención",
+      cell: ({ row }) =>
+        row.original.conditions_text ? (
+          <WhatsAppText
+            text={row.original.conditions_text}
+            className="line-clamp-2 min-w-56 max-w-sm text-xs text-muted-foreground"
+          />
+        ) : (
+          <Muted />
+        ),
     },
     {
       id: "requires_authorization",
       enableSorting: false,
-      header: "Autorización",
-      cell: ({ row }) => (row.original.requires_authorization ? "Requiere" : <Muted />),
+      header: "Requiere autorización",
+      cell: ({ row }) => (row.original.requires_authorization ? "Sí" : <Muted />),
     },
     {
       id: "order_validity_days",
       accessorFn: (entry) => entry.order_validity_days ?? undefined,
       sortUndefined: "last",
-      header: ({ column }) => <SortHeader column={column} label="Vigencia" end />,
+      header: ({ column }) => <SortHeader column={column} label="Vencimiento (días)" end />,
       meta: { align: "end" },
-      cell: ({ row }) =>
-        row.original.order_validity_days !== null ? `${row.original.order_validity_days} días` : <Muted />,
+      cell: ({ row }) => row.original.order_validity_days ?? <Muted />,
     },
     {
       id: "accepts_photo_order",
       enableSorting: false,
-      header: "Foto",
+      header: "Acepta foto",
       cell: ({ row }) => (row.original.accepts_photo_order ? "Sí" : <Badge variant="secondary">No</Badge>),
     },
   ];
@@ -133,7 +171,8 @@ type Props = {
   onOpen: (entry: CoverageEntryOut) => void;
 };
 
-/** The insurer list as a shadcn Data Table: sortable columns, paginated. */
+/** The insurer list as a shadcn Data Table in the lab's sheet order and
+ * columns: sortable (a third click returns to the sheet order), paginated. */
 export function CoverageTable({ entries, pagination, onPaginationChange, onOpen }: Props) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const cols = useMemo(() => columns(onOpen), [onOpen]);

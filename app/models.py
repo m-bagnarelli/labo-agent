@@ -116,6 +116,9 @@ class CoverageRecord(Base):
     order_validity_days: Mapped[int | None] = mapped_column(Integer)
     accepts_photo_order: Mapped[bool] = mapped_column(Boolean, default=True)
     labwin_code: Mapped[str] = mapped_column(String(32), default="")
+    mutual_code: Mapped[str] = mapped_column(String(32), default="")
+    # The row's place in the lab's own list (the sheet's order), 0-based.
+    position: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
@@ -134,7 +137,7 @@ class CoverageRevision(Base):
     operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
     # manual | upload | sheet | migration | rollback
     source: Mapped[str] = mapped_column(String(16))
-    # {"added": [names], "changed": [names], "removed": [names]}
+    # {"added": [names], "changed": [names], "removed": [names], "reordered": bool}
     summary: Mapped[dict] = mapped_column(JSONB, default=dict)
     snapshot: Mapped[list] = mapped_column(JSONB, default=list)
     created_at: Mapped[datetime] = _created_at()

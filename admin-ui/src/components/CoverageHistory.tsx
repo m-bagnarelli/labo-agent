@@ -138,12 +138,16 @@ function ChangeSummary({ row }: { row: Revision }) {
     ["Eliminadas", row.removed],
   ];
   const visible = groups.filter(([, names]) => names.length > 0);
-  if (visible.length === 0) return <p className="text-xs text-muted-foreground">Sin cambios.</p>;
+  if (visible.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">{row.reordered ? "Cambió el orden." : "Sin cambios."}</p>
+    );
+  }
+  const counts = visible.map(([label, names]) => `${label.toLowerCase()}: ${names.length}`);
+  if (row.reordered) counts.push("orden cambiado");
   return (
     <details className="text-xs">
-      <summary className="cursor-pointer text-muted-foreground">
-        {visible.map(([label, names]) => `${label.toLowerCase()}: ${names.length}`).join(" · ")}
-      </summary>
+      <summary className="cursor-pointer text-muted-foreground">{counts.join(" · ")}</summary>
       <dl className="mt-1 grid gap-1">
         {visible.map(([label, names]) => (
           <div key={label}>
