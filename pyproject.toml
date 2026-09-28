@@ -31,6 +31,10 @@ dependencies = [
     # and expensive (image tokens scale with pixel count). Runtime dependency
     # since F2.4 — the media pipeline cannot do without it.
     "pillow>=10.4",
+    # Reads and writes .xlsx for the coverage import/export in the operator
+    # panel (ADR 0067): labs keep this list in Excel. Pure Python, read-only
+    # and write-only modes; CSV goes through the stdlib.
+    "openpyxl>=3.1",
 ]
 
 [dependency-groups]

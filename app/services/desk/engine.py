@@ -52,6 +52,7 @@ from app.services.desk.tools import (
     TOOL_DEFINITIONS,
     DeskTools,
     DeskTurn,
+    KnowledgeSource,
     preparation_for,
     tool_result_block,
 )
@@ -113,7 +114,7 @@ class DeskEngine:
         sessionmaker: async_sessionmaker[AsyncSession],
         *,
         llm,
-        knowledge,
+        knowledge_for: Callable[[str], KnowledgeSource] | None,
         tables,
         tenants_by_slug: dict[str, TenantConfig],
         whatsapp=None,
@@ -126,7 +127,8 @@ class DeskEngine:
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
-        self._knowledge = knowledge
+        # Tenant slug -> that tenant's coverage and studies (ADR 0067).
+        self._knowledge_for = knowledge_for
         self._tables = tables
         self._tenants = tenants_by_slug
         self._whatsapp = whatsapp
@@ -249,7 +251,7 @@ class DeskEngine:
         )
         insurer = (extraction.insurer_name or "").strip()
         if insurer:
-            entry = await self._insurer_entry(insurer)
+            entry = await self._insurer_entry(snap.tenant.id, insurer)
             if entry is not None:
                 form.record("insurer", entry.name, FactSource.FROM_ORDER)
                 parts.append(f"La obra social de la orden es {entry.name}; quedó anotada.")
@@ -268,11 +270,15 @@ class DeskEngine:
             if row is not None:
                 row.status, row.response, row.status_code = status, response, status_code
 
-    async def _insurer_entry(self, mention: str):
-        if self._knowledge is None:
+    def _knowledge(self, tenant_slug: str) -> KnowledgeSource | None:
+        return self._knowledge_for(tenant_slug) if self._knowledge_for else None
+
+    async def _insurer_entry(self, tenant_slug: str, mention: str):
+        knowledge = self._knowledge(tenant_slug)
+        if knowledge is None:
             return None
         try:
-            entries = await self._knowledge.list_coverage()
+            entries = await knowledge.list_coverage()
         except Exception as exc:  # noqa: BLE001 — the model asks instead
             log.warning("desk.coverage_unavailable", error=str(exc))
             return None
@@ -438,7 +444,9 @@ class DeskEngine:
 
         if ok:
             entry = (
-                await self._insurer_entry(form.value("insurer")) if form.value("insurer") else None
+                await self._insurer_entry(payload["tenant_slug"], form.value("insurer"))
+                if form.value("insurer")
+                else None
             )
             reply = templates.closing_registered(
                 sede_name=sede.name,
@@ -448,7 +456,9 @@ class DeskEngine:
                 validity_days=entry.order_validity_days if entry else None,
             )
             extras = [
-                await preparation_for(self._knowledge, form.practice_list()),
+                await preparation_for(
+                    self._knowledge(payload["tenant_slug"]), form.practice_list()
+                ),
                 templates.sede_hours_line(sede),
             ]
             reply = "\n\n".join([reply, *[e for e in extras if e]])
@@ -576,7 +586,7 @@ class DeskEngine:
         turn = DeskTurn(
             tenant=snap.tenant,
             form=snap.form,
-            knowledge=self._knowledge,
+            knowledge=self._knowledge(snap.tenant.id),
             tables=self._tables,
             extraction=snap.extraction,
             patient_text="\n".join(m.content or "" for m in texts),

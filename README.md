@@ -28,6 +28,14 @@ Then seed the tenant rows. This is required: the webhook resolves which laborato
 python -m scripts.seed_tenants
 ```
 
+Coverage (obras sociales) lives in Postgres per tenant (ADR 0067). Import it once — from the panel («Configuración → Importar»), from the client's sheet (`COVERAGE_SHEET_ID` + Google service account) or, on a laptop, from the golden fixture. Until a tenant is imported the bot has no coverage: coverage questions derive to a person.
+
+```bash
+python -m scripts.import_coverage labdemo --dry-run    # show the diff
+python -m scripts.import_coverage labdemo
+python -m scripts.import_coverage labdemo --json scripts/golden/fixtures/knowledge_coverage.json
+```
+
 Run the API (the outbox worker runs inside the same process, see [ADR 0003](docs/adr/0003-outbox-worker-in-api-process.md)):
 
 ```bash

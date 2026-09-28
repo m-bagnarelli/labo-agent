@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { createClient, isAbortError } from "../lib/api";
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
@@ -13,10 +13,22 @@ import {
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { CoverageConfig } from "./CoverageConfig";
 import { DossierPane } from "./DossierPane";
 import { QueuePane } from "./QueuePane";
 import { ThemeToggle } from "./ThemeToggle";
 import { ThreadPane } from "./ThreadPane";
+
+type View = "inbox" | "config";
+
+function viewFromHash(): View {
+  return window.location.hash.startsWith("#/config") ? "config" : "inbox";
+}
+
+function subscribeHash(onChange: () => void): () => void {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
 
 const LIST_MS = 5_000;
 const THREAD_MS = 3_000;
@@ -33,6 +45,7 @@ type Props = {
 
 export function Console({ onLeave, onSessionLost }: Props) {
   const client = useMemo(() => createClient(), []);
+  const view = useSyncExternalStore(subscribeHash, viewFromHash);
   const [theme, setTheme] = useState<Theme>(() => readTheme());
   const [rows, setRows] = useState<ConversationOut[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -54,6 +67,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
   useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
+
 
   useEffect(() => {
     const ask = () => {
@@ -87,11 +101,12 @@ export function Console({ onLeave, onSessionLost }: Props) {
   useEffect(() => {
     const previous = document.title;
     const name = selected?.patient_name?.trim() || (selected ? formatPhone(selected.wa_phone) : null);
-    document.title = name ? `${name} · ${labDisplayName}` : `${labDisplayName} — Consola`;
+    if (view === "config") document.title = `Configuración · ${labDisplayName}`;
+    else document.title = name ? `${name} · ${labDisplayName}` : `${labDisplayName} — Consola`;
     return () => {
       document.title = previous;
     };
-  }, [selected, labDisplayName]);
+  }, [selected, labDisplayName, view]);
 
   const refreshList = useCallback(
     async (signal?: AbortSignal) => {
@@ -225,13 +240,26 @@ export function Console({ onLeave, onSessionLost }: Props) {
   return (
     <TooltipProvider delayDuration={300}>
       <div className="relative flex h-full min-h-0 flex-col bg-background text-foreground">
-        <a href="#hilo" className="skip-link">
-          Saltar al hilo
-        </a>
+        {view === "inbox" ? (
+          <a href="#hilo" className="skip-link">
+            Saltar al hilo
+          </a>
+        ) : null}
         <header className="flex h-12 shrink-0 items-center justify-between px-4">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <h1 className="font-heading text-lg font-semibold leading-none tracking-tight">{labDisplayName}</h1>
-            <p className="text-xs text-muted-foreground">Consola</p>
+            <nav aria-label="Secciones" className="flex items-center gap-1">
+              <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-muted">
+                <a href="#/" aria-current={view === "inbox" ? "page" : undefined}>
+                  Conversaciones
+                </a>
+              </Button>
+              <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-muted">
+                <a href="#/config" aria-current={view === "config" ? "page" : undefined}>
+                  Configuración
+                </a>
+              </Button>
+            </nav>
           </div>
           <div className="flex items-center gap-2">
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
@@ -241,7 +269,11 @@ export function Console({ onLeave, onSessionLost }: Props) {
           </div>
         </header>
         <Separator />
-        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)_340px]">
+        {view === "config" ? <CoverageConfig onSessionLost={onSessionLost} /> : null}
+        <div
+          className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)_340px]"
+          hidden={view !== "inbox"}
+        >
           <QueuePane
             rows={rows}
             selectedId={selectedId}

@@ -40,6 +40,8 @@ export type SedeOut = {
 export type SessionOut = {
   username: string | null;
   tenant_display_name: string | null;
+  /** operator | admin; only an admin edits configuration (ADR 0067). */
+  role: string | null;
 };
 
 export type ExtractedPractice = {
@@ -178,12 +180,19 @@ export type ConversationStateOut = {
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string;
+  /** Structured `detail` from the configuration API (`{code, ...}`), else null. */
+  readonly data: { code?: string; [key: string]: unknown } | null;
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, data: ApiError["data"] = null) {
     super(detail);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
+    this.data = data;
+  }
+
+  get code(): string | null {
+    return typeof this.data?.code === "string" ? this.data.code : null;
   }
 }
 

@@ -127,7 +127,7 @@ def _match_nomen(practice, nomen_rows: list[dict]) -> tuple[dict | None, str]:
     return match_nomen(practice.name, practice.abbreviation, nomen_rows)
 
 
-def _match_insurer(coverage_entry: CoverageEntry, obrasoc_rows: list[dict]):
+def match_obrasoc(coverage_entry: CoverageEntry, obrasoc_rows: list[dict]):
     """Coverage → ObraSoc row via the sheet's `labwin_code` (the `Numero` in
     LabWin's ObraSoc table). No code or no row = critical."""
     code = _norm(coverage_entry.labwin_code)
@@ -266,7 +266,7 @@ def run_gates(
             "status": "missing",
         }
     else:
-        mutual, insurer_status = _match_insurer(coverage_entry, obrasoc_rows)
+        mutual, insurer_status = match_obrasoc(coverage_entry, obrasoc_rows)
         if insurer_status == "missing_labwin_code":
             critical = True
             findings.append(

@@ -138,6 +138,21 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 
 ---
 
+## ☐ Configuration panel (ADR 0067)
+
+Laboratory admins see and edit their configuration in the operator panel. First scope: insurer coverage, moved from the Google Sheet to Postgres per tenant; a sheet or Excel/CSV is an import with a diff preview. Later candidates: studies (after assumption #3), sede address/hours (seed ownership split), holidays/closures (0.5), panel users, integration status.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | Backend base: `coverage_entries` + `coverage_revisions`, `operators.role`, per-tenant `KnowledgeDirectory` in the desk, `python -m scripts.import_coverage` (a temporary sheet bridge was removed in #6) | ☑ |
+| 2 | Admin API (`app/admin/config.py`): list with `ObraSoc` status, add/edit/rename/delete with `base_revision` (409 on a stale one; tenant advisory lock), history/detail/restore, «probar» (what the matcher picks), review findings (missing/unknown code, ambiguity, shared acronym, WhatsApp length); admin-only writes, bearer refused, no edits before the first import, never an empty list | ☑ |
+| 3 | Import API: preview/apply for CSV, xlsx and a Google Sheet link (any tab); `replace`/`merge`, missing columns keep current values, field-level diff, row issues, `ObraSoc` validation, mass-removal confirmation (also on restore); xlsx export that round-trips; `openpyxl` | ☑ |
+| 4 | Panel UI (`admin-ui`, hash nav «Conversaciones · Configuración»): searchable table with LabWin code status, side-sheet editor with WhatsApp preview and warnings reviewed before saving (dry run), delete with confirmation, «Probar», history with restore (typed count on mass removals), xlsx export; read-only for operators. shadcn `table`, `checkbox`, `alert-dialog` added | ☑ |
+| 5 | Panel UI: «Importar» (Excel/CSV or Google Sheet link, replace or merge) → preview with counts, removed/added names, field-level changes, missing columns, row issues and findings → typed count on mass removals → apply. Also the first import of a tenant with no list | ☑ |
+| 6 | Sheet bridge removed: the bot never reads the coverage sheet; a tenant with no list has no coverage. Import staging right after the deploy (☐), production before it gets this code (☐) | ☑ code |
+
+---
+
 ## Open gaps (still true on main, 2026-09-23)
 
 **Product / ops**
