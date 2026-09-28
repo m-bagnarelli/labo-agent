@@ -121,6 +121,9 @@ export const EMPTY_ENTRY: CoverageEntry = {
   labwin_code: "",
 };
 
+/** Rows per page offered by the coverage table. */
+export const PAGE_SIZES = [25, 50, 100] as const;
+
 const BASE = "/admin/config/coverage";
 
 function dry(dryRun: boolean): string {
