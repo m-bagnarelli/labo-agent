@@ -72,8 +72,11 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("LANGFUSE_HOST", "LANGFUSE_BASE_URL"),
     )
 
-    # Google Sheets knowledge bases (coverage + studies). The service account
-    # JSON can come inline (Railway-friendly) or as a file path (local dev).
+    # Google Sheets: studies at runtime, and imports by link from the panel.
+    # Coverage itself lives in Postgres (ADR 0067); COVERAGE_SHEET_ID is the
+    # default source of `scripts.import_coverage` (and, while studies are on
+    # Sheets, what enables them). The service account JSON can come inline
+    # (Railway-friendly) or as a file path (local dev).
     google_service_account_json: str = ""
     google_service_account_json_path: Path | None = None
     coverage_sheet_id: str = ""

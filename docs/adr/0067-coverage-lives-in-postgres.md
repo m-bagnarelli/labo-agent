@@ -35,15 +35,13 @@ panel, and update it by uploading an Excel/CSV or pointing at a Google Sheet.
    the sheet was down. A missing row must come from a deliberate edit, never
    from a failed or empty read, because an unmatched insurer is a «no
    trabajamos con…» (ADR 0051).
-5. **Transitional bridge.** A tenant with no revision yet reads the coverage
-   sheet as before (`COVERAGE_SHEET_ID`). `python -m scripts.import_coverage
-   <tenant>` imports it through the same parser (`source=migration`); once a
-   tenant has a revision the sheet is no longer read for it. The bridge is
-   global (one `COVERAGE_SHEET_ID`): a second tenant seeded before it is
-   imported would read LAB DEMO's sheet, so import a new tenant before it
-   takes traffic. The bridge is removed when every tenant is migrated —
-   staging and production included; removing it first leaves an
-   un-imported tenant without coverage (every coverage question derives).
+5. **No runtime sheet read.** A tenant with no revision has no coverage,
+   like an empty list. Its first list comes from the panel «Importar» (file
+   or sheet link) or `python -m scripts.import_coverage <tenant>` (reads
+   `COVERAGE_SHEET_ID`, `source=migration`). A transitional bridge that read
+   the sheet for tenants not yet imported shipped during the increments and
+   was removed before merge (2026-09-28); each environment must be imported
+   right after the deploy that brings these tables.
 6. **Admins edit, operators read.** `operators.role` (`operator | admin`);
    the env-seeded demo operator is an admin. The panel endpoints (next
    increments) require a tenant-scoped session; the break-glass bearer does

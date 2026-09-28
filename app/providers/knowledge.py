@@ -1,7 +1,10 @@
-"""KnowledgeProvider: coverage and studies knowledge bases on Google Sheets.
+"""KnowledgeProvider: studies on Google Sheets (or a local CSV), and the one
+parser for coverage spreadsheets.
 
-Two client-maintained spreadsheets (docs/architecture.md):
-- Coverage: one row per insurer. The attention-conditions column is curated
+Coverage lives in Postgres (ADR 0067); a coverage sheet is only an import
+source, read by `fetch_rows` (panel import by link) or `list_coverage`
+(`scripts.import_coverage`) and parsed by `parse_coverage_rows`.
+- Coverage sheet: one row per insurer. The attention-conditions column is curated
   text pre-formatted for WhatsApp — it is quoted verbatim by the service,
   never rewritten by the LLM (AGENTS.md principle 4).
 - Studies: `{labwin_abbreviation, alternative_names, preanalytic_requirements,
@@ -213,8 +216,8 @@ class ParsedCoverage:
 
 
 def parse_coverage_rows(rows: list[list[str]]) -> ParsedCoverage:
-    """The one coverage parser: the bot's sheet read (bridge), the panel
-    import and the migration script all go through it (ADR 0067)."""
+    """The one coverage parser: the panel import (file or sheet link) and the
+    migration script both go through it (ADR 0067)."""
     if not rows:
         return ParsedCoverage([], 0, set(COVERAGE_HEADER_ALIASES), {"name"})
     header = find_header(rows, COVERAGE_HEADER_ALIASES, "name")
@@ -318,43 +321,10 @@ class KnowledgeProvider:
 
     # -- public API ---------------------------------------------------------
 
-    async def list_insurers(self) -> list[str]:
-        """Names of every insurer in the coverage sheet (for the LLM prompt)."""
-        return [entry.name for entry in await self._coverage_entries()]
-
     async def list_coverage(self) -> list[CoverageEntry]:
-        """Full coverage entries, for deterministic matching (services/coverage.py)."""
+        """The coverage sheet's entries. Only `scripts.import_coverage` reads
+        it now; the bot answers from Postgres (ADR 0067)."""
         return await self._coverage_entries()
-
-    async def get_coverage(self, insurer_query: str) -> CoverageEntry | None:
-        """Look up one insurer by name or acronym.
-
-        Exact normalized match first (unchanged behavior). When that fails, a
-        tolerant prefix match lets a common short name ("PAMI") resolve to a
-        longer curated entry ("PAMI UGL X - XXXVII") so its verbatim coverage
-        conditions still get attached. The tolerant branch is only honored when
-        it is unambiguous: more than one entry sharing the prefix returns None
-        rather than guessing (ADR 0008)."""
-        query = normalize(insurer_query)
-        if not query:
-            return None
-        entries = await self._coverage_entries()
-        for entry in entries:
-            if query == normalize(entry.name) or (
-                entry.acronym and query == normalize(entry.acronym)
-            ):
-                return entry
-        if len(query) < 3:
-            return None
-        candidates = [
-            entry
-            for entry in entries
-            if normalize(entry.name).startswith(query)
-            or (entry.acronym and normalize(entry.acronym).startswith(query))
-        ]
-        if len(candidates) == 1:
-            return candidates[0]
-        return None
 
     async def get_study(self, name: str) -> StudyEntry | None:
         """Look up one study by LabWin abbreviation or alternative name."""

@@ -21,7 +21,7 @@ export type CoverageEntryOut = CoverageEntry & {
 };
 
 export type CoverageList = {
-  /** null: never imported — the bot still reads the Google Sheet. */
+  /** null: never imported — the bot has no coverage (asks or hands off). */
   revision: number | null;
   can_edit: boolean;
   labwin_checked: boolean;

@@ -4,9 +4,9 @@ coverage list the bot answers from.
 Every route needs a tenant-scoped cookie session; the break-glass bearer sees
 every tenant and so edits none (AGENTS.md principle 6). Operators read; only
 an `admin` writes. Writes carry the revision the panel was showing
-(`base_revision`) and get 409 when the list moved meanwhile. A tenant not yet
-imported still answers from the Google Sheet, so manual edits are refused
-until the first import: a one-row list would replace the whole sheet.
+(`base_revision`) and get 409 when the list moved meanwhile. A tenant with no
+list yet has no coverage (the bot asks or hands off); its first list comes
+from an import, never from a one-row manual edit.
 
 Rules live in `app.services.coverage_admin`; this router adapts HTTP to them.
 """
@@ -127,7 +127,7 @@ class CoverageEntryOut(BaseModel):
 
 
 class CoverageListOut(BaseModel):
-    # None: never imported — the bot still reads the Google Sheet.
+    # None: never imported — the bot has no coverage (asks or hands off).
     revision: int | None
     can_edit: bool
     labwin_checked: bool
@@ -457,7 +457,7 @@ async def match_coverage(
     request: Request, principal: TenantUser, q: str = Query(..., min_length=1, max_length=200)
 ) -> MatchOut:
     """What the bot would do with an insurer written like this, against the
-    list it reads right now (the sheet, for a tenant not yet imported)."""
+    list it reads right now."""
     slug = await _tenant_slug(request, principal.tenant_id)
     try:
         entries = await request.app.state.knowledge.coverage(slug)

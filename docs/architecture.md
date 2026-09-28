@@ -21,7 +21,7 @@ labo-agent/
 │   │   ├── whatsapp.py          # Cloud API: send text, react, download media
 │   │   ├── labwin.py            # REST client per sede: tables, find, create order
 │   │   ├── storage.py           # S3-compatible media bucket
-│   │   └── knowledge.py         # Studies (sheet or local CSV) + coverage sheet parsing/bridge, TTL cache
+│   │   └── knowledge.py         # Studies (sheet or local CSV, TTL cache) + the coverage sheet parser/reader for imports
 │   ├── services/
 │   │   ├── ingest.py            # Webhook: store message + schedule the conversation's turn (one tx)
 │   │   ├── desk/                # The tools engine (ADR 0061)
@@ -74,7 +74,7 @@ The request facts live in one place: the `IntakeForm` stored as the `requests` r
 
 ## Knowledge bases
 
-1. **Insurer coverage — Postgres, per tenant (ADR 0067).** `coverage_entries` is the list the bot answers from; every change is a `coverage_revisions` row with the full list afterwards (restorable). Columns: name, acronym, attention conditions (pre-formatted for WhatsApp — **quoted verbatim, never regenerated**), requires-authorization, order validity in days, accepts photo order, LabWin `ObraSoc` code. A spreadsheet (the client's sheet, an Excel/CSV upload) is only an **import**, parsed with the same tolerant headers as before. `KnowledgeDirectory.for_tenant(slug)` gives the desk a `KnowledgeSource`; coverage is cached per tenant, keyed on the latest revision id. An empty list raises `KnowledgeUnavailable` (the desk asks or derives; never «no trabajamos con…» from an empty read). **Bridge:** a tenant never imported still reads `COVERAGE_SHEET_ID`; `python -m scripts.import_coverage <tenant>` migrates it.
+1. **Insurer coverage — Postgres, per tenant (ADR 0067).** `coverage_entries` is the list the bot answers from; every change is a `coverage_revisions` row with the full list afterwards (restorable). Columns: name, acronym, attention conditions (pre-formatted for WhatsApp — **quoted verbatim, never regenerated**), requires-authorization, order validity in days, accepts photo order, LabWin `ObraSoc` code. A spreadsheet (the client's sheet, an Excel/CSV upload) is only an **import**, parsed with the same tolerant headers as before. `KnowledgeDirectory.for_tenant(slug)` gives the desk a `KnowledgeSource`; coverage is cached per tenant, keyed on the latest revision id. An empty list raises `KnowledgeUnavailable` (the desk asks or derives; never «no trabajamos con…» from an empty read). A tenant with no list yet has no coverage (same as an empty one); its first list comes from the panel «Importar» or `python -m scripts.import_coverage <tenant>` (reads `COVERAGE_SHEET_ID`).
 2. **Studies/practices**: to be migrated by the client from AsisteClick into a sheet with `{labwin_abbreviation, alternative_names, preanalytic_requirements, required_data}`. Until then: `data/studies_mock.csv`, invented data in the same format. Read by `KnowledgeProvider` (Sheets API with an in-memory TTL cache, ~5 min). If the sheet is down and the cache expired, preparation is simply omitted.
 
 ## Queueing & idempotency

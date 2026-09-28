@@ -5,11 +5,10 @@ existing provider (ADR 0067).
 reads. Coverage is cached per tenant and keyed on the latest revision id, so an
 edit in the panel is seen on the next turn at the cost of one small query.
 
-Transitional bridge: a tenant with no coverage revision yet (never imported)
-still reads the Google Sheet through `KnowledgeProvider`, as before. It goes
-away once every tenant is migrated. A tenant whose list is empty raises
-`KnowledgeUnavailable` — the desk then asks or hands off; an empty list must
-never make the bot say "no trabajamos con esa obra social" (ADR 0051).
+A tenant with no list (never imported) or an empty one raises
+`KnowledgeUnavailable` — the desk then asks or hands off; a missing list must
+never make the bot say "no trabajamos con esa obra social" (ADR 0051). The
+coverage sheet is no longer read at runtime: it is only an import source.
 """
 
 from __future__ import annotations
@@ -31,11 +30,9 @@ class KnowledgeDirectory:
         sessionmaker: async_sessionmaker[AsyncSession],
         *,
         studies: KnowledgeProvider | None,
-        sheet_bridge: KnowledgeProvider | None = None,
     ):
         self._sessionmaker = sessionmaker
         self._studies = studies
-        self._bridge = sheet_bridge
         # tenant slug -> (revision id, entries)
         self._cache: dict[str, tuple[int, list[CoverageEntry]]] = {}
 
@@ -59,9 +56,7 @@ class KnowledgeDirectory:
         except Exception as exc:  # the caller treats it like Sheets down
             raise KnowledgeUnavailable(f"coverage unreadable: {exc}") from exc
         if entries is None:
-            if self._bridge is None:
-                raise KnowledgeUnavailable(f"tenant {tenant_slug} has no coverage configured")
-            return await self._bridge.list_coverage()
+            raise KnowledgeUnavailable(f"tenant {tenant_slug} has no coverage list imported")
         if not entries:
             raise KnowledgeUnavailable(f"tenant {tenant_slug} coverage list is empty")
         return entries

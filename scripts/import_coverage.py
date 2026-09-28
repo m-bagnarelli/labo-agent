@@ -4,10 +4,10 @@
     python -m scripts.import_coverage labdemo --json rows.json # list of CoverageEntry dicts
     python -m scripts.import_coverage labdemo --dry-run        # show the diff, write nothing
 
-The sheet is parsed by the same `KnowledgeProvider` the bot read until now, so
-the imported list is exactly what patients were being answered from. The
-import replaces the whole list and records a `migration` revision. Once a
-tenant has a revision the bot stops reading the sheet for it.
+The sheet is parsed by the same parser the panel import uses, so the list is
+exactly what the sheet says. The import replaces the whole list and records a
+`migration` revision. Until a tenant has one, the bot has no coverage for it
+(it asks or hands off).
 """
 
 import argparse

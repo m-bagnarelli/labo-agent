@@ -105,14 +105,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ttl_seconds=settings.knowledge_cache_ttl_seconds,
             client=http,
         )
-        # Coverage lives in Postgres per tenant; studies still come from the
-        # sheet or the local CSV, under the same condition as before. The
-        # coverage sheet is read only for a tenant never imported (ADR 0067).
+        # Coverage lives in Postgres per tenant; the sheet is only an import
+        # source (ADR 0067). Studies still come from the sheet or the local
+        # CSV, under the same condition as before.
         sheets_configured = google_info is not None and bool(settings.coverage_sheet_id)
-        sheet_bridge = sheets if sheets_configured else None
-        knowledge = KnowledgeDirectory(
-            sessionmaker, studies=sheet_bridge, sheet_bridge=sheet_bridge
-        )
+        knowledge = KnowledgeDirectory(sessionmaker, studies=sheets if sheets_configured else None)
         # Boot snapshot: a missing token otherwise shows up as failed outbox
         # items minutes later.
         log.info(
@@ -126,7 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             llm_model=settings.llm_model,
             vision_model=settings.vision_model,
             langfuse_configured=get_langfuse() is not None,
-            coverage_sheet_bridge=sheet_bridge is not None,
+            google_sheets_configured=google_info is not None,
             media_storage_configured=storage is not None,
             llm_effort=settings.llm_effort,
         )

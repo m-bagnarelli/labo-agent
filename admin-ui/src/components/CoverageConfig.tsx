@@ -340,10 +340,10 @@ function CoverageNotices({ notice, list, missingCount }: NoticesProps) {
       {list && list.revision === null ? (
         <Alert>
           <InfoIcon />
-          <AlertTitle>Todavía no se importó la lista</AlertTitle>
+          <AlertTitle>Todavía no hay lista de obras sociales</AlertTitle>
           <AlertDescription>
-            El bot sigue leyendo la planilla de Google. Importala con «Importar» (sirve el link de esa
-            planilla) para verla y editarla acá.
+            Mientras tanto, cuando un paciente pregunta por su cobertura el bot lo deriva a una persona.
+            Cargala con «Importar» (sirve un Excel o el link de la planilla).
           </AlertDescription>
         </Alert>
       ) : null}
