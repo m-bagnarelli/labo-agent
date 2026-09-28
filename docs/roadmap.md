@@ -138,7 +138,7 @@ Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_R
 
 ---
 
-## ☐ Configuration panel (ADR 0067)
+## ☑ Configuration panel (ADR 0067; merged #72, 2026-09-28 — production import pending)
 
 Laboratory admins see and edit their configuration in the operator panel. First scope: insurer coverage, moved from the Google Sheet to Postgres per tenant; a sheet or Excel/CSV is an import with a diff preview. Later candidates: studies (after assumption #3), sede address/hours (seed ownership split), holidays/closures (0.5), panel users, integration status.
 
@@ -149,7 +149,7 @@ Laboratory admins see and edit their configuration in the operator panel. First 
 | 3 | Import API: preview/apply for CSV, xlsx and a Google Sheet link (any tab); `replace`/`merge`, missing columns keep current values, field-level diff, row issues, `ObraSoc` validation, mass-removal confirmation (also on restore); xlsx export that round-trips; `openpyxl` | ☑ |
 | 4 | Panel UI (`admin-ui`, hash nav «Conversaciones · Configuración»): searchable table with LabWin code status, side-sheet editor with WhatsApp preview and warnings reviewed before saving (dry run), delete with confirmation, «Probar», history with restore (typed count on mass removals), xlsx export; read-only for operators. shadcn `table`, `checkbox`, `alert-dialog` added | ☑ |
 | 5 | Panel UI: «Importar» (Excel/CSV or Google Sheet link, replace or merge) → preview with counts, removed/added names, field-level changes, missing columns, row issues and findings → typed count on mass removals → apply. Also the first import of a tenant with no list | ☑ |
-| 6 | Sheet bridge removed: the bot never reads the coverage sheet; a tenant with no list has no coverage. Import staging right after the deploy (☐), production before it gets this code (☐) | ☑ code |
+| 6 | Sheet bridge removed: the bot never reads the coverage sheet; a tenant with no list has no coverage. Staging imported 2026-09-28 right after the deploy (87 insurers, revision 3, via the panel API with the sheet link); production must be imported before it gets this code (☐) | ☑ staging |
 
 ---
 
