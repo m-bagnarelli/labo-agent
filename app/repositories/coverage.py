@@ -85,7 +85,7 @@ class CoverageRepository:
         rows = await self._session.execute(
             select(CoverageRecord)
             .where(CoverageRecord.tenant_id == tenant_id)
-            .order_by(CoverageRecord.name_key)
+            .order_by(CoverageRecord.position, CoverageRecord.name_key)
         )
         return [_to_entry(row) for row in rows.scalars()]
 
@@ -94,7 +94,7 @@ class CoverageRepository:
             select(CoverageRecord)
             .join(Tenant, Tenant.id == CoverageRecord.tenant_id)
             .where(Tenant.slug == tenant_slug)
-            .order_by(CoverageRecord.name_key)
+            .order_by(CoverageRecord.position, CoverageRecord.name_key)
         )
         return [_to_entry(row) for row in rows.scalars()]
 
@@ -107,7 +107,8 @@ class CoverageRepository:
         operator_id: uuid.UUID | None = None,
         renamed: dict[str, str] | None = None,
     ) -> CoverageRevision:
-        """Make `entries` the tenant's whole list and record the revision.
+        """Make `entries` the tenant's whole list, in that order, and record
+        the revision.
 
         `renamed` maps a new `name_key` to the key it replaces, so a rename
         updates that row in place and reads as a change, not an add + remove.
@@ -127,7 +128,9 @@ class CoverageRepository:
             row.name_key: row
             for row in (
                 await self._session.execute(
-                    select(CoverageRecord).where(CoverageRecord.tenant_id == tenant_id)
+                    select(CoverageRecord)
+                    .where(CoverageRecord.tenant_id == tenant_id)
+                    .order_by(CoverageRecord.position, CoverageRecord.name_key)
                 )
             ).scalars()
         }
@@ -137,18 +140,23 @@ class CoverageRepository:
                 if row is not None:
                     row.name_key = new_key
                     current[new_key] = row
+        before_order = sorted(current, key=lambda k: current[k].position)
         added, changed = [], []
-        for key, entry in incoming.items():
+        for position, (key, entry) in enumerate(incoming.items()):
             row = current.get(key)
             if row is None:
                 self._session.add(
-                    CoverageRecord(tenant_id=tenant_id, name_key=key, **entry.model_dump())
+                    CoverageRecord(
+                        tenant_id=tenant_id, name_key=key, position=position, **entry.model_dump()
+                    )
                 )
                 added.append(entry.name)
-            elif _to_entry(row) != entry:
+                continue
+            if _to_entry(row) != entry:
                 for name, value in entry.model_dump().items():
                     setattr(row, name, value)
                 changed.append(entry.name)
+            row.position = position
         removed = [row.name for key, row in current.items() if key not in incoming]
         if removed:
             await self._session.execute(
@@ -158,14 +166,21 @@ class CoverageRepository:
                 )
             )
 
+        # The rows both lists share, compared in order: a pure reorder is a
+        # change too (the lab keeps its list in its own order).
+        kept_before = [k for k in before_order if k in incoming]
+        kept_after = [k for k in incoming if k in current]
         revision = CoverageRevision(
             tenant_id=tenant_id,
             operator_id=operator_id,
             source=source,
-            summary={"added": added, "changed": changed, "removed": removed},
-            snapshot=[
-                entry.model_dump() for _, entry in sorted(incoming.items(), key=lambda kv: kv[0])
-            ],
+            summary={
+                "added": added,
+                "changed": changed,
+                "removed": removed,
+                "reordered": kept_before != kept_after,
+            },
+            snapshot=[entry.model_dump() for entry in incoming.values()],
         )
         self._session.add(revision)
         await self._session.flush()

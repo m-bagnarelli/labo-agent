@@ -80,7 +80,7 @@ async def main() -> None:
             for kind in ("added", "changed", "removed"):
                 for name in summary[kind]:
                     print(f"  {kind:8} {name}")
-            missing_code = [e.name for e in entries if not e.labwin_code]
+            missing_code = [e.name for e in entries if not e.obrasoc_code]
             if missing_code:
                 print(f"warning: {len(missing_code)} without labwin_code (orders will derive)")
             if args.dry_run:

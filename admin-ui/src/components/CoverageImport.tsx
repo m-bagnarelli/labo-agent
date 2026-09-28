@@ -228,7 +228,8 @@ function PreviewStep({ preview, error, onBack, onConfirm }: PreviewProps) {
   const required = preview.confirm_removals_required;
   const changedNames = new Set(preview.changed.map((change) => change.name));
   const total = preview.added.length + changedNames.size + preview.removed.length;
-  const ready = total > 0 && (required === null || typed.trim() === String(required));
+  const anything = total > 0 || preview.reordered;
+  const ready = anything && (required === null || typed.trim() === String(required));
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -259,6 +260,12 @@ function PreviewStep({ preview, error, onBack, onConfirm }: PreviewProps) {
             <Stat label="Se eliminan" value={preview.removed.length} tone={preview.removed.length ? "bad" : undefined} />
             <Stat label="Sin cambios" value={preview.unchanged} />
           </dl>
+          {preview.reordered ? (
+            <Alert>
+              <AlertTitle>Cambia el orden de la lista</AlertTitle>
+              <AlertDescription>La tabla y el Excel exportado van a seguir el orden del archivo.</AlertDescription>
+            </Alert>
+          ) : null}
           {preview.file.columns_missing.length > 0 ? (
             <Alert>
               <AlertTitle>El archivo no tiene estas columnas</AlertTitle>
@@ -342,7 +349,11 @@ function PreviewStep({ preview, error, onBack, onConfirm }: PreviewProps) {
             Volver
           </Button>
           <Button type="submit" disabled={!ready || busy}>
-            {total === 0 ? "No hay cambios" : `Importar ${total} ${total === 1 ? "cambio" : "cambios"}`}
+            {!anything
+              ? "No hay cambios"
+              : total === 0
+                ? "Aplicar el orden nuevo"
+                : `Importar ${total} ${total === 1 ? "cambio" : "cambios"}`}
           </Button>
         </DialogFooter>
       </form>

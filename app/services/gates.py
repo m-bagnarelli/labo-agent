@@ -130,7 +130,7 @@ def _match_nomen(practice, nomen_rows: list[dict]) -> tuple[dict | None, str]:
 def match_obrasoc(coverage_entry: CoverageEntry, obrasoc_rows: list[dict]):
     """Coverage → ObraSoc row via the sheet's `labwin_code` (the `Numero` in
     LabWin's ObraSoc table). No code or no row = critical."""
-    code = _norm(coverage_entry.labwin_code)
+    code = _norm(coverage_entry.obrasoc_code)
     if not code:
         return None, "missing_labwin_code"
     for row in obrasoc_rows:
@@ -285,13 +285,13 @@ def run_gates(
                 {
                     "item": "insurer",
                     "level": "critical",
-                    "detail": f"labwin_code {coverage_entry.labwin_code} not found in ObraSoc",
+                    "detail": f"labwin_code {coverage_entry.obrasoc_code} not found in ObraSoc",
                 }
             )
         mutual_out = {
             "obrasoc_numero": mutual.get("Numero") if mutual is not None else None,
             "name": mutual.get("Nombre") if mutual is not None else None,
-            "labwin_code": coverage_entry.labwin_code,
+            "labwin_code": coverage_entry.obrasoc_code,
             "status": insurer_status,
         }
 

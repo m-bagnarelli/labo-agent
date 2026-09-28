@@ -62,9 +62,9 @@ COVERAGE_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     # Already maintained in the client's sheet; F2's coverage ↔ ObraSoc
     # cross-reference builds on it (assumption #4).
     "labwin_code": ("codigo labwin",),
-    # The sheet fills this column and leaves `Código LabWin` blank. Used as
-    # the labwin_code fallback in `_parse_coverage` (ADR 0023) — not an
-    # alias of `labwin_code`, or the empty LabWin column would win.
+    # The sheet fills this column and leaves `Código LabWin` blank. Its own
+    # field, not an alias of `labwin_code` (or the empty LabWin column would
+    # win); `CoverageEntry.obrasoc_code` falls back to it (ADR 0023/0067).
     "mutual_code": ("codigo mutual",),
 }
 
@@ -109,7 +109,15 @@ class CoverageEntry(BaseModel):
     requires_authorization: bool = False
     order_validity_days: int | None = None
     accepts_photo_order: bool = True
-    labwin_code: str = ""  # LabWin ObraSoc code, used from F2 onward
+    # The sheet's two code columns, kept as written (ADR 0067). LabWin wins;
+    # the lab actually fills Código Mutual (ADR 0023).
+    labwin_code: str = ""
+    mutual_code: str = ""
+
+    @property
+    def obrasoc_code(self) -> str:
+        """The LabWin ObraSoc code orders are validated and written with."""
+        return self.labwin_code.strip() or self.mutual_code.strip()
 
 
 class StudyEntry(BaseModel):
@@ -223,8 +231,6 @@ def parse_coverage_rows(rows: list[list[str]]) -> ParsedCoverage:
     header = find_header(rows, COVERAGE_HEADER_ALIASES, "name")
     columns, missing = map_headers(rows[header], COVERAGE_HEADER_ALIASES, "name")
     present = {f for f in columns if f in CoverageEntry.model_fields}
-    if "mutual_code" in columns:
-        present.add("labwin_code")
     entries: list[CoverageEntry] = []
     issues: list[RowIssue] = []
     for offset, row in enumerate(rows[header + 1 :], start=header + 2):
@@ -247,18 +253,14 @@ def parse_coverage_rows(rows: list[list[str]]) -> ParsedCoverage:
                     offset, name, f"Autorización «{auth_raw}» no se entiende: se toma como No."
                 )
             )
-        # Prefer the column named for LabWin; fall back to Código Mutual,
-        # which is the one the client actually filled (ADR 0023).
-        labwin_code = _cell(row, columns.get("labwin_code")) or _cell(
-            row, columns.get("mutual_code")
-        )
         fields = {
             "name": name,
             "acronym": _cell(row, columns.get("acronym")),
             "conditions_text": _cell(row, columns.get("conditions_text")),
             "requires_authorization": _parse_bool(auth_raw),
             "order_validity_days": int(validity_raw) if validity_raw.isdigit() else None,
-            "labwin_code": labwin_code,
+            "labwin_code": _cell(row, columns.get("labwin_code")),
+            "mutual_code": _cell(row, columns.get("mutual_code")),
         }
         # Only stated when the cell says so: an unstated value must fall
         # back to the model's default (True) rather than block the order.
@@ -431,7 +433,7 @@ class KnowledgeProvider:
                 "knowledge.columns_missing",
                 sheet="coverage",
                 missing=sorted(parsed.missing_columns),
-                blocks_orders="labwin_code" not in parsed.present_fields,
+                blocks_orders=not {"labwin_code", "mutual_code"} & parsed.present_fields,
             )
         return parsed.entries
 

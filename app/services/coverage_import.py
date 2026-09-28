@@ -4,8 +4,10 @@ An import is deterministic: the file (xlsx, csv or a Google Sheet tab) is read
 into rows, parsed by the same `parse_coverage_rows` the bot's sheet read uses,
 and combined with the current list:
 
-- `replace`: the file is the whole list; insurers missing from it are removed.
-- `merge`: the file adds and updates; nothing is removed.
+- `replace`: the file is the whole list, in the file's order; insurers
+  missing from it are removed.
+- `merge`: the file adds and updates; nothing is removed and the current
+  order stays, new insurers going last in the file's order.
 
 Either way a column the file does not have keeps each insurer's current value:
 a sheet without «Código LabWin» must not wipe every code. Cells are never
@@ -39,15 +41,17 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 5000
 _BLANK_ROWS_STOP = 200
 
-# Export headers: each is an alias the parser accepts (COVERAGE_HEADER_ALIASES).
+# Export headers and order: the lab's own sheet (each header is an alias the
+# parser accepts, COVERAGE_HEADER_ALIASES), so an export imports back as is.
 EXPORT_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("name", "Obra social"),
+    ("mutual_code", "Código Mutual"),
+    ("labwin_code", "Código LabWin"),
+    ("name", "Nombre"),
     ("acronym", "Sigla"),
     ("conditions_text", "Condiciones de atención"),
     ("requires_authorization", "Requiere autorización"),
-    ("order_validity_days", "Vigencia (días)"),
-    ("accepts_photo_order", "Acepta orden por foto"),
-    ("labwin_code", "Código LabWin"),
+    ("order_validity_days", "Vencimiento de la orden en días"),
+    ("accepts_photo_order", "Acepta la orden por foto"),
 )
 
 
@@ -175,7 +179,7 @@ def export_xlsx(entries: list[CoverageEntry]) -> bytes:
             # A cell starting with "=" would be written as a formula.
             if isinstance(cell.value, str) and cell.value.startswith("="):
                 cell.data_type = "s"
-    for column, width in zip("ABCDEFG", (40, 14, 70, 12, 10, 12, 12), strict=True):
+    for column, width in zip("ABCDEFGH", (12, 12, 40, 14, 70, 12, 12, 12), strict=True):
         sheet.column_dimensions[column].width = width
     sheet.freeze_panes = "A2"
     buffer = io.BytesIO()
