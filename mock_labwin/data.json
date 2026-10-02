@@ -1283,6 +1283,14 @@
         "Metodo": "HPLC"
       },
       {
+        "Abrev": "FRU",
+        "Nombre": "FRUCTOSAMINA",
+        "Codigo": "660041",
+        "Precio": "6800",
+        "Unidades": "umol/L",
+        "Metodo": "Colorimétrico NBT"
+      },
+      {
         "Abrev": "ORI",
         "Nombre": "ORINA COMPLETA",
         "Codigo": "660501",
