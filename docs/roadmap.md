@@ -162,6 +162,8 @@ Laboratory admins see and edit their configuration in the operator panel. First 
 - ☑ **T6 / D3 — Finalise (ADR 0065):** «Finalizar» in the panel closes a derived or taken case with an outcome (loaded by hand + protocol, resolved without alta, discarded), recorded in `case_resolutions`. No patient message; the operator writes their own.
 - ☐ **T7 — Watchdog:** nothing notices conversations stranded in non-terminal states (`state_changed_at` idle).
 - ☐ **Mostrador 0.5** — out-of-hours / deferred resume after derive.
+- ☑ **Practice spelling (ADR 0068):** spelling-key match (accepted silently, chat and photo), typo `did_you_mean` (chat only, patient confirms), `lookup_coverage` with `insurer: null`, summary lists Nomen names. Golden scenarios for it ☐ (to agree with Mariano).
+- ☐ **Practice synonyms** — per-tenant alias table («azúcar» → glucemia, «análisis de orina» → orina completa).
 
 **Engineering (2026-08 audit — re-verified against the tools engine, 2026-09-23)**
 

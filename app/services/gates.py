@@ -22,7 +22,9 @@ lines such as Acto Bioquímico are omitted (`skipped`): they are not studies
 and must not block.
 """
 
+import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from app.domain.order import OrderExtraction
 from app.providers.knowledge import CoverageEntry, normalize
@@ -82,12 +84,66 @@ def is_administrative_practice(name: str | None, abbreviation: str | None = None
     return tokens == ["acto", "bioquimico"]
 
 
+# Words that say "a study of" without naming one. Dropped from both sides of a
+# spelling comparison, so "análisis de orina completo" keys like "ORINA COMPLETA".
+_FILLER_WORDS = frozenset(
+    {
+        "analisis",
+        "estudio",
+        "estudios",
+        "examen",
+        "de",
+        "del",
+        "el",
+        "la",
+        "los",
+        "las",
+        "un",
+        "una",
+    }
+)
+
+
+@lru_cache(maxsize=8192)
+def spelling_key(text: str | None) -> str:
+    """A practice name reduced to how it sounds in Rioplatense Spanish, so the
+    spellings a patient (or a doctor's hand) produces compare equal: silent h,
+    b/v, c/s/z before e/i, qu/k, ll/y, doubled letters, gender and plural
+    endings, filler words. "epatograma" and "HEPATOGRAMA", "glusemia" and
+    "GLUCEMIA", "orina completo" and "ORINA COMPLETA" share a key.
+
+    Words of three letters or fewer and words with digits are kept as written:
+    they are acronyms (HDL, LH, TSH, T3, B12), and folding them would make HDL
+    and LDL, or LH and FSH, collide.
+    """
+    words = "".join(ch if ch.isalnum() else " " for ch in _norm(text)).split()
+    keys = [_word_key(word) for word in words if word not in _FILLER_WORDS]
+    return " ".join(key for key in keys if key)
+
+
+def _word_key(word: str) -> str:
+    if len(word) <= 3 or any(ch.isdigit() for ch in word):
+        return word
+    w = word.replace("ch", "\0").replace("h", "")
+    w = w.replace("qu", "k")
+    w = re.sub(r"c(?=[ei])", "s", w)
+    w = re.sub(r"g(?=[ei])", "j", w)
+    w = w.replace("c", "k").replace("v", "b").replace("z", "s").replace("ll", "y")
+    w = re.sub(r"(.)\1+", r"\1", w).replace("\0", "ch")
+    if len(w) > 4 and w.endswith("s"):
+        w = w[:-1]
+    if len(w) > 3 and w[-1] in "aeo":
+        w = w[:-1]
+    return w
+
+
 def match_nomen(
     name: str | None, abbreviation: str | None, nomen_rows: list[dict]
 ) -> tuple[dict | None, str]:
     """One practice → one Nomen row. Ordered by determinism: exact abbreviation,
-    exact name, then a unique one-way substring on the name. Anything ambiguous
-    is unknown — never guess which code the patient meant.
+    exact name, a unique row with the same `spelling_key` (misspellings, gender,
+    plural — ADR 0068), then a unique one-way substring on the name. Anything
+    ambiguous is unknown — never guess which code the patient meant.
 
     Public because the sin-orden path matches studies the patient *named*
     against the same table (`services/validators.match_practices`), and the
@@ -110,6 +166,12 @@ def match_nomen(
     for row in nomen_rows:
         if name == _norm(row.get("Nombre")):
             return row, "name"
+
+    key = spelling_key(name)
+    if key:
+        by_key = [row for row in nomen_rows if spelling_key(row.get("Nombre")) == key]
+        if len(by_key) == 1:
+            return by_key[0], "spelling"
 
     by_substring = [
         row

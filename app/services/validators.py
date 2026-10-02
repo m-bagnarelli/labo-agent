@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from app.domain.tenant import Sede
 from app.providers.knowledge import CoverageEntry, normalize
 from app.services.coverage import InsurerMatch, match_insurer
-from app.services.gates import is_administrative_practice, match_nomen
+from app.services.gates import is_administrative_practice, match_nomen, spelling_key
 
 __all__ = [
     "AMBIGUOUS",
@@ -38,6 +38,7 @@ __all__ = [
     "match_practices",
     "resolve_insurer",
     "resolve_sede",
+    "suggest_practice",
     "validate_dni",
 ]
 
@@ -311,6 +312,9 @@ class PracticeMatches:
 
     matched: tuple[MatchedPractice, ...] = ()
     unmatched: tuple[str, ...] = ()
+    # (as written, Nomen name) for unmatched names one typo away from a single
+    # row. A question for the patient, never a match (ADR 0068).
+    suggestions: tuple[tuple[str, str], ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -323,11 +327,13 @@ class PracticeMatches:
 def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches:
     """Practices named in chat → LabWin's `Nomen` rows.
 
-    The matching rules are `services/gates.match_nomen`'s, unchanged: the same
+    What counts as a match is `services/gates.match_nomen`'s rule: the same
     nomenclator that gates an order read from a photo gates the studies a
     patient names out loud, so the two paths cannot disagree about what a
     study is. The only difference is the input — a string somebody typed
-    instead of a line a model read off paper.
+    instead of a line a model read off paper. On top of that, the chat gets
+    `suggestions` for unmatched names (`suggest_practice`): there is a patient
+    to ask "¿te referís a…?", which a photo does not have.
 
     Empty `nomen_rows` matches nothing. That is the caller's cue that the
     table could not be read (`GatesUnavailable` territory), not that the
@@ -335,6 +341,7 @@ def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches
     """
     matched: list[MatchedPractice] = []
     unmatched: list[str] = []
+    suggestions: list[tuple[str, str]] = []
     for raw in names:
         name = (raw or "").strip()
         if not name:
@@ -344,6 +351,9 @@ def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches
         row, _how = match_nomen(name, None, nomen_rows)
         if row is None:
             unmatched.append(name)
+            suggestion = suggest_practice(name, nomen_rows)
+            if suggestion is not None and suggestion.get("Nombre"):
+                suggestions.append((name, suggestion.get("Nombre") or ""))
             continue
         matched.append(
             MatchedPractice(
@@ -353,4 +363,57 @@ def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches
                 name=row.get("Nombre"),
             )
         )
-    return PracticeMatches(matched=tuple(matched), unmatched=tuple(unmatched))
+    return PracticeMatches(
+        matched=tuple(matched), unmatched=tuple(unmatched), suggestions=tuple(suggestions)
+    )
+
+
+def suggest_practice(name: str, nomen_rows: list[dict]) -> dict | None:
+    """The one Nomen row a typo away from `name`, or None.
+
+    Compares `spelling_key`s (the whole name, and as many of its leading
+    words as the patient wrote) with an edit distance that counts a swap of
+    two letters as one. The budget is absolute, not a ratio — short names like
+    GOT/GPT or T3/T4 are one letter apart and a ratio would call them close:
+    no suggestion below five letters, one edit up to eight, two above. The best
+    row must be strictly closer than every other, or there is nothing to ask.
+    """
+    key = spelling_key(name)
+    if len(key) < 5:
+        return None
+    budget = 1 if len(key) <= 8 else 2
+    best: dict | None = None
+    best_distance = budget + 1
+    tied = False
+    words = len(key.split())
+    for row in nomen_rows:
+        row_key = spelling_key(row.get("Nombre"))
+        # "hemogrma" is a typo of HEMOGRAMA COMPLETO's first word, not of the
+        # whole name: compare against the row's leading words too.
+        leading = " ".join(row_key.split()[:words])
+        distance = min(_edit_distance(key, row_key, budget), _edit_distance(key, leading, budget))
+        if distance < best_distance:
+            best, best_distance, tied = row, distance, False
+        elif distance == best_distance and distance <= budget:
+            tied = True
+    return None if tied else best
+
+
+def _edit_distance(a: str, b: str, budget: int) -> int:
+    """Optimal string alignment distance, or `budget + 1` once it exceeds it."""
+    if abs(len(a) - len(b)) > budget:
+        return budget + 1
+    prev2: list[int] = []
+    prev = list(range(len(b) + 1))
+    for i in range(1, len(a) + 1):
+        cur = [i] + [0] * len(b)
+        for j in range(1, len(b) + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                cur[j] = min(cur[j], prev2[j - 2] + 1)
+        # A transposition reaches back two rows, so both must be over budget.
+        if min(cur) > budget and min(prev) > budget:
+            return budget + 1
+        prev2, prev = prev, cur
+    return min(prev[-1], budget + 1)

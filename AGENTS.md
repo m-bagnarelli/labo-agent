@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-10-02:** Estudios con faltas de ortografía: «epatograma», «orina completo» matchean solos (chat y foto); un error de tipeo devuelve `did_you_mean` y el paciente confirma. `lookup_coverage` sin obra social responde «¿hacen X?»; el resumen muestra nombres del nomenclador (ADR 0068).
 - **2026-09-28:** Obras sociales en Postgres por laboratorio, con revisiones. Panel → «Configuración»: editar, importar (Excel/CSV/link de Sheet con vista previa), exportar, «Probar» e historial con restaurar; solo `admin` escribe. El bot ya no lee el Sheet: cada entorno se importa apenas se deploya; staging importado el 2026-09-28 (87) (ADR 0067, PR #72).
 - **2026-09-23:** Panel: lima solo como acento sobre neutros papel; cola, hilo, expediente y login pulidos con shadcn (ADR 0066).
 - **2026-09-23:** «Finalizar» en el panel cierra un caso derivado o tomado con resultado (cargada a mano + protocolo, resuelto sin alta, descartado) en `case_resolutions`; sin mensaje al paciente (ADR 0065, T6/D3).
