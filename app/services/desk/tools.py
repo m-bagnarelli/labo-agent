@@ -37,6 +37,7 @@ from app.services.opening_hours import hours_clause_for_day
 from app.services.preparation import preparation_note
 from app.services.validators import (
     Ambiguous,
+    PracticeMatches,
     claimed_practice_names,
     match_practices,
     resolve_sede,
@@ -147,13 +148,15 @@ TOOL_DEFINITIONS: list[dict] = [
     {
         "name": "lookup_coverage",
         "description": (
-            "Consultá si trabajamos con una obra social o prepaga y, si nombró un estudio, "
-            "qué dice la planilla para ese estudio. No anota nada en el pedido."
+            "Consultá si hacemos un estudio (insurer null), si trabajamos con una obra social "
+            "o prepaga, o las dos cosas: qué dice la planilla para ese estudio con esa "
+            "cobertura. Si el estudio no figura pero hay uno muy parecido, devuelve "
+            "did_you_mean. No anota nada en el pedido."
         ),
         "strict": True,
         "input_schema": _object(
             {
-                "insurer": {"type": "string"},
+                "insurer": {"type": ["string", "null"]},
                 "practice": {"type": ["string", "null"]},
             },
             ["insurer", "practice"],
@@ -286,6 +289,24 @@ class DeskTools:
         entries = await self._coverage() or []
         return next((e for e in entries if e.name == name), None)
 
+    async def _nomen(self) -> list[dict] | None:
+        """LabWin's nomenclator rows, or None when it cannot be read."""
+        if self.turn.tables is None:
+            return None
+        try:
+            tables = await self.turn.tables.get(self.turn.tenant.id)
+        except TablesUnavailable:
+            return None
+        return tables.nomen
+
+    def _nomen_unavailable(self) -> tuple[dict, bool]:
+        return self._fail(
+            None,
+            "nomenclator_unavailable",
+            "No puedo verificar estudios ahora. Derivá con hand_off.",
+            count=False,
+        )
+
     def _sede(self, mention: str | None) -> Sede | Ambiguous | None:
         if not mention:
             return None
@@ -384,30 +405,36 @@ class DeskTools:
                 "not_a_study",
                 "Eso no es el nombre de un estudio. Preguntale qué estudio se quiere hacer.",
             )
-        if self.turn.tables is None:
-            return self._fail(
-                None,
-                "nomenclator_unavailable",
-                "No puedo verificar estudios ahora. Derivá con hand_off.",
-                count=False,
-            )
-        try:
-            tables = await self.turn.tables.get(self.turn.tenant.id)
-        except TablesUnavailable:
-            return self._fail(
-                None,
-                "nomenclator_unavailable",
-                "No puedo verificar estudios ahora. Derivá con hand_off.",
-                count=False,
-            )
-        matches = match_practices(claimed, tables.nomen)
+        nomen = await self._nomen()
+        if nomen is None:
+            return self._nomen_unavailable()
+        matches = match_practices(claimed, nomen)
         if matches.unmatched:
+            # ADR 0068: a typo one edit from a single study is a question for
+            # the patient, not a failed attempt. `record` replaces the list, so
+            # the retry must carry every study.
+            did_you_mean = dict(matches.suggestions)
+            recognized = [m.name or m.as_written for m in matches.matched]
+            if all(name in did_you_mean for name in matches.unmatched):
+                return self._fail(
+                    None,
+                    "did_you_mean",
+                    "No lo encontré tal cual. Preguntale si se refiere al estudio de "
+                    "did_you_mean. Si dice que sí, volvé a llamar record_practices con todos "
+                    "los estudios, usando ese nombre.",
+                    count=False,
+                    did_you_mean=did_you_mean,
+                    recognized=recognized,
+                )
             return self._fail(
                 "practices",
                 "unknown_practices",
                 "No figuran en el nomenclador: no digas que los hacemos. Preguntale cómo "
-                "figura el estudio.",
+                "figura el estudio. Al volver a llamar record_practices, pasá todos los "
+                "estudios.",
                 unknown=list(matches.unmatched),
+                did_you_mean=did_you_mean,
+                recognized=recognized,
             )
         practices = [
             Practice(
@@ -416,11 +443,25 @@ class DeskTools:
             for m in matches.matched
         ]
         self.form.record("practices", practices, FactSource.STATED)
-        return self._ok(recorded="practices", practices=[p["as_written"] for p in practices])
+        return self._ok(
+            recorded="practices", practices=[p["name"] or p["as_written"] for p in practices]
+        )
 
     # -- lookups ---------------------------------------------------------------
 
-    async def _lookup_coverage(self, insurer: str, practice: str | None) -> tuple[dict, bool]:
+    async def _lookup_coverage(
+        self, insurer: str | None, practice: str | None
+    ) -> tuple[dict, bool]:
+        insurer = (insurer or "").strip()
+        practice = (practice or "").strip() or None
+        if not insurer:
+            if practice is None:
+                return {
+                    "ok": False,
+                    "error": "nothing_to_look_up",
+                    "hint": "Pasá una obra social, un estudio o los dos.",
+                }, True
+            return await self._lookup_practice(practice)
         entries = await self._coverage()
         if entries is None:
             return self._fail(
@@ -446,20 +487,32 @@ class DeskTools:
             result.update(await self._practice_verdict(entry, practice))
         return result, False
 
+    async def _lookup_practice(self, practice: str) -> tuple[dict, bool]:
+        """Whether we do a study, before there is an insurer or a request
+        (ADR 0068). Reads Nomen only; records nothing."""
+        claimed = claimed_practice_names([practice])
+        if not claimed:
+            return {
+                "ok": False,
+                "error": "not_a_study",
+                "hint": "Eso no es el nombre de un estudio. Preguntale cuál.",
+            }, True
+        nomen = await self._nomen()
+        if nomen is None:
+            return self._nomen_unavailable()
+        return {"ok": True, **_practice_known(match_practices(claimed, nomen))}, False
+
     async def _practice_verdict(self, entry: CoverageEntry, practice: str) -> dict:
-        if self.turn.tables is None:
+        nomen = await self._nomen()
+        if nomen is None:
             return {"practice_verdict": "unknown"}
-        try:
-            tables = await self.turn.tables.get(self.turn.tenant.id)
-        except TablesUnavailable:
-            return {"practice_verdict": "unknown"}
-        matches = match_practices(claimed_practice_names([practice]), tables.nomen)
+        matches = match_practices(claimed_practice_names([practice]), nomen)
         if not matches.matched:
-            return {"practice_known": False}
+            return _practice_known(matches)
         verdict = evaluate_practice_coverage(entry, matches.matched[0])
         if verdict.excerpt:
             self.turn.cite(verdict.excerpt)
-        return {"practice_known": True, "practice_verdict": verdict.verdict.value}
+        return {**_practice_known(matches), "practice_verdict": verdict.verdict.value}
 
     async def _opening_hours(self, sede: str | None, weekday: str | None) -> tuple[dict, bool]:
         if sede:
@@ -534,11 +587,7 @@ class DeskTools:
         form.confirmation_hash = form.fingerprint()
         # Stamped with the database clock when the turn commits.
         form.summary_sent_at = None
-        practices = [
-            p.label()
-            for p in form.practice_list()
-            if not is_administrative_practice(p.as_written, p.abbreviation)
-        ]
+        practices = self._summary_practices()
         self.turn.end(
             "summary",
             templates.confirmation_summary(
@@ -550,6 +599,25 @@ class DeskTools:
             ),
         )
         return {"ok": True, "summary_sent": True}, False
+
+    def _summary_practices(self) -> list[str]:
+        """What the patient confirms: each study by its nomenclator name when
+        the gates resolved it, so a spelling the matcher forgave (ADR 0068) is
+        visible before the alta. As written otherwise."""
+        gated = (self.turn.validated_data or {}).get("practices")
+        if isinstance(gated, list) and gated:
+            return [
+                str(p.get("name") or p.get("as_written") or "").strip()
+                for p in gated
+                if isinstance(p, dict)
+                and p.get("status") != "skipped"
+                and (p.get("name") or p.get("as_written"))
+            ]
+        return [
+            p.label()
+            for p in self.form.practice_list()
+            if not is_administrative_practice(p.as_written, p.abbreviation)
+        ]
 
     async def _run_gates(self, entry: CoverageEntry | None) -> tuple[dict, bool] | None:
         """Pre-write gates (ADR 0012/0018). None = proceed."""
@@ -614,6 +682,17 @@ class DeskTools:
     async def _hand_off(self, reason: str) -> tuple[dict, bool]:
         self.turn.end("handoff", templates.HANDOFF, reason=f"model: {reason}")
         return {"ok": True, "handed_off": True}, False
+
+
+def _practice_known(matches: PracticeMatches) -> dict:
+    """A lookup's answer about one study: its nomenclator name, or a
+    `did_you_mean` to ask the patient about (ADR 0068)."""
+    if matches.matched:
+        match = matches.matched[0]
+        return {"practice_known": True, "practice": match.name or match.as_written}
+    if matches.suggestions:
+        return {"practice_known": False, "did_you_mean": matches.suggestions[0][1]}
+    return {"practice_known": False}
 
 
 async def preparation_for(

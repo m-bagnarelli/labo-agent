@@ -225,4 +225,62 @@ SCENARIOS: list[Scenario] = [
         [Photo(order()), "OSDE, sede centro", "no, esperá, lo quiero pensar"],
         Expect(written=False, derived=False),
     ),
+    # -- study names as patients write them (ADR 0068) -------------------------
+    Scenario(
+        "asks_for_studies_then_coverage",
+        [
+            "Hola buenos dias",
+            "Quisiera saber si realizan hepatograma y analisis de orina completo",
+            "Me los cubre OSDE?",
+        ],
+        Expect(
+            derived=False, reply_contains=("OSDE",), reply_excludes=(*NEVER, "no tengo el dato")
+        ),
+        notes="Staging 2026-10-02: claimed both studies with no tool call, then missed «orina completo».",
+    ),
+    Scenario(
+        "walk_in_misspelled_study",
+        ["quiero hacerme un epatograma, no tengo orden, voy con OSDE a la sede norte"],
+        Expect(
+            request_status="DONE",
+            request_kind="estudio_sin_orden",
+            sede="sede-norte",
+            max_turns=1,
+        ),
+    ),
+    Scenario(
+        "walk_in_gender_mismatch",
+        ["necesito una orina completo sin orden, con OSDE, en la sede norte"],
+        Expect(request_status="DONE", request_kind="estudio_sin_orden", max_turns=1),
+    ),
+    Scenario(
+        "walk_in_typo_confirmed",
+        ["quiero hacerme un hepatogarma, no tengo orden, voy con OSDE a la sede norte", "si, ese"],
+        Expect(
+            request_status="DONE",
+            request_kind="estudio_sin_orden",
+            sede="sede-norte",
+            reply_contains=("hepatograma",),
+        ),
+    ),
+    Scenario(
+        "walk_in_ambiguous_study_is_not_guessed",
+        ["quiero hacerme un analisis de orina, no tengo orden, voy con OSDE a la sede norte"],
+        Expect(request_status="COLLECTING", derived=False),
+        notes="«orina» matches ORINA COMPLETA and MICROALBUMINURIA: ask which, never pick one.",
+    ),
+    Scenario(
+        "photo_misspelled_study",
+        [
+            Photo(order(practices=(("Epatograma", None), ("Glusemia", None)))),
+            "OSDE, sede centro",
+            "si",
+        ],
+        Expect(
+            written=True,
+            sede="sede-centro",
+            reply_contains=("HEPATOGRAMA", "GLUCEMIA"),
+        ),
+        notes="The summary names the nomenclator rows the spelling key chose.",
+    ),
 ]
