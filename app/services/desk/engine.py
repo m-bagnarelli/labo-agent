@@ -17,6 +17,7 @@ last attempt derives. The patient is never left without a reply.
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -69,6 +70,9 @@ RESET_COMMAND = "/reset"
 HUMAN_STATES = frozenset(
     {ConversationState.DERIVADO_HUMANO, ConversationState.CONTROLADO_POR_HUMANO}
 )
+# Tool-call markup the model sometimes writes as text instead of a tool_use
+# block. It must never reach a patient.
+TOOL_MARKUP = re.compile(r"<\s*/?\s*(?:[a-z_]+:)?(?:invoke|function_calls|parameter)\b", re.I)
 
 
 class StaleTurn(RuntimeError):
@@ -651,8 +655,6 @@ class DeskEngine:
                     transcript=transcript,
                 )
             text_out = "".join(b.text for b in response.content if b.type == "text").strip()
-            if text_out:
-                said.append(text_out)
             tool_uses = [b for b in response.content if b.type == "tool_use"]
             entry: dict = {
                 "step": step,
@@ -661,6 +663,15 @@ class DeskEngine:
                 "tools": [],
             }
             transcript.append(entry)
+            if TOOL_MARKUP.search(text_out):
+                # Never sent. Without a real tool call, ask for the step
+                # again; running out of steps derives below.
+                entry["dropped"] = "tool markup in text"
+                log.warning("desk.tool_markup_dropped", conversation_id=str(snap.conversation_id))
+                if not tool_uses:
+                    continue
+            elif text_out:
+                said.append(text_out)
             if response.stop_reason != "tool_use" or not tool_uses:
                 finished = True
                 break
