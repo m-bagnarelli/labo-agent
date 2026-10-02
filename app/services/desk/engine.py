@@ -55,6 +55,7 @@ from app.services.desk.tools import (
     DeskTools,
     DeskTurn,
     KnowledgeSource,
+    practice_names,
     preparation_for,
     tool_result_block,
 )
@@ -473,19 +474,16 @@ class DeskEngine:
                 else None
             )
             reply = templates.closing_registered(
-                sede_name=sede.name,
+                sede=sede,
                 protocol_number=protocol,
+                practices=practice_names(order.validated_data, form),
                 coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
+                preparation=await preparation_for(
+                    self._knowledge(payload["tenant_slug"]), form.practice_list()
+                ),
                 requires_authorization=bool(entry and entry.requires_authorization),
                 validity_days=entry.order_validity_days if entry else None,
             )
-            extras = [
-                await preparation_for(
-                    self._knowledge(payload["tenant_slug"]), form.practice_list()
-                ),
-                templates.sede_hours_line(sede),
-            ]
-            reply = "\n\n".join([reply, *[e for e in extras if e]])
         else:
             reply = templates.HANDOFF
 

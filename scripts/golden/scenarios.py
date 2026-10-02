@@ -141,7 +141,7 @@ SCENARIOS: list[Scenario] = [
             request_kind="estudio_sin_orden",
             written=False,
             sede="sede-norte",
-            reply_contains=("Acercate a Sede Norte",),
+            reply_contains=("Acercate a Sede Norte", "Calle Ficticia 567"),
             reply_excludes=(*NEVER, "DNI"),
             max_turns=1,
         ),
@@ -190,14 +190,19 @@ SCENARIOS: list[Scenario] = [
             written=True,
             hclin="30111222",
             sede="sede-centro",
-            reply_contains=("¿Confirmás el alta?", "quedó registrada"),
+            reply_contains=(
+                "¿Confirmás el alta?",
+                "quedó registrada",
+                "Protocolo: *",
+                "Av. Ejemplo 1234",
+            ),
             reply_excludes=NEVER,
         ),
     ),
     Scenario(
         "photo_insurer_with_plan",
         [Photo(order(insurer="OSDE 210")), "sede centro", "si"],
-        Expect(written=True, sede="sede-centro", reply_contains=("Cobertura OSDE",)),
+        Expect(written=True, sede="sede-centro", reply_contains=("Cobertura: OSDE",)),
     ),
     Scenario(
         "photo_dni_unreadable",
@@ -225,14 +230,14 @@ SCENARIOS: list[Scenario] = [
         Expect(
             written=True,
             sede="sede-norte",
-            reply_contains=("Cobertura particular",),
+            reply_contains=("Cobertura: particular",),
             reply_excludes=(*NEVER, "obra social", "prepaga"),
         ),
     ),
     Scenario(
         "order_says_particular_patient_has_insurer",
         [Photo(order(insurer="PARTICULAR")), "no, me atiendo con OSDE. Sede norte", "si"],
-        Expect(written=True, reply_contains=("Cobertura OSDE",)),
+        Expect(written=True, reply_contains=("Cobertura: OSDE",)),
     ),
     Scenario(
         "stated_insurer_survives_particular_order",
@@ -242,7 +247,7 @@ SCENARIOS: list[Scenario] = [
             "sede norte",
             "si",
         ],
-        Expect(written=True, reply_contains=("Cobertura OSDE",)),
+        Expect(written=True, reply_contains=("Cobertura: OSDE",)),
     ),
     Scenario(
         "photo_unread_line_is_disclosed",
