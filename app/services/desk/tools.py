@@ -564,14 +564,21 @@ class DeskTools:
         authorization = bool(entry.requires_authorization) if entry else False
 
         if form.kind is RequestKind.WALK_IN:
-            self.turn.cite(await self._preparation_note())
-            self.turn.cite(templates.sede_hours_line(sede))
+            preparation = await self._preparation_note()
+            # The closing carries the sede's hours and the preparation itself.
+            self.turn.citations = [
+                c
+                for c in self.turn.citations
+                if c not in (preparation, templates.sede_hours_line(sede))
+            ]
             form.status = FormStatus.DONE
             self.turn.end(
                 "closing_walk_in",
                 templates.closing_walk_in(
-                    sede_name=sede.name,
+                    sede=sede,
+                    practices=practice_names(None, form),
                     coverage=coverage,
+                    preparation=preparation,
                     requires_authorization=authorization,
                 ),
             )
@@ -601,23 +608,7 @@ class DeskTools:
         return {"ok": True, "summary_sent": True}, False
 
     def _summary_practices(self) -> list[str]:
-        """What the patient confirms: each study by its nomenclator name when
-        the gates resolved it, so a spelling the matcher forgave (ADR 0068) is
-        visible before the alta. As written otherwise."""
-        gated = (self.turn.validated_data or {}).get("practices")
-        if isinstance(gated, list) and gated:
-            return [
-                str(p.get("name") or p.get("as_written") or "").strip()
-                for p in gated
-                if isinstance(p, dict)
-                and p.get("status") != "skipped"
-                and (p.get("name") or p.get("as_written"))
-            ]
-        return [
-            p.label()
-            for p in self.form.practice_list()
-            if not is_administrative_practice(p.as_written, p.abbreviation)
-        ]
+        return practice_names(self.turn.validated_data, self.form)
 
     async def _run_gates(self, entry: CoverageEntry | None) -> tuple[dict, bool] | None:
         """Pre-write gates (ADR 0012/0018). None = proceed."""
@@ -693,6 +684,27 @@ def _practice_known(matches: PracticeMatches) -> dict:
     if matches.suggestions:
         return {"practice_known": False, "did_you_mean": matches.suggestions[0][1]}
     return {"practice_known": False}
+
+
+def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
+    """The studies as the patient reads them in the summary and the closing:
+    each by its nomenclator name when the gates resolved it, so a spelling the
+    matcher forgave (ADR 0068) is visible before the alta. As written
+    otherwise."""
+    gated = (validated_data or {}).get("practices")
+    if isinstance(gated, list) and gated:
+        return [
+            str(p.get("name") or p.get("as_written") or "").strip()
+            for p in gated
+            if isinstance(p, dict)
+            and p.get("status") != "skipped"
+            and (p.get("name") or p.get("as_written"))
+        ]
+    return [
+        p.label()
+        for p in form.practice_list()
+        if not is_administrative_practice(p.as_written, p.abbreviation)
+    ]
 
 
 async def preparation_for(

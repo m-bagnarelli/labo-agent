@@ -93,37 +93,82 @@ def _coverage_notes(requires_authorization: bool, validity_days: int | None) -> 
     return notes
 
 
+def _closing(
+    head: str,
+    rows: list[str],
+    sede: Sede,
+    preparation: str | None,
+    notes: list[str],
+) -> str:
+    """One closing layout: what was done, the facts as bullets, how to come,
+    then the coverage notes. Hours, address and preparation are the curated
+    strings, never rewritten (ADR 0052/0055)."""
+    address = sede.address.strip()
+    rows = [*rows, f"Sede: {sede.name}, {address}" if address else f"Sede: {sede.name}"]
+    hours = present_opening_hours(sede.opening_hours.strip())
+    if hours:
+        rows.append(f"Horario: {hours}")
+    blocks = [head, "\n".join(f"• {row}" for row in rows)]
+    if preparation:
+        lines = preparation.strip().splitlines()
+        # The note's own header names the studies; here they are listed above.
+        if lines and lines[0].endswith(":"):
+            lines = ["Para venir:", *lines[1:]]
+        blocks.append("\n".join(lines))
+    if notes:
+        blocks.append(" ".join(notes))
+    return "\n\n".join(blocks)
+
+
 def closing_registered(
     *,
-    sede_name: str,
+    sede: Sede,
     protocol_number: str | None,
+    practices: list[str],
     coverage: str | None,
+    preparation: str | None = None,
     requires_authorization: bool = False,
     validity_days: int | None = None,
 ) -> str:
     """The order is in LabWin. Never «turno» or «cita» (ADR 0054)."""
-    parts = [f"Listo, quedó registrada en {sede_name}."]
+    rows: list[str] = []
     if protocol_number:
-        parts.append(f"Protocolo {protocol_number}.")
+        rows.append(f"Protocolo: *{protocol_number}*")
+    if practices:
+        rows.append(f"Estudios: {', '.join(practices)}")
     if coverage:
-        parts.append(f"Cobertura {coverage}.")
-    parts.extend(_coverage_notes(requires_authorization, validity_days))
-    return " ".join(parts)
+        rows.append(f"Cobertura: {coverage}")
+    return _closing(
+        "Listo, tu orden quedó registrada.",
+        rows,
+        sede,
+        preparation,
+        _coverage_notes(requires_authorization, validity_days),
+    )
 
 
 def closing_walk_in(
     *,
-    sede_name: str,
+    sede: Sede,
+    practices: list[str],
     coverage: str | None,
+    preparation: str | None = None,
     requires_authorization: bool = False,
 ) -> str:
     """No order: nothing is registered, the patient comes to the sede (ADR 0060).
     No order validity: there is no order."""
-    parts = [f"Acercate a {sede_name}."]
+    rows: list[str] = []
+    if practices:
+        rows.append(f"Estudios: {', '.join(practices)}")
     if coverage:
-        parts.append(f"Cobertura {coverage}.")
-    parts.extend(_coverage_notes(requires_authorization, None))
-    return " ".join(parts)
+        rows.append(f"Cobertura: {coverage}")
+    return _closing(
+        f"Acercate a {sede.name} para hacerte los estudios.",
+        rows,
+        sede,
+        preparation,
+        _coverage_notes(requires_authorization, None),
+    )
 
 
 def sede_hours_line(sede: Sede, hours: str | None = None) -> str | None:
