@@ -8,12 +8,13 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-10-02:** Orden que dice «PARTICULAR» = particular (salvo que el paciente diga otra cobertura); con orden, el bot pide primero solo la foto y la cobertura y el DNI salen de ahí.
 - **2026-10-02:** Estudios con faltas de ortografía: «epatograma», «orina completo» matchean solos (chat y foto); un error de tipeo devuelve `did_you_mean` y el paciente confirma. `lookup_coverage` sin obra social responde «¿hacen X?»; el resumen muestra nombres del nomenclador (ADR 0068).
 - **2026-09-28:** Obras sociales en Postgres por laboratorio, con revisiones. Panel → «Configuración»: editar, importar (Excel/CSV/link de Sheet con vista previa), exportar, «Probar» e historial con restaurar; solo `admin` escribe. El bot ya no lee el Sheet: cada entorno se importa apenas se deploya; staging importado el 2026-09-28 (87) (ADR 0067, PR #72).
 - **2026-09-23:** Panel: lima solo como acento sobre neutros papel; cola, hilo, expediente y login pulidos con shadcn (ADR 0066).
 - **2026-09-23:** «Finalizar» en el panel cierra un caso derivado o tomado con resultado (cargada a mano + protocolo, resuelto sin alta, descartado) en `case_resolutions`; sin mensaje al paciente (ADR 0065, T6/D3).
 - **2026-09-23:** Dependencias Python fijadas en `uv.lock` (`uv sync`), Python 3.13 en todos lados, langfuse `>=4,<5` (ADR 0064).
-- **2026-09-23:** Conversaciones golden: `python -m scripts.golden` (25 escenarios, calificados por resultado, modelo real + mock). Correrlas al tocar prompt, herramientas o motor.
+- **2026-09-23:** Conversaciones golden: `python -m scripts.golden` (34 escenarios, calificados por resultado, modelo real + mock). Correrlas al tocar prompt, herramientas o motor.
 - **2026-09-23:** Alta en LabWin desde el motor nuevo: confirmación → `POST /Pacientes` con auditoría `started` previa (re-ejecución verifica antes de crear) → cierre «quedó registrada» con protocolo. «OSDE 210» matchea OSDE (ADR 0063).
 - **2026-09-23:** Foto de la orden en el motor nuevo: acuse por plantilla, la visión guarda solo `orders` y agenda un turno; el turno anota la lectura y el modelo sigue. Ilegible → otra foto; dos → persona.
 - **2026-09-23:** El motor nuevo responde por WhatsApp (`app/services/desk/engine.py`, prompt `app/prompts/desk.py`, Sonnet 5 + herramientas). Borrados `decide()`/compose/scratchpad/interpret, Jev y replay.

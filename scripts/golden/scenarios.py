@@ -201,6 +201,36 @@ SCENARIOS: list[Scenario] = [
         Expect(written=True, reply_contains=("particular",)),
     ),
     Scenario(
+        "order_says_particular_coverage_not_asked",
+        [
+            "Hola, tengo una orden para hacerme unos análisis",
+            Photo(order(insurer="PARTICULAR")),
+            "sede norte",
+            "si",
+        ],
+        Expect(
+            written=True,
+            sede="sede-norte",
+            reply_contains=("Cobertura particular",),
+            reply_excludes=(*NEVER, "obra social", "prepaga"),
+        ),
+    ),
+    Scenario(
+        "order_says_particular_patient_has_insurer",
+        [Photo(order(insurer="PARTICULAR")), "no, me atiendo con OSDE. Sede norte", "si"],
+        Expect(written=True, reply_contains=("Cobertura OSDE",)),
+    ),
+    Scenario(
+        "stated_insurer_survives_particular_order",
+        [
+            "Hola, tengo una orden, voy con OSDE",
+            Photo(order(insurer="PARTICULAR")),
+            "sede norte",
+            "si",
+        ],
+        Expect(written=True, reply_contains=("Cobertura OSDE",)),
+    ),
+    Scenario(
         "photo_unread_line_is_disclosed",
         [Photo(order(unread=1)), "OSDE, sede centro", "si"],
         Expect(written=True, reply_contains=("no se pudo leer",)),

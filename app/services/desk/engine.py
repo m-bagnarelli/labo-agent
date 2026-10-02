@@ -33,6 +33,7 @@ from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, LabwinWrite, Message, Order, Request, Tenant
 from app.observability import mask_digit_runs
 from app.prompts.desk import build_desk_system, state_block
+from app.providers.knowledge import normalize
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.llm import LLMError
 from app.repositories.conversations import ConversationRepository
@@ -250,12 +251,31 @@ class DeskEngine:
             else "El DNI no se pudo leer de la orden: pedíselo."
         )
         insurer = (extraction.insurer_name or "").strip()
-        if insurer:
+        # A coverage the patient already gave wins over the order (form.record).
+        stated = templates.coverage_label(form.value("insurer"), form.is_particular())
+        if normalize(insurer) == "particular":
+            # The doctor wrote the order as private pay: no sheet lookup.
+            form.record("particular", True, FactSource.FROM_ORDER)
+            if form.is_particular():
+                parts.append(
+                    "La orden dice particular; quedó anotado así. Si el paciente dice que se "
+                    "atiende con una obra social o prepaga, anotala."
+                )
+            else:
+                parts.append(
+                    f"La orden dice particular, pero el paciente dijo {stated}; queda así."
+                )
+        elif insurer:
             entry = await self._insurer_entry(snap.tenant.id, insurer)
             if entry is not None:
                 form.record("insurer", entry.name, FactSource.FROM_ORDER)
-                parts.append(f"La obra social de la orden es {entry.name}; quedó anotada.")
-            else:
+                if form.value("insurer") == entry.name:
+                    parts.append(f"La obra social de la orden es {entry.name}; quedó anotada.")
+                else:
+                    parts.append(
+                        f"La orden dice {entry.name}, pero el paciente dijo {stated}; queda así."
+                    )
+            elif stated is None:
                 parts.append(
                     "La obra social escrita en la orden no figura en la planilla: preguntale "
                     "con qué cobertura se atiende."

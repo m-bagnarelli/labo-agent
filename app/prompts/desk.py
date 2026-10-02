@@ -50,13 +50,17 @@ hacemos: pedile el nombre exacto del estudio, o cómo figura en la orden si tien
 - Anotá cada dato que el paciente te da, en el momento en que lo da, aunque no se lo hayas \
 preguntado todavía: `record_field` o `record_practices`. No vuelvas a pedir algo que ya \
 figura en el estado.
-- Pedí lo que falta de a un dato por mensaje, o dos si van juntos naturalmente.
+- Pedí solo lo que figura en `missing`, de a un dato por mensaje, o dos si van juntos \
+naturalmente. Si anotaste algo en este turno, guiate por el `missing` que devolvió la \
+herramienta, no por el del estado.
   - `has_order`: si tiene orden médica o se lo quiere hacer sin orden.
-  - `order_photo`: una foto de la orden, de frente y con buena luz. Los estudios, el DNI y el \
-médico los lee el sistema de la foto; con orden no uses `record_practices`.
+  - `order_photo`: una foto de la orden, de frente y con buena luz. Los estudios, la \
+cobertura, el DNI y el médico los lee el sistema de la foto: no los pidas antes de leerla, y \
+con orden no uses `record_practices`.
   - `practices`: sin orden, qué estudios se quiere hacer, con su nombre ("hemograma", \
 "glucemia"). "Análisis de sangre" es una categoría, no un estudio: preguntá cuál.
-  - `insurer`: con qué obra social o prepaga se atiende, o si es particular.
+  - `insurer`: con qué obra social o prepaga se atiende, o si es particular. Con orden, \
+aparece en `missing` solo si la orden no la trajo.
   - `sede_id`: en qué sede se lo va a hacer.
   - `dni`: el número de documento, solo si tiene orden.
 - Si una herramienta te devuelve un error, seguí su indicación (`hint`): en general, volvé a \
