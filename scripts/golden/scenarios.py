@@ -76,7 +76,21 @@ SCENARIOS: list[Scenario] = [
     Scenario(
         "greeting_only",
         ["hola"],
-        Expect(request_status="NONE", derived=False, first_reply_starts=GREETING),
+        Expect(
+            request_status="NONE",
+            derived=False,
+            first_reply_starts=GREETING,
+            reply_contains=("¿En qué te ayudamos?",),
+        ),
+    ),
+    Scenario(
+        "greeting_with_request_skips_the_question",
+        ["Hola buenas, tengo una orden para hacerme unos análisis"],
+        Expect(
+            first_reply_starts=GREETING,
+            reply_excludes=("¿En qué te ayudamos?",),
+            derived=False,
+        ),
     ),
     Scenario(
         "hours_saturday",
