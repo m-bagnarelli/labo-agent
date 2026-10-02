@@ -17,6 +17,7 @@ last attempt derives. The patient is never left without a reply.
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -33,6 +34,7 @@ from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, LabwinWrite, Message, Order, Request, Tenant
 from app.observability import mask_digit_runs
 from app.prompts.desk import build_desk_system, state_block
+from app.providers.knowledge import normalize
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.llm import LLMError
 from app.repositories.conversations import ConversationRepository
@@ -68,6 +70,9 @@ RESET_COMMAND = "/reset"
 HUMAN_STATES = frozenset(
     {ConversationState.DERIVADO_HUMANO, ConversationState.CONTROLADO_POR_HUMANO}
 )
+# Tool-call markup the model sometimes writes as text instead of a tool_use
+# block. It must never reach a patient.
+TOOL_MARKUP = re.compile(r"<\s*/?\s*(?:[a-z_]+:)?(?:invoke|function_calls|parameter)\b", re.I)
 
 
 class StaleTurn(RuntimeError):
@@ -250,12 +255,31 @@ class DeskEngine:
             else "El DNI no se pudo leer de la orden: pedíselo."
         )
         insurer = (extraction.insurer_name or "").strip()
-        if insurer:
+        # A coverage the patient already gave wins over the order (form.record).
+        stated = templates.coverage_label(form.value("insurer"), form.is_particular())
+        if normalize(insurer) == "particular":
+            # The doctor wrote the order as private pay: no sheet lookup.
+            form.record("particular", True, FactSource.FROM_ORDER)
+            if form.is_particular():
+                parts.append(
+                    "La orden dice particular; quedó anotado así. Si el paciente dice que se "
+                    "atiende con una obra social o prepaga, anotala."
+                )
+            else:
+                parts.append(
+                    f"La orden dice particular, pero el paciente dijo {stated}; queda así."
+                )
+        elif insurer:
             entry = await self._insurer_entry(snap.tenant.id, insurer)
             if entry is not None:
                 form.record("insurer", entry.name, FactSource.FROM_ORDER)
-                parts.append(f"La obra social de la orden es {entry.name}; quedó anotada.")
-            else:
+                if form.value("insurer") == entry.name:
+                    parts.append(f"La obra social de la orden es {entry.name}; quedó anotada.")
+                else:
+                    parts.append(
+                        f"La orden dice {entry.name}, pero el paciente dijo {stated}; queda así."
+                    )
+            elif stated is None:
                 parts.append(
                     "La obra social escrita en la orden no figura en la planilla: preguntale "
                     "con qué cobertura se atiende."
@@ -631,8 +655,6 @@ class DeskEngine:
                     transcript=transcript,
                 )
             text_out = "".join(b.text for b in response.content if b.type == "text").strip()
-            if text_out:
-                said.append(text_out)
             tool_uses = [b for b in response.content if b.type == "tool_use"]
             entry: dict = {
                 "step": step,
@@ -641,6 +663,15 @@ class DeskEngine:
                 "tools": [],
             }
             transcript.append(entry)
+            if TOOL_MARKUP.search(text_out):
+                # Never sent. Without a real tool call, ask for the step
+                # again; running out of steps derives below.
+                entry["dropped"] = "tool markup in text"
+                log.warning("desk.tool_markup_dropped", conversation_id=str(snap.conversation_id))
+                if not tool_uses:
+                    continue
+            elif text_out:
+                said.append(text_out)
             if response.stop_reason != "tool_use" or not tool_uses:
                 finished = True
                 break

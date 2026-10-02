@@ -159,22 +159,31 @@ class IntakeForm(BaseModel):
 
         A walk-in (no order) needs the studies, coverage and sede; it never
         writes to LabWin, so no DNI (ADR 0060). An order needs the photo read,
-        coverage, sede and DNI.
+        coverage, sede and DNI. Coverage and DNI are not asked for until the
+        photo is read (or while it is unknown whether there is an order): the
+        order usually carries both.
         """
         needed: list[str] = []
+        from_order_later = False
         if not self.order_read:
             has_order = self.value("has_order")
             if has_order is None:
                 needed.append("has_order")
+                from_order_later = True
             elif has_order is True:
                 needed.append("order_photo")
+                from_order_later = True
             elif not self.practice_list():
                 needed.append("practices")
-        if not self.is_particular() and self.value("insurer") is None:
+        if not from_order_later and not self.is_particular() and self.value("insurer") is None:
             needed.append("insurer")
         if self.value("sede_id") is None:
             needed.append("sede_id")
-        if self.kind is RequestKind.ORDER_PHOTO and self.value("dni") is None:
+        if (
+            not from_order_later
+            and self.kind is RequestKind.ORDER_PHOTO
+            and self.value("dni") is None
+        ):
             needed.append("dni")
         return needed
 
@@ -184,8 +193,10 @@ class IntakeForm(BaseModel):
         """Put a validated value on the form. Returns whether it changed.
 
         A weaker source never replaces a stronger one; the same source always
-        replaces (the patient changing their mind). Any change to a form that
-        was already shown to the patient voids that confirmation.
+        replaces (the patient changing their mind). Insurer and particular
+        exclude each other, so the same rule holds across them: an order
+        reading never clears a coverage the patient stated. Any change to a
+        form that was already shown to the patient voids that confirmation.
         """
         if field not in FIELDS:
             raise ValueError(f"unknown form field {field!r}")
@@ -193,6 +204,9 @@ class IntakeForm(BaseModel):
             return False
         current: Fact | None = getattr(self, field)
         if current is not None and _rank(field, source) < _rank(field, current.source):
+            return False
+        rival = self._coverage_rival(field, value)
+        if rival is not None and _rank(field, source) < _rank(field, rival.source):
             return False
         if current is not None and current.value == value and current.source == source:
             return False
@@ -208,6 +222,14 @@ class IntakeForm(BaseModel):
             self.confirmation_hash = None
             self.summary_sent_at = None
         return True
+
+    def _coverage_rival(self, field: str, value: Any) -> Fact | None:
+        """The coverage fact that recording `field=value` would clear."""
+        if field == "particular" and value is True:
+            return self.insurer
+        if field == "insurer" and self.is_particular():
+            return self.particular
+        return None
 
     def note_failure(self, field: str) -> int:
         """Count one failed validation. Returns the attempts used so far."""

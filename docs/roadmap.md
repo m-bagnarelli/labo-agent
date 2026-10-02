@@ -163,6 +163,8 @@ Laboratory admins see and edit their configuration in the operator panel. First 
 - ☐ **T7 — Watchdog:** nothing notices conversations stranded in non-terminal states (`state_changed_at` idle).
 - ☐ **Mostrador 0.5** — out-of-hours / deferred resume after derive.
 - ☑ **Practice spelling (ADR 0068):** spelling-key match (accepted silently, chat and photo), typo `did_you_mean` (chat only, patient confirms), `lookup_coverage` with `insurer: null`, summary lists Nomen names. Golden scenarios for it ☐ (to agree with Mariano).
+- ☑ **Coverage from the order (2026-10-02):** an order written «PARTICULAR» records `particular` from the order (no sheet lookup; what the patient types still wins); while the photo is pending `missing()` leaves out insurer and DNI, so the model asks only for the photo. Golden `order_says_particular_*`.
+- ☑ **Tool markup never reaches a patient (2026-10-02):** a model reply that writes a tool call as text (`<invoke …>`) is dropped; without a real tool call the step is asked again, and running out of steps derives. Seen once in golden `hours_saturday`.
 - ☐ **Practice synonyms** — per-tenant alias table («azúcar» → glucemia, «análisis de orina» → orina completa).
 
 **Engineering (2026-08 audit — re-verified against the tools engine, 2026-09-23)**

@@ -76,7 +76,21 @@ SCENARIOS: list[Scenario] = [
     Scenario(
         "greeting_only",
         ["hola"],
-        Expect(request_status="NONE", derived=False, first_reply_starts=GREETING),
+        Expect(
+            request_status="NONE",
+            derived=False,
+            first_reply_starts=GREETING,
+            reply_contains=("¿En qué te ayudamos?",),
+        ),
+    ),
+    Scenario(
+        "greeting_with_request_skips_the_question",
+        ["Hola buenas, tengo una orden para hacerme unos análisis"],
+        Expect(
+            first_reply_starts=GREETING,
+            reply_excludes=("¿En qué te ayudamos?",),
+            derived=False,
+        ),
     ),
     Scenario(
         "hours_saturday",
@@ -199,6 +213,36 @@ SCENARIOS: list[Scenario] = [
         "photo_unknown_insurer_goes_particular",
         [Photo(order(insurer="OBRA SOCIAL RARA")), "voy particular, sede centro", "si"],
         Expect(written=True, reply_contains=("particular",)),
+    ),
+    Scenario(
+        "order_says_particular_coverage_not_asked",
+        [
+            "Hola, tengo una orden para hacerme unos análisis",
+            Photo(order(insurer="PARTICULAR")),
+            "sede norte",
+            "si",
+        ],
+        Expect(
+            written=True,
+            sede="sede-norte",
+            reply_contains=("Cobertura particular",),
+            reply_excludes=(*NEVER, "obra social", "prepaga"),
+        ),
+    ),
+    Scenario(
+        "order_says_particular_patient_has_insurer",
+        [Photo(order(insurer="PARTICULAR")), "no, me atiendo con OSDE. Sede norte", "si"],
+        Expect(written=True, reply_contains=("Cobertura OSDE",)),
+    ),
+    Scenario(
+        "stated_insurer_survives_particular_order",
+        [
+            "Hola, tengo una orden, voy con OSDE",
+            Photo(order(insurer="PARTICULAR")),
+            "sede norte",
+            "si",
+        ],
+        Expect(written=True, reply_contains=("Cobertura OSDE",)),
     ),
     Scenario(
         "photo_unread_line_is_disclosed",
