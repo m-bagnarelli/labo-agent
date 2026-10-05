@@ -152,7 +152,7 @@ Laboratory admins see and edit their configuration in the operator panel. First 
 | 6 | Sheet bridge removed: the bot never reads the coverage sheet; a tenant with no list has no coverage. Staging imported 2026-09-28 right after the deploy (87 insurers, revision 3, via the panel API with the sheet link); production must be imported before it gets this code (☐) | ☑ staging |
 | 7 | Coverage table as a shadcn Data Table (`@tanstack/react-table`): sortable name / LabWin code / validity (first click ascending, blanks last) and pagination (25/50/100 rows, range and page count; search and filter go back to page 1, edits keep the page) | ☑ |
 | 8 | The lab's order and columns: `position` (file order on replace imports; merge/manual keep it; reorders recorded) and `mutual_code` stored apart from `labwin_code` (gates use LabWin, else Mutual); table and export in the sheet's columns and order. Staging re-imported 2026-09-28 (sheet order, 85 Mutual + 2 LabWin codes, revision 6) | ☑ |
-| 9 | Staging practices for the mock LabWin (ADR 0069): «Configuración → Prácticas» adds/deletes Nomen rows in `mock_nomen_rows`, merged into the Nomen the bot reads only outside production and while the sede's LabWin answers `/health` as the mock; «Copiar» prefills aliases | ☑ |
+| 9 | The mock LabWin's Nomen edited from the panel (ADR 0069): «Configuración → Prácticas» lists the Nomen the bot reads; add, update and delete any row, stored in `mock_nomen_rows` (added rows, or corrections/hides of mock rows) and applied only outside production and while the sede's LabWin answers `/health` as the mock | ☑ |
 
 ---
 

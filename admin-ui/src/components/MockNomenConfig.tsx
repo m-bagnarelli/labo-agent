@@ -1,10 +1,20 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { CopyIcon, InfoIcon, SearchIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import { InfoIcon, PencilIcon, SearchIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 
 import { isAbortError } from "../lib/api";
-import { mockNomenApi, type MockNomen, type Practice } from "../lib/mockNomen";
+import { mockNomenApi, type MockNomen, type Practice, type PracticeRow } from "../lib/mockNomen";
 import { ApiError } from "../lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -13,23 +23,28 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-const WHEN = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" });
-
 const EMPTY: Practice = { abrev: "", nombre: "", codigo: "", precio: "" };
 
 function fold(text: string): string {
   return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
+function practiceOf(row: PracticeRow): Practice {
+  return { abrev: row.abrev, nombre: row.nombre, codigo: row.codigo, precio: row.precio };
+}
+
 type Notice = { tone: "ok" | "error"; text: string };
 
 type Props = { onSessionLost: () => void };
 
-/** Practices the staging bot recognizes as if the mock LabWin had them (ADR 0069). */
+/** The mock LabWin's nomenclator the staging bot reads, editable row by row (ADR 0069). */
 export function MockNomenConfig({ onSessionLost }: Props) {
   const [data, setData] = useState<MockNomen | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [draft, setDraft] = useState<Practice>(EMPTY);
+  // The row the form is updating; null while it adds.
+  const [editing, setEditing] = useState<PracticeRow | null>(null);
+  const [deleting, setDeleting] = useState<PracticeRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [query, setQuery] = useState("");
@@ -72,50 +87,71 @@ export function MockNomenConfig({ onSessionLost }: Props) {
       });
       return;
     }
+    if (err instanceof ApiError && err.status === 404) {
+      void load();
+    }
     setNotice({ tone: "error", text: fallback });
+  };
+
+  const run = async (action: () => Promise<unknown>, done: string, fallback: string): Promise<boolean> => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await action();
+      setNotice({ tone: "ok", text: done });
+      await load();
+      return true;
+    } catch (err) {
+      failed(err, fallback);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reset = () => {
+    setEditing(null);
+    setDraft(EMPTY);
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setBusy(true);
-    setNotice(null);
-    try {
-      const added = await mockNomenApi.add(draft);
-      setDraft(EMPTY);
-      setNotice({ tone: "ok", text: `Agregué ${added.nombre}. El bot ya la reconoce.` });
-      await load();
-    } catch (err) {
-      failed(err, "No se pudo agregar. Intentá de nuevo.");
-    } finally {
-      setBusy(false);
-    }
+    const saved = editing
+      ? await run(
+          () => mockNomenApi.update(editing.key, draft),
+          `Actualicé ${draft.nombre}.`,
+          "No se pudo actualizar. Intentá de nuevo.",
+        )
+      : await run(() => mockNomenApi.add(draft), `Agregué ${draft.nombre}.`, "No se pudo agregar. Intentá de nuevo.");
+    if (saved) reset();
   };
 
-  const remove = async (id: string, nombre: string) => {
-    setBusy(true);
+  const edit = (row: PracticeRow) => {
     setNotice(null);
-    try {
-      await mockNomenApi.remove(id);
-      setNotice({ tone: "ok", text: `Eliminé ${nombre}.` });
-      await load();
-    } catch (err) {
-      failed(err, "No se pudo eliminar. Intentá de nuevo.");
-    } finally {
-      setBusy(false);
-    }
+    setEditing(row);
+    setDraft(practiceOf(row));
+    const field = document.getElementById("practice-nombre");
+    field?.scrollIntoView({ block: "center" });
+    field?.focus({ preventScroll: true });
   };
 
-  const copy = (practice: Practice) => {
-    setNotice(null);
-    setDraft({ ...practice, nombre: "" });
-    document.getElementById("practice-nombre")?.focus();
+  const confirmDelete = async () => {
+    const row = deleting;
+    setDeleting(null);
+    if (!row) return;
+    const removed = await run(
+      () => mockNomenApi.remove(row.key),
+      `Eliminé ${row.nombre}.`,
+      "No se pudo eliminar. Intentá de nuevo.",
+    );
+    if (removed && editing?.key === row.key) reset();
   };
 
   const set = (field: keyof Practice, value: string) => setDraft((current) => ({ ...current, [field]: value }));
 
   const canEdit = Boolean(data?.can_edit);
   const needle = fold(query.trim());
-  const nomen = (data?.nomen ?? []).filter(
+  const rows = (data?.rows ?? []).filter(
     (row) => !needle || fold(`${row.abrev} ${row.nombre} ${row.codigo}`).includes(needle),
   );
 
@@ -137,7 +173,7 @@ export function MockNomenConfig({ onSessionLost }: Props) {
             <Alert>
               <InfoIcon />
               <AlertTitle>Solo lectura</AlertTitle>
-              <AlertDescription>Las prácticas las agrega un admin del laboratorio.</AlertDescription>
+              <AlertDescription>Las prácticas las cambia un admin del laboratorio.</AlertDescription>
             </Alert>
           ) : null}
         </div>
@@ -154,7 +190,7 @@ export function MockNomenConfig({ onSessionLost }: Props) {
         {data && canEdit ? (
           <Card>
             <CardHeader>
-              <CardTitle>Agregar práctica</CardTitle>
+              <CardTitle>{editing ? `Actualizar ${editing.nombre}` : "Agregar práctica"}</CardTitle>
             </CardHeader>
             <CardContent>
               <form method="post" onSubmit={submit}>
@@ -217,9 +253,16 @@ export function MockNomenConfig({ onSessionLost }: Props) {
                       onChange={(event) => set("precio", event.target.value)}
                     />
                   </Field>
-                  <Button type="submit" disabled={busy}>
-                    Agregar
-                  </Button>
+                  <div className="flex gap-2">
+                    {editing ? (
+                      <Button type="button" variant="outline" disabled={busy} onClick={reset}>
+                        Cancelar
+                      </Button>
+                    ) : null}
+                    <Button type="submit" disabled={busy}>
+                      {editing ? "Guardar" : "Agregar"}
+                    </Button>
+                  </div>
                 </FieldGroup>
               </form>
             </CardContent>
@@ -227,63 +270,8 @@ export function MockNomenConfig({ onSessionLost }: Props) {
         ) : null}
 
         {data ? (
-          <section className="grid gap-2" aria-labelledby="added-title">
-            <h3 id="added-title" className="font-heading text-base font-semibold">
-              Agregadas desde el panel
-            </h3>
-            {data.added.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Todavía no se agregó ninguna.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Nombre</TableHead>
-                    <TableHead>Abrev.</TableHead>
-                    <TableHead>Código</TableHead>
-                    <TableHead>Precio</TableHead>
-                    <TableHead>Agregó</TableHead>
-                    {canEdit ? <TableHead className="w-0" /> : null}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.added.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell>{row.nombre}</TableCell>
-                      <TableCell className="font-mono">{row.abrev}</TableCell>
-                      <TableCell className="font-mono">{row.codigo}</TableCell>
-                      <TableCell className="tabular font-mono">{row.precio}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {row.operator ?? "—"} ·{" "}
-                        <time dateTime={row.created_at}>{WHEN.format(new Date(row.created_at))}</time>
-                      </TableCell>
-                      {canEdit ? (
-                        <TableCell>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            disabled={busy}
-                            aria-label={`Eliminar ${row.nombre}`}
-                            onClick={() => void remove(row.id, row.nombre)}
-                          >
-                            <Trash2Icon />
-                          </Button>
-                        </TableCell>
-                      ) : null}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </section>
-        ) : null}
-
-        {data ? (
-          <section className="grid gap-2" aria-labelledby="nomen-title">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <h3 id="nomen-title" className="font-heading text-base font-semibold">
-                Nomenclador del LabWin de prueba
-              </h3>
+          <section className="grid gap-2" aria-label="Nomenclador">
+            <div className="flex flex-wrap items-center gap-2">
               <Field className="w-full max-w-sm">
                 <FieldLabel htmlFor="nomen-search" className="sr-only">
                   Buscar
@@ -302,6 +290,9 @@ export function MockNomenConfig({ onSessionLost }: Props) {
                   </InputGroupAddon>
                 </InputGroup>
               </Field>
+              <p className="tabular ml-auto font-mono text-xs text-muted-foreground">
+                {`${rows.length} de ${data.rows.length}`}
+              </p>
             </div>
             <Table>
               <TableHeader>
@@ -314,24 +305,38 @@ export function MockNomenConfig({ onSessionLost }: Props) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {nomen.map((row, index) => (
-                  <TableRow key={`${row.abrev}-${row.nombre}-${index}`}>
+                {rows.map((row) => (
+                  <TableRow key={row.key} data-state={editing?.key === row.key ? "selected" : undefined}>
                     <TableCell>{row.nombre}</TableCell>
                     <TableCell className="font-mono">{row.abrev}</TableCell>
                     <TableCell className="font-mono">{row.codigo}</TableCell>
                     <TableCell className="tabular font-mono">{row.precio}</TableCell>
                     {canEdit ? (
                       <TableCell>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Copiar ${row.nombre}`}
-                          onClick={() => copy(row)}
-                        >
-                          <CopyIcon data-icon="inline-start" />
-                          Copiar
-                        </Button>
+                        <div className="flex gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={busy}
+                            aria-label={`Actualizar ${row.nombre}`}
+                            title="Actualizar"
+                            onClick={() => edit(row)}
+                          >
+                            <PencilIcon />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={busy}
+                            aria-label={`Eliminar ${row.nombre}`}
+                            title="Eliminar"
+                            onClick={() => setDeleting(row)}
+                          >
+                            <Trash2Icon />
+                          </Button>
+                        </div>
                       </TableCell>
                     ) : null}
                   </TableRow>
@@ -341,6 +346,28 @@ export function MockNomenConfig({ onSessionLost }: Props) {
           </section>
         ) : null}
       </div>
+
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar {deleting?.nombre}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Desde ahora, si una orden o un paciente la nombra, el bot no la va a reconocer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => void confirmDelete()}>
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }
