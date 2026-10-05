@@ -2,6 +2,7 @@
 
 **Date:** 2026-10-02 · **Status:** accepted · **Roadmap:** Open gaps  
 **Amends:** `services/gates.match_nomen` (ADR 0037 rules: exact abbreviation, exact name, unique substring)  
+**Amended by:** ADR 0070 (an order's studies are checked against Nomen when the photo is read, not only in `complete_request`)  
 **Does not change:** ambiguity is unknown (never guess a code), categories are not studies (ADR 0037), the photo is authoritative for practices with an order
 
 ## Context

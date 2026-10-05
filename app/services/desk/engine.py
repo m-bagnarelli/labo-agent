@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.conversation import ConversationState, can_transition, state_for_form
 from app.domain.form import FactSource, FormStatus, IntakeForm, Practice
-from app.domain.order import OrderExtraction, OrderStatus
+from app.domain.order import ExtractedPractice, OrderExtraction, OrderStatus
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, LabwinWrite, Message, Order, Request, Tenant
 from app.observability import mask_digit_runs
@@ -60,8 +60,10 @@ from app.services.desk.tools import (
     tool_result_block,
 )
 from app.services.extraction import ExtractionError
+from app.services.gates import check_practices
 from app.services.handoff import derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
+from app.services.labwin_tables import TablesUnavailable
 from app.services.reset import RESET_ACK_EMOJI, reset_conversation
 from app.services.validators import validate_dni
 
@@ -263,8 +265,8 @@ class DeskEngine:
             form.record("particular", True, FactSource.FROM_ORDER)
             if form.is_particular():
                 parts.append(
-                    "La orden dice particular; quedó anotado así. Si el paciente dice que se "
-                    "atiende con una obra social o prepaga, anotala."
+                    "La orden dice particular: no le preguntes la cobertura. Si el paciente "
+                    "dice que se atiende con una obra social o prepaga, anotala."
                 )
             else:
                 parts.append(
@@ -275,7 +277,7 @@ class DeskEngine:
             if entry is not None:
                 form.record("insurer", entry.name, FactSource.FROM_ORDER)
                 if form.value("insurer") == entry.name:
-                    parts.append(f"La obra social de la orden es {entry.name}; quedó anotada.")
+                    parts.append(f"La orden trae la obra social {entry.name}: no se la pidas.")
                 else:
                     parts.append(
                         f"La orden dice {entry.name}, pero el paciente dijo {stated}; queda así."
@@ -285,7 +287,47 @@ class DeskEngine:
                     "La obra social escrita en la orden no figura en la planilla: preguntale "
                     "con qué cobertura se atiende."
                 )
+        handoff = await self._unknown_practices(snap.tenant.id, practices)
+        if handoff is not None:
+            return handoff, []
         return None, [" ".join(parts)]
+
+    async def _unknown_practices(
+        self, tenant_slug: str, practices: list[ExtractedPractice]
+    ) -> _Outcome | None:
+        """The practice gates, run as soon as the order is read: a study LabWin
+        does not know hands off now, naming it, instead of after the patient
+        answered for sede and DNI. Report-only (production) logs and goes on;
+        unreadable tables leave the decision to `complete_request`."""
+        if self._tables is None:
+            return None
+        try:
+            tables = await self._tables.get(tenant_slug)
+        except TablesUnavailable as exc:
+            log.warning("desk.order_practices_unchecked", error=str(exc))
+            return None
+        checked = check_practices(practices, tables.nomen)
+        if not checked.critical:
+            return None
+        unknown = checked.unknown()
+        if self._gates_report_only:
+            log.warning("desk.order_practices_report_only", unknown=len(unknown))
+            return None
+        validated = {"practices": checked.practices, "report": checked.findings}
+        if not unknown:
+            # Only administrative lines: nothing to name, the generic notice.
+            return _Outcome(
+                reply=templates.HANDOFF,
+                derive=True,
+                reason="order has no LabWin studies",
+                validated_data=validated,
+            )
+        return _Outcome(
+            reply=templates.handoff_unknown_practices(unknown),
+            derive=True,
+            reason="order practices not in Nomen",
+            validated_data=validated,
+        )
 
     async def _close_audit(
         self, audit_id, status: str, response: dict | None, status_code: int | None

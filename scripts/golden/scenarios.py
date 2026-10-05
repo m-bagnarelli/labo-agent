@@ -220,6 +220,27 @@ SCENARIOS: list[Scenario] = [
         Expect(written=True, reply_contains=("particular",)),
     ),
     Scenario(
+        "photo_read_is_not_called_recorded",
+        [
+            "Buenos días, me tengo que hacer unos análisis, ¿atienden por OSDE?",
+            Photo(order()),
+            "Sur",
+            "si",
+        ],
+        Expect(written=True, sede="sede-sur", reply_excludes=(*NEVER, "anotad")),
+    ),
+    Scenario(
+        "photo_unknown_study_hands_off_on_read",
+        [Photo(order(practices=(("Glucemia", "GLU"), ("Plombemia", None))))],
+        Expect(
+            derived=True,
+            request_status="HUMAN",
+            written=False,
+            reply_contains=("Plombemia",),
+            reply_excludes=(*NEVER, "anotad", "registrad", "sede"),
+        ),
+    ),
+    Scenario(
         "order_says_particular_coverage_not_asked",
         [
             "Hola, tengo una orden para hacerme unos análisis",
