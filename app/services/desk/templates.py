@@ -35,10 +35,26 @@ WRITING = "Perfecto, estoy registrando la orden. Te aviso en un momento."
 CONFIRM_QUESTION = "¿Confirmás el alta?"  # ADR 0058
 
 
-def greeting(lab_name: str) -> str:
-    """First-touch line (ADR 0044). Code prefixes it when the very first
-    turn ends in a template, where the model's own text is dropped."""
-    return f"Hola, gracias por comunicarte con {lab_name}."
+WELCOME_QUESTION = "¿En qué puedo ayudarte? 😊"
+
+
+def welcome_intro(assistant_name: str) -> str:
+    """First-touch welcome without its closing question (ADR 0071). Code
+    sends it as its own bubble before the first reply."""
+    return (
+        f"👋 ¡Hola! Soy {assistant_name}, el asistente virtual con Inteligencia Artificial "
+        "del Laboratorio.\n\n"
+        "Estoy acá para responder tus consultas de forma rápida y en tiempo real.\n\n"
+        "También puedo realizar el preingreso de tu orden, para que cuando vengas al "
+        "Laboratorio tu atención sea mucho más ágil.\n\n"
+        "Si no logro comprenderte o preferís hablar con una persona, decímelo y te comunico "
+        "con las chicas de Administración."
+    )
+
+
+def welcome(assistant_name: str) -> str:
+    """The whole welcome, for a first message that only greets."""
+    return f"{welcome_intro(assistant_name)}\n\n{WELCOME_QUESTION}"
 
 
 def handoff_unknown_practices(names: list[str]) -> str:

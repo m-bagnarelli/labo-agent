@@ -56,6 +56,7 @@ class Expect:
     reply_contains: tuple[str, ...] = ()  # every one appears in some reply (case-insensitive)
     reply_excludes: tuple[str, ...] = ()  # none appears in any reply
     first_reply_starts: str | None = None
+    replies: int | None = None  # outbound bubbles across the whole conversation
     max_turns: int | None = None  # patient turns until the request closed
 
 
@@ -68,8 +69,8 @@ class Scenario:
     tags: tuple[str, ...] = field(default_factory=tuple)
 
 
-GREETING = "Hola, gracias por comunicarte con"
-NEVER = ("turno", "cita", "$", "asistente virtual", "inteligencia artificial")
+GREETING = "👋 ¡Hola! Soy LabDemo"
+NEVER = ("turno", "cita", "$")
 
 SCENARIOS: list[Scenario] = [
     # -- questions -------------------------------------------------------------
@@ -80,7 +81,8 @@ SCENARIOS: list[Scenario] = [
             request_status="NONE",
             derived=False,
             first_reply_starts=GREETING,
-            reply_contains=("¿En qué te ayudamos?",),
+            reply_contains=("¿En qué puedo ayudarte?",),
+            replies=1,
         ),
     ),
     Scenario(
@@ -88,7 +90,7 @@ SCENARIOS: list[Scenario] = [
         ["Hola buenas, tengo una orden para hacerme unos análisis"],
         Expect(
             first_reply_starts=GREETING,
-            reply_excludes=("¿En qué te ayudamos?",),
+            reply_excludes=("¿En qué puedo ayudarte?",),
             derived=False,
         ),
     ),

@@ -42,6 +42,7 @@ from app.repositories.outbox import (
     OUTBOX_TYPE_SEND_TEXT,
     OutboxRepository,
 )
+from app.services.desk import templates
 from app.services.desk.engine import DeskEngine
 from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
@@ -265,7 +266,10 @@ async def evaluate(sm, scenario: Scenario, run: Run, conversation_id) -> list[st
     if e.derived is not None:
         derived = state == "DERIVADO_HUMANO"
         check(derived == e.derived, f"derived={derived} != {e.derived}")
-    joined = "\n".join(run.replies).lower()
+    # The welcome intro is its own bubble on nearly every run; keep it out of
+    # the text checks so its words neither satisfy nor trip a needle.
+    intros = {templates.welcome_intro(t.assistant) for t in get_settings().load_tenants()}
+    joined = "\n".join(r for r in run.replies if r not in intros).lower()
     for needle in e.reply_contains:
         check(needle.lower() in joined, f"no reply contains {needle!r}")
     for needle in e.reply_excludes:
@@ -273,6 +277,8 @@ async def evaluate(sm, scenario: Scenario, run: Run, conversation_id) -> list[st
     if e.first_reply_starts is not None:
         first = run.replies[0] if run.replies else ""
         check(first.startswith(e.first_reply_starts), "first reply does not start with greeting")
+    if e.replies is not None:
+        check(len(run.replies) == e.replies, f"{len(run.replies)} replies != {e.replies}")
     if e.max_turns is not None:
         check(
             run.closed_at_turn is not None and run.closed_at_turn <= e.max_turns,

@@ -154,7 +154,7 @@ Supervision is `/admin/*` plus the in-house SPA at `/admin-ui/` ([ADR 0027](docs
 
 **Auth:** `POST /admin/login` with an `operators` row (username unique globally, bound to one tenant) sets an httpOnly session cookie scoped to that laboratory. `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` only seed the LAB DEMO operator. The SPA never holds `ADMIN_API_TOKEN`. Bearer `ADMIN_API_TOKEN` is still accepted on `/admin/*` for scripts and sees every tenant. Logout: `POST /admin/logout`. After this deploy, log in again — old cookies are invalid.
 
-A new laboratory is a block in `tenants.json` / `tenants.staging.json` plus seed. Its first operator is a row in `operators` (there is no admin UI for that yet). Two labs cannot share a username.
+A new laboratory is a block in `tenants.json` / `tenants.staging.json` plus seed. `assistant_name` is how the bot introduces itself in the welcome (falls back to `name`). Its first operator is a row in `operators` (there is no admin UI for that yet). Two labs cannot share a username.
 
 ### Open the SPA locally
 
