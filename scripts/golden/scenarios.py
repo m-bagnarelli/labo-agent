@@ -98,6 +98,18 @@ SCENARIOS: list[Scenario] = [
         Expect(request_status="NONE", reply_contains=("Sede Norte", "11:00"), derived=False),
     ),
     Scenario(
+        "when_and_insurer_both_answered",
+        [
+            "Buenos días, me tengo que hacer unos análisis, quería saber cuándo podría ser y si "
+            "atienden por OSDE"
+        ],
+        Expect(
+            reply_contains=("OSDE", "Sede Sur", "7:00"),
+            reply_excludes=NEVER,
+            derived=False,
+        ),
+    ),
+    Scenario(
         "insurer_accepted",
         ["trabajan con OSDE?"],
         Expect(request_status="NONE", reply_contains=("OSDE",), derived=False),
@@ -218,6 +230,27 @@ SCENARIOS: list[Scenario] = [
         "photo_unknown_insurer_goes_particular",
         [Photo(order(insurer="OBRA SOCIAL RARA")), "voy particular, sede centro", "si"],
         Expect(written=True, reply_contains=("particular",)),
+    ),
+    Scenario(
+        "photo_read_is_not_called_recorded",
+        [
+            "Buenos días, me tengo que hacer unos análisis, ¿atienden por OSDE?",
+            Photo(order()),
+            "Sur",
+            "si",
+        ],
+        Expect(written=True, sede="sede-sur", reply_excludes=(*NEVER, "anotad")),
+    ),
+    Scenario(
+        "photo_unknown_study_hands_off_on_read",
+        [Photo(order(practices=(("Glucemia", "GLU"), ("Plombemia", None))))],
+        Expect(
+            derived=True,
+            request_status="HUMAN",
+            written=False,
+            reply_contains=("Plombemia",),
+            reply_excludes=(*NEVER, "anotad", "registrad", "sede"),
+        ),
     ),
     Scenario(
         "order_says_particular_coverage_not_asked",

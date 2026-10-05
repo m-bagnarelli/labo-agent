@@ -221,31 +221,30 @@ def _match_doctor(extraction: OrderExtraction, medicos_rows: list[dict]):
     return None, "not_found"
 
 
-def run_gates(
-    extraction: OrderExtraction,
-    coverage_entry: CoverageEntry | None,
-    *,
-    nomen_rows: list[dict],
-    obrasoc_rows: list[dict],
-    medicos_rows: list[dict],
-    particular: bool = False,
-    skip_doctor: bool = False,
-    skip_photo_order: bool = False,
-) -> GatesReport:
-    """Validate an interpreted order against the LabWin tables. `critical`
-    means the flow must not write (or continue toward a write): the conversation
-    derives to a human.
+@dataclass(frozen=True)
+class PracticesCheck:
+    """Each extracted practice against `Nomen`: the `validated_data.practices`
+    rows and their findings."""
 
-    `particular=True` skips the ObraSoc match against a coverage-sheet entry
-    and looks up PARTICULAR by name instead. `skip_doctor=True` is the
-    sin-orden path (ADR 0034): there is no stamp to match. `skip_photo_order`
-    skips the sheet's "acepta foto" check (sin-orden and particular writes).
-    """
-    findings: list[dict] = []
-    critical = False
+    practices: list[dict]
+    findings: list[dict]
 
+    @property
+    def critical(self) -> bool:
+        return any(f["level"] == "critical" for f in self.findings)
+
+    def unknown(self) -> list[str]:
+        """The practices LabWin does not know, as written on the order."""
+        return [p["as_written"] for p in self.practices if p["status"] == "unknown"]
+
+
+def check_practices(practices, nomen_rows: list[dict]) -> PracticesCheck:
+    """The practice half of the gates. Public because the desk runs it as soon
+    as an order photo is read: a study the nomenclator does not know hands the
+    request off then, before the patient is asked for anything else."""
     practices_out: list[dict] = []
-    for practice in extraction.practices:
+    findings: list[dict] = []
+    for practice in practices:
         if is_administrative_practice(practice.name, practice.abbreviation):
             practices_out.append(
                 {
@@ -278,7 +277,6 @@ def run_gates(
                 "status": "unknown",
             }
         )
-        critical = True
         findings.append(
             {
                 "item": "practice",
@@ -287,16 +285,41 @@ def run_gates(
             }
         )
 
-    if practices_out and not any(p.get("status") == "matched" for p in practices_out):
-        if all(p.get("status") == "skipped" for p in practices_out):
-            critical = True
-            findings.append(
-                {
-                    "item": "practice",
-                    "level": "critical",
-                    "detail": "no LabWin studies left after omitting administrative lines",
-                }
-            )
+    if practices_out and all(p["status"] == "skipped" for p in practices_out):
+        findings.append(
+            {
+                "item": "practice",
+                "level": "critical",
+                "detail": "no LabWin studies left after omitting administrative lines",
+            }
+        )
+    return PracticesCheck(practices=practices_out, findings=findings)
+
+
+def run_gates(
+    extraction: OrderExtraction,
+    coverage_entry: CoverageEntry | None,
+    *,
+    nomen_rows: list[dict],
+    obrasoc_rows: list[dict],
+    medicos_rows: list[dict],
+    particular: bool = False,
+    skip_doctor: bool = False,
+    skip_photo_order: bool = False,
+) -> GatesReport:
+    """Validate an interpreted order against the LabWin tables. `critical`
+    means the flow must not write (or continue toward a write): the conversation
+    derives to a human.
+
+    `particular=True` skips the ObraSoc match against a coverage-sheet entry
+    and looks up PARTICULAR by name instead. `skip_doctor=True` is the
+    sin-orden path (ADR 0034): there is no stamp to match. `skip_photo_order`
+    skips the sheet's "acepta foto" check (sin-orden and particular writes).
+    """
+    checked = check_practices(extraction.practices, nomen_rows)
+    practices_out = checked.practices
+    findings: list[dict] = list(checked.findings)
+    critical = checked.critical
 
     if particular:
         mutual = None

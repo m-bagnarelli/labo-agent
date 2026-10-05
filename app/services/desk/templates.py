@@ -41,6 +41,18 @@ def greeting(lab_name: str) -> str:
     return f"Hola, gracias por comunicarte con {lab_name}."
 
 
+def handoff_unknown_practices(names: list[str]) -> str:
+    """The order was read and some studies are not in LabWin's nomenclator:
+    a person takes over, and the patient hears which studies and why, instead
+    of the generic notice after answering questions that led nowhere."""
+    listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} y {names[-1]}"
+    which = "Este estudio lo" if len(names) == 1 else "Estos estudios los"
+    return (
+        f"Leí la orden. {which} tiene que revisar una persona del laboratorio: {listed}. "
+        "Te van a contactar por este medio para seguir con el pedido. Gracias por aguardar."
+    )
+
+
 def coverage_label(insurer: str | None, particular: bool) -> str | None:
     """How coverage is named to the patient: the sheet name as written, or
     `particular` in lowercase (ADR 0059)."""
