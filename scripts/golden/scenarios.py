@@ -98,6 +98,18 @@ SCENARIOS: list[Scenario] = [
         Expect(request_status="NONE", reply_contains=("Sede Norte", "11:00"), derived=False),
     ),
     Scenario(
+        "when_and_insurer_both_answered",
+        [
+            "Buenos días, me tengo que hacer unos análisis, quería saber cuándo podría ser y si "
+            "atienden por OSDE"
+        ],
+        Expect(
+            reply_contains=("OSDE", "Sede Sur", "7:00"),
+            reply_excludes=NEVER,
+            derived=False,
+        ),
+    ),
+    Scenario(
         "insurer_accepted",
         ["trabajan con OSDE?"],
         Expect(request_status="NONE", reply_contains=("OSDE",), derived=False),

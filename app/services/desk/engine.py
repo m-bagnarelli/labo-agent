@@ -750,9 +750,7 @@ class DeskEngine:
             outcome.derive = True
             outcome.reason = "no reply after tool loop" if not finished else "empty reply"
             return outcome
-        outcome.reply = reply
-        if turn.citations:
-            outcome.reply += "\n\n" + "\n\n".join(turn.citations)
+        outcome.reply = _with_citations(reply, turn.citations)
         return outcome
 
     def _messages(self, snap: _Snapshot, events: list[str]) -> list[dict]:
@@ -932,6 +930,26 @@ class DeskEngine:
             except Exception as exc:  # noqa: BLE001 — the wipe already committed
                 log.warning("desk.reset_react_failed", error=repr(exc))
         return True
+
+
+_SENTENCE_BREAK = re.compile(r"[.!?]\s+|\n")
+
+
+def _with_citations(reply: str, citations: list[str]) -> str:
+    """The model's text with the cited texts (hours, preparation, a coverage
+    excerpt) appended verbatim. A closing question moves below them: the
+    patient reads the answer, then the cited text, and last what we ask."""
+    text = reply.rstrip()
+    if not citations:
+        return text
+    cited = "\n\n".join(citations)
+    opening = text.rfind("¿")
+    if not text.endswith("?") or opening < 0:
+        return f"{text}\n\n{cited}"
+    breaks = [m.end() for m in _SENTENCE_BREAK.finditer(text, 0, opening)]
+    start = breaks[-1] if breaks else 0
+    head, question = text[:start].rstrip(), text[start:].strip()
+    return f"{head}\n\n{cited}\n\n{question}" if head else f"{cited}\n\n{question}"
 
 
 def _first_touch(snap: _Snapshot) -> bool:

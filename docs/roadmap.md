@@ -168,6 +168,8 @@ Laboratory admins see and edit their configuration in the operator panel. First 
 - ☑ **Tool markup never reaches a patient (2026-10-02):** a model reply that writes a tool call as text (`<invoke …>`) is dropped; without a real tool call the step is asked again, and running out of steps derives. Seen once in golden `hours_saturday`.
 - ☑ **Closing layout (2026-10-02):** the «quedó registrada» and «Acercate a» closings list protocol (bold), studies, coverage, sede with address and hours as bullets, then the preparation («Para venir:») and the coverage notes. Same facts as before plus studies and address; curated strings stay verbatim.
 - ☑ **Order studies checked on read (ADR 0070):** a photo whose studies are not all in Nomen hands off on the read turn, naming them (code-owned notice; report-only in production); the model no longer says «quedó anotado» before the alta. Golden `photo_unknown_study_hands_off_on_read`, `photo_read_is_not_called_recorded`.
+- ☑ **Every question answered (2026-10-05):** a message with several questions gets them all answered; «¿cuándo puedo ir?» is an hours question (`opening_hours`). Cited texts go between the model's answer and its closing question, so the question is read last. Golden `when_and_insurer_both_answered`.
+- ☐ **Studies with their own time** — some studies must be drawn at a set hour (to be listed by the laboratory, likely a column of the studies sheet like the preparation); today «¿cuándo puedo ir?» answers only the sede hours.
 - ☐ **Practice synonyms** — per-tenant alias table («azúcar» → glucemia, «análisis de orina» → orina completa).
 
 **Engineering (2026-08 audit — re-verified against the tools engine, 2026-09-23)**

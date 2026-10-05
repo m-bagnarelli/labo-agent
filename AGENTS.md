@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-10-05:** Un mensaje con varias preguntas se responde entero; «¿cuándo puedo ir?» = horarios. Los textos citados van antes de la pregunta final del bot. Pendiente: estudios con horario propio.
 - **2026-10-05:** Foto de la orden con un estudio que no está en el Nomen → deriva al leerla, nombrando los estudios (no después de pedir sede); en producción solo se reporta. El bot ya no dice «quedó anotado» antes del alta (ADR 0070).
 - **2026-10-05:** Panel → «Configuración → Prácticas»: un admin agrega, actualiza y elimina cualquier práctica del Nomen del LabWin de prueba sin PR; los cambios viven en Postgres y se aplican solo fuera de producción y si el LabWin responde como mock (ADR 0069).
 - **2026-10-02:** Cierre «quedó registrada» / «Acercate a» en viñetas: protocolo en negrita, estudios, cobertura, sede con dirección y horario; después preparación («Para venir:») y validez.
