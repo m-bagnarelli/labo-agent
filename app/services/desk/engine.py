@@ -114,6 +114,8 @@ class _Outcome:
     # Photo to read: (wa_message_id, media_id).
     extract: tuple[str, str] | None = None
     transcript: list[dict] = field(default_factory=list)
+    # First-touch welcome, sent as its own bubble before `reply` (ADR 0072).
+    welcome: str | None = None
 
 
 class DeskEngine:
@@ -191,6 +193,8 @@ class DeskEngine:
             outcome = _Outcome(reply=templates.UNSUPPORTED_MEDIA)
         else:
             outcome = await self._converse(snap, texts, attempts, max_attempts)
+        if _first_touch(snap) and not outcome.derive:
+            _welcome(snap, outcome)
         await self._apply(snap, outcome)
         logger.info(
             "desk.turn_applied",
@@ -204,10 +208,7 @@ class DeskEngine:
         if self._extraction is None:
             return _Outcome(reply=templates.HANDOFF, derive=True, reason="vision not configured")
         snap.form.start_photo(image.wa_message_id)
-        reply = templates.PHOTO_ACK
-        if _first_touch(snap):
-            reply = f"{templates.greeting(snap.tenant.name)} {reply}"
-        return _Outcome(reply=reply, extract=(image.wa_message_id, image.media_ref))
+        return _Outcome(reply=templates.PHOTO_ACK, extract=(image.wa_message_id, image.media_ref))
 
     async def _read_order(self, snap: _Snapshot) -> tuple[_Outcome | None, list[str]]:
         """Put what vision read on the form. An unreadable photo asks for
@@ -736,8 +737,6 @@ class DeskEngine:
         )
         if turn.terminal is not None:
             outcome.reply = turn.terminal.message
-            if _first_touch(snap) and turn.terminal.kind != "handoff":
-                outcome.reply = f"{templates.greeting(snap.tenant.name)} {outcome.reply}"
             if turn.terminal.kind == "closing_walk_in" and turn.citations:
                 outcome.reply += "\n\n" + "\n\n".join(turn.citations)
             outcome.derive = turn.terminal.kind == "handoff"
@@ -826,6 +825,8 @@ class DeskEngine:
                 order = await session.get(Order, form.order_id)
                 if order is not None:
                     order.validated_data = outcome.validated_data
+            if outcome.welcome:
+                await enqueue_reply(session, conversation, outcome.welcome)
             if outcome.reply:
                 await enqueue_reply(session, conversation, outcome.reply)
             if outcome.derive:
@@ -958,6 +959,22 @@ def _first_touch(snap: _Snapshot) -> bool:
     sits in the outbox."""
     pending_ids = {m.id for m in snap.pending}
     return not any(m.direction == "out" or m.id not in pending_ids for m in snap.history)
+
+
+def _welcome(snap: _Snapshot, outcome: _Outcome) -> None:
+    """Welcome the first turn (ADR 0072). A message that only greeted gets
+    the whole welcome as one bubble (the model answered just the question);
+    anything else gets the intro on its own, then the reply."""
+    name = snap.tenant.assistant
+    if _bare(outcome.reply or "") == _bare(templates.WELCOME_QUESTION):
+        outcome.reply = templates.welcome(name)
+    else:
+        outcome.welcome = templates.welcome_intro(name)
+
+
+def _bare(text: str) -> str:
+    """Letters only, for comparing a line the model may write without its emoji."""
+    return "".join(c for c in text.casefold() if c.isalnum() or c == " ").strip()
 
 
 def _render(message: Message) -> str:

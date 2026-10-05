@@ -23,8 +23,14 @@ class Tenant(BaseModel):
 
     id: str
     name: str
+    # How the assistant introduces itself in the welcome; the lab name if empty.
+    assistant_name: str = ""
     wa_phone_number_id: str | None = None
     sedes: list[Sede] = []
+
+    @property
+    def assistant(self) -> str:
+        return self.assistant_name.strip() or self.name
 
     def get_sede(self, sede_id: str) -> Sede | None:
         return next((s for s in self.sedes if s.id == sede_id), None)
