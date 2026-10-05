@@ -21,6 +21,7 @@ import structlog
 from fastapi import FastAPI, Request, Response
 
 from app.admin.config import router as admin_config_router
+from app.admin.mock_nomen import router as admin_mock_nomen_router
 from app.admin.router import auth_router as admin_auth_router
 from app.admin.router import router as admin_router
 from app.admin.spa import mount_admin_ui
@@ -32,6 +33,7 @@ from app.providers.labwin import LabWinProvider
 from app.providers.llm import LLMProvider
 from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
+from app.repositories.mock_nomen import MockNomenRepository, as_nomen_row
 from app.services.desk.engine import DeskEngine
 from app.services.extraction import ExtractionService
 from app.services.ingest import IngestService
@@ -136,7 +138,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sheets = sheets
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
 
-        tables = LabwinTables(tenants_by_slug, provider_factory=labwin_factory)
+        async def mock_nomen_rows(tenant_slug: str) -> list[dict]:
+            async with sessionmaker() as session:
+                rows = await MockNomenRepository(session).list_by_slug(tenant_slug)
+            return [as_nomen_row(row) for row in rows]
+
+        tables = LabwinTables(
+            tenants_by_slug,
+            provider_factory=labwin_factory,
+            # Panel-added practices, merged only against mock_labwin (ADR 0069).
+            extra_nomen=mock_nomen_rows if settings.environment != "production" else None,
+        )
         desk = DeskEngine(
             sessionmaker,
             llm=llm if settings.anthropic_api_key else None,
@@ -185,6 +197,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_auth_router)
     app.include_router(admin_router)
     app.include_router(admin_config_router)
+    app.include_router(admin_mock_nomen_router)
     # After /admin so the API keeps the prefix (ADR 0027).
     mount_admin_ui(app)
 

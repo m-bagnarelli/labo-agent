@@ -106,6 +106,16 @@ class LabWinProvider:
             raise LabWinError(f"labwin table fetch failed: {message}")
         return data.get("RecordSet", [])
 
+    async def is_mock(self) -> bool:
+        """Whether this connection is `mock_labwin`, which answers `/health`
+        with `backend: "mock"` (ADR 0069). Anything else — an error, no such
+        route, another shape — is a real LabWin: fails closed."""
+        try:
+            data = await self._get({}, path="health")
+        except (LabWinError, ValueError):
+            return False
+        return isinstance(data, dict) and data.get("backend") == "mock"
+
     async def _post(self, path: str, payload: dict) -> dict:
         headers = {}
         if self._bearer_token:
