@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { createClient, isAbortError } from "../lib/api";
+import { mockNomenApi } from "../lib/mockNomen";
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
 import { formatPhone } from "../lib/time";
 import {
@@ -15,14 +16,17 @@ import { Separator } from "@/components/ui/separator";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CoverageConfig } from "./CoverageConfig";
 import { DossierPane } from "./DossierPane";
+import { MockNomenConfig } from "./MockNomenConfig";
 import { QueuePane } from "./QueuePane";
 import { ThemeToggle } from "./ThemeToggle";
 import { ThreadPane } from "./ThreadPane";
 
-type View = "inbox" | "config";
+type View = "inbox" | "config" | "practices";
 
 function viewFromHash(): View {
-  return window.location.hash.startsWith("#/config") ? "config" : "inbox";
+  const hash = window.location.hash;
+  if (hash.startsWith("#/config/practicas")) return "practices";
+  return hash.startsWith("#/config") ? "config" : "inbox";
 }
 
 function subscribeHash(onChange: () => void): () => void {
@@ -58,6 +62,8 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Staging only: the mock LabWin's practices tab (ADR 0069). 404 elsewhere.
+  const [mockNomen, setMockNomen] = useState(false);
   const knownHuman = useRef<Set<string>>(new Set());
   const notifiedReady = useRef(false);
   const selectedIdRef = useRef<string | null>(selectedId);
@@ -99,9 +105,18 @@ export function Console({ onLeave, onSessionLost }: Props) {
   }, [client]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    mockNomenApi.list(controller.signal).then(
+      () => setMockNomen(true),
+      () => setMockNomen(false),
+    );
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
     const previous = document.title;
     const name = selected?.patient_name?.trim() || (selected ? formatPhone(selected.wa_phone) : null);
-    if (view === "config") document.title = `Configuración · ${labDisplayName}`;
+    if (view !== "inbox") document.title = `Configuración · ${labDisplayName}`;
     else document.title = name ? `${name} · ${labDisplayName}` : `${labDisplayName} — Consola`;
     return () => {
       document.title = previous;
@@ -255,7 +270,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
                 </a>
               </Button>
               <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-muted">
-                <a href="#/config" aria-current={view === "config" ? "page" : undefined}>
+                <a href="#/config" aria-current={view !== "inbox" ? "page" : undefined}>
                   Configuración
                 </a>
               </Button>
@@ -269,7 +284,24 @@ export function Console({ onLeave, onSessionLost }: Props) {
           </div>
         </header>
         <Separator />
-        {view === "config" ? <CoverageConfig onSessionLost={onSessionLost} /> : null}
+        {view !== "inbox" && mockNomen ? (
+          <nav aria-label="Configuración" className="mx-auto flex w-full max-w-7xl gap-1 px-4 pt-4 sm:px-6">
+            <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-muted">
+              <a href="#/config" aria-current={view === "config" ? "page" : undefined}>
+                Obras sociales
+              </a>
+            </Button>
+            <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-muted">
+              <a href="#/config/practicas" aria-current={view === "practices" ? "page" : undefined}>
+                Prácticas (prueba)
+              </a>
+            </Button>
+          </nav>
+        ) : null}
+        {view === "config" || (view === "practices" && !mockNomen) ? (
+          <CoverageConfig onSessionLost={onSessionLost} />
+        ) : null}
+        {view === "practices" && mockNomen ? <MockNomenConfig onSessionLost={onSessionLost} /> : null}
         <div
           className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)_340px]"
           hidden={view !== "inbox"}

@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-10-05:** Panel → «Configuración → Prácticas (prueba)»: un admin agrega prácticas (o sinónimos con «Copiar») al Nomen del LabWin de prueba sin PR; viven en Postgres y se suman solo fuera de producción y si el LabWin responde como mock (ADR 0069).
 - **2026-10-02:** Cierre «quedó registrada» / «Acercate a» en viñetas: protocolo en negrita, estudios, cobertura, sede con dirección y horario; después preparación («Para venir:») y validez.
 - **2026-10-02:** Orden que dice «PARTICULAR» = particular (salvo que el paciente diga otra cobertura); con orden, el bot pide primero solo la foto y la cobertura y el DNI salen de ahí. «¿En qué te ayudamos?» solo si el paciente únicamente saludó. Una respuesta con una llamada a herramienta escrita como texto (`<invoke…>`) nunca se manda: se reintenta el paso o se deriva (PR #76).
 - **2026-10-02:** Estudios con faltas de ortografía: «epatograma», «orina completo» matchean solos (chat y foto); un error de tipeo devuelve `did_you_mean` y el paciente confirma. `lookup_coverage` sin obra social responde «¿hacen X?»; el resumen muestra nombres del nomenclador (ADR 0068).

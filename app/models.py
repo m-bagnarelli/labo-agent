@@ -143,6 +143,26 @@ class CoverageRevision(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class MockNomenRow(Base):
+    """A practice an admin added to the mock LabWin's nomenclator from the
+    panel (ADR 0069). Merged into the Nomen the bot reads only while the
+    tenant's LabWin answers as `mock_labwin`; a real LabWin never sees it."""
+
+    __tablename__ = "mock_nomen_rows"
+    __table_args__ = (UniqueConstraint("tenant_id", "name_key", name="uq_mock_nomen_tenant_name"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    abrev: Mapped[str] = mapped_column(String(16))
+    nombre: Mapped[str] = mapped_column(String(255))
+    # normalize(nombre): one row per practice name, accents and case aside.
+    name_key: Mapped[str] = mapped_column(String(255))
+    codigo: Mapped[str] = mapped_column(String(32), default="")
+    precio: Mapped[str] = mapped_column(String(32), default="")
+    operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
+    created_at: Mapped[datetime] = _created_at()
+
+
 class Conversation(Base):
     __tablename__ = "conversations"
     __table_args__ = (UniqueConstraint("tenant_id", "wa_phone"),)
