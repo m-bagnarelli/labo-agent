@@ -6,7 +6,7 @@ import { mockNomenApi, type MockNomen, type Practice } from "../lib/mockNomen";
 import { ApiError } from "../lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -122,12 +122,8 @@ export function MockNomenConfig({ onSessionLost }: Props) {
   return (
     <main className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6 sm:px-6">
-        <header className="grid gap-1">
+        <header>
           <h2 className="font-heading text-xl font-semibold tracking-tight">Prácticas del LabWin de prueba</h2>
-          <p className="text-sm text-muted-foreground">
-            Solo en staging. El bot reconoce estas prácticas como si estuvieran en el LabWin de prueba; nunca se
-            escriben en el LabWin del laboratorio.
-          </p>
         </header>
 
         <div className="grid gap-2" aria-live="polite">
@@ -159,10 +155,6 @@ export function MockNomenConfig({ onSessionLost }: Props) {
           <Card>
             <CardHeader>
               <CardTitle>Agregar práctica</CardTitle>
-              <CardDescription>
-                Para un sinónimo («plaquetas» → hemograma) tocá «Copiar» en la práctica de abajo y escribí solo el
-                nombre nuevo.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <form method="post" onSubmit={submit}>

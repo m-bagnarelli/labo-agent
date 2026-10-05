@@ -293,7 +293,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
             </Button>
             <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-muted">
               <a href="#/config/practicas" aria-current={view === "practices" ? "page" : undefined}>
-                Prácticas (prueba)
+                Prácticas
               </a>
             </Button>
           </nav>

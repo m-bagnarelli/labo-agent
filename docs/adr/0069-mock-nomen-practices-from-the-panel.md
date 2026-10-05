@@ -31,8 +31,8 @@ would vanish on its next deploy unless it got a volume (infra change).
    tenant's LabWin answers `GET /health` with `backend: "mock"` (checked on
    every table refresh; any error = real LabWin). The panel routes
    (`/admin/config/mock-nomen`) answer 404 otherwise, and the panel shows the
-   «Prácticas (prueba)» tab only when the list loads.
-4. **Panel:** «Configuración → Prácticas (prueba)» lists the mock's Nomen
+   «Prácticas» tab only when the list loads.
+4. **Panel:** «Configuración → Prácticas» lists the mock's Nomen
    (searchable) and the added rows; an admin adds Nombre + Abrev (+ Código,
    Precio) — «Copiar» on a mock row prefills everything but the name, for
    aliases — and deletes added rows. Operators read. No revisions: a row is
