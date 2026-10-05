@@ -39,7 +39,7 @@ WELCOME_QUESTION = "¿En qué puedo ayudarte? 😊"
 
 
 def welcome_intro(assistant_name: str) -> str:
-    """First-touch welcome without its closing question (ADR 0071). Code
+    """First-touch welcome without its closing question (ADR 0072). Code
     sends it as its own bubble before the first reply."""
     return (
         f"👋 ¡Hola! Soy {assistant_name}, el asistente virtual con Inteligencia Artificial "

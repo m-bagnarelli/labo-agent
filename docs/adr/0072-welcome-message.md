@@ -1,4 +1,4 @@
-# ADR 0071 — Code-owned welcome; the assistant says it is an AI
+# ADR 0072 — Code-owned welcome; the assistant says it is an AI
 
 **Date:** 2026-10-05 · **Status:** accepted · **Roadmap:** Open gaps — «Welcome message»  
 **Supersedes:** ADR 0044's locked first-touch line («Hola, gracias por comunicarte con {lab}.» / «¿En qué te ayudamos?»), and the «never say you are an assistant, a bot or an AI» rule (ADR 0043, carried into the ADR 0061 prompt)  

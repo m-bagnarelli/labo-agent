@@ -114,7 +114,7 @@ class _Outcome:
     # Photo to read: (wa_message_id, media_id).
     extract: tuple[str, str] | None = None
     transcript: list[dict] = field(default_factory=list)
-    # First-touch welcome, sent as its own bubble before `reply` (ADR 0071).
+    # First-touch welcome, sent as its own bubble before `reply` (ADR 0072).
     welcome: str | None = None
 
 
@@ -962,7 +962,7 @@ def _first_touch(snap: _Snapshot) -> bool:
 
 
 def _welcome(snap: _Snapshot, outcome: _Outcome) -> None:
-    """Welcome the first turn (ADR 0071). A message that only greeted gets
+    """Welcome the first turn (ADR 0072). A message that only greeted gets
     the whole welcome as one bubble (the model answered just the question);
     anything else gets the intro on its own, then the reply."""
     name = snap.tenant.assistant
