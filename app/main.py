@@ -33,7 +33,7 @@ from app.providers.labwin import LabWinProvider
 from app.providers.llm import LLMProvider
 from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
-from app.repositories.mock_nomen import MockNomenRepository, as_nomen_row
+from app.repositories.mock_nomen import MockNomenRepository, effective_nomen
 from app.services.desk.engine import DeskEngine
 from app.services.extraction import ExtractionService
 from app.services.ingest import IngestService
@@ -138,16 +138,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sheets = sheets
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
 
-        async def mock_nomen_rows(tenant_slug: str) -> list[dict]:
+        async def mock_nomen(tenant_slug: str, base: list[dict]) -> list[dict]:
             async with sessionmaker() as session:
                 rows = await MockNomenRepository(session).list_by_slug(tenant_slug)
-            return [as_nomen_row(row) for row in rows]
+            return [entry.row for entry in effective_nomen(base, rows)]
 
         tables = LabwinTables(
             tenants_by_slug,
             provider_factory=labwin_factory,
-            # Panel-added practices, merged only against mock_labwin (ADR 0069).
-            extra_nomen=mock_nomen_rows if settings.environment != "production" else None,
+            # The panel's Nomen changes, applied only against mock_labwin (ADR 0069).
+            mock_nomen=mock_nomen if settings.environment != "production" else None,
         )
         desk = DeskEngine(
             sessionmaker,

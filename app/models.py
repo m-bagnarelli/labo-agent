@@ -144,12 +144,23 @@ class CoverageRevision(Base):
 
 
 class MockNomenRow(Base):
-    """A practice an admin added to the mock LabWin's nomenclator from the
-    panel (ADR 0069). Merged into the Nomen the bot reads only while the
-    tenant's LabWin answers as `mock_labwin`; a real LabWin never sees it."""
+    """A change an admin made to the mock LabWin's nomenclator from the panel
+    (ADR 0069): a practice added (`replaces` null), or a correction to one of
+    the mock's own rows — its values replace that row, or `hidden` removes
+    it. Applied to the Nomen the bot reads only while the tenant's LabWin
+    answers as `mock_labwin`; a real LabWin never sees it."""
 
     __tablename__ = "mock_nomen_rows"
-    __table_args__ = (UniqueConstraint("tenant_id", "name_key", name="uq_mock_nomen_tenant_name"),)
+    __table_args__ = (
+        Index(
+            "uq_mock_nomen_tenant_name",
+            "tenant_id",
+            "name_key",
+            unique=True,
+            postgresql_where=text("NOT hidden"),
+        ),
+        UniqueConstraint("tenant_id", "replaces", name="uq_mock_nomen_tenant_replaces"),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
@@ -159,6 +170,10 @@ class MockNomenRow(Base):
     name_key: Mapped[str] = mapped_column(String(255))
     codigo: Mapped[str] = mapped_column(String(32), default="")
     precio: Mapped[str] = mapped_column(String(32), default="")
+    # The mock row this one corrects, as `mock_row_key` (normalized
+    # "Abrev|Nombre"); null for a practice the mock does not have.
+    replaces: Mapped[str | None] = mapped_column(String(300))
+    hidden: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
     operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
     created_at: Mapped[datetime] = _created_at()
 
