@@ -1,6 +1,7 @@
 """The laboratory's practice catalog in the panel (ADR 0071).
 
-Operators read; only an `admin` adds, updates, deletes or imports. An import
+Operators read; only an `admin` adds, updates, deletes or imports. The first
+list comes from an import, never from a one-row add (as coverage, ADR 0067). An import
 replaces the whole catalog with LabWin's «Listado de Nomenclador base» (csv or
 xlsx), after a preview of what it adds, changes and removes. A practice's
 identity is its abbreviation exactly as LabWin writes it (case included).
@@ -112,6 +113,10 @@ async def add_practice(
         async with request.app.state.sessionmaker() as session, session.begin():
             repo = PracticeRepository(session)
             await repo.lock(principal.tenant_id)
+            if not await repo.list_records(principal.tenant_id):
+                # Outside production a non-empty catalog *is* the Nomen: one
+                # hand-added row would replace the mock's whole list.
+                raise HTTPException(status_code=409, detail={"code": "not_imported"})
             if await repo.get(principal.tenant_id, body.abrev) is not None:
                 raise _duplicate_error([body.abrev])
             record = PracticeRecord(

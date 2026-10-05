@@ -234,7 +234,7 @@ export function PracticesConfig({ onSessionLost }: Props) {
           </div>
         ) : null}
 
-        {data && canEdit ? (
+        {data && canEdit && data.rows.length > 0 ? (
           <Card>
             <CardHeader>
               <CardTitle>{editing ? `Actualizar ${editing.nombre}` : "Agregar práctica"}</CardTitle>

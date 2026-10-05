@@ -48,6 +48,10 @@ log = structlog.get_logger(__name__)
 
 WEEKDAYS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
 RECORDABLE = ("insurer", "particular", "sede", "dni", "has_order")
+# A study several practices fit is the patient's choice up to this many
+# options (ORINA COMPLETA or MICROALBUMINURIA); more is LabWin's technical
+# variants (ten for Chagas), a person's call (ADR 0071).
+MAX_PATIENT_OPTIONS = 3
 
 
 class KnowledgeSource(Protocol):
@@ -409,6 +413,27 @@ class DeskTools:
         if nomen is None:
             return self._nomen_unavailable()
         matches = match_practices(claimed, nomen)
+        if any(len(options) > MAX_PATIENT_OPTIONS for _, options in matches.ambiguous):
+            # ADR 0071: too many variants for a patient to tell apart, and
+            # "how is it called" would burn attempts on a study we do.
+            return self._fail(
+                None,
+                "several_variants",
+                "Lo hacemos, pero hay varias variantes y la elige una persona del laboratorio. "
+                "No le preguntes cuál ni cómo figura: derivá con hand_off.",
+                count=False,
+                several_variants=[name for name, _ in matches.ambiguous],
+            )
+        if matches.ambiguous:
+            return self._fail(
+                "practices",
+                "which_one",
+                "Hay más de un estudio con ese nombre: preguntale cuál de los de options es, "
+                "nombrándolos como figuran ahí. Al volver a llamar record_practices, pasá todos "
+                "los estudios, con el nombre que elija.",
+                options={name: list(options) for name, options in matches.ambiguous},
+                recognized=[m.name or m.as_written for m in matches.matched],
+            )
         if matches.unmatched:
             # ADR 0068: a typo one edit from a single study is a question for
             # the patient, not a failed attempt. `record` replaces the list, so
@@ -676,11 +701,18 @@ class DeskTools:
 
 
 def _practice_known(matches: PracticeMatches) -> dict:
-    """A lookup's answer about one study: its nomenclator name, or a
-    `did_you_mean` to ask the patient about (ADR 0068)."""
+    """A lookup's answer about one study: its nomenclator name, known with
+    several variants (ADR 0071), or a `did_you_mean` to ask the patient
+    about (ADR 0068)."""
     if matches.matched:
         match = matches.matched[0]
         return {"practice_known": True, "practice": match.name or match.as_written}
+    if matches.ambiguous:
+        # We do it, in more than one variant (ADR 0071).
+        name, options = matches.ambiguous[0]
+        if len(options) > MAX_PATIENT_OPTIONS:
+            return {"practice_known": True, "practice": name, "several_variants": True}
+        return {"practice_known": True, "practice": name, "options": list(options)}
     if matches.suggestions:
         return {"practice_known": False, "did_you_mean": matches.suggestions[0][1]}
     return {"practice_known": False}

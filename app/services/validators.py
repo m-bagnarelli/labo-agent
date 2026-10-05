@@ -315,9 +315,9 @@ class PracticeMatches:
     # (as written, Nomen name) for unmatched names one typo away from a single
     # row. A question for the patient, never a match (ADR 0068).
     suggestions: tuple[tuple[str, str], ...] = ()
-    # The unmatched names several practices fit (ADR 0071); a subset of
-    # `unmatched`.
-    ambiguous: tuple[str, ...] = ()
+    # (as written, candidate Nomen names) for unmatched names several
+    # practices fit (ADR 0071); a subset of `unmatched`.
+    ambiguous: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -345,7 +345,7 @@ def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches
     matched: list[MatchedPractice] = []
     unmatched: list[str] = []
     suggestions: list[tuple[str, str]] = []
-    ambiguous: list[str] = []
+    ambiguous: list[tuple[str, tuple[str, ...]]] = []
     for raw in names:
         name = (raw or "").strip()
         if not name:
@@ -359,7 +359,10 @@ def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches
             if found.candidates:
                 # Several practices fit: a typo suggestion would pick one of
                 # them for the patient (ADR 0071).
-                ambiguous.append(name)
+                candidates = tuple(
+                    dict.fromkeys(str(c.get("Nombre") or "") for c in found.candidates)
+                )
+                ambiguous.append((name, candidates))
                 continue
             suggestion = suggest_practice(name, nomen_rows)
             if suggestion is not None and suggestion.get("Nombre"):

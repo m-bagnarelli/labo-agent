@@ -193,16 +193,36 @@ def _resolved(rows: list[dict], how: str) -> NomenMatch | None:
     return NomenMatch(None, "ambiguous", tuple(rows[:MAX_CANDIDATES]))
 
 
-# Words an order adds to a practice's name without naming another study
-# («hepatograma completo»), as `spelling_key` writes them. Anything else left
-# over may be a second study on the same line — «colesterol HDL LDL» is not
-# COLESTEROL HDL alone — so it is not a match.
-_QUALIFIER_KEYS = frozenset({"komplet", "simpl", "rutin", "basik"})
+# Words that qualify a practice without naming another study («hepatograma
+# completo», COAGULOGRAMA BASICO, INSULINA SERICA, PLAQUETAS, RECUENTO DE), as
+# `spelling_key` writes them. Any other word one side has and the other lacks
+# may be a second study on the line («colesterol HDL LDL» is not COLESTEROL
+# HDL alone) or a more specific practice (AMILASA EN ORINA is not «amilasa»).
+_QUALIFIER_KEYS = frozenset(
+    {"komplet", "simpl", "rutin", "basik", "total", "serik", "plasmatik", "rekuent"}
+)
+
+_PARENS_RE = re.compile(r"\(([^)]*)\)")
 
 
-def _only_qualifiers_left(words: list[str], name_words: list[str]) -> bool:
-    left = list(words)
-    for word in name_words:
+@lru_cache(maxsize=8192)
+def _names(nombre: str, dashes: bool = False) -> tuple[str, ...]:
+    """A Nomen name and the alternatives it spells out, normalized: what is
+    inside and outside parentheses («TRANSAMINASA GOT (AST)»). With `dashes`,
+    also each side of a spaced dash («TSH - TIROTROFINA PLASMATICA») — only
+    for the whole-word step: «HIV - RESISTENCIA A ANTIRETROVIRALES» does not
+    make «HIV» its name."""
+    full = _norm(nombre)
+    outside = _norm(_PARENS_RE.sub(" ", nombre))
+    names = [full, outside, *(_norm(inner) for inner in _PARENS_RE.findall(nombre))]
+    if dashes:
+        names.extend(_norm(part) for part in outside.split(" - "))
+    return tuple(dict.fromkeys(n for n in names if n))
+
+
+def _only_qualifiers_differ(longer: list[str], shorter: list[str]) -> bool:
+    left = list(longer)
+    for word in shorter:
         left.remove(word)
     return all(word in _QUALIFIER_KEYS for word in left)
 
@@ -219,15 +239,17 @@ def resolve_nomen(name: str | None, abbreviation: str | None, nomen_rows: list[d
     Ordered by determinism, each step only when the previous found nothing:
 
     1. The abbreviation, when the order printed one (`_by_abbreviation`).
-    2. The exact name (accents and case aside).
+    2. The exact name, or one the name spells out (`_names`), accents and
+       case aside.
     3. The same `spelling_key` (misspellings, gender, plural — ADR 0068).
     4. The name written as an abbreviation («PSA», «TSH»), single words only.
-    5. Whole words: the text holds one practice's whole name («hepatograma
-       completo» → HEPATOGRAMA) and no longer name holds the text.
+    5. Whole words: one practice's name and the text differ only in
+       qualifiers («hepatograma completo» → HEPATOGRAMA, «cortisol» →
+       CORTISOL PLASMATICO), and no other practice shares words with it.
 
     Several practices at any step are `ambiguous`, never a guess — and so is
-    a text that only appears *inside* longer names («amilasa» in AMILASA EN
-    ORINA, while AMILASEMIA is what the doctor meant): ADR 0071.
+    a text that only appears inside a more specific name («amilasa» in
+    AMILASA EN ORINA, while AMILASEMIA is what the doctor meant): ADR 0071.
 
     Public because the sin-orden path matches studies the patient *named*
     against the same table (`services/validators.match_practices`), and the
@@ -242,14 +264,21 @@ def resolve_nomen(name: str | None, abbreviation: str | None, nomen_rows: list[d
     if not text:
         return NomenMatch(None, "unknown")
 
-    found = _resolved([r for r in nomen_rows if _norm(r.get("Nombre")) == text], "name")
+    found = _resolved([r for r in nomen_rows if text in _names(str(r.get("Nombre") or ""))], "name")
     if found is not None:
         return found
 
     key = spelling_key(text)
     if not key:
         return NomenMatch(None, "unknown")
-    found = _resolved([r for r in nomen_rows if spelling_key(r.get("Nombre")) == key], "spelling")
+    found = _resolved(
+        [
+            r
+            for r in nomen_rows
+            if key in {spelling_key(n) for n in _names(str(r.get("Nombre") or ""))}
+        ],
+        "spelling",
+    )
     if found is not None:
         return found
 
@@ -259,23 +288,29 @@ def resolve_nomen(name: str | None, abbreviation: str | None, nomen_rows: list[d
             return found
 
     words = key.split()
-    inside: list[dict] = []  # names the text holds whole
-    around: list[dict] = []  # longer names that hold the text
+    same: list[dict] = []  # names that differ from the text only in qualifiers
+    other: list[dict] = []  # names that share words with it and differ in more
     for row in nomen_rows:
-        row_words = spelling_key(row.get("Nombre")).split()
-        if _contains(words, row_words):
-            inside.append(row)
-        elif _contains(row_words, words):
-            around.append(row)
-    if (
-        inside
-        and not around
-        and _one_practice(inside)
-        and _only_qualifiers_left(words, spelling_key(inside[0].get("Nombre")).split())
-    ):
-        return NomenMatch(inside[0], "contained")
-    if inside or around:
-        return NomenMatch(None, "ambiguous", tuple((inside + around)[:MAX_CANDIDATES]))
+        fits = None
+        for alternative in _names(str(row.get("Nombre") or ""), dashes=True):
+            row_words = spelling_key(alternative).split()
+            if _contains(words, row_words):
+                pair = (words, row_words)
+            elif _contains(row_words, words):
+                pair = (row_words, words)
+            else:
+                continue
+            fits = _only_qualifiers_differ(*pair)
+            if fits:
+                break
+        if fits is True:
+            same.append(row)
+        elif fits is False:
+            other.append(row)
+    if same and not other and _one_practice(same):
+        return NomenMatch(same[0], "contained")
+    if same or other:
+        return NomenMatch(None, "ambiguous", tuple((same + other)[:MAX_CANDIDATES]))
     return NomenMatch(None, "unknown")
 
 

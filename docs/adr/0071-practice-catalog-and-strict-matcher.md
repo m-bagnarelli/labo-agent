@@ -36,9 +36,11 @@ the export does, and the bot needs them (roadmap «Practice catalog» #3).
 2. **Panel «Configuración → Prácticas»** shows the catalog in every
    environment: search, add, update, delete (admin), and «Importar» a CSV or
    xlsx export that **replaces** the catalog after a preview of what it adds,
-   changes and removes. Exact duplicate abbreviations are refused. No
-   revisions yet. `python -m scripts.seed_practices` does the same import
-   from a file (`data/nomenclador_labdemo.csv`).
+   changes and removes. Exact duplicate abbreviations are refused. The first
+   list comes from an import: adding one practice to an empty catalog is a
+   409 `not_imported` (a one-row catalog would become staging's whole
+   Nomen). No revisions yet. `python -m scripts.seed_practices` does the
+   same import from a file (`data/nomenclador_labdemo.csv`).
 3. **Outside production, with the mock LabWin, the catalog is the Nomen the
    bot matches against** (`LabwinTables`, same fail-closed `is_mock` check as
    ADR 0069) — **unless it is empty**, in which case the mock's `data.json`
@@ -49,13 +51,18 @@ the export does, and the bot needs them (roadmap «Practice catalog» #3).
    unknown**, each step only when the previous found nothing:
    1. the printed abbreviation — exact case first; case-insensitive only when
       that leaves one practice (`tsh` is TSH; `apb` is ambiguous);
-   2. the exact name;
-   3. the same `spelling_key`;
+   2. the exact name — or one the name spells out in parentheses
+      («TRANSAMINASA GOT (AST)» answers to «AST» and «transaminasa got»);
+   3. the same `spelling_key`, on the same names;
    4. a single-word name written as an abbreviation («PSA», «TSH»);
-   5. whole words: the text holds one practice's whole name and what is left
-      over is a qualifier («hepatograma completo» → HEPATOGRAMA). Any other
-      leftover may be a second study on the line («colesterol HDL LDL»), so
-      it is not a match.
+   5. whole words, also on each side of a spaced dash («TSH - TIROTROFINA
+      PLASMATICA»): one practice whose name and the text differ only in
+      qualifiers (completo, simple, rutina, básico, total, sérico,
+      plasmático, recuento) — «hepatograma completo» → HEPATOGRAMA,
+      «cortisol» → CORTISOL PLASMATICO — and no other practice sharing words
+      with the text. Any other difference may be a second study on the line
+      («colesterol HDL LDL») or a more specific practice («amilasa» in AMILASA
+      EN ORINA), so it is not a match.
 
    Several practices at any step — different abbreviations — are
    `ambiguous`, and so is a text that only appears inside longer names
@@ -63,13 +70,32 @@ the export does, and the bot needs them (roadmap «Practice catalog» #3).
    synonym rows). `spelling_key` keeps Roman numerals as written.
    `check_practices` writes `status: "ambiguous"` and `candidates` on the
    practice; it is a critical finding like `unknown`, and the photo read
-   hands off naming it (ADR 0070). In chat an ambiguous name gets no
-   `did_you_mean` (a suggestion would pick one of the candidates).
+   hands off naming it (ADR 0070). In chat (sin orden) an ambiguous name
+   gets no `did_you_mean` (a suggestion would pick one of the candidates):
+   with up to three candidates the patient chooses (`which_one`, counted —
+   «análisis de orina»: ORINA COMPLETA or MICROALBUMINURIA); with more they
+   are LabWin's technical variants and the model hands off
+   (`several_variants`, not counted). `lookup_coverage` answers an
+   ambiguous study as known, with its `options` or `several_variants`.
 5. `intake` deduplicates `Determinaciones` by the exact abbreviation (APB and
    APb are two lines).
 
 ## Consequences
 
+- The stricter matcher regresses a few names against the mock's own
+  `data.json`, before any import: «antígeno prostático», «hemoglobina
+  glicosilada», «proteinograma» (each is a word inside a single longer mock
+  name) now derive or ask instead of matching, and the two mock rows named
+  ANTIC.ANTI TRANSGLUTAMINASA IgG are ambiguous. «uro» no longer matches
+  UROCULTIVO. Checked against the studies sheet's alternative names, every
+  mock name and the golden scenarios' studies (162 names, 2026-10-05).
+- Wherever the bot reads a real LabWin's Nomen (production's `tenants.json`
+  points at the laboratory's), the chat path is not report-only: ambiguous
+  studies change what the bot answers there as soon as this ships, whatever
+  staging's catalog holds.
+- The migration drops `mock_nomen_rows`: the three practices staging's panel
+  had added (COLESTEROL, LIPOPROTEINA (A), TIROXINA TOTAL) are gone until the
+  catalog is imported (the export has them).
 - Until the operator can pick among candidates (#2), importing the real
   catalog into staging makes about half of the 25 most common studies derive
   (Chagas, Toxoplasmosis, Ionograma, Hierro, …). **Staging imports the CSV
