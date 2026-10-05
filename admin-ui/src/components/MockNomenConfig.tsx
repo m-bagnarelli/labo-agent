@@ -160,7 +160,11 @@ export function MockNomenConfig({ onSessionLost }: Props) {
               <form method="post" onSubmit={submit}>
                 <FieldGroup className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
                   <Field>
-                    <FieldLabel htmlFor="practice-nombre">Nombre</FieldLabel>
+                    <FieldLabel htmlFor="practice-nombre">
+                      Nombre
+                      {/* The input is `required`; screen readers announce it already. */}
+                      <span aria-hidden="true" className="text-destructive">*</span>
+                    </FieldLabel>
                     <Input
                       id="practice-nombre"
                       name="nombre"
@@ -172,7 +176,10 @@ export function MockNomenConfig({ onSessionLost }: Props) {
                     />
                   </Field>
                   <Field>
-                    <FieldLabel htmlFor="practice-abrev">Abreviatura</FieldLabel>
+                    <FieldLabel htmlFor="practice-abrev">
+                      Abreviatura
+                      <span aria-hidden="true" className="text-destructive">*</span>
+                    </FieldLabel>
                     <Input
                       id="practice-abrev"
                       name="abrev"
