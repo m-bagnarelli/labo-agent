@@ -77,8 +77,15 @@ def _check_rows(rows: list[list[str]]) -> list[list[str]]:
     return rows
 
 
-def read_xlsx(data: bytes) -> tuple[list[list[str]], str]:
-    """Rows of the first tab with a recognizable header, and its name."""
+def read_xlsx(
+    data: bytes,
+    aliases: dict[str, tuple[str, ...]] = COVERAGE_HEADER_ALIASES,
+    key: str = "name",
+    missing: str = "Ninguna hoja del Excel tiene una columna «Obra social» (o «Nombre») "
+    "en sus primeras filas.",
+) -> tuple[list[list[str]], str]:
+    """Rows of the first tab whose header names the `key` column, and its
+    name. The practice catalog import reuses it with its own headers."""
     try:
         workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as exc:  # openpyxl raises many types for a bad file
@@ -99,15 +106,13 @@ def read_xlsx(data: bytes) -> tuple[list[list[str]], str]:
             while rows and not any(c.strip() for c in rows[-1]):
                 rows.pop()
             try:
-                find_header(rows, COVERAGE_HEADER_ALIASES, "name")
+                find_header(rows, aliases, key)
             except SheetFormatError:
                 continue
             return _check_rows(rows), sheet.title
     finally:
         workbook.close()
-    raise ImportFileError(
-        "Ninguna hoja del Excel tiene una columna «Obra social» (o «Nombre») en sus primeras filas."
-    )
+    raise ImportFileError(missing)
 
 
 def read_csv(data: bytes) -> list[list[str]]:

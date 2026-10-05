@@ -25,15 +25,15 @@ from app.domain.order import OrderExtraction
 
 def _determinaciones(practices: list[dict]) -> list[dict]:
     """One LabWin line per abbreviation. Synonym rows in the mock (plaquetas
-    → HEM) must not POST the same Abrev twice."""
+    → HEM) must not POST the same Abrev twice. Case is part of it: LabWin has
+    APB and APb as two practices (ADR 0071)."""
     seen: set[str] = set()
     rows: list[dict] = []
     for practice in practices:
         abbrev = str(practice["abbreviation"]).strip()
-        key = abbrev.upper()
-        if not abbrev or key in seen:
+        if not abbrev or abbrev in seen:
             continue
-        seen.add(key)
+        seen.add(abbrev)
         rows.append(
             {
                 "Abrev": abbrev,

@@ -32,6 +32,7 @@ labo-agent/
 │   │   ├── tenant_knowledge.py  # Per-tenant KnowledgeSource: coverage from Postgres (ADR 0067)
 │   │   ├── coverage_admin.py    # Coverage edits: lock + base revision, findings (ADR 0067)
 │   │   ├── coverage_import.py   # Coverage import (xlsx/csv/sheet → replace|merge) and xlsx export
+│   │   ├── practice_catalog.py  # LabWin nomenclator export → catalog rows, days, diff (ADR 0071)
 │   │   ├── validators.py        # DNI, sede, insurer, practices → facts or nothing
 │   │   ├── coverage.py          # Insurer match: exact, prefix, name + plan (ADR 0049/0063)
 │   │   ├── coverage_practice.py # Sheet verdict for one practice
@@ -61,7 +62,7 @@ Layering rule: `domain` imports nothing from the app; `providers` talk to one ex
 4. **Model.** Otherwise one conversation with the desk model: stable cached system prompt, the whole conversation, and a state block (form + `missing()` + events) in the last user message. The model calls tools; each validates with code and changes only the in-memory form. At most `DESK_MAX_STEPS` steps.
 5. **Reply.** A terminal tool (`complete_request`, `confirm_order`, `hand_off`) or a spent attempt budget makes the reply a template; otherwise it is the model's text, with inherited text (hours, preparation, a coverage excerpt) appended verbatim by code — before the model's closing question, if it ends in one.
 6. **Apply.** One transaction with an optimistic `conversations.version` check: form → `requests`, messages marked handled, reply → outbox, conversation state mirrored from the form, any extraction or LabWin write enqueued, masked transcript → `turn_debug`.
-7. **Outcomes.** Vision stores only the `orders` row and schedules a turn; that turn puts the read on the form and checks its studies against Nomen (a study LabWin does not know hands off there, ADR 0070). The LabWin write commits a `started` audit before the POST and closes (template with protocol) or hands off.
+7. **Outcomes.** Vision stores only the `orders` row and schedules a turn; that turn puts the read on the form and checks its studies against Nomen (a study LabWin does not know, or one that fits several practices, hands off there — ADR 0070/0071). The LabWin write commits a `started` audit before the POST and closes (template with protocol) or hands off.
 8. **Failures.** A transient model error retries the job with backoff; a dead-lettered turn, photo or write calls `give_up` (handoff notice, derive, form closed). The patient always gets a reply.
 
 ## Conversation states

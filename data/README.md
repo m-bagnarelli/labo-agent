@@ -28,3 +28,11 @@ Columnas, en el mismo orden que la planilla real:
 | `fasting_hours` | número; gana el más estricto de la orden (ADR 0022). **Sin firma del bioquímico** |
 | `preanalytic_requirements` | **lo que lee el paciente**, textual |
 | `required_data` | dato que hay que pedirle al paciente (peso, medicación) |
+
+## `nomenclador_labdemo.csv` — nomenclador de LabWin
+
+Export «Listado de Nomenclador base (ordenado por Denominación)» del LabWin de
+LAB DEMO (2026-10-05, 1553 prácticas; CSV latin-1 con `;`). Es la fuente del
+catálogo de prácticas (ADR 0071): `python -m scripts.seed_practices` lo
+importa al tenant local, igual que «Importar» en el panel. La columna
+«Sección» solo se usa para dejar afuera lo marcado «NO USAR»; no se guarda.

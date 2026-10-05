@@ -1,6 +1,6 @@
 # ADR 0069 — The mock LabWin's nomenclator is edited from the panel (staging)
 
-**Date:** 2026-10-05 · **Status:** accepted · **Roadmap:** Configuration panel #9  
+**Date:** 2026-10-05 · **Status:** superseded by ADR 0071 (the practice catalog) · **Roadmap:** Configuration panel #9  
 **Builds on:** ADR 0021 (`mock_labwin` is staging's LabWin), ADR 0067 (configuration in Postgres, admin-only writes)  
 **Does not change:** the gates and matchers (ADR 0037/0068), what is sent to LabWin, production
 

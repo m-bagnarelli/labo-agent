@@ -21,7 +21,7 @@ import structlog
 from fastapi import FastAPI, Request, Response
 
 from app.admin.config import router as admin_config_router
-from app.admin.mock_nomen import router as admin_mock_nomen_router
+from app.admin.practices import router as admin_practices_router
 from app.admin.router import auth_router as admin_auth_router
 from app.admin.router import router as admin_router
 from app.admin.spa import mount_admin_ui
@@ -33,11 +33,12 @@ from app.providers.labwin import LabWinProvider
 from app.providers.llm import LLMProvider
 from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
-from app.repositories.mock_nomen import MockNomenRepository, effective_nomen
+from app.repositories.practices import PracticeRepository
 from app.services.desk.engine import DeskEngine
 from app.services.extraction import ExtractionService
 from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
+from app.services.practice_catalog import as_nomen_row
 from app.services.tenant_knowledge import KnowledgeDirectory
 from app.workers.outbox import OutboxWorker
 
@@ -138,16 +139,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sheets = sheets
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
 
-        async def mock_nomen(tenant_slug: str, base: list[dict]) -> list[dict]:
+        async def catalog_nomen(tenant_slug: str) -> list[dict]:
             async with sessionmaker() as session:
-                rows = await MockNomenRepository(session).list_by_slug(tenant_slug)
-            return [entry.row for entry in effective_nomen(base, rows)]
+                entries = await PracticeRepository(session).list_by_slug(tenant_slug)
+            return [as_nomen_row(entry) for entry in entries]
 
         tables = LabwinTables(
             tenants_by_slug,
             provider_factory=labwin_factory,
-            # The panel's Nomen changes, applied only against mock_labwin (ADR 0069).
-            mock_nomen=mock_nomen if settings.environment != "production" else None,
+            # The practice catalog as the mock's Nomen, never a real LabWin's (ADR 0071).
+            catalog_nomen=catalog_nomen if settings.environment != "production" else None,
         )
         desk = DeskEngine(
             sessionmaker,
@@ -197,7 +198,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_auth_router)
     app.include_router(admin_router)
     app.include_router(admin_config_router)
-    app.include_router(admin_mock_nomen_router)
+    app.include_router(admin_practices_router)
     # After /admin so the API keeps the prefix (ADR 0027).
     mount_admin_ui(app)
 
