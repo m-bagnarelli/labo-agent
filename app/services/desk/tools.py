@@ -753,8 +753,9 @@ def _practice_known(matches: PracticeMatches) -> dict:
 def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
     """The studies as the patient reads them in the summary and the closing:
     each by its nomenclator name when the gates resolved it, so a spelling the
-    matcher forgave (ADR 0068) is visible before the alta. As written
-    otherwise."""
+    matcher forgave (ADR 0068) — or the practice an operator chose (ADR
+    0072) — is visible to the patient. Without an order the form holds the
+    nomenclator name the same way. As written otherwise."""
     gated = (validated_data or {}).get("practices")
     if isinstance(gated, list) and gated:
         return [
@@ -765,7 +766,7 @@ def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
             and (p.get("name") or p.get("as_written"))
         ]
     return [
-        p.label()
+        (p.name or p.label()).strip()
         for p in form.practice_list()
         if not is_administrative_practice(p.as_written, p.abbreviation)
     ]

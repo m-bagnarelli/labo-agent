@@ -28,7 +28,9 @@ operator may mark it.
    gets asked about, as before. What the operator chose for the request
    holds when the patient re-records the studies (it is matched like an
    alias), and `record_practices` says it replaces the list, so adding a
-   study keeps the ones already recorded.
+   study keeps the ones already recorded. The «Acercate a» closing lists
+   each study by its nomenclator name, as the summary with an order already
+   did («CHAGAS POR ELISA», not «chagas»).
 2. **Dossier:** `practices_to_resolve` lists a handed-off request's lines
    still without a practice — from the order's gate report (photo) or the
    form's studies without abbreviation (chat). «Resolver prácticas» offers
