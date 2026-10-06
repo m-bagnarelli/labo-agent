@@ -173,7 +173,7 @@ class PracticeRecord(Base):
 
 class PracticeAlias(Base):
     """«Usar siempre esta»: a name an order or a patient wrote, resolved once by
-    an operator to one Nomen practice (ADR 0072). Matched before any other
+    an operator to one Nomen practice (ADR 0073). Matched before any other
     rule, in every environment, while its abbreviation is in Nomen."""
 
     __tablename__ = "practice_aliases"

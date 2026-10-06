@@ -376,7 +376,7 @@ class ConversationDetailOut(BaseModel):
     llm_turns: list[LlmTurnOut] = []
     resolution: ResolutionOut | None = None
     # A handed-off request's lines that still need a Nomen practice: not in
-    # Nomen, or several fit. The operator picks one each (ADR 0072).
+    # Nomen, or several fit. The operator picks one each (ADR 0073).
     practices_to_resolve: list[PendingPracticeOut] = []
 
 

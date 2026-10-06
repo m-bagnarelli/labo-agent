@@ -1,4 +1,4 @@
-"""Practice names an operator resolved once, «usar siempre esta» (ADR 0072)."""
+"""Practice names an operator resolved once, «usar siempre esta» (ADR 0073)."""
 
 import uuid
 

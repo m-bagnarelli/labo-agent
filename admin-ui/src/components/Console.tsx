@@ -65,7 +65,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  // What happens after the operator resolved practices (ADR 0072), on the dossier.
+  // What happens after the operator resolved practices (ADR 0073), on the dossier.
   const [resolvedNotice, setResolvedNotice] = useState<string | null>(null);
   const knownHuman = useRef<Set<string>>(new Set());
   const notifiedReady = useRef(false);

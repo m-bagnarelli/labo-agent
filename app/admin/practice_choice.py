@@ -1,4 +1,4 @@
-"""The operator picks the practices a handed-off request is missing (ADR 0072).
+"""The operator picks the practices a handed-off request is missing (ADR 0073).
 
 `GET …/nomen` searches the Nomen the bot validates against (the practice
 catalog in staging, LabWin's in production); `POST …/practices` applies one

@@ -2,7 +2,7 @@
 
 **Date:** 2026-10-05 · **Status:** accepted · **Roadmap:** Practice catalog #1  
 **Supersedes:** ADR 0069 (the mock's Nomen edited row by row from the panel)  
-**Amended by:** ADR 0072 (in chat an ambiguous study goes to an operator, never to the patient)  
+**Amended by:** ADR 0073 (in chat an ambiguous study goes to an operator, never to the patient)  
 **Amends:** ADR 0068 / ADR 0070 (`match_nomen` rules), ADR 0037 (ambiguous = unknown → ambiguous is its own outcome)  
 **Does not change:** what is sent to LabWin (only `Abrev`), the gates blocking only outside production (ADR 0018), the photo being authoritative for practices with an order
 

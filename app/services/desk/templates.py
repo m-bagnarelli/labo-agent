@@ -59,7 +59,7 @@ def welcome(assistant_name: str) -> str:
 
 def handoff_practices_to_review(names: list[str], *, from_order: bool) -> str:
     """Some studies are not in LabWin's nomenclator, or fit several of its
-    practices: a person takes over (and picks the practice, ADR 0072), and
+    practices: a person takes over (and picks the practice, ADR 0073), and
     the patient hears which studies, instead of the generic notice after
     answering questions that led nowhere."""
     listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} y {names[-1]}"

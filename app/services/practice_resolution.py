@@ -1,4 +1,4 @@
-"""An operator picks the practice a handed-off request was missing (ADR 0072).
+"""An operator picks the practice a handed-off request was missing (ADR 0073).
 
 The bot hands a request off when a study is not in Nomen or fits several of
 its practices (ADR 0070/0071) — with an order photo or without one. From the
@@ -70,7 +70,7 @@ class Resumed:
 def pending_practices(form: IntakeForm, order: Order | None) -> list[PendingPractice]:
     """The lines a handed-off request still needs a practice for. With an
     order, the gate report on it (ADR 0070); without one, the form's studies
-    that have no abbreviation (ADR 0072)."""
+    that have no abbreviation (ADR 0073)."""
     if form.status is not FormStatus.HUMAN:
         return []
     if form.order_read:

@@ -44,7 +44,7 @@ from app.services.practice_catalog import (
 log = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/admin/config/practices", tags=["admin-config"])
-# «Usar siempre esta» choices made from the dossier (ADR 0072).
+# «Usar siempre esta» choices made from the dossier (ADR 0073).
 aliases_router = APIRouter(prefix="/admin/config/practice-aliases", tags=["admin-config"])
 
 

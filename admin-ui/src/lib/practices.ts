@@ -88,7 +88,7 @@ export const practicesApi = {
 
 const ALIASES = "/admin/config/practice-aliases";
 
-/** «Usar siempre esta» choices made from the dossier (ADR 0072). */
+/** «Usar siempre esta» choices made from the dossier (ADR 0073). */
 export const aliasesApi = {
   list(signal?: AbortSignal) {
     return request<AliasList>(ALIASES, { signal });

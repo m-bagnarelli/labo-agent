@@ -42,7 +42,7 @@ class Practice(BaseModel):
     code: str | None = None
     name: str | None = None
     # Nomen rows that fit when several do and none was chosen yet:
-    # [{"abbreviation", "name"}]. A person picks one (ADR 0072).
+    # [{"abbreviation", "name"}]. A person picks one (ADR 0073).
     candidates: list[dict] = Field(default_factory=list)
 
     def label(self) -> str:
@@ -110,7 +110,7 @@ class IntakeForm(BaseModel):
     # wa_message_id of the photo being read while status is EXTRACTING.
     awaiting_photo: str | None = None
     # What the laboratory resolved while the request was handed off, told to
-    # the model on the next turn, then cleared (ADR 0072).
+    # the model on the next turn, then cleared (ADR 0073).
     resume_note: str | None = None
 
     # -- reading ---------------------------------------------------------------

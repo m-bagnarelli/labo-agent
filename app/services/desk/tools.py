@@ -304,7 +304,7 @@ class DeskTools:
         tables = await self._gate_tables()
         if tables is None:
             return None
-        # What an operator chose for this request (ADR 0072) holds when the
+        # What an operator chose for this request (ADR 0073) holds when the
         # patient re-records the studies, like a name remembered for good.
         chosen = {
             spelling_key(p.as_written): p.abbreviation
@@ -463,7 +463,7 @@ class DeskTools:
         )
 
     def _several_practices(self, matches: PracticeMatches) -> tuple[dict, bool]:
-        """A study several Nomen practices fit: an operator picks (ADR 0072).
+        """A study several Nomen practices fit: an operator picks (ADR 0073).
         Every study named goes on the form — the ones still to choose with
         their candidates — and the turn ends with the code's notice; the
         patient is never asked to tell LabWin's variants apart."""
@@ -717,7 +717,7 @@ class DeskTools:
 
 def _with_chosen_practices(extraction: OrderExtraction, form: IntakeForm) -> OrderExtraction:
     """The order with the abbreviation an operator chose for a line it was
-    handed off for (ADR 0072): the gates match it exactly instead of finding
+    handed off for (ADR 0073): the gates match it exactly instead of finding
     the same several candidates again."""
     chosen = {p.as_written: p.abbreviation for p in form.practice_list() if p.abbreviation}
     if not chosen:
@@ -737,7 +737,7 @@ def _practice_known(matches: PracticeMatches) -> dict:
         match = matches.matched[0]
         return {"practice_known": True, "practice": match.name or match.as_written}
     if matches.ambiguous:
-        # We do it; which of its variants is a person's call (ADR 0072).
+        # We do it; which of its variants is a person's call (ADR 0073).
         return {
             "practice_known": True,
             "practice": matches.ambiguous[0][0],
@@ -754,7 +754,7 @@ def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
     """The studies as the patient reads them in the summary and the closing:
     each by its nomenclator name when the gates resolved it, so a spelling the
     matcher forgave (ADR 0068) — or the practice an operator chose (ADR
-    0072) — is visible to the patient. Without an order the form holds the
+    0073) — is visible to the patient. Without an order the form holds the
     nomenclator name the same way. As written otherwise."""
     gated = (validated_data or {}).get("practices")
     if isinstance(gated, list) and gated:

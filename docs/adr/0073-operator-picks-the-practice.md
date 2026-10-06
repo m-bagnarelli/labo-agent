@@ -1,4 +1,4 @@
-# ADR 0072 — An operator picks the practice, and the bot resumes
+# ADR 0073 — An operator picks the practice, and the bot resumes
 
 **Date:** 2026-10-06 · **Status:** accepted · **Roadmap:** Practice catalog #2  
 **Builds on:** ADR 0071 (ambiguous practices with candidates), ADR 0070 (order studies checked on read)  

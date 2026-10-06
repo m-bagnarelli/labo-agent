@@ -13,7 +13,7 @@ Outside production, the laboratory's practice catalog (ADR 0071) is the
 Nomen — only while the sede's LabWin answers as `mock_labwin` and the catalog
 has rows, so a real LabWin's nomenclator is never replaced, and a tenant that
 has not imported one keeps the mock's own. In every environment the tables
-carry the practice names operators resolved for good (ADR 0072).
+carry the practice names operators resolved for good (ADR 0073).
 """
 
 from __future__ import annotations
@@ -45,7 +45,7 @@ class LabwinTables:
         clock: Callable[[], float] = time.monotonic,
         # tenant slug → its practice catalog as Nomen rows (empty: none).
         catalog_nomen: Callable[[str], Awaitable[list[dict]]] | None = None,
-        # tenant slug → names an operator resolved for good (ADR 0072).
+        # tenant slug → names an operator resolved for good (ADR 0073).
         practice_aliases: Callable[[str], Awaitable[dict[str, str]]] | None = None,
     ):
         self._tenants = tenants_by_slug

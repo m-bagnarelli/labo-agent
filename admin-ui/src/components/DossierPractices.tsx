@@ -19,7 +19,7 @@ type Props = {
   onSubmit: (choices: PracticeChoice[], remember: string[]) => Promise<boolean>;
 };
 
-/** Pick one LabWin practice per line the bot could not resolve; the bot then resumes (ADR 0072). */
+/** Pick one LabWin practice per line the bot could not resolve; the bot then resumes (ADR 0073). */
 export function DossierPractices({ conversationId, practices, client, busy, onSubmit }: Props) {
   const [chosen, setChosen] = useState<Record<string, NomenRow>>({});
   const [remember, setRemember] = useState<Record<string, boolean>>({});

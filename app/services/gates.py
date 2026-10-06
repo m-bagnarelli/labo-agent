@@ -43,7 +43,7 @@ class GateTables:
     nomen: list[dict]
     obrasoc: list[dict]
     medicos: list[dict]
-    # Names an operator resolved for good: spelling key → abbreviation (ADR 0072).
+    # Names an operator resolved for good: spelling key → abbreviation (ADR 0073).
     aliases: dict[str, str] = field(default_factory=dict)
 
     def usable(self) -> bool:
@@ -245,7 +245,7 @@ def resolve_nomen(
 
     Ordered by determinism, each step only when the previous found nothing:
 
-    0. A name an operator resolved for good («usar siempre esta», ADR 0072),
+    0. A name an operator resolved for good («usar siempre esta», ADR 0073),
        while its abbreviation is still in Nomen.
     1. The abbreviation, when the order printed one (`_by_abbreviation`).
     2. The exact name, or one the name spells out (`_names`), accents and

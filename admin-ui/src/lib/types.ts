@@ -128,7 +128,7 @@ export type ConversationDetailOut = {
   labwin_backend: LabwinBackend;
   llm_turns?: LlmTurnOut[];
   resolution?: ResolutionOut | null;
-  /** Lines of a handed-off request that still need a Nomen practice (ADR 0072). */
+  /** Lines of a handed-off request that still need a Nomen practice (ADR 0073). */
   practices_to_resolve?: PendingPractice[];
 };
 

@@ -187,7 +187,7 @@ class DeskEngine:
         events: list[str] = []
         if snap.form.resume_note:
             # The laboratory resolved what the request was handed off for
-            # (ADR 0072): told once, on this turn.
+            # (ADR 0073): told once, on this turn.
             events.append(snap.form.resume_note)
             snap.form.resume_note = None
         if snap.photo_order is not None:

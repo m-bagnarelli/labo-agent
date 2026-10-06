@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 type Props = { onSessionLost: () => void };
 
-/** Names an operator resolved for good from the dossier («usar siempre esta», ADR 0072). */
+/** Names an operator resolved for good from the dossier («usar siempre esta», ADR 0073). */
 export function PracticeAliases({ onSessionLost }: Props) {
   const [data, setData] = useState<AliasList | null>(null);
   const [deleting, setDeleting] = useState<PracticeAlias | null>(null);

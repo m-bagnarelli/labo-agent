@@ -1,4 +1,4 @@
-"""practice aliases (ADR 0072)
+"""practice aliases (ADR 0073)
 
 «Usar siempre esta»: a written practice name an operator resolved to one
 Nomen abbreviation, matched before any other rule.

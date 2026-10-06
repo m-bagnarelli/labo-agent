@@ -97,7 +97,7 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
     ConversationState.PAGO_CONFIRMADO: frozenset({ConversationState.DONE}),
     # DONE only when an operator closes the case with a hand-loaded order
     # (ADR 0065); COLLECTING only when an operator resolves the practices it
-    # was handed off for and the bot resumes (ADR 0072).
+    # was handed off for and the bot resumes (ADR 0073).
     ConversationState.DERIVADO_HUMANO: frozenset(
         {ConversationState.INICIO, ConversationState.DONE, ConversationState.COLLECTING}
     ),
