@@ -12,7 +12,8 @@ treats the tables as unavailable — validation is never skipped silently.
 Outside production, the laboratory's practice catalog (ADR 0071) is the
 Nomen — only while the sede's LabWin answers as `mock_labwin` and the catalog
 has rows, so a real LabWin's nomenclator is never replaced, and a tenant that
-has not imported one keeps the mock's own.
+has not imported one keeps the mock's own. In every environment the tables
+carry the practice names operators resolved for good (ADR 0072).
 """
 
 from __future__ import annotations
@@ -44,6 +45,8 @@ class LabwinTables:
         clock: Callable[[], float] = time.monotonic,
         # tenant slug → its practice catalog as Nomen rows (empty: none).
         catalog_nomen: Callable[[str], Awaitable[list[dict]]] | None = None,
+        # tenant slug → names an operator resolved for good (ADR 0072).
+        practice_aliases: Callable[[str], Awaitable[dict[str, str]]] | None = None,
     ):
         self._tenants = tenants_by_slug
         self._ttl = ttl_seconds
@@ -52,6 +55,7 @@ class LabwinTables:
         self._cache: dict[str, tuple[float, GateTables]] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._catalog_nomen = catalog_nomen
+        self._practice_aliases = practice_aliases
 
     def invalidate(self, tenant_slug: str) -> None:
         """Drop the tenant's copy: the next read fetches again."""
@@ -97,7 +101,8 @@ class LabwinTables:
             catalog = await self._catalog_nomen(tenant_slug)
             if catalog:
                 nomen = catalog
-        tables = GateTables(nomen=nomen, obrasoc=obrasoc, medicos=medicos)
+        aliases = await self._practice_aliases(tenant_slug) if self._practice_aliases else {}
+        tables = GateTables(nomen=nomen, obrasoc=obrasoc, medicos=medicos, aliases=aliases)
         if not tables.usable():
             raise TablesUnavailable(f"tenant {tenant_slug}: Nomen or ObraSoc came back empty")
         return tables

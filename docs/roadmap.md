@@ -161,7 +161,8 @@ The laboratory's LabWin nomenclator export (1553 practices) as a per-tenant cata
 | # | Item | Status |
 |---|------|--------|
 | 1 | `practice_catalog` + «Configuración → Prácticas» (search, add/update/delete, CSV/xlsx import that replaces after a preview; «NO USAR» left out) + `scripts.seed_practices`; the catalog is the mock's Nomen outside production when not empty (replaces ADR 0069). `resolve_nomen`: matched / ambiguous with candidates / unknown — never the first of several, abbreviation case decides only case pairs, whole words instead of substrings (leftover words only qualifiers), Roman numerals kept | ☑ |
-| 2 | The operator picks one practice per ambiguous/unknown line in the dossier («usar siempre» remembers it in `practice_aliases`), the bot resumes (24 h window), combos go to «Finalizar». Then import the CSV in staging and realign `studies_mock.csv` abbreviations | ☐ |
+| 2 | The operator picks one practice per ambiguous/unknown line in the dossier, with or without an order (ADR 0072): candidates + Nomen search, «usar siempre» remembers it in `practice_aliases` (listed in «Prácticas»), the bot resumes on its own turn inside the 24 h window (else on the patient's next message), combos go to «Finalizar». Golden `walk_in_several_practices_hands_off`, `photo_several_practices_hands_off_on_read` | ☑ |
+| 2b | Import the CSV in staging after #2 deploys; realign `studies_mock.csv` abbreviations with the laboratory's answers | ☐ |
 | 3 | Days and turnaround in the closings and in `opening_hours` («¿cuándo puedo ir a hacerme X?»): days all studies share, crossed with the sede's hours, else per study; «Los resultados están en N días hábiles» | ☐ |
 
 ---

@@ -21,6 +21,8 @@ import structlog
 from fastapi import FastAPI, Request, Response
 
 from app.admin.config import router as admin_config_router
+from app.admin.practice_choice import router as admin_practice_choice_router
+from app.admin.practices import aliases_router as admin_practice_aliases_router
 from app.admin.practices import router as admin_practices_router
 from app.admin.router import auth_router as admin_auth_router
 from app.admin.router import router as admin_router
@@ -33,6 +35,7 @@ from app.providers.labwin import LabWinProvider
 from app.providers.llm import LLMProvider
 from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
+from app.repositories.practice_aliases import PracticeAliasRepository
 from app.repositories.practices import PracticeRepository
 from app.services.desk.engine import DeskEngine
 from app.services.extraction import ExtractionService
@@ -139,6 +142,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sheets = sheets
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
 
+        async def practice_aliases(tenant_slug: str) -> dict[str, str]:
+            async with sessionmaker() as session:
+                return await PracticeAliasRepository(session).keys_by_slug(tenant_slug)
+
         async def catalog_nomen(tenant_slug: str) -> list[dict]:
             async with sessionmaker() as session:
                 entries = await PracticeRepository(session).list_by_slug(tenant_slug)
@@ -149,6 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             provider_factory=labwin_factory,
             # The practice catalog as the mock's Nomen, never a real LabWin's (ADR 0071).
             catalog_nomen=catalog_nomen if settings.environment != "production" else None,
+            practice_aliases=practice_aliases,
         )
         desk = DeskEngine(
             sessionmaker,
@@ -199,6 +207,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_router)
     app.include_router(admin_config_router)
     app.include_router(admin_practices_router)
+    app.include_router(admin_practice_aliases_router)
+    app.include_router(admin_practice_choice_router)
     # After /admin so the API keeps the prefix (ADR 0027).
     mount_admin_ui(app)
 

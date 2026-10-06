@@ -5,6 +5,8 @@ import type {
   ConversationStateOut,
   MediaOut,
   MessageOut,
+  NomenRow,
+  ResolveOut,
   SedeOut,
   SessionOut,
 } from "./types";
@@ -114,6 +116,15 @@ export function createClient(): AdminClient {
       return request<ConversationStateOut>(`/admin/conversations/${id}/messages`, {
         method: "POST",
         body: JSON.stringify({ body }),
+      });
+    },
+    searchNomen(id, q, signal) {
+      return request<NomenRow[]>(`/admin/conversations/${id}/nomen?${new URLSearchParams({ q })}`, { signal });
+    },
+    resolvePractices(id, choices, remember) {
+      return request<ResolveOut>(`/admin/conversations/${id}/practices`, {
+        method: "POST",
+        body: JSON.stringify({ choices, remember }),
       });
     },
   };

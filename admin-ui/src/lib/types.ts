@@ -128,6 +128,26 @@ export type ConversationDetailOut = {
   labwin_backend: LabwinBackend;
   llm_turns?: LlmTurnOut[];
   resolution?: ResolutionOut | null;
+  /** Lines of a handed-off request that still need a Nomen practice (ADR 0072). */
+  practices_to_resolve?: PendingPractice[];
+};
+
+export type NomenRow = { abbreviation: string; name: string };
+
+export type PendingPractice = {
+  as_written: string;
+  /** ambiguous: several practices fit · unknown: none does. */
+  status: "ambiguous" | "unknown";
+  candidates: NomenRow[];
+};
+
+export type PracticeChoice = { as_written: string; abrev: string };
+
+export type ResolveOut = {
+  id: string;
+  state: string;
+  /** now: the bot already answered · next_message: past the 24 h window. */
+  resumes: "now" | "next_message";
 };
 
 export type LlmCallOut = {
@@ -212,4 +232,6 @@ export type AdminClient = {
   returnControl: (id: string) => Promise<ConversationStateOut>;
   finalize: (id: string, outcome: CaseOutcome, protocol?: string) => Promise<ConversationStateOut>;
   sendMessage: (id: string, body: string) => Promise<ConversationStateOut>;
+  searchNomen: (id: string, q: string, signal?: AbortSignal) => Promise<NomenRow[]>;
+  resolvePractices: (id: string, choices: PracticeChoice[], remember: string[]) => Promise<ResolveOut>;
 };

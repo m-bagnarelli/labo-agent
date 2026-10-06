@@ -57,14 +57,16 @@ def welcome(assistant_name: str) -> str:
     return f"{welcome_intro(assistant_name)}\n\n{WELCOME_QUESTION}"
 
 
-def handoff_unknown_practices(names: list[str]) -> str:
-    """The order was read and some studies are not in LabWin's nomenclator:
-    a person takes over, and the patient hears which studies and why, instead
-    of the generic notice after answering questions that led nowhere."""
+def handoff_practices_to_review(names: list[str], *, from_order: bool) -> str:
+    """Some studies are not in LabWin's nomenclator, or fit several of its
+    practices: a person takes over (and picks the practice, ADR 0072), and
+    the patient hears which studies, instead of the generic notice after
+    answering questions that led nowhere."""
     listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} y {names[-1]}"
     which = "Este estudio lo" if len(names) == 1 else "Estos estudios los"
+    read = "Leí la orden. " if from_order else ""
     return (
-        f"Leí la orden. {which} tiene que revisar una persona del laboratorio: {listed}. "
+        f"{read}{which} tiene que revisar una persona del laboratorio: {listed}. "
         "Te van a contactar por este medio para seguir con el pedido. Gracias por aguardar."
     )
 

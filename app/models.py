@@ -171,6 +171,28 @@ class PracticeRecord(Base):
     )
 
 
+class PracticeAlias(Base):
+    """«Usar siempre esta»: a name an order or a patient wrote, resolved once by
+    an operator to one Nomen practice (ADR 0072). Matched before any other
+    rule, in every environment, while its abbreviation is in Nomen."""
+
+    __tablename__ = "practice_aliases"
+    __table_args__ = (UniqueConstraint("tenant_id", "name_key", name="uq_practice_alias_name"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    # The text as written, for the panel.
+    written: Mapped[str] = mapped_column(String(255))
+    # spelling_key(written): what the matcher compares.
+    name_key: Mapped[str] = mapped_column(String(255))
+    # Exactly as in Nomen (case tells APB from APb).
+    abrev: Mapped[str] = mapped_column(String(32))
+    # The Nomen name when it was chosen, for the panel.
+    nombre: Mapped[str] = mapped_column(String(255))
+    operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
+    created_at: Mapped[datetime] = _created_at()
+
+
 class Conversation(Base):
     __tablename__ = "conversations"
     __table_args__ = (UniqueConstraint("tenant_id", "wa_phone"),)

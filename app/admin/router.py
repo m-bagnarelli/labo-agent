@@ -39,12 +39,14 @@ from app.admin.session import (
     read_claims,
     verify_session,
 )
+from app.domain.conversation import CROSS_CUTTING_STATES, ConversationState
 from app.domain.resolution import PROTOCOL_MAX_LENGTH, CaseOutcome
 from app.models import Conversation, Message, Sede, Tenant
 from app.providers.storage import StorageError, media_key_candidates
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.operators import OperatorRepository
+from app.repositories.requests import to_form
 from app.services.handoff import (
     InvalidResolution,
     InvalidTransition,
@@ -53,6 +55,7 @@ from app.services.handoff import (
     return_control,
     take_control,
 )
+from app.services.practice_resolution import pending_practices
 
 log = structlog.get_logger(__name__)
 
@@ -340,6 +343,14 @@ class LlmTurnOut(BaseModel):
     desk: list[DeskRunOut] | None = None
 
 
+class PendingPracticeOut(BaseModel):
+    as_written: str
+    # ambiguous | unknown
+    status: str
+    # [{"abbreviation", "name"}]
+    candidates: list[dict]
+
+
 class ConversationDetailOut(BaseModel):
     id: uuid.UUID
     wa_phone: str
@@ -364,6 +375,9 @@ class ConversationDetailOut(BaseModel):
     # redact digit runs as ``[num]``. Jev scores stay floats. Never tokens.
     llm_turns: list[LlmTurnOut] = []
     resolution: ResolutionOut | None = None
+    # A handed-off request's lines that still need a Nomen practice: not in
+    # Nomen, or several fit. The operator picks one each (ADR 0072).
+    practices_to_resolve: list[PendingPracticeOut] = []
 
 
 class WriteMessageIn(BaseModel):
@@ -632,6 +646,14 @@ async def get_conversation(
         raise HTTPException(status_code=404, detail="conversation not found")
     conversation, order = dossier.conversation, dossier.order
     request_out = None
+    pending: list[PendingPracticeOut] = []
+    if (
+        dossier.request is not None
+        and ConversationState(conversation.state) in CROSS_CUTTING_STATES
+    ):
+        form = to_form(dossier.request)
+        case_order = order if order is not None and order.id == form.order_id else None
+        pending = [PendingPracticeOut(**p.__dict__) for p in pending_practices(form, case_order)]
     if dossier.request is not None:
         row = dossier.request
         request_out = RequestOut(
@@ -679,6 +701,7 @@ async def get_conversation(
             if dossier.resolution is not None
             else None
         ),
+        practices_to_resolve=pending,
     )
 
 

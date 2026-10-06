@@ -43,6 +43,8 @@ class GateTables:
     nomen: list[dict]
     obrasoc: list[dict]
     medicos: list[dict]
+    # Names an operator resolved for good: spelling key → abbreviation (ADR 0072).
+    aliases: dict[str, str] = field(default_factory=dict)
 
     def usable(self) -> bool:
         """Whether these tables can validate anything.
@@ -157,7 +159,7 @@ class NomenMatch:
     """
 
     row: dict | None
-    # abbreviation | name | spelling | contained | ambiguous | unknown
+    # alias | abbreviation | name | spelling | contained | ambiguous | unknown
     how: str
     candidates: tuple[dict, ...] = ()
 
@@ -233,11 +235,18 @@ def _contains(outer: list[str], inner: list[str]) -> bool:
     return 0 < n <= len(outer) and any(outer[i : i + n] == inner for i in range(len(outer) - n + 1))
 
 
-def resolve_nomen(name: str | None, abbreviation: str | None, nomen_rows: list[dict]) -> NomenMatch:
+def resolve_nomen(
+    name: str | None,
+    abbreviation: str | None,
+    nomen_rows: list[dict],
+    aliases: dict[str, str] | None = None,
+) -> NomenMatch:
     """One practice → one Nomen row, several candidates, or nothing.
 
     Ordered by determinism, each step only when the previous found nothing:
 
+    0. A name an operator resolved for good («usar siempre esta», ADR 0072),
+       while its abbreviation is still in Nomen.
     1. The abbreviation, when the order printed one (`_by_abbreviation`).
     2. The exact name, or one the name spells out (`_names`), accents and
        case aside.
@@ -255,6 +264,12 @@ def resolve_nomen(name: str | None, abbreviation: str | None, nomen_rows: list[d
     against the same table (`services/validators.match_practices`), and the
     two readings of "what is this study" must not drift apart.
     """
+    written_key = spelling_key(name) if name else ""
+    alias = (aliases or {}).get(written_key) if written_key else None
+    if alias:
+        rows = [r for r in nomen_rows if str(r.get("Abrev") or "").strip() == alias]
+        if rows:
+            return NomenMatch(rows[0], "alias")
     abbrev = (abbreviation or "").strip()
     if abbrev:
         found = _resolved(_by_abbreviation(abbrev, nomen_rows), "abbreviation")
@@ -364,7 +379,9 @@ class PracticesCheck:
         return [p["as_written"] for p in self.practices if p["status"] in ("unknown", "ambiguous")]
 
 
-def check_practices(practices, nomen_rows: list[dict]) -> PracticesCheck:
+def check_practices(
+    practices, nomen_rows: list[dict], aliases: dict[str, str] | None = None
+) -> PracticesCheck:
     """The practice half of the gates. Public because the desk runs it as soon
     as an order photo is read: a study the nomenclator does not know hands the
     request off then, before the patient is asked for anything else."""
@@ -382,7 +399,7 @@ def check_practices(practices, nomen_rows: list[dict]) -> PracticesCheck:
                 }
             )
             continue
-        found = resolve_nomen(practice.name, practice.abbreviation, nomen_rows)
+        found = resolve_nomen(practice.name, practice.abbreviation, nomen_rows, aliases)
         if found.row is not None:
             practices_out.append(
                 {
@@ -434,6 +451,7 @@ def run_gates(
     particular: bool = False,
     skip_doctor: bool = False,
     skip_photo_order: bool = False,
+    aliases: dict[str, str] | None = None,
 ) -> GatesReport:
     """Validate an interpreted order against the LabWin tables. `critical`
     means the flow must not write (or continue toward a write): the conversation
@@ -444,7 +462,7 @@ def run_gates(
     sin-orden path (ADR 0034): there is no stamp to match. `skip_photo_order`
     skips the sheet's "acepta foto" check (sin-orden and particular writes).
     """
-    checked = check_practices(extraction.practices, nomen_rows)
+    checked = check_practices(extraction.practices, nomen_rows, aliases)
     practices_out = checked.practices
     findings: list[dict] = list(checked.findings)
     critical = checked.critical

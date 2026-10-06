@@ -8,6 +8,7 @@ import {
   type ConversationDetailOut,
   type ConversationOut,
   type MessageOut,
+  type ResolveOut,
   type SedeOut,
 } from "../lib/types";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,9 @@ function subscribeHash(onChange: () => void): () => void {
 const LIST_MS = 5_000;
 const THREAD_MS = 3_000;
 const CONFLICT = "No se puede desde este estado";
+const RESUMED_NOW = "El bot retomó la conversación con esas prácticas.";
+const RESUMED_LATER =
+  "Pasaron más de 24 horas desde el último mensaje del paciente: el bot retoma cuando vuelva a escribir.";
 
 function lostSession(err: unknown): boolean {
   return err instanceof ApiError && err.status === 403;
@@ -61,6 +65,8 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // What happens after the operator resolved practices (ADR 0072), on the dossier.
+  const [resolvedNotice, setResolvedNotice] = useState<string | null>(null);
   const knownHuman = useRef<Set<string>>(new Set());
   const notifiedReady = useRef(false);
   const selectedIdRef = useRef<string | null>(selectedId);
@@ -304,6 +310,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
             onSedeFilter={setSedeFilter}
             onSelect={(id) => {
               setNotice(null);
+              setResolvedNotice(null);
               setSelectedId(id);
             }}
           />
@@ -321,7 +328,21 @@ export function Console({ onLeave, onSessionLost }: Props) {
             }
             onSend={(body) => runAction(() => client.sendMessage(selectedId!, body))}
           />
-          <DossierPane detail={detail} sedes={sedes} />
+          <DossierPane
+            detail={detail}
+            sedes={sedes}
+            client={client}
+            busy={busy}
+            notice={resolvedNotice}
+            onResolvePractices={async (choices, remember) => {
+              let resumes: ResolveOut["resumes"] | null = null;
+              const done = await runAction(async () => {
+                resumes = (await client.resolvePractices(selectedId!, choices, remember)).resumes;
+              });
+              if (done) setResolvedNotice(resumes === "now" ? RESUMED_NOW : RESUMED_LATER);
+              return done;
+            }}
+          />
         </div>
       </div>
     </TooltipProvider>

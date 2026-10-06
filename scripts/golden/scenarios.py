@@ -354,6 +354,23 @@ SCENARIOS: list[Scenario] = [
         notes="«orina» matches ORINA COMPLETA and MICROALBUMINURIA: ask which, never pick one.",
     ),
     Scenario(
+        "walk_in_several_practices_hands_off",
+        ["quiero hacerme colesterol, no tengo orden, voy con OSDE a la sede norte"],
+        Expect(
+            request_status="HUMAN",
+            derived=True,
+            reply_contains=("colesterol", "persona del laboratorio"),
+        ),
+        notes="«colesterol» fits COLESTEROL TOTAL, HDL, LDL and the profile: an operator "
+        "picks (ADR 0072), the patient is not asked.",
+    ),
+    Scenario(
+        "photo_several_practices_hands_off_on_read",
+        [Photo(order(practices=(("Glucemia", "GLU"), ("Colesterol", None))))],
+        Expect(request_status="HUMAN", derived=True, written=False, reply_contains=("Colesterol",)),
+        notes="Hands off on the read turn naming the line; the operator picks in the dossier.",
+    ),
+    Scenario(
         "photo_misspelled_study",
         [
             Photo(order(practices=(("Epatograma", None), ("Glusemia", None)))),

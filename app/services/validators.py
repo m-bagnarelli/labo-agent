@@ -315,9 +315,9 @@ class PracticeMatches:
     # (as written, Nomen name) for unmatched names one typo away from a single
     # row. A question for the patient, never a match (ADR 0068).
     suggestions: tuple[tuple[str, str], ...] = ()
-    # (as written, candidate Nomen names) for unmatched names several
-    # practices fit (ADR 0071); a subset of `unmatched`.
-    ambiguous: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    # (as written, candidates as {"abbreviation", "name"}) for unmatched names
+    # several practices fit (ADR 0071); a subset of `unmatched`.
+    ambiguous: tuple[tuple[str, tuple[dict, ...]], ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -327,7 +327,9 @@ class PracticeMatches:
         return bool(self.matched) and not self.unmatched
 
 
-def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches:
+def match_practices(
+    names: list[str], nomen_rows: list[dict], aliases: dict[str, str] | None = None
+) -> PracticeMatches:
     """Practices named in chat → LabWin's `Nomen` rows.
 
     What counts as a match is `services/gates.resolve_nomen`'s rule: the same
@@ -345,14 +347,14 @@ def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches
     matched: list[MatchedPractice] = []
     unmatched: list[str] = []
     suggestions: list[tuple[str, str]] = []
-    ambiguous: list[tuple[str, tuple[str, ...]]] = []
+    ambiguous: list[tuple[str, tuple[dict, ...]]] = []
     for raw in names:
         name = (raw or "").strip()
         if not name:
             continue
         if is_administrative_practice(name, None):
             continue
-        found = resolve_nomen(name, None, nomen_rows)
+        found = resolve_nomen(name, None, nomen_rows, aliases)
         row = found.row
         if row is None:
             unmatched.append(name)
@@ -360,7 +362,8 @@ def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches
                 # Several practices fit: a typo suggestion would pick one of
                 # them for the patient (ADR 0071).
                 candidates = tuple(
-                    dict.fromkeys(str(c.get("Nombre") or "") for c in found.candidates)
+                    {"abbreviation": c.get("Abrev"), "name": c.get("Nombre")}
+                    for c in found.candidates
                 )
                 ambiguous.append((name, candidates))
                 continue

@@ -33,6 +33,18 @@ export type CatalogPreview = {
   unchanged: number;
 };
 
+export type PracticeAlias = {
+  id: string;
+  /** As the order or the patient wrote it. */
+  written: string;
+  abrev: string;
+  nombre: string;
+  operator: string | null;
+  created_at: string;
+};
+
+export type AliasList = { can_edit: boolean; rows: PracticeAlias[] };
+
 export type CatalogApplied = { added: number; changed: number; removed: number; total: number };
 
 /** LabWin's weekday codes, Monday first. */
@@ -71,5 +83,17 @@ export const practicesApi = {
       method: "POST",
       body: JSON.stringify({ entries: preview.entries }),
     });
+  },
+};
+
+const ALIASES = "/admin/config/practice-aliases";
+
+/** «Usar siempre esta» choices made from the dossier (ADR 0072). */
+export const aliasesApi = {
+  list(signal?: AbortSignal) {
+    return request<AliasList>(ALIASES, { signal });
+  },
+  remove(id: string) {
+    return request<void>(`${ALIASES}/${encodeURIComponent(id)}`, { method: "DELETE" });
   },
 };
