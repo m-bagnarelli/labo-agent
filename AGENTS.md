@@ -11,7 +11,6 @@ Puntero grueso, ≤ 8 renglones (ADR 0001). Qué cambió y cuándo: `docs/change
 - **Motor:** tools engine (ADR 0061) en `app/services/desk/` — una llamada a `claude-sonnet-5` por turno con herramientas, formulario en `requests`, plantillas para mensajes con consecuencias. Visión `claude-sonnet-5` effort low (ADR 0076).
 - **Prácticas (roadmap «Practice catalog»):** catálogo real en staging (1553). Falta: recordar «UROCULTIVO» → RDC + TIP + ATB en staging (ADR 0079); probar por WhatsApp elegir práctica + retoma (2b) y «Quitar» (#4).
 - **Esperando al laboratorio:** equivalencias de abreviaturas del médico («eritro», «hba1c», «ac urico»); respuestas a la página de dudas del nomenclador → nombres recordados; fuente de la preparación (ADR 0077); estudios con hora fija; «Colesterol / LDL / HDL / Triglicéridos» como cuatro estudios (ADR 0076).
-- **Por probar en staging:** orden en PDF real por WhatsApp (ADR 0075).
 - **Antes de producción:** importar obras sociales en producción antes de que reciba el código de PR #72 (roadmap «Configuration panel» #6); LabWin real (supuestos #1/#2/#7); T7 (watchdog); 0.5 (fuera de horario); proveedores por tenant antes de un segundo laboratorio; planilla de estudios validada (#3).
 - **WhatsApp staging:** número de negocio LAB DEMO (no el test de Meta). `/reset` en no-producción (ADR 0016/0046): 👍, sin burbuja.
 - **Deploys:** push a `main` → staging; pre-deploy = Alembic + `seed_tenants` (ADR 0015).

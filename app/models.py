@@ -256,12 +256,14 @@ class Message(Base):
 
 
 class TurnDebug(Base):
-    """Haiku/Jev prompt+response for one inbound text turn (ADR 0039).
+    """The agent's record of one inbound turn, for the operator dossier.
 
-    `patient_text` redacts digit runs as `[num]`. Model JSON keeps numeric
-    scores. Separate from `messages` because that table is append-only and
-    Jev finishes after the inbound row is committed. `/reset` deletes these
-    before messages (FK to `messages.id`).
+    Tools engine (ADR 0061): `haiku` holds the masked tool transcript and
+    reply; the photo outcome turn is appended under `followups`. Rows from
+    before ADR 0061 keep the old Haiku/Jev shape (ADR 0039) and still render.
+    `patient_text` redacts digit runs as `[num]`. Separate from `messages`
+    because that table is append-only. `/reset` deletes these before
+    messages (FK to `messages.id`).
     """
 
     __tablename__ = "turn_debug"

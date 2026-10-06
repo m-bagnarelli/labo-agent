@@ -1,16 +1,15 @@
-"""Turn validators: a claim the patient (or a model) made → a fact, or nothing.
+"""Validators: a claim the patient (or a model) made → a fact, or nothing.
 
-Phase 2 of the mostrador redesign. The interpreter reads every text turn into
-a `TurnProposal` (ADR 0030) and the entities it returns are *claims*: a number
-the patient presented as a document, a place they named, an insurer as they
-wrote it, the studies they mentioned. Before any of that is written to the
-scratchpad — and long before it reaches LabWin — deterministic code decides
-whether it is usable (AGENTS.md principle 1).
+The desk tools (`services/desk/tools.py`, ADR 0061) pass every value the
+model wants to record through here: a number the patient presented as a
+document, a place they named, an insurer as they wrote it, the studies they
+mentioned. Before any of that is written to the form — and long before it
+reaches LabWin — deterministic code decides whether it is usable (AGENTS.md
+principle 1).
 
 Everything here is pure: text and tables in, a value or None out. No I/O, no
-state, no model. Fetching the coverage sheet and the Nomen table stays with
-the caller, which is what makes these callable from a turn and from the
-replay tool alike.
+state, no model. Fetching the coverage list and the Nomen table stays with
+the caller.
 
 Nothing is guessed. "Wilde o Quilmes" is ambiguous and resolves to nothing,
 not to Wilde; a number sitting next to "tel" is not a document; a study the
@@ -50,12 +49,9 @@ __all__ = [
 
 # -- DNI ----------------------------------------------------------------------
 
-# An Argentine DNI is 7 or 8 digits. Narrower than `_extract_dni` in
-# app/services/inbound.py (6–9), and deliberately so: that one reads the answer
-# to "¿me pasás tu DNI?", where the patient is unambiguously handing us a
-# document. This one reads *any* turn, including turns about phone numbers,
-# affiliate cards and opening hours, so it only accepts the shape that can
-# only be a document.
+# An Argentine DNI is 7 or 8 digits. A turn can mention phone numbers,
+# affiliate cards and opening hours, so only the shape that can only be a
+# document is accepted.
 DNI_MIN_DIGITS = 7
 DNI_MAX_DIGITS = 8
 
@@ -230,7 +226,9 @@ def resolve_insurer(entries: list[CoverageEntry], mention: str | None) -> Covera
 
     Delegates to `services/coverage.match_insurer` — the curated chain (exact,
     prefix) is not duplicated here — and keeps only the unique sheet row.
-    Ambiguous or unknown mentions are None; policy asks open (ADR 0050).
+    Ambiguous or unknown mentions are None. The chat widens this with
+    `chat_insurer` (a list to tap, ADR 0078); this strict form is for reads
+    that must not guess.
     """
     if not (mention or "").strip():
         return None

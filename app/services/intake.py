@@ -2,8 +2,9 @@
 
 Pure function — validated data and extraction in, the documented LabWin write
 payload out (docs/labwin-api.md "Create order"). Nothing here decides or
-persists; the caller (the `labwin_create_order` outbox handler in
-`services/inbound.py`) builds the payload with this and sends it.
+persists; the caller (the `labwin_create_order` outbox item, run by
+`DeskEngine.process_write` in `services/desk/engine.py`) builds the payload
+with this and sends it.
 
 Field mapping:
 - `HClin` = the patient's document number from the form (typed beats OCR;

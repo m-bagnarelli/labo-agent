@@ -4,7 +4,7 @@ The extraction is a *transcription* task: the model reads the order and fills
 the `OrderExtraction` schema verbatim. It never normalizes an insurer name,
 never completes a missing document number, never guesses an illegible field —
 matching and validation belong to deterministic code (gates/coverage), per
-the project's first principle: the LLM proposes, the code disposes.
+the project's first principle: the model reads, code decides.
 
 Unlike the conversational prompt there is no patient-facing text here; the
 output is consumed only by code. The prompt itself is in rioplatense Spanish

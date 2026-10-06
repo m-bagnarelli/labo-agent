@@ -2,8 +2,8 @@
 
 Given a matched insurer row and a Nomen-resolved practice, decides whether the
 sheet says full coverage, a conditioned line, or nothing interpretable. The LLM
-never phrases a coverage verdict on its own (AGENTS.md principle 1); `decide()`
-uses this helper and compose writes from the verdict fact.
+never phrases a coverage verdict on its own (AGENTS.md principle 1): the desk's
+`lookup_coverage` tool returns this verdict and code quotes the excerpt.
 """
 
 from __future__ import annotations

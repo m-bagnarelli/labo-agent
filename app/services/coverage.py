@@ -1,6 +1,6 @@
 """Insurer matching: verbatim text → a unique coverage-sheet entry, or not.
 
-The chain is deterministic (the LLM proposes, the code disposes):
+The chain is deterministic (AGENTS.md principle 1: the model never picks the row):
 
 1. Exact normalized match on name or acronym (ADR 0008).
 2. Unambiguous prefix, for common short names ("PAMI" → "PAMI UGL X - XXXVII").
