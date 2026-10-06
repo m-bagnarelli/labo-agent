@@ -36,6 +36,8 @@ The 5–8 bullet rule did not hold: «Estado actual» grew to ~35 bullets and `A
 - **Budgets.** «Estado actual» ≤ 8 bullets; `AGENTS.md` ≤ 10 KB. Checkable with `wc -c AGENTS.md`.
 - **ADR index.** `docs/adr/README.md` lists every ADR as current, superseded or mostrador era. Superseded ADRs keep their header; the index holds the status.
 - **Glossary and runbook.** `docs/glossary.md` maps the Spanish domain terms to code identifiers; `docs/runbook.md` holds operating recipes (staging credentials via `railway run`, golden, panel screenshots) that previously lived only in one agent's private memory.
+- **Current behaviour, folded.** `docs/architecture.md` «How it works today» states the end state of the practice, coverage and closing ADR chains, written against the code; a change to one of those rules updates it in the same PR.
+- **Docs close the change.** A fix or feature is not done until every doc that describes what it touched says so, in the same PR (checklist in `AGENTS.md` → Modo de trabajo).
 - **Dead docs deleted.** `docs/jev-shadow-report.md` (Jev is gone) and the mostrador redesign table in the roadmap (now a paragraph; git keeps the rest).
 
 ## Consequences

@@ -22,4 +22,4 @@ alwaysApply: true
 ## Cómo trabajar un ticket
 - Incrementos chicos. Ante duda de diseño, preguntá antes de implementar.
 - Tocá solo los archivos del camino del ticket. No “limpiar” el repo.
-- Al cerrar: entrada en `docs/changelog.md` + checkbox en `docs/roadmap.md` + ADR si hubo decisión no trivial (con su línea en `docs/adr/README.md`). El Estado de `AGENTS.md` solo si cambia el panorama (≤ 8 renglones).
+- Un fix o feature cierra con su documentación al día, en el mismo PR: `docs/changelog.md` + checkbox en `docs/roadmap.md` + ADR si hubo decisión no trivial (con su línea en `docs/adr/README.md`) + toda doc que describa lo tocado (architecture y su «How it works today», database, glossary, runbook, README). El Estado de `AGENTS.md` solo si cambia el panorama (≤ 8 renglones). Checklist completo en `AGENTS.md` → Modo de trabajo.

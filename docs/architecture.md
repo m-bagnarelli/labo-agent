@@ -74,6 +74,65 @@ Layering rule: `domain` imports nothing from the app; `providers` talk to one ex
 7. **Outcomes.** Vision stores only the `orders` row and schedules a turn; that turn puts the read on the form and checks its studies against Nomen (a study LabWin does not know, or one that fits several practices, hands off there — ADR 0070/0071). The LabWin write commits a `started` audit before the POST and closes (template with protocol) or hands off.
 8. **Failures.** A transient model error retries the job with backoff; a dead-lettered turn, photo or write calls `give_up` (handoff notice, derive, form closed). The patient always gets a reply.
 
+## How it works today (the ADR chains, folded)
+
+The rules below are spread over chains of ADRs that amend each other. This is their end state, written against the code; open an ADR only for the *why*. **A change that amends one of these rules updates this section in the same PR.** If this text and the code disagree, the code wins and this section is the bug.
+
+### Practices: from what is written to LabWin's `Abrev` (ADR 0037 → 0068 → 0070 → 0071 → 0073 → 0079)
+
+- **One matcher for both paths.** `resolve_nomen` (`app/services/gates.py`) reads a line off an order (`check_practices`) and a study a patient typed (`match_practices` in `app/services/validators.py`), so the two cannot disagree. Its Nomen is LabWin's; outside production, with the mock and an imported catalog, it is `practice_catalog` (`app/services/labwin_tables.py`).
+- **Order of steps**, each only if the previous found nothing:
+  1. a remembered study (`practice_aliases`, spelling key → one or several `Abrev`, all still in Nomen);
+  2. the abbreviation printed on the order;
+  3. the exact name;
+  4. the same `spelling_key` (b/v, silent h, gender, plural, «rto» = recuento; short words, digits and Roman numerals kept), then the same words in another order;
+  5. a single word read as an abbreviation («TSH»);
+  6. whole words differing only in qualifiers («hepatograma completo» → HEPATOGRAMA).
+- **Never a guess.** Several practices at any step → `ambiguous` with up to 15 candidates; nothing → `unknown`. The one exception is `covered_by`: an ambiguous line whose candidates the same request already holds exactly one of is that one (TIPIFICACION under UROCULTIVO → TIP).
+- **Categories are not studies** («análisis de sangre», «chequeo»: `claimed_practice_names`). Administrative lines (Acto Bioquímico) are `skipped`.
+- **Chat:** an unknown name one typo from a single row → `did_you_mean`, and the patient confirms; it is not a failed attempt. Ambiguous → the request goes on the form with `candidates` and the turn hands off naming the studies. Once an order is read, the order is authoritative: changing studies by chat hands off.
+- **Order photo:** the practices are checked as soon as the read lands (`DeskEngine._unknown_practices`); any ambiguous/unknown line hands off with «Leí la orden. Algunos estudios los tiene que revisar una persona…», without naming them. Production (report-only) logs and goes on. Lines the model could not read are `unread_practice_count`, shown in the summary.
+- **Operator:** «Resolver prácticas» (`app/services/practice_resolution.py`) picks one or several practices per pending line, or «Quitar» a heading line. «Usar siempre esta» writes `practice_aliases`. The request reopens and the bot resumes on its own inside WhatsApp's 24 h window, else on the patient's next message.
+- **To LabWin:** only `Abrev`, each practice once (`app/services/intake.py`). The summary lists Nomen names.
+
+### Coverage: from what the patient wrote to a sheet row (ADR 0008 → 0049 → 0050/0051 → 0063 → 0067 → 0078)
+
+- **Source:** `coverage_entries` per tenant (ADR 0067). An empty or unreadable list is never «no trabajamos»: the tool tells the model to hand off.
+- **`match_insurer`** (`app/services/coverage.py`) is the strict chain:
+  1. exact name or acronym;
+  2. unambiguous prefix («PAMI» → PAMI UGL…);
+  3. name + plan («OSDE 210» → OSDE; the longest name wins, a tie is ambiguous).
+
+  No fuzzy step. The order photo uses only this: a read insurer that matches is recorded `from_order`; one that does not is asked for without saying it could not be read.
+- **`chat_insurer`** widens it for chat; the bot and the panel's «Probar» both call it.
+  - **settled** — a unique match with no rivals, an acronym, or a tapped option.
+  - **list** — a WhatsApp list of up to 9 rows + «Ninguna de estas». It covers rows holding every word written («farmacéuticos» → AMFFA) plus rivals sharing the query's rarest word, when that word is in ≤ 3 rows («empleados de farmacia» → ADEF + FATFA, even though ADEF matched by name).
+  - **too_many** — ask for the name and plan as on the credential.
+  - **none** — a soft no: «no la encuentro…», ask for the credential name, offer particular. Not a failed attempt.
+- **Particular:** said by the patient, or an order reading «PARTICULAR» / «Consumidor(es) final(es)» (`PRIVATE_PAY_ON_ORDER`). What the patient said wins over the order.
+- **Conditions text** is quoted verbatim by code (`turn.cite`), never by the model (principle 4). `lookup_coverage` with only a study answers «¿hacen X?» from Nomen.
+- **Write gate:** the row needs `labwin_code`, else `mutual_code`; neither → critical finding (blocks only when `DRY_RUN=false`).
+
+### Summary, confirmation and closing (ADR 0025 → 0053 → 0054 → 0058 → 0059 → 0060 → 0074 → 0078)
+
+- **Templates, not the model** (`app/services/desk/templates.py`). `complete_request` runs the gates, then sends `confirmation_summary`:
+  - «Antes de registrarla, revisá que esté todo bien:»
+  - bullets: Estudios (Nomen names), unread lines, Sede, Cobertura (sheet name or «Particular»), DNI in full with dots
+  - «¿Confirmás el alta?» with buttons «Sí, confirmo» / «Quiero cambiar algo»
+
+  Never name, doctor or diagnosis.
+- **`confirm_order` guards** (`app/services/desk/tools.py`):
+  - the request was READY when the turn started;
+  - the patient answered after the summary (`summary_sent_at`);
+  - a «Sí, confirmo» tap must reply to the latest summary (`messages.reply_to_wa_id`);
+  - the form still has the summary's fingerprint (`confirmation_hash`), else a new summary.
+- **Writing:** the alta is queued. «Perfecto, estoy registrando la orden…» is a notice deferred 8 s, cancelled if the outcome arrives first.
+- **Closings:**
+  - «Listo, tu orden quedó registrada.» with Protocolo in bold;
+  - with no order, «Acercate a {sede} para hacerte los estudios.», which writes nothing to LabWin (ADR 0060).
+
+  Both then list Estudios, Cobertura, Sede with address, the hours (or «Días y horario» when the studies' days narrow them; per-study days when they share none) and «Resultados: en N días hábiles» when every practice has a turnaround. After that come the coverage notes (authorization, order validity). No preparation (ADR 0077); never «turno» (ADR 0054).
+
 ## Conversation states
 
 `conversations.state` mirrors the open request's status (`state_for_form`): `INICIO` (no request), `COLLECTING`, `EXTRACTING`, `READY` (summary shown, waiting for yes), `WRITING`, `DONE`. Cross-cutting: `DERIVADO_HUMANO` and `CONTROLADO_POR_HUMANO` (an operator took over; the agent stays silent). `ESPERANDO_PAGO` / `PAGO_CONFIRMADO` are reserved for F4. `VALID_TRANSITIONS` in `app/domain/conversation.py` is checked on apply; an undeclared move derives (ADR 0017). `return_control` resumes the open request's status.

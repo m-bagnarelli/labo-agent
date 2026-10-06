@@ -1,6 +1,6 @@
 # ADR index
 
-Read this before opening an ADR: about half of them describe code that no longer exists. The status here comes from each ADR's own «Supersedes / Amends» lines plus ADR 0061, which deleted the mostrador pipeline. An ADR's header is not edited when it is superseded; this index is where its status is kept. A new ADR adds its line here in the same PR.
+Read this before opening an ADR: about half of them describe code that no longer exists. The status here comes from each ADR's own «Supersedes / Amends» lines plus ADR 0061, which deleted the mostrador pipeline. An ADR's header is not edited when it is superseded; this index is where its status is kept. A new ADR adds its line here in the same PR. For the end state of the practice, coverage and closing chains, read `docs/architecture.md` «How it works today» first.
 
 - **Current** — describes how the code works today (possibly amended by a later ADR).
 - **Superseded** — the code it describes was replaced or deleted; read only for history.

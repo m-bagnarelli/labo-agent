@@ -44,24 +44,28 @@ No introduzcas dependencias nuevas sin justificarlas antes.
 - Ante duda de diseño, **preguntá antes de implementar**.
 - **Tests: no los hagas automáticamente.** Todo lo relacionado a tests (escribirlos, correrlos) se coordina antes con Mariano: qué tests, cuándo y cuáles correr. No escribas ni ejecutes tests por tu cuenta.
 - Nada de secretos hardcodeados; todo por env/config.
-- Documentación como parte del trabajo. Al cerrar: una entrada en `docs/changelog.md` (inglés, la más nueva arriba) + checkbox en `docs/roadmap.md` + ADR si hubo decisión no trivial (y su línea en `docs/adr/README.md`). El Estado de este índice se toca **solo** si cambia el panorama (motor, un frente abierto, un entorno) y nunca pasa de 8 renglones. README, `docs/phases/` y docstrings en los entry points de services/providers según corresponda.
-- Golden (`python -m scripts.golden`): cuesta créditos. Al tocar prompt, herramientas o motor, proponé correr `--only` los escenarios tocados y esperá el OK. Recetas operativas (staging sin pegar secretos, golden con la API local apagada, capturas del panel): `docs/runbook.md`.
+- **Un fix o feature no está terminado hasta que su documentación lo refleja.** Cerrá cada uno, en el mismo PR, con:
+  1. una entrada en `docs/changelog.md` (inglés, la más nueva arriba) y el checkbox en `docs/roadmap.md`;
+  2. ADR si hubo decisión no trivial, con su línea en `docs/adr/README.md`;
+  3. toda doc que describa lo que tocaste: `docs/architecture.md` (y su «How it works today» si cambia una regla de prácticas, cobertura o cierre), `docs/database.md` si cambia el esquema, `docs/glossary.md`, `docs/runbook.md`, README, docstrings de entry points;
+  4. el Estado de este índice **solo** si cambia el panorama (≤ 8 renglones).
+- Golden (`python -m scripts.golden`): cuesta créditos. Al tocar prompt, herramientas o motor, proponé correr `--only` los escenarios tocados y esperá el OK. Recetas: `docs/runbook.md`.
 
 ## Mapa de documentación
 
 | Archivo | Contenido |
 |---|---|
-| `docs/architecture.md` | Layout del repo, reglas de capas, un turno del paciente, FSM, bases de conocimiento, colas e idempotencia |
+| `docs/architecture.md` | Layout, capas, un turno, cómo funcionan hoy prácticas/cobertura/cierre, FSM, colas |
 | `docs/database.md` | Esquema Postgres tabla por tabla |
 | `docs/glossary.md` | Términos del dominio (español) ↔ identificadores del código |
 | `docs/labwin-api.md` | Contrato de la API de LabWin (extraído del PDF; el mock lo implementa) |
 | `docs/roadmap.md` | Fases y tracks con estado por incremento; gaps abiertos |
 | `docs/changelog.md` | Qué cambió y cuándo, la entrada más nueva arriba |
 | `docs/assumptions.md` | Supuestos abiertos, qué bloquea cada uno y su estado |
-| `docs/runbook.md` | Recetas operativas: staging sin pegar secretos, golden, capturas del panel |
-| `docs/adr/README.md` | Índice de ADRs con estado (vigente / reemplazado / pipeline mostrador) |
+| `docs/runbook.md` | Recetas operativas (staging, golden, capturas del panel) |
+| `docs/adr/README.md` | Índice de ADRs con estado |
 | `docs/adr/` | Decisiones de diseño no triviales (una por archivo) |
-| PDF de Biodata | Fuente autoritativa del contrato; no está en el árbol desde `5aa3304`: `git show 5aa3304^:docs/LabWin__WebService.pdf > /tmp/labwin.pdf` |
+| PDF de Biodata | Fuente del contrato; fuera del árbol: `git show 5aa3304^:docs/LabWin__WebService.pdf` |
 | `data/README.md` | Nomenclador de LabWin local (`seed_practices`) |
 | `docs/phases/` | Resumen de cierre de las fases F0–F3 (histórico) |
 | `admin-ui/` | Consola operador (Vite/React). Workflow: `.cursor/rules/admin-ui.mdc` + Modern Web Guidance + React Doctor |
@@ -78,7 +82,7 @@ Siempre: este índice (principios + Estado) + la asignación. Tocá solo el cami
 | LabWin / gates / mock | `docs/labwin-api.md` (no el PDF primero), ADR 0021, 0023, 0012/0018 según haga falta | Dumps de `mock_labwin/data.json`; planilla de cobertura |
 | SPA operador | `.cursor/rules/admin-ui.mdc` + ADR 0027 **y 0028** + ADR 0048 + `app/admin/router.py` | Prompts de WhatsApp; PDF de LabWin |
 | Schema / `/reset` | `docs/database.md` + ADR 0016/0046 | Roadmap entero |
-| Prácticas / catálogo / cobertura | `app/services/{validators,practice_catalog,practice_resolution,coverage}.py` + `app/admin/{practices,config}.py` | ADR 0067, 0071, 0073, 0078, 0079 |
+| Prácticas / cobertura / cierre | «How it works today» de `docs/architecture.md` + el código que nombra | Los ADRs de la cadena, solo por el porqué |
 | Env / Railway / Cloud VM | `README.md` + `docs/runbook.md`; si es Cloud Agent, `.cursor/install.sh` | ADR 0015 salvo que estés deployando |
 | Copy al paciente | `app/prompts/desk.py` + `app/services/desk/templates.py` (ADR 0061, 0072, 0078); reglas de idioma de este índice; golden `--only` de lo tocado, previa consulta | Copy del panel operador |
 | “Qué sigue / auditoría T6” | La sección pertinente de `docs/roadmap.md` | El archivo entero como always-on |
