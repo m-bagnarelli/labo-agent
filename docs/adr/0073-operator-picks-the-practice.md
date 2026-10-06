@@ -2,6 +2,7 @@
 
 **Date:** 2026-10-06 · **Status:** accepted · **Roadmap:** Practice catalog #2  
 **Builds on:** ADR 0071 (ambiguous practices with candidates), ADR 0070 (order studies checked on read)  
+**Amended by:** ADR 0079 (a line or a remembered study can be several practices)  
 **Amends:** ADR 0071 (in chat a few candidates were the patient's choice), ADR 0035 (a HUMAN request stays closed), ADR 0065 (a handed-off case ends only in «Finalizar»)  
 **Does not change:** the confirmation before the alta, report-only gates in production, what is sent to LabWin
 

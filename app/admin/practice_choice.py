@@ -2,8 +2,8 @@
 
 `GET …/nomen` searches the Nomen the bot validates against (the practice
 catalog in staging, LabWin's in production); `POST …/practices` applies one
-practice per pending line — or removes the line («Quitar») — and reopens the
-request
+or several practices per pending line — or removes the line («Quitar») — and
+reopens the request
 (`services.practice_resolution`). Any operator may also mark a choice
 «usar siempre» (`practice_aliases`); the laboratory's admins see and delete
 those under «Configuración → Prácticas».
@@ -36,7 +36,8 @@ class NomenRowOut(BaseModel):
 
 class ChoiceIn(BaseModel):
     as_written: str = Field(min_length=1, max_length=255)
-    abrev: str = Field(min_length=1, max_length=32)
+    # One practice, or several for a study LabWin loads as several (ADR 0079).
+    abrevs: list[str] = Field(min_length=1, max_length=20)
 
 
 class ResolveIn(BaseModel):
@@ -56,7 +57,8 @@ class ResolveOut(BaseModel):
     resumes: str
 
 
-async def _nomen(request: Request, tenant_slug: str) -> list[dict]:
+async def nomen_for(request: Request, tenant_slug: str) -> list[dict]:
+    """The Nomen the bot validates against; 503 when LabWin cannot be read."""
     tables: LabwinTables | None = getattr(request.app.state, "tables", None)
     if tables is None:
         raise HTTPException(status_code=503, detail="labwin unavailable")
@@ -85,8 +87,14 @@ async def search_nomen(
     async with request.app.state.sessionmaker() as session:
         conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
         slug = await _tenant_slug(session, conversation.tenant_id)
+    return search_nomen_rows(await nomen_for(request, slug), q)
+
+
+def search_nomen_rows(rows: list[dict], q: str) -> list[NomenRowOut]:
+    """Nomen rows whose name or abbreviation contains `q` (accents and case
+    aside), abbreviation matches first. Shared with «Configuración →
+    Prácticas», where a study is remembered without a case (ADR 0079)."""
     needle = normalize(q)
-    rows = await _nomen(request, slug)
     seen: set[str] = set()
     by_abbreviation: list[NomenRowOut] = []
     by_name: list[NomenRowOut] = []
@@ -115,7 +123,7 @@ async def resolve_endpoint(
         conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
         slug = await _tenant_slug(session, conversation.tenant_id)
     # LabWin is read before the transaction: never hold the lock on HTTP.
-    nomen = await _nomen(request, slug)
+    nomen = await nomen_for(request, slug)
     async with request.app.state.sessionmaker() as session, session.begin():
         await ConversationRepository(session).acquire_lock(conversation_id)
         conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
@@ -123,7 +131,7 @@ async def resolve_endpoint(
             resumed = await resolve_practices(
                 session,
                 conversation,
-                [Choice(as_written=c.as_written, abrev=c.abrev) for c in body.choices],
+                [Choice(as_written=c.as_written, abrevs=tuple(c.abrevs)) for c in body.choices],
                 removed=set(body.removed),
                 remember={r.strip() for r in body.remember},
                 nomen=nomen,

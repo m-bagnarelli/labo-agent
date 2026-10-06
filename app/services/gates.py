@@ -43,8 +43,9 @@ class GateTables:
     nomen: list[dict]
     obrasoc: list[dict]
     medicos: list[dict]
-    # Names an operator resolved for good: spelling key → abbreviation (ADR 0073).
-    aliases: dict[str, str] = field(default_factory=dict)
+    # Studies an operator resolved for good: spelling key → the abbreviations
+    # of its practices, one or several (ADR 0073/0079).
+    aliases: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # The laboratory's catalog: abbreviation → (weekdays, working days to the
     # result) (ADR 0074).
     timing: dict[str, tuple[tuple[int, ...], int]] = field(default_factory=dict)
@@ -166,14 +167,22 @@ MAX_CANDIDATES = 15
 class NomenMatch:
     """What one practice resolved to (ADR 0071).
 
-    `row` is set only for a match. `candidates` is set only when several
-    practices fit and the code must not choose: a person picks one.
+    `row` is set only for a match; `also` holds the other practices of a study
+    remembered as several («UROCULTIVO» → RDC + TIP + ATB, ADR 0079).
+    `candidates` is set only when several practices fit and the code must
+    not choose: a person picks one.
     """
 
     row: dict | None
     # alias | abbreviation | name | spelling | word_order | contained | ambiguous | unknown
     how: str
     candidates: tuple[dict, ...] = ()
+    also: tuple[dict, ...] = ()
+
+    @property
+    def rows(self) -> tuple[dict, ...]:
+        """Every practice the study resolved to; empty unless matched."""
+        return (self.row, *self.also) if self.row is not None else ()
 
     @property
     def status(self) -> str:
@@ -251,14 +260,15 @@ def resolve_nomen(
     name: str | None,
     abbreviation: str | None,
     nomen_rows: list[dict],
-    aliases: dict[str, str] | None = None,
+    aliases: dict[str, tuple[str, ...]] | None = None,
 ) -> NomenMatch:
     """One practice → one Nomen row, several candidates, or nothing.
 
     Ordered by determinism, each step only when the previous found nothing:
 
-    0. A name an operator resolved for good («usar siempre esta», ADR 0073),
-       while its abbreviation is still in Nomen.
+    0. A study an operator resolved for good («usar siempre esta», ADR
+       0073) to one practice or several (ADR 0079), while every one of its
+       abbreviations is still in Nomen.
     1. The abbreviation, when the order printed one (`_by_abbreviation`).
     2. The exact name, or one the name spells out (`_names`), accents and
        case aside.
@@ -279,11 +289,14 @@ def resolve_nomen(
     two readings of "what is this study" must not drift apart.
     """
     written_key = spelling_key(name) if name else ""
-    alias = (aliases or {}).get(written_key) if written_key else None
-    if alias:
-        rows = [r for r in nomen_rows if str(r.get("Abrev") or "").strip() == alias]
-        if rows:
-            return NomenMatch(rows[0], "alias")
+    remembered = (aliases or {}).get(written_key) if written_key else None
+    if remembered:
+        rows = [
+            next((r for r in nomen_rows if str(r.get("Abrev") or "").strip() == abrev), None)
+            for abrev in remembered
+        ]
+        if all(rows):
+            return NomenMatch(rows[0], "alias", also=tuple(rows[1:]))
     abbrev = (abbreviation or "").strip()
     if abbrev:
         found = _resolved(_by_abbreviation(abbrev, nomen_rows), "abbreviation")
@@ -408,14 +421,27 @@ class PracticesCheck:
         return [p["as_written"] for p in self.practices if p["status"] in ("unknown", "ambiguous")]
 
 
+def covered_by(candidates: list[dict], present: set[str]) -> dict | None:
+    """The one candidate of an ambiguous study that the same request already
+    has (ADR 0079): «TIPIFICACION» under «UROCULTIVO», remembered as RDC +
+    TIP + ATB, is TIP. The order chose it, not the code; with none or several
+    of them present, a person still picks."""
+    on = [c for c in candidates if str(c.get("Abrev") or "").strip() in present]
+    return on[0] if len({str(c.get("Abrev")).strip() for c in on}) == 1 else None
+
+
 def check_practices(
-    practices, nomen_rows: list[dict], aliases: dict[str, str] | None = None
+    practices, nomen_rows: list[dict], aliases: dict[str, tuple[str, ...]] | None = None
 ) -> PracticesCheck:
     """The practice half of the gates. Public because the desk runs it as soon
     as an order photo is read: a study the nomenclator does not know hands the
-    request off then, before the patient is asked for anything else."""
+    request off then, before the patient is asked for anything else.
+
+    A study can be several practices (ADR 0079): one row each, under the
+    same `as_written`. An ambiguous line whose candidates the request
+    already has once is that one (`covered_by`)."""
     practices_out: list[dict] = []
-    findings: list[dict] = []
+    open_candidates: dict[int, list[dict]] = {}
     for practice in practices:
         if is_administrative_practice(practice.name, practice.abbreviation):
             practices_out.append(
@@ -430,15 +456,18 @@ def check_practices(
             continue
         found = resolve_nomen(practice.name, practice.abbreviation, nomen_rows, aliases)
         if found.row is not None:
-            practices_out.append(
-                {
+            for row in found.rows:
+                line = {
                     "as_written": practice.name,
-                    "abbreviation": found.row.get("Abrev"),
-                    "codigo": found.row.get("Codigo"),
-                    "name": found.row.get("Nombre"),
+                    "abbreviation": row.get("Abrev"),
+                    "codigo": row.get("Codigo"),
+                    "name": row.get("Nombre"),
                     "status": "matched",
                 }
-            )
+                # A line an operator resolved to several practices comes back
+                # as one copy per practice: each is listed once.
+                if line not in practices_out:
+                    practices_out.append(line)
             continue
         out = {
             "as_written": practice.name,
@@ -451,14 +480,38 @@ def check_practices(
             out["candidates"] = [
                 {"abbreviation": c.get("Abrev"), "name": c.get("Nombre")} for c in found.candidates
             ]
+            open_candidates[len(practices_out)] = list(found.candidates)
         practices_out.append(out)
-        detail = (
-            f"practice {practice.name!r} matches several Nomen practices"
-            if found.candidates
-            else f"practice {practice.name!r} not found in Nomen"
-        )
-        findings.append({"item": "practice", "level": "critical", "detail": detail})
 
+    present = {
+        str(p["abbreviation"]).strip()
+        for p in practices_out
+        if p["status"] == "matched" and p.get("abbreviation")
+    }
+    for index, candidates in open_candidates.items():
+        row = covered_by(candidates, present)
+        if row is not None:
+            practices_out[index] = {
+                "as_written": practices_out[index]["as_written"],
+                "abbreviation": row.get("Abrev"),
+                "codigo": row.get("Codigo"),
+                "name": row.get("Nombre"),
+                "status": "matched",
+            }
+
+    findings: list[dict] = [
+        {
+            "item": "practice",
+            "level": "critical",
+            "detail": (
+                f"practice {p['as_written']!r} matches several Nomen practices"
+                if p["status"] == "ambiguous"
+                else f"practice {p['as_written']!r} not found in Nomen"
+            ),
+        }
+        for p in practices_out
+        if p["status"] in ("ambiguous", "unknown")
+    ]
     if practices_out and all(p["status"] == "skipped" for p in practices_out):
         findings.append(
             {
@@ -480,7 +533,7 @@ def run_gates(
     particular: bool = False,
     skip_doctor: bool = False,
     skip_photo_order: bool = False,
-    aliases: dict[str, str] | None = None,
+    aliases: dict[str, tuple[str, ...]] | None = None,
 ) -> GatesReport:
     """Validate an interpreted order against the LabWin tables. `critical`
     means the flow must not write (or continue toward a write): the conversation

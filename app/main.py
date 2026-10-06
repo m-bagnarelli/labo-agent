@@ -140,7 +140,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sheets = sheets
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
 
-        async def practice_aliases(tenant_slug: str) -> dict[str, str]:
+        async def practice_aliases(tenant_slug: str) -> dict[str, tuple[str, ...]]:
             async with sessionmaker() as session:
                 return await PracticeAliasRepository(session).keys_by_slug(tenant_slug)
 

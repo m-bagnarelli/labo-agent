@@ -172,9 +172,10 @@ class PracticeRecord(Base):
 
 
 class PracticeAlias(Base):
-    """«Usar siempre esta»: a name an order or a patient wrote, resolved once by
-    an operator to one Nomen practice (ADR 0073). Matched before any other
-    rule, in every environment, while its abbreviation is in Nomen."""
+    """«Usar siempre esta»: a study as an order or a patient names it, resolved
+    once by an operator to its Nomen practices — one, or several like
+    «UROCULTIVO» → RDC + TIP + ATB (ADR 0073/0079). Matched before any other
+    rule, in every environment, while all its abbreviations are in Nomen."""
 
     __tablename__ = "practice_aliases"
     __table_args__ = (UniqueConstraint("tenant_id", "name_key", name="uq_practice_alias_name"),)
@@ -185,10 +186,9 @@ class PracticeAlias(Base):
     written: Mapped[str] = mapped_column(String(255))
     # spelling_key(written): what the matcher compares.
     name_key: Mapped[str] = mapped_column(String(255))
-    # Exactly as in Nomen (case tells APB from APb).
-    abrev: Mapped[str] = mapped_column(String(32))
-    # The Nomen name when it was chosen, for the panel.
-    nombre: Mapped[str] = mapped_column(String(255))
+    # [{"abrev", "nombre"}]: each abbreviation exactly as in Nomen (case tells
+    # APB from APb), with its Nomen name when chosen, for the panel.
+    practices: Mapped[list] = mapped_column(JSONB)
     operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
     created_at: Mapped[datetime] = _created_at()
 
