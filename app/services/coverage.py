@@ -21,6 +21,7 @@ farmacia» is ADEF by name, and FATFA is PERSONAL DE FARMACIA).
 """
 
 from dataclasses import dataclass
+from typing import Literal
 
 from app.providers.knowledge import CoverageEntry, normalize
 from app.services.gates import spelling_key
@@ -170,3 +171,40 @@ def _row_words(entry: CoverageEntry) -> set[str]:
         words.update(spelling_key(word) for word in normalize(text).replace("-", " ").split())
     words.discard("")
     return words
+
+
+@dataclass(frozen=True)
+class ChatInsurer:
+    """What the chat does with an insurer the patient wrote (ADR 0078):
+    `settled` on `entries[0]`, a `list` of `entries` to pick from, ask them
+    to be more specific (`too_many`), or say it is not on the sheet (`none`).
+    The bot and the panel's «Probar» both read it, so they cannot disagree."""
+
+    kind: Literal["settled", "list", "too_many", "none"]
+    entries: tuple[CoverageEntry, ...] = ()
+
+
+def chat_insurer(entries: list[CoverageEntry], query: str, *, tapped: bool = False) -> ChatInsurer:
+    """`match_insurer`, widened for the chat: a match by name with rivals
+    becomes a list, as do rows sharing the name or holding every word of it,
+    plus the rows sharing its most distinctive word. A name the patient
+    tapped on a list settles. The photo read uses `match_insurer` alone."""
+    match = match_insurer(entries, query)
+    if match is not None and match.entry is not None:
+        if tapped or not rival_entries(entries, query, [match.entry]):
+            return ChatInsurer("settled", (match.entry,))
+        found = [match.entry]
+    elif match is not None and match.candidates:
+        found = list(match.candidates)
+    else:
+        candidates = insurer_candidates(entries, query)
+        if candidates is None:
+            return ChatInsurer("too_many")
+        if not candidates:
+            return ChatInsurer("none")
+        found = candidates
+    if not tapped:
+        found += rival_entries(entries, query, found)
+    if len(found) > MAX_INSURER_CANDIDATES:
+        return ChatInsurer("too_many")
+    return ChatInsurer("list", tuple(found))

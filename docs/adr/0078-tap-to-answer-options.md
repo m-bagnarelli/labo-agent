@@ -88,7 +88,7 @@ on `match_insurer` alone.
 - Open: a tap on an older summary's «Sí, confirmo» confirms the current
   summary. Telling them apart needs the tapped message's `context.id`
   stored and compared, a schema change left for later.
-- The panel's «Probar» still runs `match_insurer` only: «farmacéuticos»
-  shows no match there while the bot offers a list.
+- The panel's «Probar» and the bot read the same verdict, `chat_insurer`
+  (settled / list / too many / none), so the panel shows what the bot does.
 - Candidates were checked only against the mock's ObraSoc (seeded from the
   sheet); the staging sheet may name rows differently.

@@ -32,7 +32,7 @@ from app.domain.order import OrderExtraction
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
 from app.providers.knowledge import CoverageEntry, normalize
-from app.services.coverage import insurer_candidates, match_insurer, rival_entries
+from app.services.coverage import chat_insurer
 from app.services.coverage_practice import evaluate_practice_coverage
 from app.services.desk import choices as options
 from app.services.desk import templates
@@ -240,9 +240,6 @@ TOOL_DEFINITIONS: list[dict] = [
 
 TERMINAL_TOOLS = frozenset({"complete_request", "confirm_order", "hand_off"})
 
-# A list has ten rows; one is «Ninguna de estas».
-MAX_OFFERED = 9
-
 OFFERED_INSURERS_HINT = (
     "Puede ser más de una de la planilla. La lista para elegir va pegada a tu mensaje, en "
     "este mismo turno: cerrá con una pregunta corta sobre la lista, sin nombrarlas, como "
@@ -415,21 +412,16 @@ class DeskTools:
                 "No puedo consultar la planilla de coberturas ahora. Derivá con hand_off.",
                 count=False,
             )
-        match = match_insurer(entries, mention)
-        if (
-            match is not None
-            and match.entry is not None
-            and not self._rivals(entries, mention, [match.entry])
-        ):
+        verdict = self._chat_insurer(entries, mention)
+        if verdict.kind == "settled":
             self.turn.choices = None  # settled: a list offered earlier is moot
-            self.form.record("insurer", match.entry.name)
-            return self._ok(recorded="insurer", insurer=match.entry.name)
-        candidates = self._offer_insurers(entries, mention, match)
-        if candidates:
+            self.form.record("insurer", verdict.entries[0].name)
+            return self._ok(recorded="insurer", insurer=verdict.entries[0].name)
+        if verdict.kind == "list":
             return self._fail(
                 "insurer", "several_insurers", OFFERED_INSURERS_HINT, choices_offered=True
             )
-        if candidates is None:
+        if verdict.kind == "too_many":
             return self._fail(
                 "insurer",
                 "ambiguous_insurer",
@@ -439,30 +431,13 @@ class DeskTools:
         # ADR 0051: an unknown insurer is not a failed attempt.
         return self._fail(None, "insurer_not_found", INSURER_NOT_FOUND_HINT, count=False)
 
-    def _offer_insurers(self, entries, mention: str, match) -> list[CoverageEntry] | None:
-        """The sheet rows the patient may mean, offered as a list to pick
-        from (ADR 0078): the row matched by name, the rows sharing the name,
-        or the rows holding every word of it — plus the rows sharing its
-        most distinctive word. None = too many for a list; empty = no row."""
-        if match is not None and match.entry is not None:
-            found = [match.entry]
-        elif match is not None and match.candidates:
-            found = list(match.candidates)
-        else:
-            found = insurer_candidates(entries, mention)
-            if not found:
-                return found
-        found += self._rivals(entries, mention, found)
-        if len(found) > MAX_OFFERED:
-            return None
-        self.turn.choices = options.insurers(found)
-        return found
-
-    def _rivals(self, entries, mention: str, found: list[CoverageEntry]) -> list[CoverageEntry]:
-        """Other rows the patient may mean; none for a row they tapped."""
-        if normalize(mention) in self.turn.tapped:
-            return []
-        return rival_entries(entries, mention, found)
+    def _chat_insurer(self, entries: list[CoverageEntry], mention: str):
+        """The chat's verdict on an insurer (ADR 0078); a list goes under the
+        reply. A name the patient tapped settles."""
+        verdict = chat_insurer(entries, mention, tapped=normalize(mention) in self.turn.tapped)
+        if verdict.kind == "list":
+            self.turn.choices = options.insurers(list(verdict.entries))
+        return verdict
 
     async def _record_practices(self, names: list[str]) -> tuple[dict, bool]:
         if self.form.order_read:
@@ -570,17 +545,16 @@ class DeskTools:
                 "No puedo consultar la planilla ahora. Derivá con hand_off.",
                 count=False,
             )
-        match = match_insurer(entries, insurer)
-        if match is None or match.entry is None or self._rivals(entries, insurer, [match.entry]):
-            candidates = self._offer_insurers(entries, insurer, match)
-            if candidates:
+        verdict = self._chat_insurer(entries, insurer)
+        if verdict.kind != "settled":
+            if verdict.kind == "list":
                 return {
                     "ok": True,
                     "accepted": None,
                     "choices_offered": True,
                     "hint": OFFERED_INSURERS_HINT,
                 }, False
-            if candidates is None:
+            if verdict.kind == "too_many":
                 return {
                     "ok": True,
                     "accepted": None,
@@ -590,7 +564,7 @@ class DeskTools:
                 }, False
             return {"ok": True, "accepted": False, "hint": INSURER_NOT_FOUND_HINT}, False
         self.turn.choices = None
-        entry = match.entry
+        entry = verdict.entries[0]
         result: dict[str, Any] = {
             "ok": True,
             "accepted": True,

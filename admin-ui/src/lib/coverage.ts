@@ -63,7 +63,7 @@ export type Revision = {
 export type RevisionDetail = Revision & { entries: CoverageEntryOut[] };
 
 export type MatchResult = {
-  result: "unique" | "several" | "none" | "unavailable";
+  result: "unique" | "several" | "too_many" | "none" | "unavailable";
   entries: string[];
 };
 
