@@ -1,0 +1,65 @@
+# Runbook — operating staging and local checks without leaking secrets
+
+Recipes that cost a session time to learn. Setup, environments and the Meta ids live in `README.md`; this is how to *operate* them. Never paste a secret into a command line or a chat: it ends up in transcripts and shell history.
+
+## Credentials: let Railway inject them
+
+The Railway CLI in this repo is linked to project `labo-agent`, environment `staging`, service `api`. Anything that needs a staging credential (S3 bucket, Meta Graph API, Anthropic key) runs under the service's own variables:
+
+```bash
+railway run --service api --environment staging -- <command>
+```
+
+- **Never print the environment wholesale** (`env`, `env | cut -d= -f1`, `printenv`): `GOOGLE_SERVICE_ACCOUNT_JSON` is multiline and its private key prints in full (a key had to be rotated on 2026-09-26). To see variable *names*: `railway run … -- python3 -c "import os; print(sorted(os.environ))"`. To check one value exists, test it inside the command instead of echoing it.
+- `mcp__railway__list_variables` (and `railway variables`) dumps every secret — avoid it when one `railway run` answers the question.
+- **Running the API locally under `railway run`:** blank `WA_ACCESS_TOKEN`, `ANTHROPIC_API_KEY` and `S3_*`, and override `DATABASE_URL`, `TENANTS_CONFIG_PATH` and `ADMIN_API_TOKEN`. Otherwise the in-process outbox worker acts on staging (sends WhatsApp, writes the bucket).
+- The system python.org Python on macOS fails TLS (no CA bundle); use the project venv (`uv run python …`).
+
+## Reading staging
+
+**The latest conversation** — the admin API with the bearer, from a small script run with `railway run --service api --environment staging -- uv run python script.py`:
+
+- base `https://$RAILWAY_PUBLIC_DOMAIN`, header `Authorization: Bearer $ADMIN_API_TOKEN`
+- `/admin/conversations?limit=50` (pick the max `last_message_at`) → `/admin/conversations/{id}/messages` and `/admin/conversations/{id}` (request slots, order extraction, per-turn agent transcript)
+- mask digit runs (DNI, phones) before printing
+
+**Tables the bearer cannot reach** (`/admin/config/*` needs an operator session: `coverage_entries`, `practice_catalog`, `practice_aliases`) — read-only over SSH:
+
+```bash
+railway ssh --service api --environment staging -- sh -c 'cd /app && .venv/bin/python -c "…"'
+```
+
+Inside: asyncpg on `DATABASE_URL` with `+asyncpg` stripped, `SET default_transaction_read_only = on` first, print JSON, analyse locally. Postgres has no public URL. The first `railway ssh` on a machine must run in a real terminal (it asks to accept the host key; a non-interactive shell fails with «Host key verification failed»).
+
+**Cancelling a deployment** — neither the CLI nor the MCP has it; the GraphQL mutation `deploymentCancel(id)` with the CLI's token works.
+
+**Meta stops delivering webhooks** — see README «Gotchas that cost us time» (re-subscribe the WABA).
+
+## Golden conversations
+
+`python -m scripts.golden` drives turns itself against the **local** Postgres and costs credits (real model). Ask before running; prefer `--only <scenario>` for what a change touched.
+
+- **Stop any local `uvicorn app.main:app` first.** Its in-process outbox worker claims the golden's turns on the same database and produces random failures (`StaleTurn('version 10 != 9')`, a few scenarios red). `mock_labwin` can stay up.
+- The harness drains the queue ignoring due times, so deferred notices (the 8 s «estoy registrando») still show in its transcripts.
+- Setup and flags: README «Golden conversations».
+
+## Vision on sample orders (ad hoc)
+
+`LLMProvider.extract_order` against a local file, with staging's key and nothing else live:
+
+```bash
+railway run --service api --environment staging -- env LANGFUSE_PUBLIC_KEY= LANGFUSE_SECRET_KEY= \
+  DATABASE_URL=postgresql+asyncpg://x@localhost/x uv run python <script>
+```
+
+Costs credits — ask first. Never commit patient order images (`sample_order*.png` is gitignored).
+
+## Operator panel screenshots without a backend
+
+For before/after screenshots of `admin-ui/` changes at identical fixtures:
+
+1. `cd admin-ui && npx vite --port 5173`
+2. In Playwright, intercept the API — `page.context().route(/\/admin\/(?!-ui)/, …)` — and fulfil `/admin/session`, `/admin/sedes`, `/admin/conversations`, `/admin/conversations/{id}` and `…/messages` with fixtures. A 403 on `/admin/session` shows the login.
+3. The Playwright sandbox has no global `URL`: parse paths with a regex. It writes only under the repo, in `.playwright-mcp/` (gitignored); delete it when done.
+
+Mariano reviews UI work from these screenshots, one increment at a time. React edits still go through React Doctor (`.cursor/rules/admin-ui.mdc`).

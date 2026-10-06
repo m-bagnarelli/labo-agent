@@ -2,7 +2,7 @@
 
 WhatsApp conversational agent for LabWin-based clinical laboratories (first tenant: LAB DEMO). [AGENTS.md](AGENTS.md) is the project index; design details live in [docs/](docs/).
 
-Phase F0 (foundations) is complete: a WhatsApp message arrives, is persisted exactly once even when Meta retries, and a fixed reply goes out through the outbox. Verified against live Meta traffic — see [docs/phases/F0.md](docs/phases/F0.md).
+Today the agent reads orders (photo or PDF), checks coverage and practices, collects the missing data and registers the order in LabWin after the patient confirms, with an operator panel to take over; staging writes against `mock_labwin`. Current state: [AGENTS.md](AGENTS.md) «Estado actual»; history: [docs/changelog.md](docs/changelog.md); operating recipes: [docs/runbook.md](docs/runbook.md).
 
 ## Local setup
 
@@ -86,7 +86,7 @@ python -m scripts.golden --only photo_happy_path --show   # one scenario, every 
 ```
 
 It refuses any `DATABASE_URL` that is not localhost (it resets the golden
-conversations). A full run is ~130 model calls; it prints the tokens used, and costs credits: agree on it first, or run only the touched scenarios with `--only`.
+conversations). A full run makes a few model calls per scenario and prints the tokens used; it costs credits: agree on it first, or run only the touched scenarios with `--only`. Stop any local `uvicorn app.main:app` first — its outbox worker races the golden's turns ([docs/runbook.md](docs/runbook.md)).
 Run it at the close of any change to the prompt, the tools or the engine.
 
 ## Environments (Railway)
@@ -95,7 +95,7 @@ Project `labo-agent`; each environment has its own app service and Postgres inst
 
 | Environment | Service | API | Database access |
 |---|---|---|---|
-| `staging` | `api` | https://api-staging-abb9.up.railway.app | Public TCP proxy (used by local dev and tests) |
+| `staging` | `api` | https://api-staging-abb9.up.railway.app | Private network only (read-only `railway ssh`, see [docs/runbook.md](docs/runbook.md)); laptops use a local Postgres (ADR 0062) |
 | `production` | `api-production` | https://api-production-production-192d.up.railway.app | Private network only |
 
 **Staging runs `DRY_RUN=false`** since 2026-08-22, writing for real against `mock_labwin` (see below). Production is still `DRY_RUN=true`, and flipping it stays a manual F3-prep step. That flag does two things, not one: it enables real LabWin writes **and** it turns the pre-write gates from report-only into blocking ([ADR 0018](docs/adr/0018-gates-report-only-and-first-attempt-writes.md)). They are tied to a single setting on purpose — gates must block exactly when a real write can happen, and two flags could be set to disagree. Build and deploy settings — builder, the migrate-then-seed pre-deploy, the uvicorn start command and the `/health` check — live in [railway.json](railway.json), not in the dashboard, so a commit fully describes its own deployment. Config in that file overrides the dashboard per deploy without rewriting it (a dashboard-only seed command therefore never ran on GitHub deploys).
@@ -110,10 +110,10 @@ It is reachable **only on the private network**, at `mock-labwin.railway.interna
 
 Two variables on the `api` service wire it up:
 
-| variable | valor en staging | por qué |
+| variable | staging value | why |
 |---|---|---|
-| `TENANTS_CONFIG_PATH` | `tenants.staging.json` | mismo archivo que `tenants.json` con los mismos slugs de sede, pero `labwin_base_url` apuntando al mock. Los slugs **no** se cambian: `conversations.sede_id` y `labwin_writes.sede_id` ya los referencian. |
-| `DRY_RUN` | `false` | escribe de verdad contra el mock **y** hace que las compuertas bloqueen. Las dos cosas van juntas a propósito (ADR 0018). |
+| `TENANTS_CONFIG_PATH` | `tenants.staging.json` | same as `tenants.json` with the same sede slugs, but `labwin_base_url` points at the mock. Never change the slugs: `conversations.sede_id` and `labwin_writes.sede_id` reference them. |
+| `DRY_RUN` | `false` | writes for real against the mock **and** makes the gates block. The two go together on purpose (ADR 0018). |
 
 A deploy already syncs tenant rows from that file. To sync by hand (local `.env`, or a one-off against staging without waiting for a deploy):
 

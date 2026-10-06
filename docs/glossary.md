@@ -1,0 +1,40 @@
+# Glossary — domain terms ↔ code
+
+The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; the code speaks English. This maps one to the other so a search starts in the right file.
+
+| Term (as said) | Meaning | In the code |
+|---|---|---|
+| **laboratorio**, tenant | One client laboratory (first: LAB DEMO, slug `labdemo`) | `Tenant` (`app/domain/tenant.py`), `tenants` table, `tenants*.json` |
+| **sede** | A branch of the laboratory; each has its own LabWin base | `Sede` (`app/domain/tenant.py`), `sedes` table, form slot `sede_id` |
+| **mostrador** | The front desk the bot plays; the current engine | `app/services/desk/` (`DeskEngine`, `app/prompts/desk.py`). The older «mostrador pipeline» (ADR 0029–0060) is gone |
+| **orden** (médica) | The doctor's order, sent as a photo or PDF | `orders` table, `OrderExtraction` (`app/domain/order.py`), outbox `order_extract`, `app/services/extraction.py` |
+| **pedido**, solicitud | One intake in flight (with or without an order) | `requests` table = `IntakeForm` (`app/domain/form.py`); `kind` `order_photo` or `estudio_sin_orden` (walk-in) |
+| **sin orden** | The patient has no order: told to come to the sede, no LabWin write (ADR 0060) | `RequestKind.WALK_IN` = `estudio_sin_orden` |
+| **estudio** | What the patient or the doctor writes («hemograma», «UROCULTIVO») | form slot `practices`, each with `as_written` |
+| **práctica** | A row of LabWin's nomenclator; an estudio resolves to one or several (ADR 0079) | `practice_catalog` table, `Practice` (`app/domain/form.py`), `Abrev` sent to LabWin |
+| **Nomen**, nomenclador | LabWin's practice table; outside production with the mock, the imported catalog | `LabwinTables` (`app/services/labwin_tables.py`), `resolve_nomen` / `spelling_key` / `covered_by` (`app/services/gates.py`) |
+| **renglón** (de la orden) | One line read off an order; may be ambiguous or unknown | a `practices` entry with `candidates`, `removed`; `unread_practice_count` for lines that could not be read |
+| **nombres recordados**, «Usar siempre esta» | A study resolved once for good by an operator | `practice_aliases` table, `app/repositories/practice_aliases.py` (ADR 0073/0079) |
+| **Resolver prácticas** | Panel picker where an operator settles ambiguous lines | `app/services/practice_resolution.py`, `app/admin/practice_choice.py`, `DossierPractices.tsx` / `NomenPicker.tsx` |
+| **obra social**, cobertura, prepaga | The patient's health insurer | `coverage_entries` (`CoverageEntry`), `app/services/coverage.py` (`chat_insurer`), tool `lookup_coverage`, form slot `coverage` |
+| **particular** | Pays out of pocket, no insurer | form slot `particular`; written «Particular» in summary and closing (ADR 0059) |
+| **condiciones de atención** | Curated per-insurer text, quoted verbatim, never rewritten | `coverage_entries.conditions_text` |
+| **ObraSoc**, código Mutual | LabWin's insurer table and code | `coverage_entries.labwin_code` / `mutual_code`; gates in `app/services/gates.py` |
+| **DNI**, documento | The patient's ID; LabWin identity is `TipoDoc` + `HClin` | form slot `dni`; the model only sees `dni_last4` |
+| **alta** | Registering the order in LabWin | `confirm_order` (tool) → outbox `labwin_create_order` → `POST /Pacientes` (`app/providers/labwin.py`, `app/services/intake.py`), audited in `labwin_writes` |
+| **«¿Confirmás el alta?»**, resumen | The summary the patient confirms before the alta | `app/services/desk/templates.py`; guarded by `requests.confirmation_hash` |
+| **protocolo** | The number LabWin assigns to the order | `orders.labwin_numero`, `case_resolutions.protocol` |
+| **cierre** («quedó registrada» / «Acercate a») | The closing message after the alta or a walk-in | `app/services/desk/templates.py` |
+| **compuertas** | Pre-write checks against LabWin's tables | `app/services/gates.py`; report-only while `DRY_RUN=true` (ADR 0018) |
+| **derivar**, derivado | Hand the conversation to a person | tool `hand_off`, `derive_to_human` (`app/services/handoff.py`), state `DERIVADO_HUMANO`; dead-lettered work calls `DeskEngine.give_up` |
+| **tomar / devolver** (el control) | An operator takes over the thread or gives it back | `take_control` / `return_control` (`app/services/handoff.py`), state `CONTROLADO_POR_HUMANO` |
+| **Finalizar** | An operator closes a handed-off case with an outcome | `finalize_case` (`app/services/handoff.py`), `case_resolutions` (ADR 0065), `FinalizeDialog.tsx` |
+| **panel**, consola | The operator SPA | `admin-ui/` served at `/admin-ui/`; API in `app/admin/` |
+| **cola / hilo / expediente** | The panel's three panes: queue, thread, dossier | `QueuePane.tsx`, `ThreadPane.tsx`, `DossierPane.tsx` (+ `Dossier*.tsx`) |
+| **Configuración** | Panel section for coverage and practices (admin-only writes) | `app/admin/config.py`, `app/admin/practices.py`; `CoverageConfig.tsx`, `PracticesConfig.tsx` |
+| **«Probar»** | Panel probe: what the bot does with an insurer name | `chat_insurer` via `app/admin/config.py`; `CoverageProbe.tsx` |
+| **turno** (del motor) | One model run over the unhandled messages of a conversation | outbox `conversation_turn`, `DeskEngine.process_turn`. Not a medical appointment: the bot never promises a «turno» (ADR 0054) |
+| **bienvenida** | Code-owned first message naming the assistant (ADR 0072) | `app/services/desk/templates.py`, `assistant_name` in `tenants*.json` |
+| **botones / lista** | Options the patient answers with a tap (ADR 0078) | tool `ask`, `app/services/desk/choices.py`, `messages.type = tap`, `messages.reply_to_wa_id` |
+| **golden** | Outcome-graded scripted conversations against the real model | `scripts/golden/` (`python -m scripts.golden`); see `docs/runbook.md` |
+| **mock** (LabWin) | Staging's LabWin, invented data | `mock_labwin/` (ADR 0021) |

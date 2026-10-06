@@ -5,12 +5,9 @@
 # system packages, a uv-managed virtualenv synced from uv.lock (Python from .python-version), a local
 # Postgres cluster, the schema (Alembic), and the seeded tenant rows.
 #
-# Design note: the project's human dev workflow uses the Railway *staging*
-# Postgres (ADR 0002) and never a local database. That choice keeps a laptop
-# free of DB upkeep; it is a poor fit for an isolated Cloud Agent, which would
-# otherwise depend on a staging secret and share/mutate a live database across
-# many agents. This environment therefore provisions its own local Postgres.
-# No application code changes; nothing here touches staging.
+# Design note: laptops run Postgres with `docker compose` (ADR 0062); this Cloud
+# Agent environment provisions its own local Postgres cluster instead, so it
+# needs no Docker and never shares a database with other agents or staging.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

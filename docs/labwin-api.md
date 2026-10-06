@@ -1,6 +1,6 @@
 # LabWin (Biodata) web service — API contract
 
-Source: `docs/LabWin__WebService.pdf` (full text extracted and condensed here; the PDF remains the authoritative original). The mock in `mock_labwin/` must honor this contract.
+Source: Biodata's «LabWin WebService» PDF (full text extracted and condensed here; the PDF remains the authoritative original). It left the tree in `5aa3304`; read it with `git show 5aa3304^:docs/LabWin__WebService.pdf > /tmp/labwin.pdf`. The mock in `mock_labwin/` must honor this contract.
 
 ## Transport & auth
 

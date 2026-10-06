@@ -21,12 +21,13 @@ labo-agent/
 │   │   ├── whatsapp.py          # Cloud API: send text, react, download media
 │   │   ├── labwin.py            # REST client per sede: tables, find, create order
 │   │   ├── storage.py           # S3-compatible media bucket
-│   │   └── knowledge.py         # Studies (sheet or local CSV, TTL cache) + the coverage sheet parser/reader for imports
+│   │   └── knowledge.py         # Coverage spreadsheet reader/parser for imports (coverage itself is in Postgres)
 │   ├── services/
 │   │   ├── ingest.py            # Webhook: store message + schedule the conversation's turn (one tx)
 │   │   ├── desk/                # The tools engine (ADR 0061)
 │   │   │   ├── engine.py        # Turn job, photo outcome, LabWin write outcome, give_up
 │   │   │   ├── tools.py         # The model's tools; every value validated by code
+│   │   │   ├── choices.py       # Tap options (buttons/lists) built by code (ADR 0078)
 │   │   │   └── templates.py     # Messages with consequences (ack, summary, closing, handoff)
 │   │   ├── labwin_tables.py     # Per-tenant cache of Nomen / ObraSoc / Medicos
 │   │   ├── tenant_knowledge.py  # Per-tenant KnowledgeSource: coverage from Postgres (ADR 0067)
@@ -41,12 +42,18 @@ labo-agent/
 │   │   ├── gates.py             # Pre-write gates against LabWin tables
 │   │   ├── intake.py            # Validated order → POST /Pacientes payload
 │   │   ├── extraction.py        # Photo: download → bucket → vision
-│   │   ├── opening_hours.py  # Inherited copy, never regenerated
+│   │   ├── opening_hours.py     # Inherited copy, never regenerated
 │   │   ├── handoff.py           # DERIVADO_HUMANO / take / return control
 │   │   └── reset.py             # /reset wipe (non-prod)
-│   ├── repositories/            # Postgres access, one class per aggregate
+│   ├── repositories/            # Postgres access, one class per aggregate (conversations, messages, requests, orders, outbox, coverage, practices, practice_aliases, …)
 │   ├── workers/outbox.py        # Leased, concurrent consumer; per-conversation order
-│   └── admin/                   # /admin/* API + SPA static mount (ADR 0027/0028); config.py = /admin/config (ADR 0067)
+│   └── admin/                   # /admin/* API + SPA static mount (ADR 0027/0028)
+│       ├── router.py            # Queue, thread, dossier, take/return, Finalizar, send
+│       ├── config.py            # /admin/config: coverage list, import, history, «Probar» (ADR 0067)
+│       ├── practices.py         # /admin/config practices: catalog, import, remembered names (ADR 0071/0079)
+│       ├── practice_choice.py   # Operator picks or removes a pending line's practices (ADR 0073)
+│       ├── session.py, passwords.py  # Operator cookie session, scrypt hashes (ADR 0028)
+│       └── spa.py               # Serves the built SPA at /admin-ui/
 ├── admin-ui/                    # Operator console (Vite/React). Built into app/admin/static.
 ├── mock_labwin/                 # FastAPI server mimicking the Biodata API (invented data)
 ├── migrations/                  # Alembic
@@ -62,7 +69,7 @@ Layering rule: `domain` imports nothing from the app; `providers` talk to one ex
 2. **Turn job.** The worker leases it (never two turns of one conversation at once) and `DeskEngine.process_turn` loads the open form, the full history and the unhandled messages.
 3. **Branches decided by code, no model:** `/reset`; a human owns the thread (silence); a photo or write in flight (text waits; a second photo is acknowledged); a new photo (ack template + `order_extract`); media that is not a photo.
 4. **Model.** Otherwise one conversation with the desk model: stable cached system prompt, the whole conversation, and a state block (form + `missing()` + events) in the last user message. The model calls tools; each validates with code and changes only the in-memory form. At most `DESK_MAX_STEPS` steps.
-5. **Reply.** A terminal tool (`complete_request`, `confirm_order`, `hand_off`) or a spent attempt budget makes the reply a template; otherwise it is the model's text, with inherited text (hours, preparation, a coverage excerpt) appended verbatim by code — before the model's closing question, if it ends in one.
+5. **Reply.** A terminal tool (`complete_request`, `confirm_order`, `hand_off`) or a spent attempt budget makes the reply a template; otherwise it is the model's text, with inherited text (hours, study days, a coverage excerpt) appended verbatim by code — before the model's closing question, if it ends in one.
 6. **Apply.** One transaction with an optimistic `conversations.version` check: form → `requests`, messages marked handled, reply → outbox, conversation state mirrored from the form, any extraction or LabWin write enqueued, masked transcript → `turn_debug`.
 7. **Outcomes.** Vision stores only the `orders` row and schedules a turn; that turn puts the read on the form and checks its studies against Nomen (a study LabWin does not know, or one that fits several practices, hands off there — ADR 0070/0071). The LabWin write commits a `started` audit before the POST and closes (template with protocol) or hands off.
 8. **Failures.** A transient model error retries the job with backoff; a dead-lettered turn, photo or write calls `give_up` (handoff notice, derive, form closed). The patient always gets a reply.

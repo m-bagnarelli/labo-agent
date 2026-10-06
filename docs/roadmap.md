@@ -4,7 +4,7 @@ Each phase ends with its exit criteria met and **review with Mariano before movi
 
 Status legend: ☐ pending · ◐ in progress · ☑ done
 
-**Live track (2026-09-23):** the **tools engine** (ADR 0061) — one Sonnet 5 call per turn with desk tools (`app/services/desk/`), the intake form in `requests` (`app/domain/form.py`), templates for messages with consequences, and a leased turn queue in `outbox`. Items 1–11 below are done; what is left is the open gaps and the production blockers. The mostrador pipeline (ADR 0029–0060), F3 and `docs/phases/` are historical context, not the current plan.
+**Live track (since 2026-09-23):** the **tools engine** (ADR 0061) — one Sonnet 5 call per turn with desk tools (`app/services/desk/`), the intake form in `requests` (`app/domain/form.py`), templates for messages with consequences, and a leased turn queue in `outbox`. Items 1–11 below are done; what is left is the open gaps and the production blockers. The mostrador pipeline (ADR 0029–0060), F3 and `docs/phases/` are historical context, not the current plan. What changed when: `docs/changelog.md`.
 
 ---
 
@@ -22,7 +22,7 @@ Vision extraction, insurer matching, staged post-order flow (coverage → sede �
 
 ## ☑ Operator panel (closed 2026-09-17 — ADR 0027/0028; polish on main 2026-09-20)
 
-In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/agent/operator identities, dossier (extraction, LabWin write status, Haiku per turn in a large dialog — ADR 0039; Jev and gate findings hidden while Jev is paused). Per-tenant cookie login (`operators` table); bearer `ADMIN_API_TOKEN` is break-glass. Recent polish (#30–#31): Conversaciones view, Lab Demo tenant, sede filter, dossier prefers the open `requests` row.
+In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/agent/operator identities, dossier (extraction, LabWin write status, per-turn agent record — since ADR 0061 the tool transcript). Per-tenant cookie login (`operators` table); bearer `ADMIN_API_TOKEN` is break-glass. Recent polish (#30–#31): Conversaciones view, Lab Demo tenant, sede filter, dossier prefers the open `requests` row.
 
 ## ☑ Deploy pipeline (closed — ADR 0015)
 
@@ -38,9 +38,9 @@ Non-production command resets a test conversation in place (purge messages/order
 
 F3 increments 1–3 shipped the durable extraction pipeline (ADR 0011), gates + `validated_data` (ADR 0012), and durable LabWin write (ADR 0013). The seven-state wizard (`ELIGIENDO_SEDE`, `CONFIRMANDO_ALTA`, etc.) and `ROUTER_ROUTES` boot gate were later replaced by the mostrador cut (ADR 0029–0034).
 
-**What remains from F3 in production code:** extraction, gates, `POST /Pacientes` via outbox, sin-orden and particular write (doctor skipped for `estudio_sin_orden`), patient confirmation before write. **Patient-facing flow** is the mostrador pipeline above — not the wizard states.
+**What remains from F3 in production code:** extraction, gates, `POST /Pacientes` via outbox, sin-orden and particular write (doctor skipped for `estudio_sin_orden`), patient confirmation before write. **Patient-facing flow** is the tools engine below (ADR 0061) — not the wizard states nor the mostrador pipeline.
 
-Detail: `docs/phases/` (if present), ADR 0011–0013, 0017–0023.
+Detail: `docs/phases/F3.md`, ADR 0011–0013, 0017–0023.
 
 ---
 
@@ -66,75 +66,9 @@ Approved 2026-09-23. Replaces the mostrador pipeline (`decide()` / compose / scr
 
 ---
 
-## ☑ Mostrador redesign (superseded by ADR 0061 — ADR 0029–0060)
+## ☑ Mostrador redesign (superseded by ADR 0061)
 
-Approved 2026-09-19. Cross-cutting cut, not a new F-phase close. Staging: `DRY_RUN=false` against `mock_labwin` (ADR 0021).
-
-| # | Item | Status |
-|---|------|--------|
-| 0 | Order-negation veto + Jev shadow classifier (ADR 0029) | ☑ |
-| 0.5 | Out-of-hours message after derive; auto-resume if nobody takes the thread within hours | ☐ |
-| 1 | `interpret_turn` structured reading (ADR 0030) + scratchpad capture (ADR 0032) | ☑ |
-| 1.5 | `scripts/replay/` — read-only regression against `_decide` (ADR 0031) | ☑ |
-| 2 | `decide()` / `render()` / `DialogueAct`; `requests` table; collapsed FSM; `ALLOWED_ACTS` boot gate; sin-orden write (ADR 0033–0034) | ☑ |
-| 3 | `return_control` resumes open request (ADR 0035) | ☑ |
-| — | Practice-scoped coverage FAQ when study + insurer named (ADR 0036) | ☑ |
-| — | Insurer-only FAQ is accept yes/no; never dump `conditions_text` (ADR 0040) | ☑ |
-| — | Operator dossier: Haiku + Jev prompt/response per turn (ADR 0039) | ☑ |
-| — | Operator dossier: large Haiku/Jev `<dialog>` + Jev scores as % (not `[num]`) | ☑ |
-| — | Operator dossier: Jev Choice rows from TypeSafe `probabilities` (full map, not confidence-on-winner); `cobertura_request` in the payload; no Noul (ADR 0041; still shadow) | ☑ |
-| — | Match-before-claim: Nomen before “hacemos X”; “no tengo orden” is a slot, not a practice; categories are not practices (ADR 0037) | ☑ |
-| — | Jev Choice = message kind, not “no order” (ADR 0038; still shadow) | ☑ |
-| — | Dual hours + named study: weekday-filtered hours, save the name, stay INICIO; drop `detect_order_intent`; photo from Haiku `order_photo` + code (ADR 0042; Jev still shadow) | ☑ |
-| — | Compose WhatsApp from a code-owned `ReplyBrief`; delete `render()` patient templates (ADR 0043; Jev still shadow) | ☑ |
-| — | Compose guards: no mid-thread re-greet (`first_touch` / `re_greet`); do not echo `cite_verbatim` (flag only, code appends) (ADR 0044; Jev still shadow) | ☑ |
-| — | First-touch greeting names the lab (`gracias por comunicarte con {tenant.name}`) | ☑ |
-| — | Turn policy: one slot libretto + `compute_needed` dispatcher; split `turn.py` (ADR 0045). Acts unchanged | ☑ |
-| — | Pause Jev (not even shadow); hide Jev + Compuertas / prácticas resueltas from the dossier; mock Nomen adds PCR/HIDR/PXE/CPK/ARL | ☑ |
-| — | `/reset` acks with 👍, no chat bubble (ADR 0046) | ☑ |
-| — | Operator thread: click an order photo to view it larger (Dialog, ADR 0048) | ☑ |
-| — | In-flight text is silent; extraction/write outcome supersedes a queued Waiting (ADR 0047) | ☑ |
-| — | Operator console uses shadcn nova (login, queue, thread, dossier; ADR 0048) | ☑ |
-| — | Thread uses MessageScroller / Message / Bubble; order photo is Attachment (ADR 0048) | ☑ |
-| — | Operator console audit: abort on thread switch, restore draft on send fail, notify after gesture, landmarks/`h1`, InputGroup composer, MessageGroup + day Marker (ADR 0048) | ☑ |
-| — | Restore paper page background + grain on login and console after shadcn (ADR 0048) | ☑ |
-| — | Queue groups are sticky subheaders; conversations are shadcn Item rows (ADR 0048) | ☑ |
-| — | Console theme: lime as accent on warm paper neutrals, no grain, card thread surface, Geist Mono, tinted operator bubble (ADR 0066) | ☑ |
-| — | Queue: search with icon, sede/estado on one row, group hints as Tooltip, state chip only under «En curso», selected row as card (ADR 0066) | ☑ |
-| — | Thread: one time per message group, locked composer is a single muted line, Kbd hints, send button uses aria-disabled so the composer stays white (ADR 0066) | ☑ |
-| — | Dossier: gate findings lead on open cases (critical first, with icons; under Lectura once DONE or finalized), «Agente» button in the header with turn count, narrower agent Sheet, chevron summaries on `<details>` (ADR 0066) | ☑ |
-| — | Login: split layout (form left, decorative console preview right, hidden below `lg`), submit inside the form, `enterkeyhint` (ADR 0066) | ☑ |
-| — | Skip Acto Bioquímico in gates; mock Nomen aliases plaquetas → hemograma | ☑ |
-| — | Mock Nomen adds CORTISOL PLASMATICO (`COR`) | ☑ |
-| — | Orden Blanca: mock Nomen `INSU`; vision one printed line = one practice; handoff compose does not ask sede/channel | ☑ |
-| — | Dossier Pedido/Orden: Spanish facts, no practice blob; Orden is LabWin alta only | ☑ |
-| — | Dossier Pedido: drop slot source labels (stated / from_order / inferred) | ☑ |
-| — | Dossier formats document/DNI with es-AR grouping | ☑ |
-| — | Dossier shows gate findings under Lectura (Spanish, no Compuertas blob) | ☑ |
-| — | Dossier Pedido: missing slots are a dash row, not an Alert | ☑ |
-| — | Insurer match: drop fuzzy; exact + prefix only (ADR 0049) | ☑ |
-| — | Unknown/ambiguous insurer: open ask, no shortlist (ADR 0050) | ☑ |
-| — | Unmatched insurer is a no; ambiguous re-asks open (ADR 0051) | ☑ |
-| — | Open sede ask inherits address + hours via `cite_verbatim` (ADR 0052) | ☑ |
-| — | ConfirmList lists the settled insurer / particular (ADR 0053) | ☑ |
-| — | Closing says the order is registered; never «turno» (ADR 0054) | ☑ |
-| — | Patient hours: capitalized weekdays and am/pm; fasting durations unchanged (ADR 0055) | ☑ |
-| — | Closing hours line is prefixed with the sede name (ADR 0056) | ☑ |
-| — | Hours FAQ does not ask sede or study (ADR 0057) | ☑ |
-| — | Confirm list ends with «¿Confirmás el alta?» (ADR 0058) | ☑ |
-| — | Closing coverage label matches the confirmation (ADR 0059) | ☑ |
-| — | Sin orden closes as a walk-in after sede; no DNI and no LabWin write (ADR 0060) | ☑ |
-| — | Dossier sin orden: Pedido lists the practice; Orden says there is no alta (ADR 0060) | ☑ |
-| — | Mock Nomen adds `ADN` so a named DNA study matches (ADR 0021) | ☑ |
-| — | Mock Nomen adds the lab's practice list; uremia and VDRL alias existing rows (ADR 0021) | ☑ |
-| — | Mock Nomen aliases VIH to the HIV row (ADR 0021) | ☑ |
-| — | Dossier: drop LabWin sucursal; no Confirmación sí chip; write success = Registrada | ☑ |
-| — | Dossier Pedido/Agente: boolean values are Sí / No | ☑ |
-| — | Dossier: Agente last (operator copy, not “Haiku”); drop LabWin-backend chip | ☑ |
-
-**Jev:** paused. The TypeSafe call does not run unless `JEV_SHADOW_ENABLED=true` and `TYPESAFE_API_KEY` is set. Code, `scripts/jev_agreement.py`, and `docs/jev-shadow-report.md` stay. Choice catalog remains message kind (ADR 0038). Promotion to guard is a later decision.
-
-**Operator console:** `/admin-ui/` on main; see Operator panel above.
+Approved 2026-09-19, replaced whole on 2026-09-23: `decide()` / compose / scratchpad, Haiku interpretation and the Jev shadow classifier (ADR 0029–0060). The code is gone; its copy and policy decisions still hold where ADR 0061 does not touch them — see `docs/adr/README.md` («Mostrador era»). Its one open item, 0.5 (out-of-hours message and deferred resume after a derive), is tracked under Open gaps. The per-increment table is in git history (`git show 081c6bd:docs/roadmap.md`).
 
 ---
 
@@ -169,7 +103,7 @@ The laboratory's LabWin nomenclator export (1553 practices) as a per-tenant cata
 
 ---
 
-## Open gaps (still true on main, 2026-09-23)
+## Open gaps (still true on main, 2026-10-06)
 
 **Product / ops**
 
@@ -188,7 +122,7 @@ The laboratory's LabWin nomenclator export (1553 practices) as a per-tenant cata
 - ☑ **One question per message (2026-10-05):** the desk asks for the first `missing` field only, then the next (order, then sede); after an order is read it does not list what was read (the confirmation summary does) and asks for the next field. An order written «Consumidor(es) final(es)» is particular, like «PARTICULAR»; a coverage read off the order that is not in the sheet is asked for without saying it could not be read. Golden `order_says_consumidor_final_is_particular`.
 - ☑ **No invented preparation (ADR 0077, 2026-10-06):** `studies_mock.csv` (unvalidated), the `preparation` tool, the studies-sheet reader and the «Para venir:» block are gone; a preparation question hands off. Golden `preparation_question_hands_off`. ☐ The laboratory defines the source; then rebuild on it.
 - ☑ **Read ack and deferred writing notice (2026-10-06):** after an order is read the reply opens with «Listo, ya leí tu orden.»; the «estoy registrando» notice is enqueued 8 s out and the write outcome (closing or handoff) deletes it if still pending, so a fast alta sends only the closing. The golden harness drains the queue ignoring due times, so it still shows the notice.
-- ☑ **Tap-to-answer options (ADR 0078, 2026-10-06):** coverage rows the patient may mean (words of the name, or a shared name) go as a WhatsApp list with «Ninguna de estas»; no sheet row is a soft no that asks for the credential's name and offers particular; has_order and sede questions carry buttons via the `ask` tool; the confirmation summary carries «Sí, confirmo» / «Quiero cambiar algo». A tap arrives as the option's text. Golden `insurer_by_its_people_offers_a_list`, `insurer_not_in_the_sheet_is_a_soft_no`, `taps_through_an_order`. A match by name also lists the rows sharing its rarest word («empleados de farmacia» → ADEF + FATFA); a tapped option settles (golden `insurer_named_exactly_still_lists_its_rivals`). ☐ Buttons when the model asks has_order/sede without `ask`.
+- ☑ **Tap-to-answer options (ADR 0078, 2026-10-06):** coverage rows the patient may mean (words of the name, or a shared name) go as a WhatsApp list with «Ninguna de estas»; no sheet row is a soft no that asks for the credential's name and offers particular; has_order and sede questions carry buttons via the `ask` tool; the confirmation summary carries «Sí, confirmo» / «Quiero cambiar algo». A tap arrives as the option's text. Golden `insurer_by_its_people_offers_a_list`, `insurer_not_in_the_sheet_is_a_soft_no`, `taps_through_an_order`. A match by name also lists the rows sharing its rarest word («empleados de farmacia» → ADEF + FATFA); a tapped option settles (golden `insurer_named_exactly_still_lists_its_rivals`). Buttons when the model asks has_order/sede without `ask`: code adds them from the final question and the missing field (ADR 0078 §5, #97).
 - ☐ **Studies with their own time** — weekdays per study ☑ (ADR 0074); still open: some studies must be drawn at a set hour (to be listed by the laboratory, likely a column of the studies sheet like the preparation); today «¿cuándo puedo ir?» answers only the sede hours.
 - ☐ **Practice synonyms** — per-tenant alias table («azúcar» → glucemia, «análisis de orina» → orina completa).
 

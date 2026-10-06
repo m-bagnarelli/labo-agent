@@ -1,10 +1,9 @@
 # Deploy gate. Railway's "Wait for CI" holds a deployment until this workflow
 # passes, so keep it fast and self-contained: no secrets, no database.
 #
-# The test suite is deliberately absent. It runs against the staging Postgres
-# (ADR 0002) and recreates labo_agent_test there, so running it here would need
-# database credentials in GitHub secrets and would collide with a local run.
-# Tests stay coordinated by hand.
+# There is no test suite (deleted 2026-08-22, back at the end of the project).
+# Behaviour is checked with the golden conversations, which call the real model
+# and cost credits, so they run by hand (README «Golden conversations»).
 name: CI
 
 on:
