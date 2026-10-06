@@ -44,12 +44,16 @@ class Settings(BaseSettings):
     desk_history_limit: int = 60
 
     # Vision extraction (F2) — Sonnet reads order photos into structured JSON.
-    # Separate budget: image payloads are slower and the output is larger.
+    # Sonnet 5 at low effort (ADR 0076): it reads checklists and run-on text
+    # better than 4.5 at the same cost and about half the latency; the default
+    # effort thinks ~4x longer and read no better. Output stays under ~600
+    # tokens at low effort; the budget leaves room for a longer think.
     # Generous timeout as a safety net for photos that slip past the
     # pre-processing downscale (images are normalized before vision, so the
     # common case is fast; 120s only fires on pathological inputs).
-    vision_model: str = "claude-sonnet-4-5"
-    vision_max_tokens: int = 2048
+    vision_model: str = "claude-sonnet-5"
+    vision_effort: str = "low"
+    vision_max_tokens: int = 4096
     vision_timeout_seconds: float = 120.0
 
     # Object storage for order photos (S3-compatible). Railway bucket in

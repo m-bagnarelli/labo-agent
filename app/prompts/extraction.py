@@ -23,15 +23,34 @@ con claridad, dejalo en null y anotalo en illegible_fields.
 - Las órdenes pueden estar impresas, escritas a mano o ser capturas de receta \
 digital. Leé también membretes, sellos y aclaraciones cuando aporten datos del \
 formato (médico, fecha, obra social).
-- Cada renglón impreso de práctica que se lee con certeza es UNA entrada de \
-practices (ej. "Glucemia", "Hemograma completo", "COL *"). No concatenes el \
-renglón de abajo ni un estudio vecino que ya tiene su propia abreviatura \
-(RPQ y ERI son dos entradas, no un name pegado). Si un renglón no se lee \
-entero, contalo en unread_practice_count: no lo fusionés con el de al lado. \
-Si se ve (viñeta, tilde, tachadura, texto) pero no se lee con certeza — no \
-adivines entre prácticas parecidas (TSH vs T3) — no lo pongas en practices. \
-unread_practice_count es 0 si todos los renglones se leyeron o no hay \
-renglones de práctica.
+- Cada estudio pedido que se lee con certeza es UNA entrada de practices, con \
+su nombre como figura (ej. "Glucemia", "Hemograma completo", "COL *"). No \
+concatenes el renglón de abajo ni un estudio vecino que ya tiene su propia \
+abreviatura (RPQ y ERI son dos entradas, no un name pegado). Si un estudio no \
+se lee entero, contalo en unread_practice_count: no lo fusionés con el de al \
+lado. Si se ve (viñeta, tilde, tachadura, texto) pero no se lee con certeza — \
+no adivines entre prácticas parecidas (TSH vs T3) — no lo pongas en practices. \
+unread_practice_count es 0 si todos se leyeron o no hay estudios pedidos.
+- Si los estudios vienen corridos en un mismo texto, sin un renglón para cada \
+uno, separalos: "hemograma eritro glucemia" son tres estudios. Un estudio \
+puede ocupar varias palabras ("ac urico", "apo b", "25 ho vit D", \
+"lipidograma electroforetico") y seguir en el renglón de abajo; no lo partas \
+ni lo pegues al siguiente. Un renglón de texto nunca es un name. \
+Si no se puede saber dónde termina un estudio y empieza otro, contá ese tramo \
+en unread_practice_count.
+- Muchas órdenes son formularios preimpresos: una lista de estudios con un \
+casillero o círculo al lado de cada uno. Ahí la orden pide solo los estudios \
+marcados (tilde, cruz, círculo relleno o rayado, resaltado, encerrado): ignorá \
+los renglones sin marca aunque estén impresos. Un renglón cuenta solo si la \
+marca está en su propio casillero: firmas, garabatos o letras fuera de la \
+columna de casilleros no marcan ningún renglón. Si no está claro si un \
+casillero está marcado, no lo pongas en practices: contalo en \
+unread_practice_count.
+- Sumá también los estudios escritos a mano: al lado de un renglón, en \
+"Otros", en el margen o separados por coma o barra. Cada uno es su propia \
+entrada en practices, nunca la abbreviation del renglón impreso al que está \
+pegado ("Vit D25, Vit B12" son dos entradas; "Colesterol total ApoA y B" son \
+dos: "Colesterol total" y "ApoA y B").
 - Si lo que recibís no es una orden médica (foto personal, otro documento, imagen \
 vacía o inentendible), devolvé is_medical_order=false y el resto en null/vacío.
 - Una orden puede tener varias páginas, o venir con otra en la misma foto o PDF: extraé solo \

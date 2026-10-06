@@ -235,19 +235,24 @@ class LLMProvider:
         effort: str | None = "low",
         max_attempts: int = 2,
         vision_model: str | None = None,
+        vision_effort: str | None = None,
         vision_max_tokens: int = 2048,
         vision_timeout_seconds: float = 60.0,
         client: anthropic.AsyncAnthropic | None = None,
         langfuse=None,
     ):
-        """``vision_model`` None uses the same model as text. Pass ``client``
-        to inject a stub."""
+        """``vision_model`` None uses the same model as text. ``vision_effort``
+        None sends no effort (required for models without it, like Sonnet
+        4.5). Pass ``client`` to inject a stub."""
         self._client = client or anthropic.AsyncAnthropic(api_key=api_key, timeout=timeout_seconds)
         self._model = model
         self._max_tokens = max_tokens
         self._effort = effort
         self._max_attempts = max_attempts
         self._vision_model = vision_model or model
+        self._vision_output_config = {"format": _EXTRACTION_FORMAT}
+        if vision_effort:
+            self._vision_output_config["effort"] = vision_effort
         self._vision_max_tokens = vision_max_tokens
         self._vision_timeout_seconds = vision_timeout_seconds
         self._langfuse = langfuse
@@ -460,7 +465,7 @@ class LLMProvider:
             max_tokens=self._vision_max_tokens,
             system=EXTRACTION_SYSTEM_PROMPT,
             messages=messages,
-            output_config={"format": _EXTRACTION_FORMAT},
+            output_config=self._vision_output_config,
             timeout=self._vision_timeout_seconds,
         )
 

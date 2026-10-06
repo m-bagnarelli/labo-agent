@@ -28,12 +28,13 @@ class ExtractedPractice(BaseModel):
     """One practice line, exactly as written on the order."""
 
     name: str = Field(
-        description="Nombre de esta práctica, un renglón impreso. "
-        "No unir dos renglones ni dos abreviaturas en un name."
+        description="Nombre de un estudio pedido, como figura en la orden. "
+        "No unir dos estudios ni dos abreviaturas en un name."
     )
     abbreviation: str | None = Field(
         default=None,
-        description="Abreviatura o código si figura en la orden (ej. GLU, HEMO); null si no figura.",
+        description="Abreviatura o código de este mismo estudio si figura en la orden "
+        "(ej. GLU, HEMO); null si no figura. Otro estudio escrito al lado va como entrada aparte.",
     )
 
 
