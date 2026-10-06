@@ -76,6 +76,9 @@ from app.services.validators import validate_dni
 log = structlog.get_logger(__name__)
 
 RESET_COMMAND = "/reset"
+# What a doctor writes on the coverage line of a private-pay order. «Consumidor
+# final» is the tax category, which laboratories treat as particular.
+PRIVATE_PAY_ON_ORDER = frozenset({"particular", "consumidor final", "consumidores finales"})
 HUMAN_STATES = frozenset(
     {ConversationState.DERIVADO_HUMANO, ConversationState.CONTROLADO_POR_HUMANO}
 )
@@ -275,7 +278,7 @@ class DeskEngine:
         insurer = (extraction.insurer_name or "").strip()
         # A coverage the patient already gave wins over the order (form.record).
         stated = templates.coverage_label(form.value("insurer"), form.is_particular())
-        if normalize(insurer) == "particular":
+        if normalize(insurer) in PRIVATE_PAY_ON_ORDER:
             # The doctor wrote the order as private pay: no sheet lookup.
             form.record("particular", True, FactSource.FROM_ORDER)
             if form.is_particular():
@@ -298,9 +301,11 @@ class DeskEngine:
                         f"La orden dice {entry.name}, pero el paciente dijo {stated}; queda así."
                     )
             elif stated is None:
+                # It was read; say so, or the model tells the patient it could not be.
                 parts.append(
-                    "La obra social escrita en la orden no figura en la planilla: preguntale "
-                    "con qué cobertura se atiende."
+                    f"La orden dice «{insurer}», que no figura entre las coberturas de la "
+                    "planilla: preguntale con qué cobertura se atiende, sin decirle que no se "
+                    "pudo leer."
                 )
         handoff = await self._unknown_practices(snap.tenant.id, practices)
         if handoff is not None:
