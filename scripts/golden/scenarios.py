@@ -289,6 +289,21 @@ SCENARIOS: list[Scenario] = [
         ),
     ),
     Scenario(
+        "order_says_consumidor_final_is_particular",
+        [
+            "quiero hacer el preingreso de una orden",
+            Photo(order(insurer="CONSUMIDORES FINALES")),
+            "sede norte",
+            "si",
+        ],
+        Expect(
+            written=True,
+            sede="sede-norte",
+            reply_contains=("Cobertura: particular",),
+            reply_excludes=(*NEVER, "obra social", "prepaga"),
+        ),
+    ),
+    Scenario(
         "order_says_particular_patient_has_insurer",
         [Photo(order(insurer="PARTICULAR")), "no, me atiendo con OSDE. Sede norte", "si"],
         Expect(written=True, reply_contains=("Cobertura: OSDE",)),
