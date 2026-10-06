@@ -75,6 +75,10 @@ from app.services.validators import validate_dni
 log = structlog.get_logger(__name__)
 
 RESET_COMMAND = "/reset"
+# «Estoy registrando la orden» goes out only if the alta is still running this
+# long after the patient confirmed; a fast alta sends just the closing.
+WRITING_NOTICE = "writing"
+WRITING_NOTICE_DELAY_SECONDS = 8
 # What a doctor writes on the coverage line of a private-pay order. «Consumidor
 # final» is the tax category, which laboratories treat as particular.
 PRIVATE_PAY_ON_ORDER = frozenset({"particular", "consumidor final", "consumidores finales"})
@@ -124,6 +128,8 @@ class _Outcome:
     transcript: list[dict] = field(default_factory=list)
     # First-touch welcome, sent as its own bubble before `reply` (ADR 0072).
     welcome: str | None = None
+    # `reply` is a delayed notice the write outcome cancels if it is first.
+    notice: str | None = None
 
 
 class DeskEngine:
@@ -399,6 +405,7 @@ class DeskEngine:
             if form.status is not FormStatus.NONE:
                 form.status = FormStatus.HUMAN
                 await requests.save_form(form)
+            await OutboxRepository(session).cancel_pending_notice(conversation_id, WRITING_NOTICE)
             await enqueue_reply(session, conversation, templates.HANDOFF)
             await derive_to_human(session, conversation, reason=reason, notify=False)
 
@@ -587,6 +594,8 @@ class DeskEngine:
             form.status = FormStatus.DONE if ok else FormStatus.HUMAN
             await RequestRepository(session).save_form(form)
             conversation.version += 1
+            # The outcome is here: a notice still waiting would only delay it.
+            await OutboxRepository(session).cancel_pending_notice(conversation_id, WRITING_NOTICE)
             current = ConversationState(conversation.state)
             if current in HUMAN_STATES:
                 log.info("desk.write_outcome_to_operator", conversation_id=str(conversation_id))
@@ -776,6 +785,8 @@ class DeskEngine:
                 outcome.reply += "\n\n" + "\n\n".join(turn.citations)
             outcome.derive = turn.terminal.kind == "handoff"
             outcome.summary_sent = turn.terminal.kind == "summary"
+            if turn.terminal.kind == "writing":
+                outcome.notice = WRITING_NOTICE
             outcome.reason = turn.terminal.reason
             return outcome
         reply = "\n\n".join(said)
@@ -867,7 +878,13 @@ class DeskEngine:
             if outcome.welcome:
                 await enqueue_reply(session, conversation, outcome.welcome)
             if outcome.reply:
-                await enqueue_reply(session, conversation, outcome.reply)
+                await enqueue_reply(
+                    session,
+                    conversation,
+                    outcome.reply,
+                    notice=outcome.notice,
+                    delay_seconds=WRITING_NOTICE_DELAY_SECONDS if outcome.notice else 0,
+                )
             if outcome.derive:
                 await derive_to_human(session, conversation, reason=outcome.reason, notify=False)
                 return

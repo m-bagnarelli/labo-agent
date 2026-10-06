@@ -9,7 +9,9 @@ next one (ADR 0061).
 
 Per-conversation order: for `SERIAL_TYPES` only the oldest open item of that
 type in a conversation is claimable. Bubbles go out in the order they were
-enqueued, and a conversation never runs two turns at once.
+enqueued, and a conversation never runs two turns at once. A delayed bubble
+therefore holds the ones after it until it is sent or cancelled
+(`cancel_pending_notice`).
 """
 
 import uuid
@@ -46,10 +48,12 @@ class OutboxRepository:
     def __init__(self, session: AsyncSession):
         self._session = session
 
-    async def enqueue(self, type: str, payload: dict) -> OutboxItem:
+    async def enqueue(self, type: str, payload: dict, delay_seconds: float = 0) -> OutboxItem:
         raw_conversation = payload.get("conversation_id")
         conversation_id = uuid.UUID(str(raw_conversation)) if raw_conversation else None
         item = OutboxItem(type=type, payload=payload, conversation_id=conversation_id)
+        if delay_seconds:
+            item.next_retry_at = func.now() + timedelta(seconds=delay_seconds)
         self._session.add(item)
         await self._session.flush()
         return item
@@ -91,6 +95,19 @@ class OutboxRepository:
             )
         )
         await self._session.execute(stmt)
+
+    async def cancel_pending_notice(self, conversation_id: uuid.UUID, notice: str) -> int:
+        """Drop a delayed notice that has not gone out yet (still pending, so
+        not claimed). Once claimed it is sent, and what follows waits for it."""
+        result = await self._session.execute(
+            delete(OutboxItem).where(
+                OutboxItem.conversation_id == conversation_id,
+                OutboxItem.type == OUTBOX_TYPE_SEND_TEXT,
+                OutboxItem.status == STATUS_PENDING,
+                OutboxItem.payload["notice"].astext == notice,
+            )
+        )
+        return result.rowcount or 0
 
     async def claim_due(self, limit: int, lease_seconds: float) -> list[OutboxItem]:
         """Lease up to `limit` due items and return them.

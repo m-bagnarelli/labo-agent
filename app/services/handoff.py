@@ -40,19 +40,29 @@ class InvalidTransition(RuntimeError):
 
 
 async def enqueue_reply(
-    session: AsyncSession, conversation: Conversation, body: str, source: str = "agent"
+    session: AsyncSession,
+    conversation: Conversation,
+    body: str,
+    source: str = "agent",
+    *,
+    notice: str | None = None,
+    delay_seconds: float = 0,
 ) -> None:
     """Queue one outbound text for this conversation in the caller's tx.
     `source` records who wrote it — "agent" (default) or "human" — so the
-    operator panel can tell the agent's replies apart from the operator's."""
+    operator panel can tell the agent's replies apart from the operator's.
+    A `notice` is a delayed bubble that `cancel_pending_notice` can drop
+    before it goes out."""
+    payload = {
+        "conversation_id": str(conversation.id),
+        "to": conversation.wa_phone,
+        "body": body,
+        "source": source,
+    }
+    if notice:
+        payload["notice"] = notice
     await OutboxRepository(session).enqueue(
-        OUTBOX_TYPE_SEND_TEXT,
-        {
-            "conversation_id": str(conversation.id),
-            "to": conversation.wa_phone,
-            "body": body,
-            "source": source,
-        },
+        OUTBOX_TYPE_SEND_TEXT, payload, delay_seconds=delay_seconds
     )
 
 
