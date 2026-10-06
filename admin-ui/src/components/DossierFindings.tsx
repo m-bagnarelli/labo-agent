@@ -11,9 +11,11 @@ export function DossierFindings({
   findings: GateFinding[] | null | undefined;
   className?: string;
 }) {
-  if (!findings || findings.length === 0) return null;
+  // Practices are reviewed row by row in the dossier's practice picker (ADR 0073).
+  const shown = (findings ?? []).filter((finding) => finding.item !== "practice");
+  if (shown.length === 0) return null;
   // Critical findings block the alta; they lead.
-  const ordered = [...findings].sort(
+  const ordered = shown.sort(
     (a, b) => Number(b.level === "critical") - Number(a.level === "critical"),
   );
   return (
@@ -40,7 +42,6 @@ export function DossierFindings({
 
 function findingTitle(finding: GateFinding): string {
   if (finding.level === "critical") {
-    if (finding.item === "practice") return "Práctica no está en LabWin";
     if (finding.item === "insurer") return "Cobertura no cierra";
     if (finding.item === "photo_order") return "No acepta foto";
     return "Bloquea el alta";
@@ -51,11 +52,6 @@ function findingTitle(finding: GateFinding): string {
 
 function findingBody(finding: GateFinding): string {
   const detail = finding.detail ?? "";
-  const practice = detail.match(/^practice '(.+)' not found in Nomen$/);
-  if (practice) return `«${practice[1]}» no está en el nomenclador.`;
-  if (detail === "no LabWin studies left after omitting administrative lines") {
-    return "No queda ningún estudio LabWin después de omitir renglones administrativos.";
-  }
   if (detail === "no coverage entry to match against ObraSoc") {
     return "No hay cobertura para cruzar con ObraSoc.";
   }

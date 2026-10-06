@@ -14,6 +14,7 @@ const SLOT_LABELS: Record<string, string> = {
   dni: "DNI",
   has_order: "Tiene orden",
   insurer: "Cobertura",
+  unread_practice_count: "Sin leer",
 };
 
 const KIND_LABELS: Record<string, string> = {
@@ -61,6 +62,10 @@ function slotValue(
   if (value == null) return "—";
   if (field === "sede_id") return resolveSedeName(value, sedes, sedeName);
   if (field === "dni") return formatDocumentNumber(String(value));
+  if (field === "unread_practice_count") {
+    const count = Number(value);
+    return `${count} ${count === 1 ? "renglón" : "renglones"} de la orden`;
+  }
   if (typeof value === "boolean") return yesNo(value);
   if (Array.isArray(value)) {
     const names = value.map((item) => {

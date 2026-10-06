@@ -63,7 +63,7 @@ export function DossierExtraction({
         {unread > 0 ? (
           <Alert className="mt-3">
             <AlertDescription>
-              {unread} renglón{unread === 1 ? "" : "es"} sin leer — se confirma en el mostrador. No se
+              {unread} {unread === 1 ? "renglón" : "renglones"} sin leer — se confirma en el mostrador. No se
               adivina.
             </AlertDescription>
           </Alert>
