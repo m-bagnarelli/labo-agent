@@ -1,6 +1,6 @@
 # ADR 0051 — Unmatched insurer is a no; ambiguous re-asks open
 
-**Date:** 2026-09-21 · **Status:** accepted  
+**Date:** 2026-09-21 · **Status:** accepted · **Amended by:** ADR 0078 (chat offers sheet rows as a WhatsApp list)  
 **Amends:** ADR 0040 (unmatched FAQ was a derive), ADR 0050 (unknown asked
 open and could retry)  
 **Does not change:** Unique exact/prefix settle, no fuzzy (ADR 0049), no

@@ -33,7 +33,7 @@ from app.db import create_engine_and_sessionmaker
 from app.models import Conversation, LabwinWrite, Order, OutboxItem, Request, Sede, Tenant
 from app.providers.knowledge import CoverageEntry
 from app.providers.llm import LLMProvider
-from app.providers.whatsapp import InboundMessage
+from app.providers.whatsapp import InboundMessage, parse_webhook
 from app.repositories.messages import MessageRepository
 from app.repositories.outbox import (
     OUTBOX_TYPE_LABWIN_CREATE,
@@ -41,13 +41,14 @@ from app.repositories.outbox import (
     OUTBOX_TYPE_SEND_TEXT,
     OutboxRepository,
 )
+from app.services.desk import choices as options
 from app.services.desk import templates
 from app.services.desk.engine import DeskEngine
 from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
 from app.services.reset import reset_conversation
 
-from .scenarios import SCENARIOS, Photo, Scenario
+from .scenarios import SCENARIOS, Photo, Scenario, Tap
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TENANT_SLUG = "labdemo"
@@ -102,6 +103,47 @@ class MeteredLLM:
 class Run:
     replies: list[str] = field(default_factory=list)
     closed_at_turn: int | None = None
+    offered: list[options.Choices] = field(default_factory=list)
+
+
+def _tap(run: Run, tap: Tap, *, wa_id: str, phone: str, wa_number: str) -> InboundMessage:
+    """The tap as Meta posts it, through the real webhook parser."""
+    last = run.offered[-1] if run.offered else None
+    option = next(
+        (
+            o
+            for o in (last.options if last else ())
+            if tap.option.lower() in o.title.lower() or tap.option.lower() in o.reply.lower()
+        ),
+        None,
+    )
+    if option is None:
+        raise RuntimeError(f"tap {tap.option!r}: not among the last options offered")
+    payload = {
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "metadata": {"phone_number_id": wa_number},
+                            "messages": [
+                                {
+                                    "id": wa_id,
+                                    "from": phone,
+                                    "type": "interactive",
+                                    "interactive": {
+                                        "type": "list_reply",
+                                        "list_reply": {"id": option.reply, "title": option.title},
+                                    },
+                                }
+                            ],
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+    return parse_webhook(payload)[0]
 
 
 async def drive(ctx, scenario: Scenario, phone: str) -> tuple[Run, object]:
@@ -120,7 +162,9 @@ async def drive(ctx, scenario: Scenario, phone: str) -> tuple[Run, object]:
         for item in turn if isinstance(turn, list) else [turn]:
             counter += 1
             wa_id = f"wamid.golden.{phone}.{counter}"
-            if isinstance(item, Photo):
+            if isinstance(item, Tap):
+                message = _tap(run, item, wa_id=wa_id, phone=phone, wa_number=wa_number)
+            elif isinstance(item, Photo):
                 vision.queue.append(item.reads_as)
                 message = InboundMessage(
                     wa_message_id=wa_id,
@@ -187,9 +231,14 @@ async def drain(sm, desk, conversation_id, run: Run) -> None:
         for item_id, item_type, payload in claimed:
             if item_type == OUTBOX_TYPE_SEND_TEXT:
                 run.replies.append(payload["body"])
+                offered = options.Choices.from_payload(payload.get("choices"))
+                if offered is not None:
+                    run.offered.append(offered)
                 async with sm() as session, session.begin():
                     await MessageRepository(session).append_outbound(
-                        conversation_id=conversation_id, type="text", content=payload["body"]
+                        conversation_id=conversation_id,
+                        type="text",
+                        content=options.as_text(payload["body"], offered),
                     )
             elif item_type == OUTBOX_TYPE_ORDER_EXTRACT:
                 await desk.process_extraction(payload, outbox_item_id=item_id)
@@ -266,6 +315,11 @@ async def evaluate(sm, scenario: Scenario, run: Run, conversation_id) -> list[st
         check(needle.lower() in joined, f"no reply contains {needle!r}")
     for needle in e.reply_excludes:
         check(needle.lower() not in joined, f"a reply contains {needle!r}")
+    titles = [o.title.lower() for c in run.offered for o in c.options]
+    for needle in e.offered:
+        check(any(needle.lower() in t for t in titles), f"no option offered {needle!r}")
+    for needle in e.not_offered:
+        check(not any(needle.lower() in t for t in titles), f"an option offered {needle!r}")
     if e.first_reply_starts is not None:
         first = run.replies[0] if run.replies else ""
         check(first.startswith(e.first_reply_starts), "first reply does not start with greeting")

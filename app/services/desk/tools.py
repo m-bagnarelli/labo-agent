@@ -10,6 +10,10 @@ Terminal tools (`complete_request`, `confirm_order`, `hand_off`) end the turn
 and set its outbound message to a template. A spent attempt budget ends it
 too, with the handoff notice — the code derives, not the model.
 
+Options the patient answers with a tap (ADR 0078) are code's too: a coverage
+lookup that fits several sheet rows sets `choices`, and `ask` marks the
+question the model just wrote (has_order, sede) so the engine adds buttons.
+
 Descriptions and hints are Spanish because the model reads them while
 talking to a patient in Spanish; names and codes are English.
 """
@@ -28,8 +32,9 @@ from app.domain.order import OrderExtraction
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
 from app.providers.knowledge import CoverageEntry, normalize
-from app.services.coverage import match_insurer
+from app.services.coverage import insurer_candidates, match_insurer
 from app.services.coverage_practice import evaluate_practice_coverage
+from app.services.desk import choices as options
 from app.services.desk import templates
 from app.services.gates import GateTables, is_administrative_practice, run_gates, spelling_key
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
@@ -48,6 +53,7 @@ log = structlog.get_logger(__name__)
 
 WEEKDAYS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
 RECORDABLE = ("insurer", "particular", "sede", "dni", "has_order")
+ASKABLE = ("has_order", "sede")
 
 
 class KnowledgeSource(Protocol):
@@ -87,6 +93,10 @@ class DeskTurn:
     terminal: Terminal | None = None
     validated_data: dict | None = None
     enqueue_write: bool = False
+    # Options to tap under the reply (ADR 0078): sheet rows to pick from, or
+    # the field the model's question asks for.
+    choices: options.Choices | None = None
+    asked: str | None = None
 
     def cite(self, text: str | None) -> None:
         """Inherited text (hours, a coverage excerpt) the engine
@@ -185,6 +195,17 @@ TOOL_DEFINITIONS: list[dict] = [
         ),
     },
     {
+        "name": "ask",
+        "description": (
+            "Llamala en la misma respuesta en que le preguntás si tiene orden médica "
+            "(has_order) o en qué sede se lo va a hacer (sede): el sistema le agrega botones "
+            "para que conteste con un toque. Escribí la pregunta igual, sin enumerar las "
+            "opciones. Termina el turno."
+        ),
+        "strict": True,
+        "input_schema": _object({"field": {"type": "string", "enum": list(ASKABLE)}}, ["field"]),
+    },
+    {
         "name": "complete_request",
         "description": (
             "Llamala cuando missing esté vacío. Con orden, le muestra al paciente el resumen "
@@ -216,6 +237,21 @@ TOOL_DEFINITIONS: list[dict] = [
 
 TERMINAL_TOOLS = frozenset({"complete_request", "confirm_order", "hand_off"})
 
+# A list has ten rows; one is «Ninguna de estas».
+MAX_OFFERED = 9
+
+OFFERED_INSURERS_HINT = (
+    "Puede ser más de una de la planilla. Preguntale cuál es la suya en una oración corta, "
+    "sin nombrarlas: el sistema le muestra la lista para que elija. Si elige «Ninguna de "
+    "estas», pedile el nombre o la sigla como figura en la credencial."
+)
+INSURER_NOT_FOUND_HINT = (
+    "No figura en la planilla con ese nombre. Decile que no la encontrás entre las obras "
+    "sociales y prepagas con las que trabajamos (no afirmes que no trabajamos con ella), "
+    "pedile el nombre o la sigla como figura en la credencial y decile que, si no, puede "
+    "atenderse como particular."
+)
+
 
 class DeskTools:
     """Dispatch one tool call. Returns `(result, is_error)`; never raises."""
@@ -227,6 +263,7 @@ class DeskTools:
             "record_practices": self._record_practices,
             "lookup_coverage": self._lookup_coverage,
             "opening_hours": self._opening_hours,
+            "ask": self._ask,
             "complete_request": self._complete_request,
             "confirm_order": self._confirm_order,
             "hand_off": self._hand_off,
@@ -375,24 +412,38 @@ class DeskTools:
             )
         match = match_insurer(entries, mention)
         if match is not None and match.entry is not None:
+            self.turn.choices = None  # settled: a list offered earlier is moot
             self.form.record("insurer", match.entry.name)
             return self._ok(recorded="insurer", insurer=match.entry.name)
-        if match is not None and match.candidates:
-            # ADR 0050: ask again openly, no shortlist.
+        candidates = self._offer_insurers(entries, mention, match)
+        if candidates:
+            return self._fail(
+                "insurer", "several_insurers", OFFERED_INSURERS_HINT, choices_offered=True
+            )
+        if candidates is None:
             return self._fail(
                 "insurer",
                 "ambiguous_insurer",
-                "Hay más de una cobertura con ese nombre. Pedile que la precise (nombre y "
-                "plan), sin ofrecerle una lista.",
+                "Hay muchas coberturas con ese nombre. Pedile que la precise (nombre y "
+                "plan, como figura en la credencial).",
             )
-        # ADR 0051: an unknown insurer is a no, not a failed attempt.
-        return self._fail(
-            None,
-            "insurer_not_accepted",
-            "No trabajamos con esa cobertura. Decíselo; si quiere, puede atenderse como "
-            "particular.",
-            count=False,
-        )
+        # ADR 0051: an unknown insurer is not a failed attempt.
+        return self._fail(None, "insurer_not_found", INSURER_NOT_FOUND_HINT, count=False)
+
+    def _offer_insurers(self, entries, mention: str, match) -> list[CoverageEntry] | None:
+        """The sheet rows the patient may mean, offered as a list to pick
+        from (ADR 0078): the rows sharing the name, or holding every word
+        of it. None = too many for a list; empty = no row."""
+        if match is not None and match.candidates:
+            found = list(match.candidates)
+            if len(found) > MAX_OFFERED:
+                return None
+        else:
+            found = insurer_candidates(entries, mention)
+            if not found:
+                return found
+        self.turn.choices = options.insurers(found)
+        return found
 
     async def _record_practices(self, names: list[str]) -> tuple[dict, bool]:
         if self.form.order_read:
@@ -501,10 +552,25 @@ class DeskTools:
                 count=False,
             )
         match = match_insurer(entries, insurer)
-        if match is None:
-            return {"ok": True, "accepted": False}, False
-        if match.entry is None:
-            return {"ok": True, "accepted": None, "ambiguous": True}, False
+        if match is None or match.entry is None:
+            candidates = self._offer_insurers(entries, insurer, match)
+            if candidates:
+                return {
+                    "ok": True,
+                    "accepted": None,
+                    "choices_offered": True,
+                    "hint": OFFERED_INSURERS_HINT,
+                }, False
+            if candidates is None:
+                return {
+                    "ok": True,
+                    "accepted": None,
+                    "ambiguous": True,
+                    "hint": "Hay muchas con ese nombre: pedile el nombre y el plan, como "
+                    "figura en la credencial.",
+                }, False
+            return {"ok": True, "accepted": False, "hint": INSURER_NOT_FOUND_HINT}, False
+        self.turn.choices = None
         entry = match.entry
         result: dict[str, Any] = {
             "ok": True,
@@ -601,6 +667,15 @@ class DeskTools:
         if matches.unmatched:
             extra["practices_without_days"] = list(matches.unmatched)
         return studies, extra
+
+    async def _ask(self, field: str) -> tuple[dict, bool]:
+        """Mark the question the model wrote, so the engine adds the buttons
+        for it (ADR 0078). Only while that field is still to be asked."""
+        slot = "sede_id" if field == "sede" else field
+        if slot not in self.form.missing():
+            return {"ok": False, "error": "not_missing", "hint": "Ese dato ya está."}, True
+        self.turn.asked = field
+        return {"ok": True}, False
 
     # -- terminal --------------------------------------------------------------
 

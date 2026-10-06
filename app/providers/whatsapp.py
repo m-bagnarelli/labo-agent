@@ -1,7 +1,7 @@
 """Meta WhatsApp Business Cloud API client.
 
 Single gateway to WhatsApp: nothing else in the app talks to Meta directly.
-Outbound sends (text, reactions, documents in F4) and inbound media
+Outbound sends (text, reply buttons and lists, reactions) and inbound media
 downloads (F2) funnel through one request helper so error semantics stay
 consistent.
 """
@@ -18,6 +18,13 @@ log = structlog.get_logger(__name__)
 # Meta allows documents far larger than photos; the guard keeps a file
 # inside the vision request limit (32MB once base64-encoded) and out of storage.
 MAX_MEDIA_BYTES = 20 * 1024 * 1024
+
+# Interactive message limits (Cloud API docs).
+MAX_BUTTONS = 3
+MAX_BUTTON_TITLE = 20
+MAX_BUTTON_BODY = 1024
+MAX_LIST_ROWS = 10
+MAX_LIST_BODY = 4096
 
 
 @dataclass(frozen=True)
@@ -56,17 +63,35 @@ def parse_webhook(payload: dict) -> list[InboundMessage]:
             for raw in value.get("messages", []):
                 msg_type = raw.get("type", "unknown")
                 media = raw.get(msg_type) if isinstance(raw.get(msg_type), dict) else {}
+                text = raw.get("text", {}).get("body") if msg_type == "text" else None
+                tapped = _tapped_reply(raw) if msg_type == "interactive" else None
+                if tapped is not None:
+                    msg_type, text, media = "text", tapped, {}
                 messages.append(
                     InboundMessage(
                         wa_message_id=raw.get("id", ""),
                         from_phone=raw.get("from", ""),
                         phone_number_id=phone_number_id,
                         type=_message_type(msg_type, media),
-                        text=raw.get("text", {}).get("body") if msg_type == "text" else None,
+                        text=text,
                         media_id=media.get("id") if media else None,
                     )
                 )
     return [m for m in messages if m.wa_message_id and m.from_phone]
+
+
+def _tapped_reply(raw: dict) -> str | None:
+    """A tap on a reply button or a list row, as the text it stands for.
+
+    Our option ids are that text (`services/desk/choices`), so the tap reads
+    exactly like the patient typing it. The title is the fallback for an id
+    that is empty."""
+    interactive = raw.get("interactive") or {}
+    reply = interactive.get("button_reply") or interactive.get("list_reply")
+    if not isinstance(reply, dict):
+        return None
+    text = (reply.get("id") or reply.get("title") or "").strip()
+    return text or None
 
 
 # The stored message keeps no mime type, so documents that can be an order are
@@ -218,6 +243,64 @@ class WhatsAppProvider:
         )
         wa_message_id = data.get("messages", [{}])[0].get("id", "")
         log.info("whatsapp.sent", to=recipient, wa_message_id=wa_message_id)
+        return wa_message_id
+
+    async def send_options(
+        self, to: str, body: str, options: list[dict], button: str = "Ver opciones"
+    ) -> str:
+        """Send `body` with options to tap: reply buttons when there are up
+        to three short ones, a list otherwise. Each option is `{reply, title,
+        description}`; `reply` is the id, which comes back on the tap.
+        Returns the WhatsApp message id."""
+        recipient = to_sendable_phone(to)
+        as_buttons = (
+            len(options) <= MAX_BUTTONS
+            and all(len(o["title"]) <= MAX_BUTTON_TITLE for o in options)
+            and len(body) <= MAX_BUTTON_BODY
+        )
+        if as_buttons:
+            interactive = {
+                "type": "button",
+                "body": {"text": body},
+                "action": {
+                    "buttons": [
+                        {"type": "reply", "reply": {"id": o["reply"], "title": o["title"]}}
+                        for o in options
+                    ]
+                },
+            }
+        else:
+            if len(options) > MAX_LIST_ROWS or len(body) > MAX_LIST_BODY:
+                raise WhatsAppError(f"{len(options)} options or a {len(body)}-char body")
+            rows = []
+            for o in options:
+                row = {"id": o["reply"], "title": o["title"]}
+                if o.get("description"):
+                    row["description"] = o["description"]
+                rows.append(row)
+            interactive = {
+                "type": "list",
+                "body": {"text": body},
+                "action": {"button": button, "sections": [{"rows": rows}]},
+            }
+        data = await self._post(
+            f"{self._phone_number_id}/messages",
+            {
+                "messaging_product": "whatsapp",
+                "recipient_type": "individual",
+                "to": recipient,
+                "type": "interactive",
+                "interactive": interactive,
+            },
+        )
+        wa_message_id = data.get("messages", [{}])[0].get("id", "")
+        log.info(
+            "whatsapp.sent_options",
+            to=recipient,
+            wa_message_id=wa_message_id,
+            kind=interactive["type"],
+            options=len(options),
+        )
         return wa_message_id
 
     async def react(self, to: str, wa_message_id: str, emoji: str = "👍") -> None:

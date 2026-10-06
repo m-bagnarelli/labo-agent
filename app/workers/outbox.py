@@ -35,6 +35,7 @@ from app.repositories.outbox import (
     STATUS_PROCESSING,
     OutboxRepository,
 )
+from app.services.desk import choices as options
 
 log = structlog.get_logger(__name__)
 
@@ -151,13 +152,35 @@ class OutboxWorker:
         await self._finish(item_id)
 
     async def _send_text(self, item_id: int, payload: dict) -> None:
-        """Send, then log the outbound and finish the item in one transaction."""
-        wa_message_id = await self._whatsapp.send_text(payload["to"], payload["body"])
+        """Send, then log the outbound and finish the item in one transaction.
+
+        A text with options goes as buttons or a list (ADR 0078). If Meta
+        refuses that for good, the options go as plain text: the patient
+        always gets the question."""
+        body = payload["body"]
+        offered = options.Choices.from_payload(payload.get("choices"))
+        content = options.as_text(body, offered)
+        if offered is None:
+            wa_message_id = await self._whatsapp.send_text(payload["to"], body)
+        else:
+            try:
+                wa_message_id = await self._whatsapp.send_options(
+                    payload["to"],
+                    body,
+                    offered.to_payload()["options"],
+                    offered.button,
+                )
+            except WhatsAppError as exc:
+                if exc.retryable:
+                    raise
+                log.warning("outbox.options_refused", outbox_id=item_id, error=str(exc))
+                content = options.fallback_text(body, offered)
+                wa_message_id = await self._whatsapp.send_text(payload["to"], content)
         async with self._sessionmaker() as session, session.begin():
             await MessageRepository(session).append_outbound(
                 conversation_id=uuid.UUID(payload["conversation_id"]),
                 type="text",
-                content=payload["body"],
+                content=content,
                 wa_message_id=wa_message_id or None,
                 # Old pending items predate the source field: all were agent writes.
                 source=payload.get("source", "agent"),

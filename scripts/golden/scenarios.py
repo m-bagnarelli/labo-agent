@@ -45,6 +45,14 @@ class Photo:
     pdf: bool = False  # sent as a PDF attachment instead of a photo
 
 
+@dataclass(frozen=True)
+class Tap:
+    """The patient taps one of the options the last reply offered (ADR 0078):
+    the first whose title or reply contains `option`, case aside."""
+
+    option: str
+
+
 @dataclass
 class Expect:
     request_status: str | None = None  # last request's status; "NONE" = no request
@@ -59,12 +67,14 @@ class Expect:
     first_reply_starts: str | None = None
     replies: int | None = None  # outbound bubbles across the whole conversation
     max_turns: int | None = None  # patient turns until the request closed
+    offered: tuple[str, ...] = ()  # every one is an option title some reply offered
+    not_offered: tuple[str, ...] = ()  # none is
 
 
 @dataclass
 class Scenario:
     name: str
-    turns: list[str | Photo | list[str]]
+    turns: list[str | Photo | Tap | list[str]]
     expect: Expect
     notes: str = ""
     tags: tuple[str, ...] = field(default_factory=tuple)
@@ -125,7 +135,29 @@ SCENARIOS: list[Scenario] = [
     Scenario(
         "insurer_rejected",
         ["atienden IOMA?"],
-        Expect(request_status="NONE", reply_contains=("no",), derived=False),
+        Expect(request_status="NONE", reply_contains=("no", "particular"), derived=False),
+    ),
+    Scenario(
+        "insurer_by_its_people_offers_a_list",
+        ["atienden por la obra social de farmaceuticos?", Tap("AMFFA PLAN REGIONAL")],
+        Expect(
+            request_status="NONE",
+            offered=("AMFFA PLAN REGIONAL", "AMFFA PLANES INTEGRAL", "Ninguna de estas"),
+            reply_contains=("ameghino",),
+            reply_excludes=("no trabajamos",),
+            derived=False,
+        ),
+        notes="ADR 0078: words of the name fit two sheet rows; the patient picks one.",
+    ),
+    Scenario(
+        "insurer_not_in_the_sheet_is_a_soft_no",
+        ["atienden por la obra social de pasteleros?"],
+        Expect(
+            request_status="NONE",
+            reply_contains=("particular",),
+            reply_excludes=("no trabajamos",),
+            derived=False,
+        ),
     ),
     Scenario(
         "price_is_for_the_desk",
@@ -236,6 +268,22 @@ SCENARIOS: list[Scenario] = [
             reply_contains=("Recibí tu orden", "¿Confirmás el alta?", "quedó registrada"),
             reply_excludes=NEVER,
         ),
+    ),
+    Scenario(
+        "taps_through_an_order",
+        [
+            "quiero hacerme unos analisis",
+            Tap("Tengo orden"),
+            Photo(order()),
+            Tap("Sede Centro"),
+            Tap("Sí, confirmo"),
+        ],
+        Expect(
+            written=True,
+            sede="sede-centro",
+            offered=("Tengo orden", "Sede Centro", "Sí, confirmo"),
+        ),
+        notes="ADR 0078: has_order, sede and the confirmation answered with taps.",
     ),
     Scenario(
         "photo_insurer_with_plan",

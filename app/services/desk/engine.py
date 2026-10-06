@@ -54,6 +54,7 @@ from app.repositories.requests import RequestRepository, to_form
 from app.repositories.tenants import TenantRepository
 from app.repositories.turn_debug import TurnDebugRepository
 from app.services.coverage import match_insurer
+from app.services.desk import choices as options
 from app.services.desk import templates
 from app.services.desk.tools import (
     TOOL_DEFINITIONS,
@@ -130,6 +131,8 @@ class _Outcome:
     welcome: str | None = None
     # `reply` is a delayed notice the write outcome cancels if it is first.
     notice: str | None = None
+    # Options to tap under `reply` (ADR 0078).
+    choices: options.Choices | None = None
 
 
 class DeskEngine:
@@ -772,6 +775,16 @@ class DeskEngine:
             if turn.terminal is not None:
                 finished = True
                 break
+            if turn.asked is not None:
+                # If another call in the step failed, the question may be the
+                # wrong one: drop the buttons and let the model see why. Once
+                # the question is written, `ask` ends the turn; before that,
+                # the next step writes it and the buttons go under it.
+                if any(t["error"] for t in entry["tools"]):
+                    turn.asked = None
+                elif said:
+                    finished = True
+                    break
 
         outcome = _Outcome(
             reply=None,
@@ -785,6 +798,8 @@ class DeskEngine:
                 outcome.reply += "\n\n" + "\n\n".join(turn.citations)
             outcome.derive = turn.terminal.kind == "handoff"
             outcome.summary_sent = turn.terminal.kind == "summary"
+            if outcome.summary_sent:
+                outcome.choices = options.confirmation()
             if turn.terminal.kind == "writing":
                 outcome.notice = WRITING_NOTICE
             outcome.reason = turn.terminal.reason
@@ -796,6 +811,7 @@ class DeskEngine:
             outcome.reason = "no reply after tool loop" if not finished else "empty reply"
             return outcome
         outcome.reply = _with_citations(reply, turn.citations)
+        outcome.choices = _choices(turn)
         return outcome
 
     def _messages(self, snap: _Snapshot, events: list[str]) -> list[dict]:
@@ -884,6 +900,7 @@ class DeskEngine:
                     outcome.reply,
                     notice=outcome.notice,
                     delay_seconds=WRITING_NOTICE_DELAY_SECONDS if outcome.notice else 0,
+                    choices=outcome.choices.to_payload() if outcome.choices else None,
                 )
             if outcome.derive:
                 await derive_to_human(session, conversation, reason=outcome.reason, notify=False)
@@ -1007,6 +1024,19 @@ def _with_citations(reply: str, citations: list[str]) -> str:
     start = breaks[-1] if breaks else 0
     head, question = text[:start].rstrip(), text[start:].strip()
     return f"{head}\n\n{cited}\n\n{question}" if head else f"{cited}\n\n{question}"
+
+
+def _choices(turn: DeskTurn) -> options.Choices | None:
+    """The options under a model-written reply: the sheet rows a coverage
+    lookup offered, else the buttons for the question `ask` marked. One set
+    per message; the rows win, they are what the reply asks about."""
+    if turn.choices is not None:
+        return turn.choices
+    if turn.asked == "has_order":
+        return options.has_order()
+    if turn.asked == "sede":
+        return options.sedes(list(turn.tenant.sedes))
+    return None
 
 
 def _first_touch(snap: _Snapshot) -> bool:
