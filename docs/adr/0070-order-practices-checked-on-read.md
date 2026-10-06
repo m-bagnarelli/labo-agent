@@ -25,7 +25,7 @@ Studies typed in chat are matched the moment they are recorded
    `run_gates` and the engine, so the two readings cannot drift.
 2. When a photo is read (`DeskEngine._read_order`), the read practices are
    checked against Nomen. If any is unknown, the turn hands off right there,
-   without the model, with a code-owned notice naming the studies as written
+   without the model, with a code-owned notice naming the studies as written (amended 2026-10-06: an order's studies are no longer named — «Leí la orden. Algunos estudios los tiene que revisar una persona del laboratorio…»; studies the patient typed still are)
    (`templates.handoff_unknown_practices`). The practices report is stored on
    `orders.validated_data` (`practices` + `report`), so the operator dossier
    shows which studies failed. An order with only administrative lines gets
