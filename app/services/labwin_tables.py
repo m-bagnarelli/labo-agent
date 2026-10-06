@@ -13,7 +13,8 @@ Outside production, the laboratory's practice catalog (ADR 0071) is the
 Nomen — only while the sede's LabWin answers as `mock_labwin` and the catalog
 has rows, so a real LabWin's nomenclator is never replaced, and a tenant that
 has not imported one keeps the mock's own. In every environment the tables
-carry the practice names operators resolved for good (ADR 0073).
+carry the practice names operators resolved for good (ADR 0073) and the
+catalog's days and turnaround (ADR 0074).
 """
 
 from __future__ import annotations
@@ -47,6 +48,9 @@ class LabwinTables:
         catalog_nomen: Callable[[str], Awaitable[list[dict]]] | None = None,
         # tenant slug → names an operator resolved for good (ADR 0073).
         practice_aliases: Callable[[str], Awaitable[dict[str, str]]] | None = None,
+        # tenant slug → its catalog's days and turnaround per abbreviation (ADR 0073).
+        practice_timing: Callable[[str], Awaitable[dict[str, tuple[tuple[int, ...], int]]]]
+        | None = None,
     ):
         self._tenants = tenants_by_slug
         self._ttl = ttl_seconds
@@ -56,6 +60,7 @@ class LabwinTables:
         self._locks: dict[str, asyncio.Lock] = {}
         self._catalog_nomen = catalog_nomen
         self._practice_aliases = practice_aliases
+        self._practice_timing = practice_timing
 
     def invalidate(self, tenant_slug: str) -> None:
         """Drop the tenant's copy: the next read fetches again."""
@@ -102,7 +107,10 @@ class LabwinTables:
             if catalog:
                 nomen = catalog
         aliases = await self._practice_aliases(tenant_slug) if self._practice_aliases else {}
-        tables = GateTables(nomen=nomen, obrasoc=obrasoc, medicos=medicos, aliases=aliases)
+        timing = await self._practice_timing(tenant_slug) if self._practice_timing else {}
+        tables = GateTables(
+            nomen=nomen, obrasoc=obrasoc, medicos=medicos, aliases=aliases, timing=timing
+        )
         if not tables.usable():
             raise TablesUnavailable(f"tenant {tenant_slug}: Nomen or ObraSoc came back empty")
         return tables

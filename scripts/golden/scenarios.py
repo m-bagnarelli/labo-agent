@@ -378,6 +378,13 @@ SCENARIOS: list[Scenario] = [
         notes="Hands off on the read turn naming the line; the operator picks in the dossier.",
     ),
     Scenario(
+        "when_to_come_for_a_study",
+        ["hola, ¿qué días puedo ir a la sede norte a hacerme un urocultivo?"],
+        Expect(request_status="NONE", reply_contains=("Lunes a Jueves", "5 días hábiles")),
+        notes="UROCULTIVO is done Monday to Thursday (fixture): the days, not the sede's "
+        "whole week, and when results are ready (ADR 0073).",
+    ),
+    Scenario(
         "photo_misspelled_study",
         [
             Photo(order(practices=(("Epatograma", None), ("Glusemia", None)))),

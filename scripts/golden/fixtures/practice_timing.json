@@ -1,0 +1,6 @@
+{
+  "_comment": "Days (0 = Monday) and working days to the result per mock Nomen abbreviation, as the practice catalog would give them (ADR 0073). Golden only.",
+  "GLU": [[0, 1, 2, 3, 4, 5], 2],
+  "HEM": [[0, 1, 2, 3, 4, 5], 1],
+  "UROC": [[0, 1, 2, 3], 5]
+}

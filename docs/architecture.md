@@ -34,6 +34,7 @@ labo-agent/
 │   │   ├── coverage_import.py   # Coverage import (xlsx/csv/sheet → replace|merge) and xlsx export
 │   │   ├── practice_catalog.py  # LabWin nomenclator export → catalog rows, days, diff (ADR 0071)
 │   │   ├── practice_resolution.py # Operator picks a handed-off line's practice; the bot resumes (ADR 0073)
+│   │   ├── practice_schedule.py # Days a study is done × sede hours; results turnaround (ADR 0074)
 │   │   ├── validators.py        # DNI, sede, insurer, practices → facts or nothing
 │   │   ├── coverage.py          # Insurer match: exact, prefix, name + plan (ADR 0049/0063)
 │   │   ├── coverage_practice.py # Sheet verdict for one practice

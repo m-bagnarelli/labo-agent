@@ -146,6 +146,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             async with sessionmaker() as session:
                 return await PracticeAliasRepository(session).keys_by_slug(tenant_slug)
 
+        async def practice_timing(tenant_slug: str) -> dict[str, tuple[tuple[int, ...], int]]:
+            async with sessionmaker() as session:
+                entries = await PracticeRepository(session).list_by_slug(tenant_slug)
+            return {e.abrev: (tuple(e.realization_days), e.turnaround_days) for e in entries}
+
         async def catalog_nomen(tenant_slug: str) -> list[dict]:
             async with sessionmaker() as session:
                 entries = await PracticeRepository(session).list_by_slug(tenant_slug)
@@ -157,6 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # The practice catalog as the mock's Nomen, never a real LabWin's (ADR 0071).
             catalog_nomen=catalog_nomen if settings.environment != "production" else None,
             practice_aliases=practice_aliases,
+            practice_timing=practice_timing,
         )
         desk = DeskEngine(
             sessionmaker,

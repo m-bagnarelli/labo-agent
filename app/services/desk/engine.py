@@ -56,6 +56,7 @@ from app.services.desk.tools import (
     DeskTurn,
     KnowledgeSource,
     practice_names,
+    practice_visit,
     preparation_for,
     tool_result_block,
 )
@@ -349,6 +350,16 @@ class DeskEngine:
     def _knowledge(self, tenant_slug: str) -> KnowledgeSource | None:
         return self._knowledge_for(tenant_slug) if self._knowledge_for else None
 
+    async def _timing(self, tenant_slug: str) -> dict[str, tuple[tuple[int, ...], int]]:
+        """The catalog's days and turnaround (ADR 0073); empty if unreadable —
+        the closing then keeps the sede's hours and says nothing more."""
+        if self._tables is None:
+            return {}
+        try:
+            return (await self._tables.get(tenant_slug)).timing
+        except TablesUnavailable:
+            return {}
+
     async def _insurer_entry(self, tenant_slug: str, mention: str):
         knowledge = self._knowledge(tenant_slug)
         if knowledge is None:
@@ -524,6 +535,15 @@ class DeskEngine:
                 if form.value("insurer")
                 else None
             )
+            visit = practice_visit(
+                sede,
+                [
+                    (str(p.get("name") or p.get("as_written") or ""), p.get("abbreviation"))
+                    for p in (order.validated_data or {}).get("practices") or []
+                    if isinstance(p, dict) and p.get("status") == "matched"
+                ],
+                await self._timing(payload["tenant_slug"]),
+            )
             reply = templates.closing_registered(
                 sede=sede,
                 protocol_number=protocol,
@@ -534,6 +554,7 @@ class DeskEngine:
                 ),
                 requires_authorization=bool(entry and entry.requires_authorization),
                 validity_days=entry.order_validity_days if entry else None,
+                visit=visit,
             )
         else:
             reply = templates.HANDOFF

@@ -42,7 +42,9 @@ muestra en cada turno qué hay anotado y qué falta (`missing`).
 Si el mensaje trae más de una pregunta, respondé todas en el mismo mensaje antes de pedir \
 algo. Si pregunta cuándo puede ir o cuándo se lo puede hacer, es una pregunta de horarios: \
 usá `opening_hours` (de su sede si ya la dijo; si no, sede null) y decile que se acerca en el \
-horario de atención.
+horario de atención. Si nombró estudios, o ya están anotados en el pedido, pasalos en \
+`practices`: algunos se hacen solo ciertos días, y el sistema agrega cuáles y cuándo están los \
+resultados.
 
 ## Cuando nombra un estudio
 - Si pregunta si hacemos un estudio, verificalo con `lookup_coverage` antes de responder \
