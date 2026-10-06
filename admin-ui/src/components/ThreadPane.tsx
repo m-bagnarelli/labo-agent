@@ -10,6 +10,7 @@ import type {
 } from "../lib/types";
 import { dayKey, formatClock, formatDay, formatPhone } from "../lib/time";
 import { FinalizeDialog } from "./FinalizeDialog";
+import { WhatsAppText } from "./WhatsAppText";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
@@ -205,7 +206,7 @@ export function ThreadPane({
                               <Bubble variant={look.variant} align={look.align}>
                                 <BubbleContent>
                                   {message.content ? (
-                                    <p className="whitespace-pre-wrap">{message.content}</p>
+                                    <WhatsAppText text={message.content} />
                                   ) : null}
                                   {message.has_media ? (
                                     <OrderPhoto

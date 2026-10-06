@@ -44,10 +44,10 @@ def welcome_intro(assistant_name: str) -> str:
     sends it as its own bubble before the first reply."""
     return (
         f"👋 ¡Hola! Soy {assistant_name}, el asistente virtual con Inteligencia Artificial "
-        "del Laboratorio.\n"
-        "Estoy acá para responder tus consultas de forma rápida y en tiempo real.\n"
+        "del Laboratorio.\n\n"
+        "Estoy acá para responder tus consultas de forma rápida y en tiempo real.\n\n"
         "También puedo realizar el *preingreso de tu orden*, para que cuando vengas al "
-        "Laboratorio tu atención sea mucho más ágil.\n"
+        "Laboratorio tu atención sea mucho más ágil.\n\n"
         "Si no logro comprenderte o preferís hablar con una persona, decímelo y te comunico "
         "con las chicas de Administración."
     )
