@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-10-06:** Al leer la orden el bot arranca con «Listo, ya leí tu orden.» y pide el dato que sigue. «Perfecto, estoy registrando la orden…» sale solo si el alta sigue corriendo 8 s después del «sí»: se encola diferido y el resultado del alta lo cancela si todavía no salió (`cancel_pending_notice`).
 - **2026-10-06:** Sin preparación de estudios: se borraron `studies_mock.csv` (inventado, sin validar), la herramienta `preparation` y el bloque «Para venir:» de los cierres. Si el paciente pregunta por ayuno o preparación, el bot deriva. Pendiente: que el laboratorio defina la fuente (ADR 0077).
 - **2026-10-06:** El resumen de «¿Confirmás el alta?» muestra el DNI completo con puntos («DNI: 39.339.557»), y la cobertura particular se escribe «Particular» en el resumen y en el cierre (enmienda ADR 0059). Al modelo le sigue llegando solo `dni_last4`.
 - **2026-10-06:** Panel: el hilo sigue siempre el último mensaje; ya no fija el último mensaje del paciente arriba con espacio en blanco debajo.
