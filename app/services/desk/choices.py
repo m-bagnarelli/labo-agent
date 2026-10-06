@@ -18,6 +18,7 @@ from app.domain.tenant import Sede
 from app.providers.knowledge import CoverageEntry
 
 NONE_OF_THESE = "Ninguna de estas"
+CONFIRM = "Sí, confirmo"
 
 _ROW_TITLE = 24
 _ROW_DESCRIPTION = 72
@@ -77,7 +78,7 @@ def sedes(all_sedes: list[Sede]) -> Choices:
 def confirmation() -> Choices:
     return Choices(
         (
-            Option(reply="Sí, confirmo", title="Sí, confirmo"),
+            Option(reply=CONFIRM, title=CONFIRM),
             Option(reply="Quiero cambiar algo", title="Quiero cambiar algo"),
         )
     )
@@ -118,6 +119,11 @@ def as_text(body: str, choices: Choices | None) -> str:
         return body
     titles = " | ".join(o.title for o in choices.options)
     return f"{body}\n\n[Opciones: {titles}]"
+
+
+def offered(content: str | None, choices: Choices) -> bool:
+    """Whether a stored outbound (`as_text`) carried these options."""
+    return (content or "").endswith(as_text("", choices).strip())
 
 
 def fallback_text(body: str, choices: Choices) -> str:

@@ -28,6 +28,7 @@ class MessageRepository:
         type: str,
         content: str | None,
         media_ref: str | None = None,
+        reply_to_wa_id: str | None = None,
     ) -> uuid.UUID | None:
         """Insert an inbound message; returns None if wa_message_id was already
         seen (Meta webhook retry) — the dedupe gate of the whole pipeline."""
@@ -41,6 +42,7 @@ class MessageRepository:
                 type=type,
                 content=content,
                 media_ref=media_ref,
+                reply_to_wa_id=reply_to_wa_id,
             )
             .on_conflict_do_nothing(index_elements=["wa_message_id"])
             .returning(Message.id)

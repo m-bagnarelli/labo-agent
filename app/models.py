@@ -246,6 +246,9 @@ class Message(Base):
     # the operator panel tell the agent's replies apart from the operator's.
     source: Mapped[str | None] = mapped_column(String(16))
     media_ref: Mapped[str | None] = mapped_column(String(512))  # R2 object key (F2)
+    # Inbound taps only: the WhatsApp id of the message whose button or list
+    # was tapped (ADR 0078).
+    reply_to_wa_id: Mapped[str | None] = mapped_column(String(128))
     # Inbound only: set when a turn consumed this message. NULL = not yet
     # answered; a burst of NULL rows is one turn (ADR 0061).
     handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
