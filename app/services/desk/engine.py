@@ -1073,11 +1073,12 @@ def _asked_field(reply: str, missing: list[str]) -> str | None:
 
 
 def _last_summary_wa_id(history: list[Message]) -> str | None:
-    """The WhatsApp id of the latest summary sent with its confirm buttons;
-    None while it is not sent yet or went as plain text."""
-    confirmation = options.confirmation()
+    """The WhatsApp id of the latest summary sent, found by its question —
+    with buttons or, if Meta refused them, as plain text: a tap can only be
+    on that one if it is the latest. A summary still queued is not in the
+    history yet; until it sends, the previous one counts as the latest."""
     for message in reversed(history):
-        if message.direction == "out" and options.offered(message.content, confirmation):
+        if message.direction == "out" and templates.CONFIRM_QUESTION in (message.content or ""):
             return message.wa_message_id
     return None
 

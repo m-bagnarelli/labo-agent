@@ -32,9 +32,10 @@ sede, and «¿Confirmás el alta?».
    turn reads it as typed and nothing is stored about what was offered. An
    old tap later on is just a message — except «Sí, confirmo»: the tap's
    `context.id` is stored (`messages.reply_to_wa_id`), and `confirm_order`
-   refuses a tap on a summary other than the latest one sent with buttons
-   (`old_summary_tapped`); the model asks about the latest. A typed «sí»,
-   or a summary not sent yet, is unchanged.
+   refuses a tap on a summary other than the latest one sent (found by «¿Confirmás
+   el alta?», with buttons or as plain text) — `old_summary_tapped`; the
+   model asks about the latest. A typed «sí» is unchanged. Not covered: a
+   tap in the seconds a re-summary is still queued (not in the thread yet).
 3. **Coverage.** `insurer_candidates` (separate from `match_insurer`, chat
    only) returns the sheet rows whose name or acronym holds every word the
    patient wrote, spelling aside, after dropping «obra social», «prepaga»

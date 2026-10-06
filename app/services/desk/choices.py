@@ -121,11 +121,6 @@ def as_text(body: str, choices: Choices | None) -> str:
     return f"{body}\n\n[Opciones: {titles}]"
 
 
-def offered(content: str | None, choices: Choices) -> bool:
-    """Whether a stored outbound (`as_text`) carried these options."""
-    return (content or "").endswith(as_text("", choices).strip())
-
-
 def fallback_text(body: str, choices: Choices) -> str:
     """What goes out as plain text if Meta refuses the interactive message."""
     lines = "\n".join(f"• {o.reply}" for o in choices.options)
