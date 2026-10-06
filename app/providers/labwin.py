@@ -1,11 +1,11 @@
-"""LabWin (Biodata) REST client — read-only (F2), table reads + writes (F3).
+"""LabWin (Biodata) REST client — table reads and the create-order write.
 
 One instance per sede connection (base_url + optional bearer). Reads use the
-documented GET-with-JSON-body form (docs/labwin-api.md); F3.2 adds `fetch_table`
-(path form `GET /Table`) for the gate reads (Nomen, ObraSoc, Medicos) and F3.5
-adds the create-order POST. Nothing here decides anything: the inbound service
-turns reads into patient outcomes and gates, and the intake turns validated
-data into a write.
+documented GET-with-JSON-body form (docs/labwin-api.md); `fetch_table` (path
+form `GET /Table`) serves the gate reads (Nomen, ObraSoc, Medicos, cached in
+`services/labwin_tables.py`) and `create_order` posts `/Pacientes`. Nothing
+here decides anything: the gates judge the reads, and `services/intake.py`
+turns validated data into the write.
 
 Failures never escape as raw httpx exceptions: everything becomes LabWinError,
 which the inbound service converts into either a graceful "lookup unavailable"

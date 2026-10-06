@@ -1,7 +1,9 @@
-"""Per-turn Haiku/Jev debug payloads for the operator dossier (ADR 0039).
+"""Per-turn agent record for the operator dossier.
 
-Messages stay append-only: Jev finishes after Tx1, so this table is the
-updatable record. `/reset` deletes the rows before messages (FK).
+The tools engine stores its masked tool transcript here (ADR 0061); rows from
+before it keep the Haiku/Jev shape (ADR 0039). Messages stay append-only, so
+this table is the updatable record (a photo's outcome turn is appended to its
+row). `/reset` deletes the rows before messages (FK).
 """
 
 from __future__ import annotations

@@ -1,22 +1,24 @@
-"""Pre-write gates (F3.2): validate an interpreted order against LabWin's own
-tables before anything is written.
+"""Pre-write gates: validate an order against LabWin's own tables before
+anything is written.
 
-The LLM proposes, the code disposes. Once the coverage is settled these gates
+The model never decides what a practice or an insurer is (AGENTS.md
+principle 1). Once the coverage is settled these gates
 map the *verbatim* extraction to LabWin's nomenclator — each practice → `Nomen`
 abbreviation, the insurer → `ObraSoc` number, the doctor → `NumMedico` — and
 report every inconsistency. A critical finding (a practice LabWin doesn't know,
 an insurer without an `ObraSoc` code, a coverage that rejects photo orders)
-blocks the flow: the conversation derives to a human instead of writing an
-order LabWin cannot honor. Non-critical findings (unknown doctor) are
+blocks the flow when `DRY_RUN=false` (report-only otherwise, ADR 0018): the
+conversation derives to a human instead of writing an order LabWin cannot
+honor. Non-critical findings (unknown doctor) are
 best-effort: the write proceeds with what maps.
 
 The functions are pure — extraction + table rows in, a report out — so they are
 unit-testable without LabWin. Fetching the rows is the caller's job
-(`services/inbound.py` via `LabWinProvider.fetch_table`); a reader returning
+(`services/labwin_tables.py` via `LabWinProvider.fetch_table`); a reader returning
 no rows for a tenant means the gates cannot run and the caller derives
 (`GatesUnavailable`).
 
-The output `validated_data` is what the F3.5 intake turns into the
+The output `validated_data` is what `services/intake.py` turns into the
 `POST /Pacientes` payload (Mutual, practice codes, NumMedico). Administrative
 lines such as Acto Bioquímico are omitted (`skipped`): they are not studies
 and must not block.

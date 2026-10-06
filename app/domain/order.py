@@ -4,7 +4,7 @@ The order's own lifecycle is independent of the conversation FSM
 (docs/database.md). `OrderExtraction` is the *raw* vision output: values as
 written on the order, no interpretation. Matching/validation against the
 coverage sheet and LabWin happens later in gates (`validated_data`), never
-here — the LLM proposes, the code disposes.
+here — the model reads, code decides.
 """
 
 from enum import StrEnum

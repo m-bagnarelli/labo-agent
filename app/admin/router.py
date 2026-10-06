@@ -295,7 +295,8 @@ class ResolutionOut(BaseModel):
 
 
 class LlmCallOut(BaseModel):
-    """One Haiku (or Jev) prompt/response block for the dossier (ADR 0039)."""
+    """One legacy Haiku/Jev prompt/response block for the dossier (ADR 0039;
+    rows from before the tools engine)."""
 
     status: str
     call: str | None = None
@@ -370,9 +371,9 @@ class ConversationDetailOut(BaseModel):
     # / any tenant file that points at it). `lab` = a laboratory host. Never
     # shown to the patient — operator dossier only (ADR 0023).
     labwin_backend: str = "lab"
-    # Per-turn Haiku/Jev prompt+response (ADR 0039). Empty when no text turn
-    # has been logged yet. ``patient_text`` (and Haiku prompts that embed it)
-    # redact digit runs as ``[num]``. Jev scores stay floats. Never tokens.
+    # Per-turn agent record from `turn_debug`: the tool transcript (ADR 0061),
+    # or the legacy Haiku/Jev shape for older rows (ADR 0039). Empty when no
+    # turn has been logged yet. Digit runs are redacted as ``[num]``. Never tokens.
     llm_turns: list[LlmTurnOut] = []
     resolution: ResolutionOut | None = None
     # A handed-off request's lines that still need a Nomen practice: not in
@@ -629,11 +630,10 @@ async def get_conversation(
 ) -> ConversationDetailOut:
     """The dossier panel: conversation, sede, the latest request form
     (status, kind, slots with sources, needed), the latest order, and the
-    Haiku/Jev prompt+response for recent text turns (ADR 0039). Jev scores
-    are floats; only ``patient_text`` (and Haiku prompts that embed it)
-    redact digit runs.
+    agent's record of recent turns (`turn_debug`: the tool transcript since
+    ADR 0061, the Haiku/Jev shape before it). Digit runs are redacted.
 
-    Gate findings travel as `order.validated_data` once F3.2 has run; until
+    Gate findings travel as `order.validated_data` once the gates have run; until
     then the field is null and the panel must not invent a pass. Patient
     history is still absent — there is no patient table.
     """
