@@ -152,7 +152,17 @@ Laboratory admins see and edit their configuration in the operator panel. First 
 | 6 | Sheet bridge removed: the bot never reads the coverage sheet; a tenant with no list has no coverage. Staging imported 2026-09-28 right after the deploy (87 insurers, revision 3, via the panel API with the sheet link); production must be imported before it gets this code (☐) | ☑ staging |
 | 7 | Coverage table as a shadcn Data Table (`@tanstack/react-table`): sortable name / LabWin code / validity (first click ascending, blanks last) and pagination (25/50/100 rows, range and page count; search and filter go back to page 1, edits keep the page) | ☑ |
 | 8 | The lab's order and columns: `position` (file order on replace imports; merge/manual keep it; reorders recorded) and `mutual_code` stored apart from `labwin_code` (gates use LabWin, else Mutual); table and export in the sheet's columns and order. Staging re-imported 2026-09-28 (sheet order, 85 Mutual + 2 LabWin codes, revision 6) | ☑ |
-| 9 | The mock LabWin's Nomen edited from the panel (ADR 0069): «Configuración → Prácticas» lists the Nomen the bot reads; add, update and delete any row, stored in `mock_nomen_rows` (added rows, or corrections/hides of mock rows) and applied only outside production and while the sede's LabWin answers `/health` as the mock | ☑ |
+| 9 | ~~The mock LabWin's Nomen edited from the panel (ADR 0069)~~ — replaced by the practice catalog (ADR 0071): «Configuración → Prácticas» lists the Nomen the bot reads; add, update and delete any row, stored in `mock_nomen_rows` (added rows, or corrections/hides of mock rows) and applied only outside production and while the sede's LabWin answers `/health` as the mock | ☑ |
+
+## ☐ Practice catalog (ADR 0071)
+
+The laboratory's LabWin nomenclator export (1553 practices) as a per-tenant catalog: the operator resolves practices that match several, and the bot tells the days each is done and when results are ready.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | `practice_catalog` + «Configuración → Prácticas» (search, add/update/delete, CSV/xlsx import that replaces after a preview; «NO USAR» left out) + `scripts.seed_practices`; the catalog is the mock's Nomen outside production when not empty (replaces ADR 0069). `resolve_nomen`: matched / ambiguous with candidates / unknown — never the first of several, abbreviation case decides only case pairs, whole words instead of substrings (leftover words only qualifiers), Roman numerals kept | ☑ |
+| 2 | The operator picks one practice per ambiguous/unknown line in the dossier («usar siempre» remembers it in `practice_aliases`), the bot resumes (24 h window), combos go to «Finalizar». Then import the CSV in staging and realign `studies_mock.csv` abbreviations | ☐ |
+| 3 | Days and turnaround in the closings and in `opening_hours` («¿cuándo puedo ir a hacerme X?»): days all studies share, crossed with the sede's hours, else per study; «Los resultados están en N días hábiles» | ☐ |
 
 ---
 

@@ -36,6 +36,12 @@ python -m scripts.import_coverage labdemo
 python -m scripts.import_coverage labdemo --json scripts/golden/fixtures/knowledge_coverage.json
 ```
 
+The practice catalog (LabWin's nomenclator export with days and turnaround, ADR 0071) is optional locally: empty, the bot matches against the mock's `data.json`; imported, it matches against the laboratory's real list. Panel «Configuración → Prácticas → Importar», or:
+
+```bash
+python -m scripts.seed_practices    # labdemo ← data/nomenclador_labdemo.csv
+```
+
 Run the API (the outbox worker runs inside the same process, see [ADR 0003](docs/adr/0003-outbox-worker-in-api-process.md)):
 
 ```bash

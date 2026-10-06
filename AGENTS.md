@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-10-05:** Panel → «Configuración → Prácticas» = catálogo del laboratorio (export de LabWin: abreviatura, nombre, días de realización, días para el resultado), importable por CSV/Excel; fuera de producción, con el mock y con filas, es el Nomen del bot (reemplaza ADR 0069). El matcher nunca elige entre varias prácticas: deriva como ambigua con candidatos («Amilasa», «Chagas») (ADR 0071). Staging importa el CSV recién con el selector del operador (#2).
 - **2026-10-05:** Bienvenida nueva por código: «👋 ¡Hola! Soy {assistant_name}…» (campo por tenant en tenants.json); si solo saluda, una burbuja con «¿En qué puedo ayudarte? 😊»; si ya pide algo, la bienvenida va aparte y después la respuesta. El bot puede decir que es IA (ADR 0072).
 - **2026-10-05:** Un mensaje con varias preguntas se responde entero; «¿cuándo puedo ir?» = horarios. Los textos citados van antes de la pregunta final del bot. Pendiente: estudios con horario propio.
 - **2026-10-05:** Foto de la orden con un estudio que no está en el Nomen → deriva al leerla, nombrando los estudios (no después de pedir sede); en producción solo se reporta. El bot ya no dice «quedó anotado» antes del alta (ADR 0070).

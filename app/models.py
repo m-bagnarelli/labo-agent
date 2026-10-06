@@ -143,39 +143,32 @@ class CoverageRevision(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
-class MockNomenRow(Base):
-    """A change an admin made to the mock LabWin's nomenclator from the panel
-    (ADR 0069): a practice added (`replaces` null), or a correction to one of
-    the mock's own rows — its values replace that row, or `hidden` removes
-    it. Applied to the Nomen the bot reads only while the tenant's LabWin
-    answers as `mock_labwin`; a real LabWin never sees it."""
+class PracticeRecord(Base):
+    """One practice of the laboratory's LabWin nomenclator, imported from
+    LabWin's own export (ADR 0071). Holds what LabWin's API does not give:
+    which weekdays the practice is done and how many working days the result
+    takes. Outside production, while the tenant's LabWin is `mock_labwin`,
+    the catalog is also the Nomen the bot matches against."""
 
-    __tablename__ = "mock_nomen_rows"
-    __table_args__ = (
-        Index(
-            "uq_mock_nomen_tenant_name",
-            "tenant_id",
-            "name_key",
-            unique=True,
-            postgresql_where=text("NOT hidden"),
-        ),
-        UniqueConstraint("tenant_id", "replaces", name="uq_mock_nomen_tenant_replaces"),
-    )
+    __tablename__ = "practice_catalog"
+    __table_args__ = (UniqueConstraint("tenant_id", "abrev", name="uq_practice_tenant_abrev"),)
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
-    abrev: Mapped[str] = mapped_column(String(16))
+    # As LabWin writes it: case tells APB from APb.
+    abrev: Mapped[str] = mapped_column(String(32))
     nombre: Mapped[str] = mapped_column(String(255))
-    # normalize(nombre): one row per practice name, accents and case aside.
+    # normalize(nombre), for search.
     name_key: Mapped[str] = mapped_column(String(255))
-    codigo: Mapped[str] = mapped_column(String(32), default="")
-    precio: Mapped[str] = mapped_column(String(32), default="")
-    # The mock row this one corrects, as `mock_row_key` (normalized
-    # "Abrev|Nombre"); null for a practice the mock does not have.
-    replaces: Mapped[str | None] = mapped_column(String(300))
-    hidden: Mapped[bool] = mapped_column(Boolean, server_default="false", default=False)
-    operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
-    created_at: Mapped[datetime] = _created_at()
+    # Weekdays the practice is done, 0 = Monday … 6 = Sunday.
+    realization_days: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list)
+    # Working days until the result; 0 = not known.
+    turnaround_days: Mapped[int] = mapped_column(Integer, default=0)
+    # The row's place in the imported file, 0-based.
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
 
 
 class Conversation(Base):

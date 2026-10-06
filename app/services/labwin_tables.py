@@ -9,10 +9,10 @@ A failed refresh serves the last good copy (these tables change on the order
 of weeks) and logs it. With no copy at all the read raises, and the caller
 treats the tables as unavailable — validation is never skipped silently.
 
-Outside production, the changes an admin made to the mock's nomenclator from
-the panel (ADR 0069) are applied to Nomen — only while the sede's LabWin
-answers as `mock_labwin`, so a real LabWin's nomenclator is never edited by
-hand.
+Outside production, the laboratory's practice catalog (ADR 0071) is the
+Nomen — only while the sede's LabWin answers as `mock_labwin` and the catalog
+has rows, so a real LabWin's nomenclator is never replaced, and a tenant that
+has not imported one keeps the mock's own.
 """
 
 from __future__ import annotations
@@ -42,8 +42,8 @@ class LabwinTables:
         ttl_seconds: float = 600.0,
         provider_factory: Callable[[str, str | None], LabWinProvider] = LabWinProvider,
         clock: Callable[[], float] = time.monotonic,
-        # (tenant slug, the mock's Nomen) → the Nomen with the panel's changes.
-        mock_nomen: Callable[[str, list[dict]], Awaitable[list[dict]]] | None = None,
+        # tenant slug → its practice catalog as Nomen rows (empty: none).
+        catalog_nomen: Callable[[str], Awaitable[list[dict]]] | None = None,
     ):
         self._tenants = tenants_by_slug
         self._ttl = ttl_seconds
@@ -51,34 +51,11 @@ class LabwinTables:
         self._clock = clock
         self._cache: dict[str, tuple[float, GateTables]] = {}
         self._locks: dict[str, asyncio.Lock] = {}
-        self._mock_nomen = mock_nomen
-        self._mock: dict[str, bool] = {}
+        self._catalog_nomen = catalog_nomen
 
     def invalidate(self, tenant_slug: str) -> None:
         """Drop the tenant's copy: the next read fetches again."""
         self._cache.pop(tenant_slug, None)
-
-    async def is_mock(self, tenant_slug: str) -> bool:
-        """Whether the panel's nomenclator changes apply to this tenant: they
-        are enabled here and its LabWin is `mock_labwin` (checked on every
-        refresh; fails closed)."""
-        if self._mock_nomen is None:
-            return False
-        if tenant_slug not in self._mock:
-            provider = self._provider(tenant_slug)
-            self._mock[tenant_slug] = provider is not None and await provider.is_mock()
-        return self._mock[tenant_slug]
-
-    async def mock_base_nomen(self, tenant_slug: str) -> list[dict]:
-        """The mock's own Nomen, before the panel's changes, read fresh.
-        Raises `TablesUnavailable`."""
-        provider = self._provider(tenant_slug)
-        if provider is None:
-            raise TablesUnavailable(f"tenant {tenant_slug} has no LabWin sede")
-        try:
-            return await provider.fetch_table("Nomen")
-        except LabWinError as exc:
-            raise TablesUnavailable(str(exc)) from exc
 
     async def get(self, tenant_slug: str) -> GateTables:
         """Fresh-enough tables for the tenant. Raises `TablesUnavailable`."""
@@ -116,10 +93,10 @@ class LabwinTables:
             provider.fetch_table("ObraSoc"),
             provider.fetch_table("Medicos"),
         )
-        if self._mock_nomen is not None:
-            self._mock[tenant_slug] = await provider.is_mock()
-            if self._mock[tenant_slug]:
-                nomen = await self._mock_nomen(tenant_slug, nomen)
+        if self._catalog_nomen is not None and await provider.is_mock():
+            catalog = await self._catalog_nomen(tenant_slug)
+            if catalog:
+                nomen = catalog
         tables = GateTables(nomen=nomen, obrasoc=obrasoc, medicos=medicos)
         if not tables.usable():
             raise TablesUnavailable(f"tenant {tenant_slug}: Nomen or ObraSoc came back empty")

@@ -1,0 +1,266 @@
+"""The laboratory's practice catalog in the panel (ADR 0071).
+
+Operators read; only an `admin` adds, updates, deletes or imports. The first
+list comes from an import, never from a one-row add (as coverage, ADR 0067). An import
+replaces the whole catalog with LabWin's «Listado de Nomenclador base» (csv or
+xlsx), after a preview of what it adds, changes and removes. A practice's
+identity is its abbreviation exactly as LabWin writes it (case included).
+
+Every write drops the tenant's cached LabWin tables: outside production, with
+the mock LabWin, the catalog is the Nomen the bot reads (`LabwinTables`).
+"""
+
+import structlog
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
+
+from app.admin.config import ConfigAdmin, TenantUser, _tenant_slug
+from app.models import PracticeRecord
+from app.providers.knowledge import SheetFormatError
+from app.repositories.practices import PracticeRepository, fill, to_entry
+from app.services.coverage_import import (
+    MAX_ROWS,
+    MAX_UPLOAD_BYTES,
+    FileFormat,
+    ImportFileError,
+    read_csv,
+    read_xlsx,
+)
+from app.services.labwin_tables import LabwinTables
+from app.services.practice_catalog import (
+    PRACTICE_HEADER_ALIASES,
+    PracticeEntry,
+    diff,
+    duplicate_abbreviations,
+    parse_practice_rows,
+)
+
+log = structlog.get_logger(__name__)
+
+router = APIRouter(prefix="/admin/config/practices", tags=["admin-config"])
+
+
+class CatalogOut(BaseModel):
+    can_edit: bool
+    rows: list[PracticeEntry]
+
+
+class RowIssueOut(BaseModel):
+    row: int
+    name: str
+    message: str
+
+
+class PracticeRef(BaseModel):
+    abrev: str
+    nombre: str
+
+
+class ImportPreviewOut(BaseModel):
+    # Send `entries` back unchanged to apply.
+    entries: list[PracticeEntry]
+    header_row: int
+    rows: int
+    retired: int
+    issues: list[RowIssueOut]
+    added: list[PracticeRef]
+    changed: list[PracticeRef]
+    removed: list[PracticeRef]
+    unchanged: int
+
+
+class ImportApplyIn(BaseModel):
+    entries: list[PracticeEntry] = Field(min_length=1, max_length=MAX_ROWS)
+
+
+class ImportApplyOut(BaseModel):
+    added: int
+    changed: int
+    removed: int
+    total: int
+
+
+def _file_error(detail: str, status: int = 422) -> HTTPException:
+    return HTTPException(status_code=status, detail={"code": "bad_file", "message": detail})
+
+
+def _duplicate_error(abbreviations: list[str]) -> HTTPException:
+    return HTTPException(
+        status_code=409, detail={"code": "duplicate_abbreviation", "names": abbreviations}
+    )
+
+
+async def _invalidate(request: Request, slug: str) -> None:
+    tables: LabwinTables | None = getattr(request.app.state, "tables", None)
+    if tables is not None:
+        tables.invalidate(slug)
+
+
+@router.get("", response_model=CatalogOut)
+async def list_practices(request: Request, principal: TenantUser) -> CatalogOut:
+    async with request.app.state.sessionmaker() as session:
+        records = await PracticeRepository(session).list_records(principal.tenant_id)
+    return CatalogOut(can_edit=principal.role == "admin", rows=[to_entry(r) for r in records])
+
+
+@router.post("", response_model=PracticeEntry, status_code=201)
+async def add_practice(
+    body: PracticeEntry, request: Request, principal: ConfigAdmin
+) -> PracticeEntry:
+    slug = await _tenant_slug(request, principal.tenant_id)
+    try:
+        async with request.app.state.sessionmaker() as session, session.begin():
+            repo = PracticeRepository(session)
+            await repo.lock(principal.tenant_id)
+            if not await repo.list_records(principal.tenant_id):
+                # Outside production a non-empty catalog *is* the Nomen: one
+                # hand-added row would replace the mock's whole list.
+                raise HTTPException(status_code=409, detail={"code": "not_imported"})
+            if await repo.get(principal.tenant_id, body.abrev) is not None:
+                raise _duplicate_error([body.abrev])
+            record = PracticeRecord(
+                tenant_id=principal.tenant_id,
+                position=await repo.next_position(principal.tenant_id),
+            )
+            fill(record, body)
+            await repo.add(record)
+    except IntegrityError as exc:
+        raise _duplicate_error([body.abrev]) from exc
+    await _invalidate(request, slug)
+    log.info(
+        "admin.config.practice_added", tenant=slug, abrev=body.abrev, operator=principal.username
+    )
+    return body
+
+
+@router.put("/{abrev:path}", response_model=PracticeEntry)
+async def update_practice(
+    abrev: str, body: PracticeEntry, request: Request, principal: ConfigAdmin
+) -> PracticeEntry:
+    slug = await _tenant_slug(request, principal.tenant_id)
+    try:
+        async with request.app.state.sessionmaker() as session, session.begin():
+            repo = PracticeRepository(session)
+            await repo.lock(principal.tenant_id)
+            record = await repo.get(principal.tenant_id, abrev)
+            if record is None:
+                raise HTTPException(status_code=404, detail="practice not found")
+            if body.abrev != abrev and await repo.get(principal.tenant_id, body.abrev):
+                raise _duplicate_error([body.abrev])
+            fill(record, body)
+            await session.flush()
+    except IntegrityError as exc:
+        raise _duplicate_error([body.abrev]) from exc
+    await _invalidate(request, slug)
+    log.info(
+        "admin.config.practice_updated",
+        tenant=slug,
+        abrev=abrev,
+        new_abrev=body.abrev,
+        operator=principal.username,
+    )
+    return body
+
+
+@router.delete("/{abrev:path}", status_code=204)
+async def delete_practice(abrev: str, request: Request, principal: ConfigAdmin) -> Response:
+    slug = await _tenant_slug(request, principal.tenant_id)
+    async with request.app.state.sessionmaker() as session, session.begin():
+        repo = PracticeRepository(session)
+        await repo.lock(principal.tenant_id)
+        if not await repo.delete(principal.tenant_id, abrev):
+            raise HTTPException(status_code=404, detail="practice not found")
+    await _invalidate(request, slug)
+    log.info("admin.config.practice_deleted", tenant=slug, abrev=abrev, operator=principal.username)
+    return Response(status_code=204)
+
+
+def _refs(abbreviations: list[str], by_abrev: dict[str, PracticeEntry]) -> list[PracticeRef]:
+    return [PracticeRef(abrev=a, nombre=by_abrev[a].nombre) for a in abbreviations]
+
+
+@router.post("/import/preview", response_model=ImportPreviewOut)
+async def preview_import(
+    request: Request, principal: ConfigAdmin, format: FileFormat = Query(...)
+) -> ImportPreviewOut:
+    """The file is the raw request body (no multipart dependency)."""
+    data = await request.body()
+    if not data:
+        raise _file_error("El archivo está vacío.")
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise _file_error("El archivo supera los 5 MB.", status=413)
+    try:
+        if format == "xlsx":
+            rows, _sheet = read_xlsx(
+                data,
+                PRACTICE_HEADER_ALIASES,
+                "abrev",
+                "Ninguna hoja del Excel tiene una columna «Abreviación» en sus primeras filas.",
+            )
+        else:
+            rows = read_csv(data)
+        parsed = parse_practice_rows(rows)
+    except ImportFileError as exc:
+        raise _file_error(str(exc)) from exc
+    except SheetFormatError as exc:
+        raise _file_error(
+            "No se encontraron las columnas «Abreviación» y «Denominación» en las primeras filas."
+        ) from exc
+    if not parsed.entries:
+        raise _file_error("El archivo no tiene ninguna práctica.")
+    duplicates = duplicate_abbreviations(parsed.entries)
+    if duplicates:
+        raise _file_error(
+            "Hay abreviaturas repetidas (exactamente iguales): " + ", ".join(duplicates)
+        )
+    async with request.app.state.sessionmaker() as session:
+        records = await PracticeRepository(session).list_records(principal.tenant_id)
+    current = [to_entry(r) for r in records]
+    changes = diff(current, parsed.entries)
+    incoming = {e.abrev: e for e in parsed.entries}
+    before = {e.abrev: e for e in current}
+    return ImportPreviewOut(
+        entries=parsed.entries,
+        header_row=parsed.header_row,
+        rows=len(parsed.entries),
+        retired=parsed.retired,
+        issues=[RowIssueOut(**i.__dict__) for i in parsed.issues],
+        added=_refs(changes.added, incoming),
+        changed=_refs(changes.changed, incoming),
+        removed=_refs(changes.removed, before),
+        unchanged=changes.unchanged,
+    )
+
+
+@router.post("/import/apply", response_model=ImportApplyOut)
+async def apply_import(
+    body: ImportApplyIn, request: Request, principal: ConfigAdmin
+) -> ImportApplyOut:
+    """Replace the catalog with a previewed import."""
+    duplicates = duplicate_abbreviations(body.entries)
+    if duplicates:
+        raise _duplicate_error(duplicates)
+    slug = await _tenant_slug(request, principal.tenant_id)
+    async with request.app.state.sessionmaker() as session, session.begin():
+        repo = PracticeRepository(session)
+        await repo.lock(principal.tenant_id)
+        current = [to_entry(r) for r in await repo.list_records(principal.tenant_id)]
+        changes = diff(current, body.entries)
+        await repo.replace_all(principal.tenant_id, body.entries)
+    await _invalidate(request, slug)
+    log.info(
+        "admin.config.practices_imported",
+        tenant=slug,
+        total=len(body.entries),
+        added=len(changes.added),
+        changed=len(changes.changed),
+        removed=len(changes.removed),
+        operator=principal.username,
+    )
+    return ImportApplyOut(
+        added=len(changes.added),
+        changed=len(changes.changed),
+        removed=len(changes.removed),
+        total=len(body.entries),
+    )

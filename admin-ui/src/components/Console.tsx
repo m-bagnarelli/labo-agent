@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { createClient, isAbortError } from "../lib/api";
-import { mockNomenApi } from "../lib/mockNomen";
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
 import { formatPhone } from "../lib/time";
 import {
@@ -16,7 +15,7 @@ import { Separator } from "@/components/ui/separator";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { CoverageConfig } from "./CoverageConfig";
 import { DossierPane } from "./DossierPane";
-import { MockNomenConfig } from "./MockNomenConfig";
+import { PracticesConfig } from "./PracticesConfig";
 import { QueuePane } from "./QueuePane";
 import { ThemeToggle } from "./ThemeToggle";
 import { ThreadPane } from "./ThreadPane";
@@ -62,8 +61,6 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  // Staging only: the mock LabWin's practices tab (ADR 0069). 404 elsewhere.
-  const [mockNomen, setMockNomen] = useState(false);
   const knownHuman = useRef<Set<string>>(new Set());
   const notifiedReady = useRef(false);
   const selectedIdRef = useRef<string | null>(selectedId);
@@ -103,15 +100,6 @@ export function Console({ onLeave, onSessionLost }: Props) {
       cancelled = true;
     };
   }, [client]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    mockNomenApi.list(controller.signal).then(
-      () => setMockNomen(true),
-      () => setMockNomen(false),
-    );
-    return () => controller.abort();
-  }, []);
 
   useEffect(() => {
     const previous = document.title;
@@ -284,7 +272,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
           </div>
         </header>
         <Separator />
-        {view !== "inbox" && mockNomen ? (
+        {view !== "inbox" ? (
           <nav aria-label="Configuración" className="mx-auto flex w-full max-w-7xl gap-1 px-4 pt-4 sm:px-6">
             <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-muted">
               <a href="#/config" aria-current={view === "config" ? "page" : undefined}>
@@ -298,10 +286,8 @@ export function Console({ onLeave, onSessionLost }: Props) {
             </Button>
           </nav>
         ) : null}
-        {view === "config" || (view === "practices" && !mockNomen) ? (
-          <CoverageConfig onSessionLost={onSessionLost} />
-        ) : null}
-        {view === "practices" && mockNomen ? <MockNomenConfig onSessionLost={onSessionLost} /> : null}
+        {view === "config" ? <CoverageConfig onSessionLost={onSessionLost} /> : null}
+        {view === "practices" ? <PracticesConfig onSessionLost={onSessionLost} /> : null}
         <div
           className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)_340px]"
           hidden={view !== "inbox"}

@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from app.domain.tenant import Sede
 from app.providers.knowledge import CoverageEntry, normalize
 from app.services.coverage import InsurerMatch, match_insurer
-from app.services.gates import is_administrative_practice, match_nomen, spelling_key
+from app.services.gates import is_administrative_practice, resolve_nomen, spelling_key
 
 __all__ = [
     "AMBIGUOUS",
@@ -315,6 +315,9 @@ class PracticeMatches:
     # (as written, Nomen name) for unmatched names one typo away from a single
     # row. A question for the patient, never a match (ADR 0068).
     suggestions: tuple[tuple[str, str], ...] = ()
+    # (as written, candidate Nomen names) for unmatched names several
+    # practices fit (ADR 0071); a subset of `unmatched`.
+    ambiguous: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     @property
     def complete(self) -> bool:
@@ -327,7 +330,7 @@ class PracticeMatches:
 def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches:
     """Practices named in chat → LabWin's `Nomen` rows.
 
-    What counts as a match is `services/gates.match_nomen`'s rule: the same
+    What counts as a match is `services/gates.resolve_nomen`'s rule: the same
     nomenclator that gates an order read from a photo gates the studies a
     patient names out loud, so the two paths cannot disagree about what a
     study is. The only difference is the input — a string somebody typed
@@ -342,15 +345,25 @@ def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches
     matched: list[MatchedPractice] = []
     unmatched: list[str] = []
     suggestions: list[tuple[str, str]] = []
+    ambiguous: list[tuple[str, tuple[str, ...]]] = []
     for raw in names:
         name = (raw or "").strip()
         if not name:
             continue
         if is_administrative_practice(name, None):
             continue
-        row, _how = match_nomen(name, None, nomen_rows)
+        found = resolve_nomen(name, None, nomen_rows)
+        row = found.row
         if row is None:
             unmatched.append(name)
+            if found.candidates:
+                # Several practices fit: a typo suggestion would pick one of
+                # them for the patient (ADR 0071).
+                candidates = tuple(
+                    dict.fromkeys(str(c.get("Nombre") or "") for c in found.candidates)
+                )
+                ambiguous.append((name, candidates))
+                continue
             suggestion = suggest_practice(name, nomen_rows)
             if suggestion is not None and suggestion.get("Nombre"):
                 suggestions.append((name, suggestion.get("Nombre") or ""))
@@ -364,7 +377,10 @@ def match_practices(names: list[str], nomen_rows: list[dict]) -> PracticeMatches
             )
         )
     return PracticeMatches(
-        matched=tuple(matched), unmatched=tuple(unmatched), suggestions=tuple(suggestions)
+        matched=tuple(matched),
+        unmatched=tuple(unmatched),
+        suggestions=tuple(suggestions),
+        ambiguous=tuple(ambiguous),
     )
 
 

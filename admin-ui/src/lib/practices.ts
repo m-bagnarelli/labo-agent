@@ -1,0 +1,75 @@
+/** The laboratory's practice catalog: LabWin's nomenclator export, kept per lab (ADR 0071). */
+
+import { request } from "./api";
+
+export type Practice = {
+  /** As LabWin writes it: case tells APB from APb. */
+  abrev: string;
+  nombre: string;
+  /** Weekdays the practice is done, 0 = Monday … 6 = Sunday. */
+  realization_days: number[];
+  /** Working days until the result; 0 = not known. */
+  turnaround_days: number;
+};
+
+export type Catalog = {
+  can_edit: boolean;
+  rows: Practice[];
+};
+
+export type PracticeRef = { abrev: string; nombre: string };
+
+export type CatalogPreview = {
+  /** Sent back unchanged to apply. */
+  entries: Practice[];
+  header_row: number;
+  rows: number;
+  /** Rows left out for a «NO USAR» section. */
+  retired: number;
+  issues: { row: number; name: string; message: string }[];
+  added: PracticeRef[];
+  changed: PracticeRef[];
+  removed: PracticeRef[];
+  unchanged: number;
+};
+
+export type CatalogApplied = { added: number; changed: number; removed: number; total: number };
+
+/** LabWin's weekday codes, Monday first. */
+export const WEEKDAYS = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sa", "Do"] as const;
+export const WEEKDAY_NAMES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"] as const;
+
+export function daysText(days: number[]): string {
+  return days.map((day) => WEEKDAYS[day]).join(" ");
+}
+
+const BASE = "/admin/config/practices";
+const rowPath = (abrev: string) => `${BASE}/${encodeURIComponent(abrev)}`;
+
+export const practicesApi = {
+  list(signal?: AbortSignal) {
+    return request<Catalog>(BASE, { signal });
+  },
+  add(practice: Practice) {
+    return request<Practice>(BASE, { method: "POST", body: JSON.stringify(practice) });
+  },
+  update(abrev: string, practice: Practice) {
+    return request<Practice>(rowPath(abrev), { method: "PUT", body: JSON.stringify(practice) });
+  },
+  remove(abrev: string) {
+    return request<void>(rowPath(abrev), { method: "DELETE" });
+  },
+  previewFile(file: File, format: "xlsx" | "csv") {
+    return request<CatalogPreview>(`${BASE}/import/preview?${new URLSearchParams({ format })}`, {
+      method: "POST",
+      body: file,
+      headers: { "Content-Type": "application/octet-stream" },
+    });
+  },
+  applyImport(preview: CatalogPreview) {
+    return request<CatalogApplied>(`${BASE}/import/apply`, {
+      method: "POST",
+      body: JSON.stringify({ entries: preview.entries }),
+    });
+  },
+};

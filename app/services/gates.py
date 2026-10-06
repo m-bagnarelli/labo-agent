@@ -112,17 +112,23 @@ def spelling_key(text: str | None) -> str:
     endings, filler words. "epatograma" and "HEPATOGRAMA", "glusemia" and
     "GLUCEMIA", "orina completo" and "ORINA COMPLETA" share a key.
 
-    Words of three letters or fewer and words with digits are kept as written:
-    they are acronyms (HDL, LH, TSH, T3, B12), and folding them would make HDL
-    and LDL, or LH and FSH, collide.
+    Words of three letters or fewer, words with digits and Roman numerals are
+    kept as written: they are acronyms (HDL, LH, TSH, T3, B12) or factor
+    numbers (XI, XIII), and folding them would make HDL and LDL, LH and FSH,
+    or factor XI and XIII collide.
     """
     words = "".join(ch if ch.isalnum() else " " for ch in _norm(text)).split()
     keys = [_word_key(word) for word in words if word not in _FILLER_WORDS]
     return " ".join(key for key in keys if key)
 
 
+# A Roman numeral, which folding would wreck: XIII → "xi" (doubled letters)
+# made FACTOR XIII read as FACTOR XI.
+_ROMAN_RE = re.compile(r"^m{0,3}(cm|cd|d?c{0,3})(xc|xl|l?x{0,3})(ix|iv|v?i{0,3})$")
+
+
 def _word_key(word: str) -> str:
-    if len(word) <= 3 or any(ch.isdigit() for ch in word):
+    if len(word) <= 3 or any(ch.isdigit() for ch in word) or _ROMAN_RE.match(word):
         return word
     w = word.replace("ch", "\0").replace("h", "")
     w = w.replace("qu", "k")
@@ -137,56 +143,175 @@ def _word_key(word: str) -> str:
     return w
 
 
-def match_nomen(
-    name: str | None, abbreviation: str | None, nomen_rows: list[dict]
-) -> tuple[dict | None, str]:
-    """One practice → one Nomen row. Ordered by determinism: exact abbreviation,
-    exact name, a unique row with the same `spelling_key` (misspellings, gender,
-    plural — ADR 0068), then a unique one-way substring on the name. Anything
-    ambiguous is unknown — never guess which code the patient meant.
+# At most this many rows are offered when a practice is ambiguous; the panel
+# can search the whole nomenclator beyond them.
+MAX_CANDIDATES = 15
+
+
+@dataclass(frozen=True)
+class NomenMatch:
+    """What one practice resolved to (ADR 0071).
+
+    `row` is set only for a match. `candidates` is set only when several
+    practices fit and the code must not choose: a person picks one.
+    """
+
+    row: dict | None
+    # abbreviation | name | spelling | contained | ambiguous | unknown
+    how: str
+    candidates: tuple[dict, ...] = ()
+
+    @property
+    def status(self) -> str:
+        if self.row is not None:
+            return "matched"
+        return "ambiguous" if self.candidates else "unknown"
+
+
+def _one_practice(rows: list[dict]) -> bool:
+    """Rows that are one LabWin practice: the same abbreviation, case included
+    (the mock lists synonyms as rows sharing one, PLAQUETAS → HEM)."""
+    return len({str(r.get("Abrev") or "") for r in rows}) == 1
+
+
+def _by_abbreviation(abbreviation: str, nomen_rows: list[dict]) -> list[dict]:
+    """Rows answering to an abbreviation. Case decides only between practices
+    that differ in nothing else (LabWin has APB and APb); otherwise `tsh` as
+    the vision or a patient writes it is TSH."""
+    exact = [r for r in nomen_rows if str(r.get("Abrev") or "").strip() == abbreviation]
+    if exact:
+        return exact
+    folded = abbreviation.casefold()
+    return [r for r in nomen_rows if str(r.get("Abrev") or "").strip().casefold() == folded]
+
+
+def _resolved(rows: list[dict], how: str) -> NomenMatch | None:
+    if not rows:
+        return None
+    if _one_practice(rows):
+        return NomenMatch(rows[0], how)
+    return NomenMatch(None, "ambiguous", tuple(rows[:MAX_CANDIDATES]))
+
+
+# Words that qualify a practice without naming another study («hepatograma
+# completo», COAGULOGRAMA BASICO, INSULINA SERICA, PLAQUETAS, RECUENTO DE), as
+# `spelling_key` writes them. Any other word one side has and the other lacks
+# may be a second study on the line («colesterol HDL LDL» is not COLESTEROL
+# HDL alone) or a more specific practice (AMILASA EN ORINA is not «amilasa»).
+_QUALIFIER_KEYS = frozenset(
+    {"komplet", "simpl", "rutin", "basik", "total", "serik", "plasmatik", "rekuent"}
+)
+
+_PARENS_RE = re.compile(r"\(([^)]*)\)")
+
+
+@lru_cache(maxsize=8192)
+def _names(nombre: str, dashes: bool = False) -> tuple[str, ...]:
+    """A Nomen name and the alternatives it spells out, normalized: what is
+    inside and outside parentheses («TRANSAMINASA GOT (AST)»). With `dashes`,
+    also each side of a spaced dash («TSH - TIROTROFINA PLASMATICA») — only
+    for the whole-word step: «HIV - RESISTENCIA A ANTIRETROVIRALES» does not
+    make «HIV» its name."""
+    full = _norm(nombre)
+    outside = _norm(_PARENS_RE.sub(" ", nombre))
+    names = [full, outside, *(_norm(inner) for inner in _PARENS_RE.findall(nombre))]
+    if dashes:
+        names.extend(_norm(part) for part in outside.split(" - "))
+    return tuple(dict.fromkeys(n for n in names if n))
+
+
+def _only_qualifiers_differ(longer: list[str], shorter: list[str]) -> bool:
+    left = list(longer)
+    for word in shorter:
+        left.remove(word)
+    return all(word in _QUALIFIER_KEYS for word in left)
+
+
+def _contains(outer: list[str], inner: list[str]) -> bool:
+    """Whether `inner` appears in `outer` as consecutive whole words."""
+    n = len(inner)
+    return 0 < n <= len(outer) and any(outer[i : i + n] == inner for i in range(len(outer) - n + 1))
+
+
+def resolve_nomen(name: str | None, abbreviation: str | None, nomen_rows: list[dict]) -> NomenMatch:
+    """One practice → one Nomen row, several candidates, or nothing.
+
+    Ordered by determinism, each step only when the previous found nothing:
+
+    1. The abbreviation, when the order printed one (`_by_abbreviation`).
+    2. The exact name, or one the name spells out (`_names`), accents and
+       case aside.
+    3. The same `spelling_key` (misspellings, gender, plural — ADR 0068).
+    4. The name written as an abbreviation («PSA», «TSH»), single words only.
+    5. Whole words: one practice's name and the text differ only in
+       qualifiers («hepatograma completo» → HEPATOGRAMA, «cortisol» →
+       CORTISOL PLASMATICO), and no other practice shares words with it.
+
+    Several practices at any step are `ambiguous`, never a guess — and so is
+    a text that only appears inside a more specific name («amilasa» in
+    AMILASA EN ORINA, while AMILASEMIA is what the doctor meant): ADR 0071.
 
     Public because the sin-orden path matches studies the patient *named*
     against the same table (`services/validators.match_practices`), and the
     two readings of "what is this study" must not drift apart.
     """
-    abbrev = _norm(abbreviation)
-    name = _norm(name)
+    abbrev = (abbreviation or "").strip()
+    if abbrev:
+        found = _resolved(_by_abbreviation(abbrev, nomen_rows), "abbreviation")
+        if found is not None:
+            return found
+    text = _norm(name)
+    if not text:
+        return NomenMatch(None, "unknown")
+
+    found = _resolved([r for r in nomen_rows if text in _names(str(r.get("Nombre") or ""))], "name")
+    if found is not None:
+        return found
+
+    key = spelling_key(text)
+    if not key:
+        return NomenMatch(None, "unknown")
+    found = _resolved(
+        [
+            r
+            for r in nomen_rows
+            if key in {spelling_key(n) for n in _names(str(r.get("Nombre") or ""))}
+        ],
+        "spelling",
+    )
+    if found is not None:
+        return found
+
+    if " " not in (name or "").strip():
+        found = _resolved(_by_abbreviation((name or "").strip(), nomen_rows), "abbreviation")
+        if found is not None:
+            return found
+
+    words = key.split()
+    same: list[dict] = []  # names that differ from the text only in qualifiers
+    other: list[dict] = []  # names that share words with it and differ in more
     for row in nomen_rows:
-        if abbrev and abbrev == _norm(row.get("Abrev")):
-            return row, "abbreviation"
-    if not name:
-        return None, "unknown"
-
-    # Exact name wins outright. It used to be collected into the same list as
-    # the substring hits, so a practice whose name matched one row exactly and
-    # overlapped two others came back ambiguous — "COLESTEROL TOTAL / LDL / HDL
-    # / TRIGLICERIDOS" hit its own row plus COLESTEROL TOTAL plus TRIGLICERIDOS
-    # and resolved to nothing. The docstring always described this order; the
-    # code did not implement it.
-    for row in nomen_rows:
-        if name == _norm(row.get("Nombre")):
-            return row, "name"
-
-    key = spelling_key(name)
-    if key:
-        by_key = [row for row in nomen_rows if spelling_key(row.get("Nombre")) == key]
-        if len(by_key) == 1:
-            return by_key[0], "spelling"
-
-    by_substring = [
-        row
-        for row in nomen_rows
-        if _norm(row.get("Nombre"))
-        and (name in _norm(row.get("Nombre")) or _norm(row.get("Nombre")) in name)
-    ]
-    if len(by_substring) == 1:
-        return by_substring[0], "name"
-    return None, "unknown"
-
-
-def _match_nomen(practice, nomen_rows: list[dict]) -> tuple[dict | None, str]:
-    """`match_nomen` for an extracted practice."""
-    return match_nomen(practice.name, practice.abbreviation, nomen_rows)
+        fits = None
+        for alternative in _names(str(row.get("Nombre") or ""), dashes=True):
+            row_words = spelling_key(alternative).split()
+            if _contains(words, row_words):
+                pair = (words, row_words)
+            elif _contains(row_words, words):
+                pair = (row_words, words)
+            else:
+                continue
+            fits = _only_qualifiers_differ(*pair)
+            if fits:
+                break
+        if fits is True:
+            same.append(row)
+        elif fits is False:
+            other.append(row)
+    if same and not other and _one_practice(same):
+        return NomenMatch(same[0], "contained")
+    if same or other:
+        return NomenMatch(None, "ambiguous", tuple((same + other)[:MAX_CANDIDATES]))
+    return NomenMatch(None, "unknown")
 
 
 def match_obrasoc(coverage_entry: CoverageEntry, obrasoc_rows: list[dict]):
@@ -234,8 +359,9 @@ class PracticesCheck:
         return any(f["level"] == "critical" for f in self.findings)
 
     def unknown(self) -> list[str]:
-        """The practices LabWin does not know, as written on the order."""
-        return [p["as_written"] for p in self.practices if p["status"] == "unknown"]
+        """The practices a person has to resolve, as written on the order:
+        LabWin does not know them, or knows several that fit (ADR 0071)."""
+        return [p["as_written"] for p in self.practices if p["status"] in ("unknown", "ambiguous")]
 
 
 def check_practices(practices, nomen_rows: list[dict]) -> PracticesCheck:
@@ -256,34 +382,36 @@ def check_practices(practices, nomen_rows: list[dict]) -> PracticesCheck:
                 }
             )
             continue
-        row, _how = _match_nomen(practice, nomen_rows)
-        if row is not None:
+        found = resolve_nomen(practice.name, practice.abbreviation, nomen_rows)
+        if found.row is not None:
             practices_out.append(
                 {
                     "as_written": practice.name,
-                    "abbreviation": row.get("Abrev"),
-                    "codigo": row.get("Codigo"),
-                    "name": row.get("Nombre"),
+                    "abbreviation": found.row.get("Abrev"),
+                    "codigo": found.row.get("Codigo"),
+                    "name": found.row.get("Nombre"),
                     "status": "matched",
                 }
             )
             continue
-        practices_out.append(
-            {
-                "as_written": practice.name,
-                "abbreviation": practice.abbreviation,
-                "codigo": None,
-                "name": None,
-                "status": "unknown",
-            }
+        out = {
+            "as_written": practice.name,
+            "abbreviation": practice.abbreviation,
+            "codigo": None,
+            "name": None,
+            "status": found.status,
+        }
+        if found.candidates:
+            out["candidates"] = [
+                {"abbreviation": c.get("Abrev"), "name": c.get("Nombre")} for c in found.candidates
+            ]
+        practices_out.append(out)
+        detail = (
+            f"practice {practice.name!r} matches several Nomen practices"
+            if found.candidates
+            else f"practice {practice.name!r} not found in Nomen"
         )
-        findings.append(
-            {
-                "item": "practice",
-                "level": "critical",
-                "detail": f"practice {practice.name!r} not found in Nomen",
-            }
-        )
+        findings.append({"item": "practice", "level": "critical", "detail": detail})
 
     if practices_out and all(p["status"] == "skipped" for p in practices_out):
         findings.append(
