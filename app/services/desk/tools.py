@@ -339,7 +339,21 @@ class DeskTools:
         return ", ".join(sede.name for sede in self.turn.tenant.sedes)
 
     async def _preparation_note(self) -> str | None:
-        return await preparation_for(self.turn.knowledge, self.form.practice_list())
+        """Studies read off an order carry no abbreviation until the gates
+        run; resolve them here so the studies sheet is looked up by the
+        nomenclator's (an order's «UREMIA» is URE, which the sheet knows)."""
+        practices = self.form.practice_list()
+        unresolved = [p.as_written for p in practices if not p.abbreviation]
+        matches = await self._match(unresolved) if unresolved else None
+        if matches is not None:
+            found = {m.as_written: m.abbreviation for m in matches.matched}
+            practices = [
+                p
+                if p.abbreviation
+                else p.model_copy(update={"abbreviation": found.get(p.as_written)})
+                for p in practices
+            ]
+        return await preparation_for(self.turn.knowledge, practices)
 
     # -- recording -------------------------------------------------------------
 
@@ -835,6 +849,25 @@ def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
         for p in form.practice_list()
         if not is_administrative_practice(p.as_written, p.abbreviation)
     ]
+
+
+def gated_practices(validated_data: dict | None, form: IntakeForm) -> list[Practice]:
+    """The studies with the abbreviation the gates resolved, so the studies
+    sheet is looked up by it: an order says «UREMIA», the nomenclator says
+    URE, and the sheet only knows URE / «urea». The form's practices otherwise
+    (without an order they already hold the nomenclator's)."""
+    gated = (validated_data or {}).get("practices")
+    if isinstance(gated, list) and gated:
+        return [
+            Practice(
+                as_written=str(p.get("as_written") or p.get("name") or ""),
+                abbreviation=p.get("abbreviation"),
+                name=p.get("name"),
+            )
+            for p in gated
+            if isinstance(p, dict) and p.get("status") != "skipped"
+        ]
+    return form.practice_list()
 
 
 async def preparation_for(

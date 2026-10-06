@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-10-06:** La preparación («Para venir:») busca cada estudio por la abreviatura que resolvió LabWin, no por cómo vino escrito en la orden: una orden con «UREMIA» (URE) ya no se queda sin preparación. Vale para el cierre y para «¿cómo me preparo?».
 - **2026-10-06:** El resumen de «¿Confirmás el alta?» muestra el DNI completo con puntos («DNI: 39.339.557»), y la cobertura particular se escribe «Particular» en el resumen y en el cierre (enmienda ADR 0059). Al modelo le sigue llegando solo `dni_last4`.
 - **2026-10-06:** Panel: el hilo sigue siempre el último mensaje; ya no fija el último mensaje del paciente arriba con espacio en blanco debajo.
 - **2026-10-05:** Una sola pregunta por mensaje (primero la orden, después la sede, etc.). Al leer la orden el bot no enumera lo leído: pide el dato que sigue (los estudios van en el resumen). Orden que dice «Consumidor(es) final(es)» = particular. Una cobertura leída que no está en la planilla se pregunta sin decir que no se pudo leer.

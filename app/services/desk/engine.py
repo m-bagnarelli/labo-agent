@@ -60,6 +60,7 @@ from app.services.desk.tools import (
     DeskTools,
     DeskTurn,
     KnowledgeSource,
+    gated_practices,
     practice_names,
     practice_visit,
     preparation_for,
@@ -560,7 +561,8 @@ class DeskEngine:
                 practices=practice_names(order.validated_data, form),
                 coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
                 preparation=await preparation_for(
-                    self._knowledge(payload["tenant_slug"]), form.practice_list()
+                    self._knowledge(payload["tenant_slug"]),
+                    gated_practices(order.validated_data, form),
                 ),
                 requires_authorization=bool(entry and entry.requires_authorization),
                 validity_days=entry.order_validity_days if entry else None,
