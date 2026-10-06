@@ -412,6 +412,7 @@ class DeskTools:
             )
         match = match_insurer(entries, mention)
         if match is not None and match.entry is not None:
+            self.turn.choices = None  # settled: a list offered earlier is moot
             self.form.record("insurer", match.entry.name)
             return self._ok(recorded="insurer", insurer=match.entry.name)
         candidates = self._offer_insurers(entries, mention, match)
@@ -569,6 +570,7 @@ class DeskTools:
                     "figura en la credencial.",
                 }, False
             return {"ok": True, "accepted": False, "hint": INSURER_NOT_FOUND_HINT}, False
+        self.turn.choices = None
         entry = match.entry
         result: dict[str, Any] = {
             "ok": True,

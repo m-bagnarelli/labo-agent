@@ -30,7 +30,9 @@ sede, and «¿Confirmás el alta?».
    sheet name, the sede name, «Sí, confirmo»). `parse_webhook` turns a
    `button_reply` / `list_reply` into a `text` message with that text, so a
    turn reads it as typed and nothing is stored about what was offered. An
-   old tap later on is just a message.
+   old tap later on is just a message — including «Sí, confirmo» on an
+   earlier summary: after a re-summary it passes the guard like a typed
+   «sí» would (see Consequences).
 3. **Coverage.** `insurer_candidates` (separate from `match_insurer`, chat
    only) returns the sheet rows whose name or acronym holds every word the
    patient wrote, spelling aside, after dropping «obra social», «prepaga»
@@ -43,9 +45,11 @@ sede, and «¿Confirmás el alta?».
    and offers paying as particular. It never asserts «no trabajamos».
 5. **Closed questions.** The model calls `ask(has_order | sede)` with the
    question it writes; the engine adds «Tengo orden» / «Sin orden» or one
-   button per sede. `ask` ends the turn when every call in its step
-   succeeded (no extra model step); otherwise the buttons are dropped and
-   the model sees the error. Without `ask`, the question goes as plain text.
+   button per sede. With the question already written, `ask` ends the turn
+   (no extra model step); called before the question, the next step writes
+   it and the buttons go under it. If another call in its step failed, the
+   buttons are dropped and the model sees the error. Without `ask`, the
+   question goes as plain text.
 6. **Confirmation.** The code-owned summary always carries «Sí, confirmo» /
    «Quiero cambiar algo». The tap is a patient message after the summary;
    the model still calls `confirm_order` and the guard is unchanged.
@@ -63,5 +67,10 @@ sede, and «¿Confirmás el alta?».
   checks what was offered. New scenarios `insurer_by_its_people_offers_a_list`,
   `insurer_not_in_the_sheet_is_a_soft_no`, `taps_through_an_order`;
   `insurer_rejected` now also expects «particular».
+- Open: a tap on an older summary's «Sí, confirmo» confirms the current
+  summary. Telling them apart needs the tapped message's `context.id`
+  stored and compared, a schema change left for later.
+- The panel's «Probar» still runs `match_insurer` only: «farmacéuticos»
+  shows no match there while the bot offers a list.
 - Candidates were checked only against the mock's ObraSoc (seeded from the
   sheet); the staging sheet may name rows differently.

@@ -143,7 +143,7 @@ SCENARIOS: list[Scenario] = [
         Expect(
             request_status="NONE",
             offered=("AMFFA PLAN REGIONAL", "AMFFA PLANES INTEGRAL", "Ninguna de estas"),
-            reply_contains=("AMFFA",),
+            reply_contains=("ameghino",),
             reply_excludes=("no trabajamos",),
             derived=False,
         ),

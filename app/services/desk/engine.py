@@ -776,13 +776,15 @@ class DeskEngine:
                 finished = True
                 break
             if turn.asked is not None:
-                # `ask` goes with the question it marks: the reply is written.
                 # If another call in the step failed, the question may be the
-                # wrong one; drop the buttons and let the model see why.
-                if said and not any(t["error"] for t in entry["tools"]):
+                # wrong one: drop the buttons and let the model see why. Once
+                # the question is written, `ask` ends the turn; before that,
+                # the next step writes it and the buttons go under it.
+                if any(t["error"] for t in entry["tools"]):
+                    turn.asked = None
+                elif said:
                     finished = True
                     break
-                turn.asked = None
 
         outcome = _Outcome(
             reply=None,
