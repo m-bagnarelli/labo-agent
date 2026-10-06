@@ -58,6 +58,21 @@ sede, and «¿Confirmás el alta?».
    back (the prompt says never to write it). If Meta refuses an interactive
    message for good, the options go as a bulleted plain text.
 
+## Amendment (2026-10-06): rivals of a match by name
+
+Staging: «empleados de farmacia» is ADEF's exact name and settled on it, but
+FATFA (OBRA SOCIAL PERSONAL DE FARMACIA) is as likely. In the chat, a match
+by name, prefix or plan — and a candidate list — is extended by
+`rival_entries`: the rows holding the query's rarest word in the sheet
+(«farmacia» is in 2 rows, «empleados» in 4, «personal» in 23). No rivals
+when the patient typed an acronym, when that word is only in the matched
+rows, or when it is in more than 3 rows (it tells nothing apart). With
+rivals the patient gets the list, the match first. A tap is stored as type
+`tap` (read as text) and a tapped name is never offered again. On the
+staging sheet, 8 of 87 exact names get rivals, all plausible (ADEF/FATFA,
+the two «jerárquico» rows, SADAIC, OPDEA…). The photo read still settles
+on `match_insurer` alone.
+
 ## Consequences
 
 - «farmacéuticos» → a list of the two AMFFA plans; «pasteleros» (no row) →
@@ -66,7 +81,8 @@ sede, and «¿Confirmás el alta?».
 - Golden: `Tap` drives a tap through the real webhook parser; `Expect.offered`
   checks what was offered. New scenarios `insurer_by_its_people_offers_a_list`,
   `insurer_not_in_the_sheet_is_a_soft_no`, `taps_through_an_order`;
-  `insurer_rejected` now also expects «particular».
+  `insurer_rejected` now also expects «particular»; with the amendment,
+  `insurer_named_exactly_still_lists_its_rivals`.
 - Open: a tap on an older summary's «Sí, confirmo» confirms the current
   summary. Telling them apart needs the tapped message's `context.id`
   stored and compared, a schema change left for later.

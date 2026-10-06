@@ -15,7 +15,9 @@ Zero rows is ``None``. No fuzzy step (ADR 0049–0051).
 `insurer_candidates` is a separate, wider search for the chat only: the rows
 whose name holds every word the patient wrote ("farmacéuticos" → ASOCIACION
 MUTUAL FARMACEUTICOS…). It never settles a row; the patient picks one from a
-WhatsApp list (ADR 0078).
+WhatsApp list (ADR 0078). `rival_entries` is the chat's second look at a
+match by name: other rows sharing its most distinctive word («empleados de
+farmacia» is ADEF by name, and FATFA is PERSONAL DE FARMACIA).
 """
 
 from dataclasses import dataclass
@@ -94,12 +96,14 @@ def _match_with_plan(entries: list[CoverageEntry], query: str) -> InsurerMatch |
 
 # How a patient names an insurer without naming it: «la obra social de los
 # farmacéuticos». Dropped before the words are looked up in the sheet.
-_GENERIC_WORDS = frozenset(
-    {"obra", "obras", "social", "sociales", "prepaga", "os", "mi", "es", "una", "uno"}
-)
+_GENERIC_WORDS = frozenset({"obra", "obras", "social", "sociales", "prepaga", "os", "mi", "es"})
 
 # A WhatsApp list holds ten rows; one is «Ninguna de estas».
 MAX_INSURER_CANDIDATES = 9
+
+# A word in more sheet rows than this does not tell rows apart («salud»,
+# «personal»): no rivals from it.
+MAX_RIVAL_WORD_ROWS = 3
 
 
 def insurer_candidates(entries: list[CoverageEntry], query: str) -> list[CoverageEntry] | None:
@@ -109,22 +113,60 @@ def insurer_candidates(entries: list[CoverageEntry], query: str) -> list[Coverag
 
     Returns None when the words fit more rows than a list holds: the patient
     has to be more specific. An empty list is no row at all."""
-    words = [
+    words = _query_words(query)
+    if not words:
+        return []
+    found = [entry for entry in entries if all(w in _row_words(entry) for w in words)]
+    if len(found) > MAX_INSURER_CANDIDATES:
+        return None
+    return found
+
+
+def rival_entries(
+    entries: list[CoverageEntry], query: str, found: list[CoverageEntry]
+) -> list[CoverageEntry]:
+    """Other rows a patient who wrote `query` may mean, besides the rows it
+    `found` (a match by name, or `insurer_candidates`) — ADR 0078. Typing
+    an acronym is precise: no rivals. Otherwise the query's rarest word in
+    the sheet decides — «farmacia» is in two rows, «empleados» in four,
+    «personal» in twenty — and every other row holding it is a rival. A word
+    only the found rows hold means there are none, and so does one too
+    common to tell rows apart (`MAX_RIVAL_WORD_ROWS`)."""
+    if any(e.acronym and normalize(query) == normalize(e.acronym) for e in found):
+        return []
+    row_words = [_row_words(entry) for entry in entries]
+    frequency: dict[str, int] = {}
+    for words in row_words:
+        for word in words:
+            frequency[word] = frequency.get(word, 0) + 1
+    asked = {w for w in _query_words(query) if frequency.get(w)}
+    if not asked:
+        return []
+    rarest = min(frequency[w] for w in asked)
+    if rarest > MAX_RIVAL_WORD_ROWS:
+        return []
+    distinctive = {w for w in asked if frequency[w] == rarest}
+    names = {e.name for e in found}
+    return [
+        entry
+        for entry, words in zip(entries, row_words, strict=True)
+        if entry.name not in names and distinctive & words
+    ]
+
+
+def _query_words(query: str) -> list[str]:
+    return [
         key
         for key in (
             spelling_key(word) for word in normalize(query).split() if word not in _GENERIC_WORDS
         )
         if key
     ]
-    if not words:
-        return []
-    found: list[CoverageEntry] = []
-    for entry in entries:
-        keys = set()
-        for text in (entry.name, entry.acronym or ""):
-            keys.update(spelling_key(word) for word in normalize(text).replace("-", " ").split())
-        if all(word in keys for word in words):
-            found.append(entry)
-    if len(found) > MAX_INSURER_CANDIDATES:
-        return None
-    return found
+
+
+def _row_words(entry: CoverageEntry) -> set[str]:
+    words: set[str] = set()
+    for text in (entry.name, entry.acronym or ""):
+        words.update(spelling_key(word) for word in normalize(text).replace("-", " ").split())
+    words.discard("")
+    return words

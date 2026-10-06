@@ -42,6 +42,7 @@ from app.prompts.desk import build_desk_system, state_block
 from app.providers.knowledge import normalize
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.llm import LLMError
+from app.providers.whatsapp import TAP_TYPE
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.orders import OrderRepository
@@ -83,6 +84,8 @@ WRITING_NOTICE_DELAY_SECONDS = 8
 # What a doctor writes on the coverage line of a private-pay order. «Consumidor
 # final» is the tax category, which laboratories treat as particular.
 PRIVATE_PAY_ON_ORDER = frozenset({"particular", "consumidor final", "consumidores finales"})
+# A tap on an option reads as text (ADR 0078).
+TEXT_TYPES = frozenset({"text", TAP_TYPE})
 HUMAN_STATES = frozenset(
     {ConversationState.DERIVADO_HUMANO, ConversationState.CONTROLADO_POR_HUMANO}
 )
@@ -200,7 +203,7 @@ class DeskEngine:
             logger.info("desk.in_flight_held", status=snap.form.status.value)
             return
 
-        texts = [m for m in snap.pending if m.type == "text" and (m.content or "").strip()]
+        texts = [m for m in snap.pending if m.type in TEXT_TYPES and (m.content or "").strip()]
         events: list[str] = []
         if snap.form.resume_note:
             # The laboratory resolved what the request was handed off for
@@ -702,6 +705,9 @@ class DeskEngine:
             tables=self._tables,
             extraction=snap.extraction,
             patient_text="\n".join(m.content or "" for m in texts),
+            tapped=frozenset(
+                normalize(m.content or "") for m in snap.pending if m.type == TAP_TYPE
+            ),
             now=datetime.now(UTC),
             last_inbound_at=max((m.created_at for m in snap.pending), default=None),
             ready_at_start=snap.form.status is FormStatus.READY,
@@ -1066,7 +1072,7 @@ def _bare(text: str) -> str:
 def _render(message: Message) -> str:
     """One stored message as conversation text for the model."""
     if message.direction == "in":
-        if message.type == "text":
+        if message.type in TEXT_TYPES:
             return (message.content or "").strip()
         if message.type == "image":
             return "[Sistema] El paciente mandó una foto."

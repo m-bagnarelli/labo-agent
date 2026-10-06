@@ -150,6 +150,17 @@ SCENARIOS: list[Scenario] = [
         notes="ADR 0078: words of the name fit two sheet rows; the patient picks one.",
     ),
     Scenario(
+        "insurer_named_exactly_still_lists_its_rivals",
+        ["atienden por empleados de farmacia?", Tap("FATFA")],
+        Expect(
+            request_status="NONE",
+            offered=("ADEF", "FATFA", "Ninguna de estas"),
+            reply_contains=("PERSONAL DE FARMACIA",),
+            derived=False,
+        ),
+        notes="ADR 0078: ADEF by name, but FATFA shares «farmacia»; the tap settles.",
+    ),
+    Scenario(
         "insurer_not_in_the_sheet_is_a_soft_no",
         ["atienden por la obra social de pasteleros?"],
         Expect(
