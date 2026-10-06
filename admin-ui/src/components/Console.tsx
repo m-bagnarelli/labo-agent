@@ -334,10 +334,10 @@ export function Console({ onLeave, onSessionLost }: Props) {
             client={client}
             busy={busy}
             notice={resolvedNotice}
-            onResolvePractices={async (choices, remember) => {
+            onResolvePractices={async (choices, removed, remember) => {
               let resumes: ResolveOut["resumes"] | null = null;
               const done = await runAction(async () => {
-                resumes = (await client.resolvePractices(selectedId!, choices, remember)).resumes;
+                resumes = (await client.resolvePractices(selectedId!, choices, removed, remember)).resumes;
               });
               if (done) setResolvedNotice(resumes === "now" ? RESUMED_NOW : RESUMED_LATER);
               return done;

@@ -164,6 +164,7 @@ The laboratory's LabWin nomenclator export (1553 practices) as a per-tenant cata
 | 2 | The operator picks one practice per ambiguous/unknown line in the dossier, with or without an order (ADR 0073): candidates + Nomen search, «usar siempre» remembers it in `practice_aliases` (listed in «Prácticas»), the bot resumes on its own turn inside the 24 h window (else on the patient's next message), combos go to «Finalizar». Golden `walk_in_several_practices_hands_off`, `asked_first_several_practices_hands_off`, `photo_several_practices_hands_off_on_read` | ☑ |
 | 2b | Import the CSV in staging after #2 deploys (done: staging matches against the real catalog, 1553 practices); try picking a practice + resume over WhatsApp | ☑ import · ☐ WhatsApp try |
 | 3 | Days and turnaround in the closings and in `opening_hours` («¿cuándo puedo ir a hacerme X?»): days all studies share, crossed with the sede's hours (said only when narrower), else per study; «Resultados: en N días hábiles» when every practice has one; «por»/«con» filler words (ADR 0074). Golden `when_to_come_for_a_study` | ☑ |
+| 4 | «Quitar» a pending line in «Resolver prácticas» (a heading like «UROCULTIVO» over its parts): removed lines leave the request and are not checked again; summary lists each practice once (ADR 0073 amendment). Matcher: «rto» = «recuento», same words in another order («RTO DE COLONIAS» → COLONIAS RECUENTO DE; ADR 0071 amendment) | ☑ code · ☐ Mariano's try |
 
 ---
 

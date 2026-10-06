@@ -22,7 +22,7 @@ type Props = {
   busy: boolean;
   /** After the operator resolved practices: whether the bot already resumed. */
   notice: string | null;
-  onResolvePractices: (choices: PracticeChoice[], remember: string[]) => Promise<boolean>;
+  onResolvePractices: (choices: PracticeChoice[], removed: string[], remember: string[]) => Promise<boolean>;
 };
 
 export function DossierPane({ detail, sedes, client, busy, notice, onResolvePractices }: Props) {

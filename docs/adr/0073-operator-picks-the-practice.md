@@ -58,6 +58,29 @@ operator may mark it.
    (`GateTables.aliases`, loaded with the LabWin tables). Listed and deleted
    (admin) under «Configuración → Prácticas → Nombres recordados».
 
+## Amendment (2026-10-06): «Quitar» a line
+
+An order can carry a line that names no study of its own: «UROCULTIVO»
+over its parts RTO DE COLONIAS / TIPIFICACION / ANTIBIOGRAMA. The operator
+had to pick a practice for every pending line, so the heading ended up as a
+second copy of one of its parts or as a wrong practice.
+
+- Each pending line in «Resolver prácticas» offers «Quitar» after its
+  candidates, even when it has none. A removed line is not remembered
+  («Usar siempre esta» is hidden for it).
+- `POST …/practices` takes `removed` (the lines' `as_written`) next to
+  `choices`; together they cover every pending line exactly once. 409 when
+  nothing would be left on the request: that order is loaded by hand and
+  closed with «Finalizar».
+- The form keeps the line with `removed: true` (`practice_list()` leaves it
+  out); the order's gate report marks it `status: "removed"` and drops its
+  finding; the gates run again on the order without it, so it does not hand
+  the request off a second time. The resume note tells the model which lines
+  were removed.
+- The summary and closings list each practice once, by abbreviation: two
+  lines can resolve to the same one. The alta already sent each
+  abbreviation once.
+
 ## Consequences
 
 - The real catalog can be imported into staging once this is deployed:

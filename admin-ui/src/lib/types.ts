@@ -233,5 +233,11 @@ export type AdminClient = {
   finalize: (id: string, outcome: CaseOutcome, protocol?: string) => Promise<ConversationStateOut>;
   sendMessage: (id: string, body: string) => Promise<ConversationStateOut>;
   searchNomen: (id: string, q: string, signal?: AbortSignal) => Promise<NomenRow[]>;
-  resolvePractices: (id: string, choices: PracticeChoice[], remember: string[]) => Promise<ResolveOut>;
+  /** `removed`: the `as_written` of the lines to take off the request («Quitar»). */
+  resolvePractices: (
+    id: string,
+    choices: PracticeChoice[],
+    removed: string[],
+    remember: string[],
+  ) => Promise<ResolveOut>;
 };

@@ -112,6 +112,10 @@ _FILLER_WORDS = frozenset(
     }
 )
 
+# Short forms doctors write for a whole word, expanded before the spelling
+# key: «RTO DE COLONIAS» is RECUENTO DE COLONIAS (ADR 0071).
+_WORD_ABBREVIATIONS = {"rto": "recuento"}
+
 
 @lru_cache(maxsize=8192)
 def spelling_key(text: str | None) -> str:
@@ -127,6 +131,7 @@ def spelling_key(text: str | None) -> str:
     or factor XI and XIII collide.
     """
     words = "".join(ch if ch.isalnum() else " " for ch in _norm(text)).split()
+    words = [_WORD_ABBREVIATIONS.get(word, word) for word in words]
     keys = [_word_key(word) for word in words if word not in _FILLER_WORDS]
     return " ".join(key for key in keys if key)
 
@@ -166,7 +171,7 @@ class NomenMatch:
     """
 
     row: dict | None
-    # alias | abbreviation | name | spelling | contained | ambiguous | unknown
+    # alias | abbreviation | name | spelling | word_order | contained | ambiguous | unknown
     how: str
     candidates: tuple[dict, ...] = ()
 
@@ -257,7 +262,9 @@ def resolve_nomen(
     1. The abbreviation, when the order printed one (`_by_abbreviation`).
     2. The exact name, or one the name spells out (`_names`), accents and
        case aside.
-    3. The same `spelling_key` (misspellings, gender, plural — ADR 0068).
+    3. The same `spelling_key` (misspellings, gender, plural — ADR 0068),
+       then the same words in another order: LabWin writes «COLONIAS
+       RECUENTO DE» for «recuento de colonias».
     4. The name written as an abbreviation («PSA», «TSH»), single words only.
     5. Whole words: one practice's name and the text differ only in
        qualifiers («hepatograma completo» → HEPATOGRAMA, «cortisol» →
@@ -303,6 +310,21 @@ def resolve_nomen(
     )
     if found is not None:
         return found
+    words_sorted = sorted(key.split())
+    if len(words_sorted) > 1:
+        found = _resolved(
+            [
+                r
+                for r in nomen_rows
+                if any(
+                    sorted(spelling_key(n).split()) == words_sorted
+                    for n in _names(str(r.get("Nombre") or ""))
+                )
+            ],
+            "word_order",
+        )
+        if found is not None:
+            return found
 
     if " " not in (name or "").strip():
         found = _resolved(_by_abbreviation((name or "").strip(), nomen_rows), "abbreviation")
