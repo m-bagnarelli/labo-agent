@@ -154,7 +154,7 @@ Laboratory admins see and edit their configuration in the operator panel. First 
 | 8 | The lab's order and columns: `position` (file order on replace imports; merge/manual keep it; reorders recorded) and `mutual_code` stored apart from `labwin_code` (gates use LabWin, else Mutual); table and export in the sheet's columns and order. Staging re-imported 2026-09-28 (sheet order, 85 Mutual + 2 LabWin codes, revision 6) | ☑ |
 | 9 | ~~The mock LabWin's Nomen edited from the panel (ADR 0069)~~ — replaced by the practice catalog (ADR 0071): «Configuración → Prácticas» lists the Nomen the bot reads; add, update and delete any row, stored in `mock_nomen_rows` (added rows, or corrections/hides of mock rows) and applied only outside production and while the sede's LabWin answers `/health` as the mock | ☑ |
 
-## ☐ Practice catalog (ADR 0071)
+## ☑ Practice catalog (ADR 0071/0073/0074; merged #84–#86, 2026-10-06 — staging import pending)
 
 The laboratory's LabWin nomenclator export (1553 practices) as a per-tenant catalog: the operator resolves practices that match several, and the bot tells the days each is done and when results are ready.
 

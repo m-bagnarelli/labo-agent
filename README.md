@@ -86,7 +86,7 @@ python -m scripts.golden --only photo_happy_path --show   # one scenario, every 
 ```
 
 It refuses any `DATABASE_URL` that is not localhost (it resets the golden
-conversations). A full run is ~80 model calls; it prints the tokens used.
+conversations). A full run is ~130 model calls; it prints the tokens used, and costs credits: agree on it first, or run only the touched scenarios with `--only`.
 Run it at the close of any change to the prompt, the tools or the engine.
 
 ## Environments (Railway)
