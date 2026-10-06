@@ -2,6 +2,7 @@
 
 **Date:** 2026-10-05 · **Status:** accepted · **Roadmap:** Open gaps — «Order studies checked on read»  
 **Amends:** ADR 0061 (the gates ran only inside `complete_request`), ADR 0068 (*when* the practice gate runs; not *what* matches)  
+**Amended by:** ADR 0071 (the matcher: ambiguous practices carry candidates and hand off too), ADR 0073 (an operator picks the practice and the bot resumes)  
 **Does not change:** the matcher (`match_nomen`: exact abbreviation, exact name, spelling key, unique substring; ambiguous = unknown), the photo is authoritative for practices with an order (no `did_you_mean` on photo studies), report-only gates in production (ADR 0018)
 
 ## Context
