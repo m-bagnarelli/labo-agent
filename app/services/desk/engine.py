@@ -817,7 +817,7 @@ class DeskEngine:
             outcome.reason = "no reply after tool loop" if not finished else "empty reply"
             return outcome
         outcome.reply = _with_citations(reply, turn.citations)
-        outcome.choices = _choices(turn)
+        outcome.choices = _choices(turn, outcome.reply)
         return outcome
 
     def _messages(self, snap: _Snapshot, events: list[str]) -> list[dict]:
@@ -1032,17 +1032,38 @@ def _with_citations(reply: str, citations: list[str]) -> str:
     return f"{head}\n\n{cited}\n\n{question}" if head else f"{cited}\n\n{question}"
 
 
-def _choices(turn: DeskTurn) -> options.Choices | None:
+def _choices(turn: DeskTurn, reply: str) -> options.Choices | None:
     """The options under a model-written reply: the sheet rows a coverage
-    lookup offered, else the buttons for the question `ask` marked. One set
-    per message; the rows win, they are what the reply asks about."""
+    lookup offered, else the buttons for the question `ask` marked, else
+    the buttons for the question the reply ends with when the model forgot
+    `ask`. One set per message; the rows win, they are what the reply asks
+    about."""
     if turn.choices is not None:
         return turn.choices
-    if turn.asked == "has_order":
+    asked = turn.asked or _asked_field(reply, turn.form.missing())
+    if asked == "has_order":
         return options.has_order()
-    if turn.asked == "sede":
+    if asked == "sede":
         return options.sedes(list(turn.tenant.sedes))
     return None
+
+
+# The word that gives away which pending field a closing question asks for.
+_QUESTION_WORDS = {"has_order": "orden", "sede": "sede"}
+
+
+def _asked_field(reply: str, missing: list[str]) -> str | None:
+    """The field the reply's closing question asks for, read off its words:
+    only a field still missing, and only when one field's word is there —
+    with `has_order` pending, a question about «orden» is that one."""
+    text = reply.rstrip()
+    opening = text.rfind("¿")
+    if not text.endswith("?") or opening < 0:
+        return None
+    words = set(normalize(text[opening:]).replace("?", " ").replace("¿", " ").split())
+    pending = {"sede" if f == "sede_id" else f for f in missing}
+    found = [f for f, word in _QUESTION_WORDS.items() if f in pending and word in words]
+    return found[0] if len(found) == 1 else None
 
 
 def _first_touch(snap: _Snapshot) -> bool:

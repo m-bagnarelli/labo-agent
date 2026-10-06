@@ -48,8 +48,10 @@ sede, and «¿Confirmás el alta?».
    button per sede. With the question already written, `ask` ends the turn
    (no extra model step); called before the question, the next step writes
    it and the buttons go under it. If another call in its step failed, the
-   buttons are dropped and the model sees the error. Without `ask`, the
-   question goes as plain text.
+   buttons are dropped and the model sees the error. Without `ask` (the
+   model forgets it), code reads the reply's closing question: if it names
+   «orden» while `has_order` is missing, or «sede» while `sede_id` is, and
+   only one of them, it gets that field's buttons (`_asked_field`).
 6. **Confirmation.** The code-owned summary always carries «Sí, confirmo» /
    «Quiero cambiar algo». The tap is a patient message after the summary;
    the model still calls `confirm_order` and the guard is unchanged.
