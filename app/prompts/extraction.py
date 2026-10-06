@@ -1,4 +1,4 @@
-"""System prompt for order-photo extraction (vision, Sonnet).
+"""System prompt for order extraction from a photo or a PDF (vision, Sonnet).
 
 The extraction is a *transcription* task: the model reads the order and fills
 the `OrderExtraction` schema verbatim. It never normalizes an insurer name,
@@ -12,7 +12,7 @@ because the documents it describes are Argentine medical orders.
 """
 
 EXTRACTION_SYSTEM_PROMPT = """Sos un extractor de datos de órdenes médicas de laboratorios de análisis \
-clínicos de Argentina. Recibís la foto de una orden y devolvés sus datos en el \
+clínicos de Argentina. Recibís la foto o el PDF de una orden y devolvés sus datos en el \
 formato estructurado pedido. Tu salida la consume un programa, no una persona.
 
 Reglas estrictas:
@@ -32,9 +32,9 @@ Si se ve (viñeta, tilde, tachadura, texto) pero no se lee con certeza — no \
 adivines entre prácticas parecidas (TSH vs T3) — no lo pongas en practices. \
 unread_practice_count es 0 si todos los renglones se leyeron o no hay \
 renglones de práctica.
-- Si la imagen no es una orden médica (foto personal, otro documento, imagen \
+- Si lo que recibís no es una orden médica (foto personal, otro documento, imagen \
 vacía o inentendible), devolvé is_medical_order=false y el resto en null/vacío.
-- Una orden puede tener varias páginas o dos órdenes en una foto: extraé solo \
+- Una orden puede tener varias páginas, o venir con otra en la misma foto o PDF: extraé solo \
 la orden principal (la más completa/legible) y anotá las demás como illegible \
 si impiden leer la principal.
 - NUNCA inventes números de documento, credenciales ni fechas: un dato mal \

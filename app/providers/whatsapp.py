@@ -15,8 +15,8 @@ import structlog
 
 log = structlog.get_logger(__name__)
 
-# Meta caps media at 16MB; the guard is defensive (a corrupt/oversized object
-# must never reach vision or storage).
+# Meta allows documents far larger than photos; the guard keeps a file
+# inside the vision request limit (32MB once base64-encoded) and out of storage.
 MAX_MEDIA_BYTES = 20 * 1024 * 1024
 
 
@@ -27,7 +27,7 @@ class InboundMessage:
     wa_message_id: str
     from_phone: str
     phone_number_id: str  # identifies which of our numbers received it → tenant
-    type: str  # text | image | audio | ...
+    type: str  # text | image | pdf | audio | document | ...
     text: str | None = None
     media_id: str | None = None
 
@@ -61,12 +61,29 @@ def parse_webhook(payload: dict) -> list[InboundMessage]:
                         wa_message_id=raw.get("id", ""),
                         from_phone=raw.get("from", ""),
                         phone_number_id=phone_number_id,
-                        type=msg_type,
+                        type=_message_type(msg_type, media),
                         text=raw.get("text", {}).get("body") if msg_type == "text" else None,
                         media_id=media.get("id") if media else None,
                     )
                 )
     return [m for m in messages if m.wa_message_id and m.from_phone]
+
+
+# The stored message keeps no mime type, so documents that can be an order are
+# named here: a PDF becomes `pdf`, and a photo sent as a file (patients do it
+# to skip compression) is just an `image`. Other documents stay `document`.
+_DOCUMENT_TYPES = {
+    "application/pdf": "pdf",
+    "image/jpeg": "image",
+    "image/png": "image",
+    "image/webp": "image",
+}
+
+
+def _message_type(msg_type: str, media: dict) -> str:
+    if msg_type != "document":
+        return msg_type
+    return _DOCUMENT_TYPES.get(media.get("mime_type", ""), msg_type)
 
 
 class WhatsAppError(RuntimeError):

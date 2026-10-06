@@ -18,7 +18,7 @@ HANDOFF = (
     "Te van a contactar por este medio. Gracias por aguardar."
 )
 
-PHOTO_ACK = "Recibí la foto de la orden. La estoy leyendo y te escribo en un momento."
+PHOTO_ACK = "Recibí tu orden. La estoy leyendo y te escribo en un momento."
 
 PHOTO_WHILE_READING = "Ya estoy leyendo una orden. Cuando termine te aviso."
 
@@ -28,7 +28,7 @@ PHOTO_RETAKE = (
 )
 
 UNSUPPORTED_MEDIA = (
-    "Por ahora puedo leer mensajes de texto y fotos de órdenes médicas. ¿Me lo escribís?"
+    "Por ahora puedo leer mensajes de texto y órdenes médicas en foto o PDF. ¿Me lo escribís?"
 )
 
 WRITING = "Perfecto, estoy registrando la orden. Te aviso en un momento."
@@ -44,10 +44,10 @@ def welcome_intro(assistant_name: str) -> str:
     sends it as its own bubble before the first reply."""
     return (
         f"👋 ¡Hola! Soy {assistant_name}, el asistente virtual con Inteligencia Artificial "
-        "del Laboratorio.\n\n"
-        "Estoy acá para responder tus consultas de forma rápida y en tiempo real.\n\n"
-        "También puedo realizar el preingreso de tu orden, para que cuando vengas al "
-        "Laboratorio tu atención sea mucho más ágil.\n\n"
+        "del Laboratorio.\n"
+        "Estoy acá para responder tus consultas de forma rápida y en tiempo real.\n"
+        "También puedo realizar el *preingreso de tu orden*, para que cuando vengas al "
+        "Laboratorio tu atención sea mucho más ágil.\n"
         "Si no logro comprenderte o preferís hablar con una persona, decímelo y te comunico "
         "con las chicas de Administración."
     )

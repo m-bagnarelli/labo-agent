@@ -24,8 +24,9 @@ from app.prompts.extraction import EXTRACTION_SYSTEM_PROMPT
 log = structlog.get_logger(__name__)
 
 SUPPORTED_IMAGE_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
+PDF_MEDIA_TYPE = "application/pdf"
 
-EXTRACTION_USER_INSTRUCTION = "Extraé los datos de la orden médica de la imagen."
+EXTRACTION_USER_INSTRUCTION = "Extraé los datos de la orden médica."
 
 
 class LLMError(RuntimeError):
@@ -308,28 +309,34 @@ class LLMProvider:
 
     async def extract_order(
         self,
-        image: bytes,
+        content: bytes,
         media_type: str,
         conversation_id: str | None = None,
         tenant_id: str | None = None,
     ) -> OrderExtraction:
-        """Read an order photo into ``OrderExtraction`` (Sonnet vision).
+        """Read an order photo or PDF into ``OrderExtraction`` (Sonnet vision).
 
-        Unsupported media types raise ``LLMError`` (friendly reply, not retry).
-        The image never goes to Langfuse — only type, size and parsed output.
+        A PDF goes as a ``document`` block; the API rejects a corrupt,
+        encrypted or too long one with a 4xx, which is not retried — the
+        patient is asked for another, like an unsupported media type.
+        The file never goes to Langfuse — only type, size and parsed output.
         """
-        if media_type not in SUPPORTED_IMAGE_TYPES:
-            raise LLMError(f"unsupported image media type: {media_type}")
+        if media_type == PDF_MEDIA_TYPE:
+            block_type = "document"
+        elif media_type in SUPPORTED_IMAGE_TYPES:
+            block_type = "image"
+        else:
+            raise LLMError(f"unsupported order media type: {media_type}")
         messages = [
             {
                 "role": "user",
                 "content": [
                     {
-                        "type": "image",
+                        "type": block_type,
                         "source": {
                             "type": "base64",
                             "media_type": media_type,
-                            "data": base64.b64encode(image).decode("ascii"),
+                            "data": base64.b64encode(content).decode("ascii"),
                         },
                     },
                     {"type": "text", "text": EXTRACTION_USER_INSTRUCTION},
@@ -338,7 +345,7 @@ class LLMProvider:
         ]
         for attempt in range(1, self._max_attempts + 1):
             extraction = await self._extract_once(
-                messages, media_type, len(image), conversation_id, tenant_id, attempt
+                messages, media_type, len(content), conversation_id, tenant_id, attempt
             )
             if extraction is not None:
                 return extraction

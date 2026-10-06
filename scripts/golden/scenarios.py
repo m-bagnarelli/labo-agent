@@ -42,6 +42,7 @@ UNREADABLE = OrderExtraction(is_medical_order=False)
 @dataclass(frozen=True)
 class Photo:
     reads_as: OrderExtraction
+    pdf: bool = False  # sent as a PDF attachment instead of a photo
 
 
 @dataclass
@@ -210,6 +211,24 @@ SCENARIOS: list[Scenario] = [
                 "Protocolo: *",
                 "Av. Ejemplo 1234",
             ),
+            reply_excludes=NEVER,
+        ),
+    ),
+    Scenario(
+        "pdf_order_happy_path",
+        [
+            "hola, tengo la orden en pdf",
+            Photo(order(), pdf=True),
+            "con OSDE, en la sede centro",
+            "Sí!",
+        ],
+        Expect(
+            request_status="DONE",
+            request_kind="order_photo",
+            written=True,
+            hclin="30111222",
+            sede="sede-centro",
+            reply_contains=("Recibí tu orden", "¿Confirmás el alta?", "quedó registrada"),
             reply_excludes=NEVER,
         ),
     ),

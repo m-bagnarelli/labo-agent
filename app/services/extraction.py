@@ -1,4 +1,5 @@
-"""Order-photo extraction pipeline (F2): download → bucket → vision.
+"""Order extraction pipeline (F2): download → bucket → vision, for a photo
+or a PDF of the order.
 
 Since F3.1 this is phase A of a durable pipeline: it returns the *raw* vision
 output (per docs/database.md: raw extraction vs validated data — nothing here
@@ -23,7 +24,7 @@ import structlog
 from PIL import Image
 
 from app.domain.order import OrderExtraction
-from app.providers.llm import LLMError
+from app.providers.llm import PDF_MEDIA_TYPE, LLMError
 from app.providers.storage import MediaStorage, StorageError, media_key
 from app.providers.whatsapp import WhatsAppError
 
@@ -48,7 +49,9 @@ def preprocess_image(data: bytes, media_type: str) -> tuple[bytes, str]:
     model reports them as not-an-order rather than the pipeline failing.
 
     The *stored* photo is always the original; only what vision sees is
-    normalized."""
+    normalized. A PDF goes to vision as sent: the API renders its pages."""
+    if media_type == PDF_MEDIA_TYPE:
+        return data, media_type
     try:
         with Image.open(io.BytesIO(data)) as img:
             if img.width <= MAX_IMAGE_DIMENSION and img.height <= MAX_IMAGE_DIMENSION:
