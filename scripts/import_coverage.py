@@ -37,7 +37,6 @@ async def _entries_from_sheet(settings) -> list[CoverageEntry]:
         provider = KnowledgeProvider(
             service_account_info=info,
             coverage_sheet_id=settings.coverage_sheet_id,
-            studies_sheet_id="",
             client=client,
         )
         return await provider.list_coverage()

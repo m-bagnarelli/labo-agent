@@ -27,7 +27,7 @@ from app.domain.form import FactSource, FormStatus, IntakeForm, Practice, Reques
 from app.domain.order import OrderExtraction
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
-from app.providers.knowledge import CoverageEntry, StudyEntry, normalize
+from app.providers.knowledge import CoverageEntry, normalize
 from app.services.coverage import match_insurer
 from app.services.coverage_practice import evaluate_practice_coverage
 from app.services.desk import templates
@@ -35,7 +35,6 @@ from app.services.gates import GateTables, is_administrative_practice, run_gates
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
 from app.services.opening_hours import hours_clause_for_day
 from app.services.practice_schedule import Visit, timings, visit
-from app.services.preparation import preparation_note
 from app.services.validators import (
     Ambiguous,
     PracticeMatches,
@@ -53,8 +52,6 @@ RECORDABLE = ("insurer", "particular", "sede", "dni", "has_order")
 
 class KnowledgeSource(Protocol):
     async def list_coverage(self) -> list[CoverageEntry]: ...
-
-    async def get_study(self, name: str) -> StudyEntry | None: ...
 
 
 TerminalKind = Literal["summary", "closing_walk_in", "writing", "handoff"]
@@ -92,7 +89,7 @@ class DeskTurn:
     enqueue_write: bool = False
 
     def cite(self, text: str | None) -> None:
-        """Inherited text (hours, preparation, a coverage excerpt) the engine
+        """Inherited text (hours, a coverage excerpt) the engine
         appends verbatim after the model's message."""
         text = (text or "").strip()
         if text and text not in self.citations:
@@ -188,15 +185,6 @@ TOOL_DEFINITIONS: list[dict] = [
         ),
     },
     {
-        "name": "preparation",
-        "description": (
-            "Preparación (ayuno, indicaciones) para los estudios anotados en el pedido. El "
-            "sistema agrega el texto al final de tu mensaje: no lo copies."
-        ),
-        "strict": True,
-        "input_schema": _object({}, []),
-    },
-    {
         "name": "complete_request",
         "description": (
             "Llamala cuando missing esté vacío. Con orden, le muestra al paciente el resumen "
@@ -239,7 +227,6 @@ class DeskTools:
             "record_practices": self._record_practices,
             "lookup_coverage": self._lookup_coverage,
             "opening_hours": self._opening_hours,
-            "preparation": self._preparation,
             "complete_request": self._complete_request,
             "confirm_order": self._confirm_order,
             "hand_off": self._hand_off,
@@ -337,23 +324,6 @@ class DeskTools:
 
     def _sede_names(self) -> str:
         return ", ".join(sede.name for sede in self.turn.tenant.sedes)
-
-    async def _preparation_note(self) -> str | None:
-        """Studies read off an order carry no abbreviation until the gates
-        run; resolve them here so the studies sheet is looked up by the
-        nomenclator's (an order's «UREMIA» is URE, which the sheet knows)."""
-        practices = self.form.practice_list()
-        unresolved = [p.as_written for p in practices if not p.abbreviation]
-        matches = await self._match(unresolved) if unresolved else None
-        if matches is not None:
-            found = {m.as_written: m.abbreviation for m in matches.matched}
-            practices = [
-                p
-                if p.abbreviation
-                else p.model_copy(update={"abbreviation": found.get(p.as_written)})
-                for p in practices
-            ]
-        return await preparation_for(self.turn.knowledge, practices)
 
     # -- recording -------------------------------------------------------------
 
@@ -632,15 +602,6 @@ class DeskTools:
             extra["practices_without_days"] = list(matches.unmatched)
         return studies, extra
 
-    async def _preparation(self) -> tuple[dict, bool]:
-        if not self.form.practice_list():
-            return {"ok": False, "error": "no_practices"}, True
-        note = await self._preparation_note()
-        if note is None:
-            return {"ok": True, "available": False}, False
-        self.turn.cite(note)
-        return {"ok": True, "available": True, "cited": True}, False
-
     # -- terminal --------------------------------------------------------------
 
     async def _complete_request(self) -> tuple[dict, bool]:
@@ -658,7 +619,6 @@ class DeskTools:
         authorization = bool(entry.requires_authorization) if entry else False
 
         if form.kind is RequestKind.WALK_IN:
-            preparation = await self._preparation_note()
             tables = await self._gate_tables()
             visit = practice_visit(
                 sede,
@@ -669,9 +629,8 @@ class DeskTools:
                 ],
                 tables.timing if tables else {},
             )
-            # The closing carries the sede's hours, the studies' days and the
-            # preparation itself.
-            repeated = {preparation, templates.sede_hours_line(sede)}
+            # The closing carries the sede's hours and the studies' days itself.
+            repeated = {templates.sede_hours_line(sede)}
             repeated.add(templates.study_days_line(sede, visit))
             self.turn.citations = [
                 c
@@ -685,7 +644,6 @@ class DeskTools:
                     sede=sede,
                     practices=practice_names(None, form),
                     coverage=coverage,
-                    preparation=preparation,
                     requires_authorization=authorization,
                     visit=visit,
                 ),
@@ -849,51 +807,6 @@ def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
         for p in form.practice_list()
         if not is_administrative_practice(p.as_written, p.abbreviation)
     ]
-
-
-def gated_practices(validated_data: dict | None, form: IntakeForm) -> list[Practice]:
-    """The studies with the abbreviation the gates resolved, so the studies
-    sheet is looked up by it: an order says «UREMIA», the nomenclator says
-    URE, and the sheet only knows URE / «urea». The form's practices otherwise
-    (without an order they already hold the nomenclator's)."""
-    gated = (validated_data or {}).get("practices")
-    if isinstance(gated, list) and gated:
-        return [
-            Practice(
-                as_written=str(p.get("as_written") or p.get("name") or ""),
-                abbreviation=p.get("abbreviation"),
-                name=p.get("name"),
-            )
-            for p in gated
-            if isinstance(p, dict) and p.get("status") != "skipped"
-        ]
-    return form.practice_list()
-
-
-async def preparation_for(
-    knowledge: KnowledgeSource | None, practices: list[Practice]
-) -> str | None:
-    """Preparation for every study, or None. All-or-nothing: a partial
-    preparation reads as complete, and the missing study may need the
-    longest fast."""
-    if not practices or knowledge is None:
-        return None
-    entries: list[StudyEntry] = []
-    try:
-        for practice in practices:
-            if is_administrative_practice(practice.as_written, practice.abbreviation):
-                continue
-            entry = None
-            for key in (practice.abbreviation, practice.name, practice.as_written):
-                if key and entry is None:
-                    entry = await knowledge.get_study(key)
-            if entry is None:
-                return None
-            entries.append(entry)
-    except Exception as exc:  # noqa: BLE001 — an extra is never worth a failure
-        log.warning("desk.preparation_unavailable", error=repr(exc))
-        return None
-    return preparation_note(entries)
 
 
 def tool_result_block(tool_use_id: str, result: dict, is_error: bool) -> dict:

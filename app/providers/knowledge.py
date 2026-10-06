@@ -1,5 +1,4 @@
-"""KnowledgeProvider: studies on Google Sheets (or a local CSV), and the one
-parser for coverage spreadsheets.
+"""KnowledgeProvider: the one reader and parser for coverage spreadsheets.
 
 Coverage lives in Postgres (ADR 0067); a coverage sheet is only an import
 source, read by `fetch_rows` (panel import by link) or `list_coverage`
@@ -7,9 +6,8 @@ source, read by `fetch_rows` (panel import by link) or `list_coverage`
 - Coverage sheet: one row per insurer. The attention-conditions column is curated
   text pre-formatted for WhatsApp — it is quoted verbatim by the service,
   never rewritten by the LLM (AGENTS.md principle 4).
-- Studies: `{labwin_abbreviation, alternative_names, preanalytic_requirements,
-  required_data}`. Mock data in the final format until the client migrates
-  from AsisteClick (assumption #3).
+- Studies (preparation) are not read from anywhere: the mock sheet was removed
+  until the laboratory defines the source (ADR 0077).
 
 Reads go straight to the Sheets REST API through httpx, authenticated with a
 self-signed service-account JWT (google-auth signs it locally; no token
@@ -19,12 +17,10 @@ provider raises KnowledgeUnavailable — stale coverage data is never served
 and coverage is never invented; the service derives to a human instead.
 """
 
-import csv
 import re
 import time
 import unicodedata
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import httpx
 import structlog
@@ -68,18 +64,6 @@ COVERAGE_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     "mutual_code": ("codigo mutual",),
 }
 
-STUDIES_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
-    "labwin_abbreviation": ("labwin_abbreviation", "abreviatura labwin", "codigo labwin"),
-    "alternative_names": ("alternative_names", "nombres alternativos", "sinonimos"),
-    "preanalytic_requirements": (
-        "preanalytic_requirements",
-        "requisitos preanaliticos",
-        "preparacion",
-    ),
-    "required_data": ("required_data", "datos requeridos"),
-    "fasting_hours": ("fasting_hours", "ayuno (horas)", "horas de ayuno", "ayuno"),
-}
-
 _TRUTHY = {"si", "sí", "true", "x", "1", "yes"}
 _FALSY = {"no", "false", "0", "-", "n"}
 
@@ -118,18 +102,6 @@ class CoverageEntry(BaseModel):
     def obrasoc_code(self) -> str:
         """The LabWin ObraSoc code orders are validated and written with."""
         return self.labwin_code.strip() or self.mutual_code.strip()
-
-
-class StudyEntry(BaseModel):
-    labwin_abbreviation: str
-    alternative_names: list[str] = []
-    # Fasting is a number, not prose, because an order mixes studies and the
-    # patient needs the strictest one — "no requiere ayuno" next to "ayuno de
-    # 12 horas" is a sentence a patient can act on wrongly. None means the
-    # sheet says nothing; 0 means it says explicitly that none is needed.
-    fasting_hours: int | None = None
-    preanalytic_requirements: str = ""  # everything that is not fasting
-    required_data: str = ""
 
 
 def normalize(text: str) -> str:
@@ -296,14 +268,12 @@ def _cell(row: list[str], index: int | None) -> str:
 
 
 class KnowledgeProvider:
-    """Read-only gateway to the coverage and studies sheets with a TTL cache."""
+    """Read-only gateway to coverage sheets with a TTL cache."""
 
     def __init__(
         self,
         service_account_info: dict | None,
         coverage_sheet_id: str,
-        studies_sheet_id: str,
-        studies_file_path: Path | None = None,
         ttl_seconds: int = 300,
         client: httpx.AsyncClient | None = None,
         token_provider=None,
@@ -311,8 +281,6 @@ class KnowledgeProvider:
     ):
         self._info = service_account_info
         self._coverage_sheet_id = coverage_sheet_id
-        self._studies_sheet_id = studies_sheet_id
-        self._studies_file_path = studies_file_path
         self._ttl = ttl_seconds
         self._client = client
         self._token_provider = token_provider or self._service_account_token
@@ -328,36 +296,10 @@ class KnowledgeProvider:
         it now; the bot answers from Postgres (ADR 0067)."""
         return await self._coverage_entries()
 
-    async def get_study(self, name: str) -> StudyEntry | None:
-        """Look up one study by LabWin abbreviation or alternative name."""
-        query = normalize(name)
-        if not query:
-            return None
-        for entry in await self._studies_entries():
-            if query == normalize(entry.labwin_abbreviation):
-                return entry
-            if any(query == normalize(alias) for alias in entry.alternative_names):
-                return entry
-        return None
-
     # -- fetching & caching -------------------------------------------------
 
     async def _coverage_entries(self) -> list[CoverageEntry]:
         return await self._cached("coverage", self._coverage_sheet_id, self._parse_coverage)
-
-    async def _studies_entries(self) -> list[StudyEntry]:
-        # The sheet, once migrated by the client, wins over the local mock CSV.
-        if not self._studies_sheet_id and self._studies_file_path is not None:
-            return self._parse_studies(self._read_local_csv(self._studies_file_path))
-        return await self._cached("studies", self._studies_sheet_id, self._parse_studies)
-
-    @staticmethod
-    def _read_local_csv(path: Path) -> list[list[str]]:
-        try:
-            with path.open(encoding="utf-8", newline="") as handle:
-                return list(csv.reader(handle))
-        except OSError as exc:
-            raise KnowledgeUnavailable(f"studies file unreadable: {exc}") from exc
 
     async def _cached(self, key: str, sheet_id: str, parse) -> list:
         cached = self._cache.get(key)
@@ -436,30 +378,6 @@ class KnowledgeProvider:
                 blocks_orders=not {"labwin_code", "mutual_code"} & parsed.present_fields,
             )
         return parsed.entries
-
-    def _parse_studies(self, rows: list[list[str]]) -> list[StudyEntry]:
-        if not rows:
-            return []
-        header = find_header(rows, STUDIES_HEADER_ALIASES, "labwin_abbreviation")
-        columns, missing = map_headers(rows[header], STUDIES_HEADER_ALIASES, "labwin_abbreviation")
-        if missing:
-            log.warning("knowledge.columns_missing", sheet="studies", missing=sorted(missing))
-        entries = []
-        for row in rows[header + 1 :]:
-            abbreviation = _cell(row, columns.get("labwin_abbreviation"))
-            if not abbreviation:
-                continue
-            aliases_raw = _cell(row, columns.get("alternative_names"))
-            entries.append(
-                StudyEntry(
-                    labwin_abbreviation=abbreviation,
-                    alternative_names=[a.strip() for a in aliases_raw.split(",") if a.strip()],
-                    fasting_hours=_parse_optional_int(_cell(row, columns.get("fasting_hours"))),
-                    preanalytic_requirements=_cell(row, columns.get("preanalytic_requirements")),
-                    required_data=_cell(row, columns.get("required_data")),
-                )
-            )
-        return entries
 
     # -- auth -----------------------------------------------------------------
 

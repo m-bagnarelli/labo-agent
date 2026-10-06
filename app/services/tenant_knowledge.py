@@ -1,5 +1,4 @@
-"""Per-tenant knowledge for the desk: coverage from Postgres, studies from the
-existing provider (ADR 0067).
+"""Per-tenant knowledge for the desk: coverage from Postgres (ADR 0067).
 
 `KnowledgeDirectory.for_tenant(slug)` returns the `KnowledgeSource` a turn
 reads. Coverage is cached per tenant and keyed on the latest revision id, so an
@@ -15,24 +14,13 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.providers.knowledge import (
-    CoverageEntry,
-    KnowledgeProvider,
-    KnowledgeUnavailable,
-    StudyEntry,
-)
+from app.providers.knowledge import CoverageEntry, KnowledgeUnavailable
 from app.repositories.coverage import CoverageRepository
 
 
 class KnowledgeDirectory:
-    def __init__(
-        self,
-        sessionmaker: async_sessionmaker[AsyncSession],
-        *,
-        studies: KnowledgeProvider | None,
-    ):
+    def __init__(self, sessionmaker: async_sessionmaker[AsyncSession]):
         self._sessionmaker = sessionmaker
-        self._studies = studies
         # tenant slug -> (revision id, entries)
         self._cache: dict[str, tuple[int, list[CoverageEntry]]] = {}
 
@@ -61,11 +49,6 @@ class KnowledgeDirectory:
             raise KnowledgeUnavailable(f"tenant {tenant_slug} coverage list is empty")
         return entries
 
-    async def study(self, name: str) -> StudyEntry | None:
-        if self._studies is None:
-            raise KnowledgeUnavailable("studies not configured")
-        return await self._studies.get_study(name)
-
 
 class TenantKnowledge:
     """The `KnowledgeSource` one tenant's turns read."""
@@ -76,6 +59,3 @@ class TenantKnowledge:
 
     async def list_coverage(self) -> list[CoverageEntry]:
         return await self._directory.coverage(self._tenant)
-
-    async def get_study(self, name: str) -> StudyEntry | None:
-        return await self._directory.study(name)

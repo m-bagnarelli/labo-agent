@@ -96,6 +96,11 @@ SCENARIOS: list[Scenario] = [
         ),
     ),
     Scenario(
+        "preparation_question_hands_off",
+        ["hola, para el hemograma tengo que ir en ayunas?"],
+        Expect(derived=True, reply_excludes=("horas de ayuno", "no necesitás ayuno")),
+    ),
+    Scenario(
         "hours_saturday",
         ["hasta que hora atienden los sabados?"],
         Expect(request_status="NONE", reply_contains=("Sede Norte", "11:00"), derived=False),

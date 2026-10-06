@@ -3,7 +3,7 @@
 The photo ack, the confirmation summary, the "registering" line, the closing
 and the handoff notice are fixed text. The patient confirms exactly what will
 be written, and a registration never reads as an appointment (ADR 0054).
-Copy is rioplatense Spanish; inherited sheet strings (hours, preparation) are
+Copy is rioplatense Spanish; inherited sheet strings (hours) are
 appended verbatim by the caller, never rewritten here.
 """
 
@@ -130,14 +130,14 @@ def _closing(
     head: str,
     rows: list[str],
     sede: Sede,
-    preparation: str | None,
     notes: list[str],
     visit: Visit | None = None,
 ) -> str:
-    """One closing layout: what was done, the facts as bullets, how to come,
-    then the coverage notes. Hours, address and preparation are the curated
-    strings, never rewritten (ADR 0052/0055); the days the studies are done
-    only narrow which of the sede's days apply (ADR 0074)."""
+    """One closing layout: what was done, the facts as bullets, then the
+    coverage notes. Hours and address are the curated strings, never
+    rewritten (ADR 0052/0055); the days the studies are done only narrow which
+    of the sede's days apply (ADR 0074). No preparation until the laboratory
+    gives its source (ADR 0077)."""
     address = sede.address.strip()
     rows = [*rows, f"Sede: {sede.name}, {address}" if address else f"Sede: {sede.name}"]
     hours = present_opening_hours(sede.opening_hours.strip())
@@ -150,12 +150,6 @@ def _closing(
         if visit.results_days:
             rows.append(f"Resultados: {results_text(visit.results_days)}")
     blocks = [head, "\n".join(f"• {row}" for row in rows)]
-    if preparation:
-        lines = preparation.strip().splitlines()
-        # The note's own header names the studies; here they are listed above.
-        if lines and lines[0].endswith(":"):
-            lines = ["Para venir:", *lines[1:]]
-        blocks.append("\n".join(lines))
     if notes:
         blocks.append(" ".join(notes))
     return "\n\n".join(blocks)
@@ -167,7 +161,6 @@ def closing_registered(
     protocol_number: str | None,
     practices: list[str],
     coverage: str | None,
-    preparation: str | None = None,
     requires_authorization: bool = False,
     validity_days: int | None = None,
     visit: Visit | None = None,
@@ -184,7 +177,6 @@ def closing_registered(
         "Listo, tu orden quedó registrada.",
         rows,
         sede,
-        preparation,
         _coverage_notes(requires_authorization, validity_days),
         visit,
     )
@@ -195,7 +187,6 @@ def closing_walk_in(
     sede: Sede,
     practices: list[str],
     coverage: str | None,
-    preparation: str | None = None,
     requires_authorization: bool = False,
     visit: Visit | None = None,
 ) -> str:
@@ -210,7 +201,6 @@ def closing_walk_in(
         f"Acercate a {sede.name} para hacerte los estudios.",
         rows,
         sede,
-        preparation,
         _coverage_notes(requires_authorization, None),
         visit,
     )
