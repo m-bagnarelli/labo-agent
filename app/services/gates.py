@@ -45,6 +45,9 @@ class GateTables:
     medicos: list[dict]
     # Names an operator resolved for good: spelling key → abbreviation (ADR 0073).
     aliases: dict[str, str] = field(default_factory=dict)
+    # The laboratory's catalog: abbreviation → (weekdays, working days to the
+    # result) (ADR 0074).
+    timing: dict[str, tuple[tuple[int, ...], int]] = field(default_factory=dict)
 
     def usable(self) -> bool:
         """Whether these tables can validate anything.
@@ -96,6 +99,10 @@ _FILLER_WORDS = frozenset(
         "examen",
         "de",
         "del",
+        # Method connectors: «chagas por PCR» is CHAGAS PCR, «toxoplasmosis con
+        # IgG» is TOXOPLASMOSIS IgG.
+        "por",
+        "con",
         "el",
         "la",
         "los",

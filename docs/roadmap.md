@@ -163,7 +163,7 @@ The laboratory's LabWin nomenclator export (1553 practices) as a per-tenant cata
 | 1 | `practice_catalog` + «Configuración → Prácticas» (search, add/update/delete, CSV/xlsx import that replaces after a preview; «NO USAR» left out) + `scripts.seed_practices`; the catalog is the mock's Nomen outside production when not empty (replaces ADR 0069). `resolve_nomen`: matched / ambiguous with candidates / unknown — never the first of several, abbreviation case decides only case pairs, whole words instead of substrings (leftover words only qualifiers), Roman numerals kept | ☑ |
 | 2 | The operator picks one practice per ambiguous/unknown line in the dossier, with or without an order (ADR 0073): candidates + Nomen search, «usar siempre» remembers it in `practice_aliases` (listed in «Prácticas»), the bot resumes on its own turn inside the 24 h window (else on the patient's next message), combos go to «Finalizar». Golden `walk_in_several_practices_hands_off`, `asked_first_several_practices_hands_off`, `photo_several_practices_hands_off_on_read` | ☑ |
 | 2b | Import the CSV in staging after #2 deploys; realign `studies_mock.csv` abbreviations with the laboratory's answers | ☐ |
-| 3 | Days and turnaround in the closings and in `opening_hours` («¿cuándo puedo ir a hacerme X?»): days all studies share, crossed with the sede's hours, else per study; «Los resultados están en N días hábiles» | ☐ |
+| 3 | Days and turnaround in the closings and in `opening_hours` («¿cuándo puedo ir a hacerme X?»): days all studies share, crossed with the sede's hours (said only when narrower), else per study; «Resultados: en N días hábiles» when every practice has one; «por»/«con» filler words (ADR 0074). Golden `when_to_come_for_a_study` | ☑ |
 
 ---
 
@@ -181,7 +181,7 @@ The laboratory's LabWin nomenclator export (1553 practices) as a per-tenant cata
 - ☑ **Order studies checked on read (ADR 0070):** a photo whose studies are not all in Nomen hands off on the read turn, naming them (code-owned notice; report-only in production); the model no longer says «quedó anotado» before the alta. Golden `photo_unknown_study_hands_off_on_read`, `photo_read_is_not_called_recorded`.
 - ☑ **Every question answered (2026-10-05):** a message with several questions gets them all answered; «¿cuándo puedo ir?» is an hours question (`opening_hours`). Cited texts go between the model's answer and its closing question, so the question is read last. Golden `when_and_insurer_both_answered`.
 - ☑ **Welcome message (ADR 0072):** the first turn opens with a code-owned welcome naming the assistant (`assistant_name` per tenant) as an AI; only a greeting → one bubble ending «¿En qué puedo ayudarte? 😊», a request or photo → the welcome without the question, then the reply. Golden `greeting_only`, `greeting_with_request_skips_the_question`.
-- ☐ **Studies with their own time** — some studies must be drawn at a set hour (to be listed by the laboratory, likely a column of the studies sheet like the preparation); today «¿cuándo puedo ir?» answers only the sede hours.
+- ☐ **Studies with their own time** — weekdays per study ☑ (ADR 0074); still open: some studies must be drawn at a set hour (to be listed by the laboratory, likely a column of the studies sheet like the preparation); today «¿cuándo puedo ir?» answers only the sede hours.
 - ☐ **Practice synonyms** — per-tenant alias table («azúcar» → glucemia, «análisis de orina» → orina completa).
 
 **Engineering (2026-08 audit — re-verified against the tools engine, 2026-09-23)**

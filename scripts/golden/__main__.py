@@ -82,6 +82,16 @@ class FixtureKnowledge:
         return None
 
 
+async def _fixture_timing(_slug: str) -> dict[str, tuple[tuple[int, ...], int]]:
+    """Days and turnaround the practice catalog would give (ADR 0074)."""
+    raw = json.loads((FIXTURES / "practice_timing.json").read_text())
+    return {
+        abrev: (tuple(days), turnaround)
+        for abrev, (days, turnaround) in raw.items()
+        if abrev[0] != "_"
+    }
+
+
 class ScriptedVision:
     def __init__(self) -> None:
         self.queue: list = []
@@ -321,7 +331,7 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
         sm,
         llm=llm,
         knowledge_for=lambda _slug, fixture=FixtureKnowledge(): fixture,
-        tables=LabwinTables(tenants),
+        tables=LabwinTables(tenants, practice_timing=_fixture_timing),
         tenants_by_slug=tenants,
         extraction=vision,
         gates_report_only=False,

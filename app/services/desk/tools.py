@@ -34,6 +34,7 @@ from app.services.desk import templates
 from app.services.gates import GateTables, is_administrative_practice, run_gates, spelling_key
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
 from app.services.opening_hours import hours_clause_for_day
+from app.services.practice_schedule import Visit, timings, visit
 from app.services.preparation import preparation_note
 from app.services.validators import (
     Ambiguous,
@@ -167,8 +168,10 @@ TOOL_DEFINITIONS: list[dict] = [
         "name": "opening_hours",
         "description": (
             "Horarios y dirección de una sede, o de todas si sede es null. Si preguntó por un "
-            "día, pasalo en weekday. El sistema agrega el texto de horarios al final de tu "
-            "mensaje: no lo copies."
+            "día, pasalo en weekday. Si preguntó cuándo puede ir a hacerse estudios, pasalos "
+            "en practices (o null): el sistema agrega qué días se hacen y cuándo están los "
+            "resultados. El sistema agrega el texto de horarios al final de tu mensaje: no lo "
+            "copies."
         ),
         "strict": True,
         "input_schema": _object(
@@ -177,8 +180,11 @@ TOOL_DEFINITIONS: list[dict] = [
                 "weekday": {
                     "anyOf": [{"type": "string", "enum": list(WEEKDAYS)}, {"type": "null"}]
                 },
+                "practices": {
+                    "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "null"}]
+                },
             },
-            ["sede", "weekday"],
+            ["sede", "weekday", "practices"],
         ),
     },
     {
@@ -553,7 +559,9 @@ class DeskTools:
             self.turn.cite(verdict.excerpt)
         return {**_practice_known(matches), "practice_verdict": verdict.verdict.value}
 
-    async def _opening_hours(self, sede: str | None, weekday: str | None) -> tuple[dict, bool]:
+    async def _opening_hours(
+        self, sede: str | None, weekday: str | None, practices: list[str] | None = None
+    ) -> tuple[dict, bool]:
         if sede:
             found = self._sede(sede)
             if not isinstance(found, Sede):
@@ -565,17 +573,50 @@ class DeskTools:
             sedes = [found]
         else:
             sedes = list(self.turn.tenant.sedes)
+        studies, extra = await self._studies_for_hours(practices)
+        timing = (await self._gate_tables() or GateTables([], [], [])).timing
         open_that_day: list[str] = []
         for candidate in sedes:
+            visit_ = practice_visit(candidate, studies, timing) if studies else None
+            days_line = templates.study_days_line(candidate, visit_) if visit_ else None
             if weekday:
                 clause = hours_clause_for_day(candidate.opening_hours, weekday)
                 if clause is None:
                     continue
-                self.turn.cite(templates.sede_hours_line(candidate, clause))
+                self.turn.cite(days_line or templates.sede_hours_line(candidate, clause))
+            elif days_line:
+                self.turn.cite(days_line)
             else:
                 self.turn.cite(templates.sede_card(candidate))
             open_that_day.append(candidate.name)
-        return {"ok": True, "sedes": open_that_day, "weekday": weekday, "cited": True}, False
+        if studies and sedes:
+            results = practice_visit(sedes[0], studies, timing).results_days
+            if results:
+                self.turn.cite(templates.results_line([name for name, _ in studies], results))
+        return {
+            "ok": True,
+            "sedes": open_that_day,
+            "weekday": weekday,
+            "cited": True,
+            **extra,
+        }, False
+
+    async def _studies_for_hours(
+        self, practices: list[str] | None
+    ) -> tuple[list[tuple[str, str | None]], dict]:
+        """The studies asked about, as (Nomen name, abbreviation), and what to
+        tell the model about the rest. Records nothing (ADR 0074)."""
+        claimed = claimed_practice_names(practices or [])
+        if not claimed:
+            return [], {}
+        matches = await self._match(claimed)
+        if matches is None:
+            return [], {"practices_unchecked": True}
+        studies = [(m.name or m.as_written, m.abbreviation) for m in matches.matched]
+        extra: dict[str, Any] = {"practices": [name for name, _ in studies]}
+        if matches.unmatched:
+            extra["practices_without_days"] = list(matches.unmatched)
+        return studies, extra
 
     async def _preparation(self) -> tuple[dict, bool]:
         if not self.form.practice_list():
@@ -604,11 +645,24 @@ class DeskTools:
 
         if form.kind is RequestKind.WALK_IN:
             preparation = await self._preparation_note()
-            # The closing carries the sede's hours and the preparation itself.
+            tables = await self._gate_tables()
+            visit = practice_visit(
+                sede,
+                [
+                    (p.name or p.label(), p.abbreviation)
+                    for p in form.practice_list()
+                    if not is_administrative_practice(p.as_written, p.abbreviation)
+                ],
+                tables.timing if tables else {},
+            )
+            # The closing carries the sede's hours, the studies' days and the
+            # preparation itself.
+            repeated = {preparation, templates.sede_hours_line(sede)}
+            repeated.add(templates.study_days_line(sede, visit))
             self.turn.citations = [
                 c
                 for c in self.turn.citations
-                if c not in (preparation, templates.sede_hours_line(sede))
+                if c not in repeated and not c.startswith(templates.RESULTS_PREFIX)
             ]
             form.status = FormStatus.DONE
             self.turn.end(
@@ -619,6 +673,7 @@ class DeskTools:
                     coverage=coverage,
                     preparation=preparation,
                     requires_authorization=authorization,
+                    visit=visit,
                 ),
             )
             return {"ok": True, "closed": "walk_in"}, False
@@ -713,6 +768,16 @@ class DeskTools:
     async def _hand_off(self, reason: str) -> tuple[dict, bool]:
         self.turn.end("handoff", templates.HANDOFF, reason=f"model: {reason}")
         return {"ok": True, "handed_off": True}, False
+
+
+def practice_visit(
+    sede: Sede,
+    practices: list[tuple[str, str | None]],
+    timing: dict[str, tuple[tuple[int, ...], int]],
+) -> Visit:
+    """When to come to `sede` for these (name, abbreviation) studies and when
+    their results are ready, from the laboratory's catalog (ADR 0074)."""
+    return visit(sede.opening_hours, timings(practices, timing))
 
 
 def _with_chosen_practices(extraction: OrderExtraction, form: IntakeForm) -> OrderExtraction:

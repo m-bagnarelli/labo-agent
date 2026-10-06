@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from app.domain.tenant import Sede
 from app.services.opening_hours import present_opening_hours
+from app.services.practice_schedule import Visit, results_text
 
 HANDOFF = (
     "Le paso tu consulta a una persona del laboratorio para que te responda. "
@@ -129,15 +130,23 @@ def _closing(
     sede: Sede,
     preparation: str | None,
     notes: list[str],
+    visit: Visit | None = None,
 ) -> str:
     """One closing layout: what was done, the facts as bullets, how to come,
     then the coverage notes. Hours, address and preparation are the curated
-    strings, never rewritten (ADR 0052/0055)."""
+    strings, never rewritten (ADR 0052/0055); the days the studies are done
+    only narrow which of the sede's days apply (ADR 0074)."""
     address = sede.address.strip()
     rows = [*rows, f"Sede: {sede.name}, {address}" if address else f"Sede: {sede.name}"]
     hours = present_opening_hours(sede.opening_hours.strip())
-    if hours:
+    if visit is not None and visit.days:
+        rows.append(f"Días y horario: {visit.days}")
+    elif hours:
         rows.append(f"Horario: {hours}")
+    if visit is not None:
+        rows.extend(f"Días para {name}: {days}" for name, days in visit.per_study)
+        if visit.results_days:
+            rows.append(f"Resultados: {results_text(visit.results_days)}")
     blocks = [head, "\n".join(f"• {row}" for row in rows)]
     if preparation:
         lines = preparation.strip().splitlines()
@@ -159,6 +168,7 @@ def closing_registered(
     preparation: str | None = None,
     requires_authorization: bool = False,
     validity_days: int | None = None,
+    visit: Visit | None = None,
 ) -> str:
     """The order is in LabWin. Never «turno» or «cita» (ADR 0054)."""
     rows: list[str] = []
@@ -174,6 +184,7 @@ def closing_registered(
         sede,
         preparation,
         _coverage_notes(requires_authorization, validity_days),
+        visit,
     )
 
 
@@ -184,6 +195,7 @@ def closing_walk_in(
     coverage: str | None,
     preparation: str | None = None,
     requires_authorization: bool = False,
+    visit: Visit | None = None,
 ) -> str:
     """No order: nothing is registered, the patient comes to the sede (ADR 0060).
     No order validity: there is no order."""
@@ -198,6 +210,7 @@ def closing_walk_in(
         sede,
         preparation,
         _coverage_notes(requires_authorization, None),
+        visit,
     )
 
 
@@ -205,6 +218,26 @@ def sede_hours_line(sede: Sede, hours: str | None = None) -> str | None:
     """`Sede: hours`, from the curated string (ADR 0055/0056). None if empty."""
     shown = present_opening_hours((hours if hours is not None else sede.opening_hours).strip())
     return f"{sede.name}: {shown}" if shown else None
+
+
+def study_days_line(sede: Sede, visit: Visit) -> str | None:
+    """`Sede: days and hours` for the studies asked about (ADR 0074), or None
+    when they say nothing beyond the sede's hours."""
+    if visit.days:
+        return f"{sede.name}: {visit.days}"
+    if visit.per_study:
+        listed = "; ".join(f"{name}, {days}" for name, days in visit.per_study)
+        return f"{sede.name}: {listed}"
+    return None
+
+
+RESULTS_PREFIX = "Los resultados de "
+
+
+def results_line(practices: list[str], days: int) -> str:
+    """When results are ready, from the catalog's turnaround (ADR 0074)."""
+    what = practices[0] if len(practices) == 1 else "los estudios"
+    return f"{RESULTS_PREFIX}{what} están {results_text(days)}."
 
 
 def sede_card(sede: Sede) -> str:
