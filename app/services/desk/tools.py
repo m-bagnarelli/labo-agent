@@ -32,7 +32,7 @@ from app.domain.order import OrderExtraction
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
 from app.providers.knowledge import CoverageEntry, normalize
-from app.services.coverage import insurer_candidates, match_insurer
+from app.services.coverage import insurer_candidates, match_insurer, rival_entries
 from app.services.coverage_practice import evaluate_practice_coverage
 from app.services.desk import choices as options
 from app.services.desk import templates
@@ -97,6 +97,9 @@ class DeskTurn:
     # the field the model's question asks for.
     choices: options.Choices | None = None
     asked: str | None = None
+    # What the patient tapped in this burst, normalized: a picked option is
+    # settled, never offered again as a list (ADR 0078).
+    tapped: frozenset[str] = frozenset()
 
     def cite(self, text: str | None) -> None:
         """Inherited text (hours, a coverage excerpt) the engine
@@ -411,7 +414,11 @@ class DeskTools:
                 count=False,
             )
         match = match_insurer(entries, mention)
-        if match is not None and match.entry is not None:
+        if (
+            match is not None
+            and match.entry is not None
+            and not self._rivals(entries, mention, [match.entry])
+        ):
             self.turn.choices = None  # settled: a list offered earlier is moot
             self.form.record("insurer", match.entry.name)
             return self._ok(recorded="insurer", insurer=match.entry.name)
@@ -432,18 +439,28 @@ class DeskTools:
 
     def _offer_insurers(self, entries, mention: str, match) -> list[CoverageEntry] | None:
         """The sheet rows the patient may mean, offered as a list to pick
-        from (ADR 0078): the rows sharing the name, or holding every word
-        of it. None = too many for a list; empty = no row."""
-        if match is not None and match.candidates:
+        from (ADR 0078): the row matched by name, the rows sharing the name,
+        or the rows holding every word of it — plus the rows sharing its
+        most distinctive word. None = too many for a list; empty = no row."""
+        if match is not None and match.entry is not None:
+            found = [match.entry]
+        elif match is not None and match.candidates:
             found = list(match.candidates)
-            if len(found) > MAX_OFFERED:
-                return None
         else:
             found = insurer_candidates(entries, mention)
             if not found:
                 return found
+        found += self._rivals(entries, mention, found)
+        if len(found) > MAX_OFFERED:
+            return None
         self.turn.choices = options.insurers(found)
         return found
+
+    def _rivals(self, entries, mention: str, found: list[CoverageEntry]) -> list[CoverageEntry]:
+        """Other rows the patient may mean; none for a row they tapped."""
+        if normalize(mention) in self.turn.tapped:
+            return []
+        return rival_entries(entries, mention, found)
 
     async def _record_practices(self, names: list[str]) -> tuple[dict, bool]:
         if self.form.order_read:
@@ -552,7 +569,7 @@ class DeskTools:
                 count=False,
             )
         match = match_insurer(entries, insurer)
-        if match is None or match.entry is None:
+        if match is None or match.entry is None or self._rivals(entries, insurer, [match.entry]):
             candidates = self._offer_insurers(entries, insurer, match)
             if candidates:
                 return {

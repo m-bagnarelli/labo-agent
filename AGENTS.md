@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-10-06:** Obra social escrita por su nombre exacto igual muestra la lista si otra fila comparte su palabra más rara («empleados de farmacia» → ADEF + FATFA); la sigla y lo tocado en la lista se aceptan directo (enmienda ADR 0078).
 - **2026-10-06:** Botones y listas de WhatsApp: obra social que no matchea exacta → lista con las de la planilla que contienen sus palabras («farmacéuticos» → AMFFA) + «Ninguna de estas»; sin ninguna, «no la encuentro…» + credencial + particular (nunca «no trabajamos»). Botones para orden sí/no, sede (herramienta `ask`) y «¿Confirmás el alta?». El toque llega como texto (ADR 0078). Pendiente: probar por WhatsApp en staging.
 - **2026-10-06:** Orden con estudios que no están en el catálogo → «Leí la orden. Algunos estudios los tiene que revisar una persona del laboratorio…», sin nombrarlos (eran abreviaturas del médico, largas y técnicas); el operador los ve en el expediente. Sin orden, el bot sigue nombrando el estudio que escribió el paciente.
 - **2026-10-06:** Al leer la orden el bot arranca con «Listo, ya leí tu orden.» y pide el dato que sigue. «Perfecto, estoy registrando la orden…» sale solo si el alta sigue corriendo 8 s después del «sí»: se encola diferido y el resultado del alta lo cancela si todavía no salió (`cancel_pending_notice`).

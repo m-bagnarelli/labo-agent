@@ -19,6 +19,10 @@ log = structlog.get_logger(__name__)
 # inside the vision request limit (32MB once base64-encoded) and out of storage.
 MAX_MEDIA_BYTES = 20 * 1024 * 1024
 
+# A tap on one of our options: read as text, stored apart so a turn knows
+# the patient picked it rather than typed it (ADR 0078).
+TAP_TYPE = "tap"
+
 # Interactive message limits (Cloud API docs).
 MAX_BUTTONS = 3
 MAX_BUTTON_TITLE = 20
@@ -34,7 +38,7 @@ class InboundMessage:
     wa_message_id: str
     from_phone: str
     phone_number_id: str  # identifies which of our numbers received it → tenant
-    type: str  # text | image | pdf | audio | document | ...
+    type: str  # text | tap | image | pdf | audio | document | ...
     text: str | None = None
     media_id: str | None = None
 
@@ -66,7 +70,7 @@ def parse_webhook(payload: dict) -> list[InboundMessage]:
                 text = raw.get("text", {}).get("body") if msg_type == "text" else None
                 tapped = _tapped_reply(raw) if msg_type == "interactive" else None
                 if tapped is not None:
-                    msg_type, text, media = "text", tapped, {}
+                    msg_type, text, media = TAP_TYPE, tapped, {}
                 messages.append(
                     InboundMessage(
                         wa_message_id=raw.get("id", ""),
@@ -84,8 +88,8 @@ def _tapped_reply(raw: dict) -> str | None:
     """A tap on a reply button or a list row, as the text it stands for.
 
     Our option ids are that text (`services/desk/choices`), so the tap reads
-    exactly like the patient typing it. The title is the fallback for an id
-    that is empty."""
+    like the patient typing it; the message type (`TAP_TYPE`) keeps that it
+    was picked. The title is the fallback for an id that is empty."""
     interactive = raw.get("interactive") or {}
     reply = interactive.get("button_reply") or interactive.get("list_reply")
     if not isinstance(reply, dict):
