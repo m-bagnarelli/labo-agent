@@ -41,3 +41,21 @@ the engine to the photo ack and terminal templates.
   first bubble starts «👋 ¡Hola! Soy LabDemo».
 - A second laboratory sets its own `assistant_name`; the rest of the welcome
   text is shared until a lab asks for different copy.
+
+## Amendment (2026-10-06): the welcome does not wait for the model
+
+On staging the first reply took 7–15 s because the welcome went out with the
+model's answer. Now, on the first touch:
+
+- A message that only greets («hola», «buen día, ¿cómo estás?»: every word a
+  greeting, `_only_greets`) gets the whole welcome with no model call.
+- Anything else in text: the intro is queued at the start of the turn
+  (`_welcome_now`, own transaction, no version bump) and sends while the
+  model runs; the reply follows. Sends and turns queue separately per
+  conversation, so the intro is not held behind the turn. A retried turn sees
+  the queued reply (`_Snapshot.queued_reply`) and does not welcome again.
+- Consequence: a first text turn that hands off now gets the intro before
+  the handoff notice (it is sent before the outcome is known). A greeting the
+  detector misses («qué tal») gets the intro, then the model's «¿En qué puedo
+  ayudarte?» as a second bubble.
+- Photos are unchanged (that path is code, already fast).
