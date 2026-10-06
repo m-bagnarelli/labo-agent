@@ -95,7 +95,7 @@ Project `labo-agent`; each environment has its own app service and Postgres inst
 
 | Environment | Service | API | Database access |
 |---|---|---|---|
-| `staging` | `api` | https://api-staging-abb9.up.railway.app | Private network only (read-only `railway ssh`, see [docs/runbook.md](docs/runbook.md)); laptops use a local Postgres (ADR 0062) |
+| `staging` | `api` | https://api-staging-abb9.up.railway.app | Public TCP proxy (laptops no longer use it: local Postgres, ADR 0062; for reads prefer `railway ssh`, see [docs/runbook.md](docs/runbook.md)) |
 | `production` | `api-production` | https://api-production-production-192d.up.railway.app | Private network only |
 
 **Staging runs `DRY_RUN=false`** since 2026-08-22, writing for real against `mock_labwin` (see below). Production is still `DRY_RUN=true`, and flipping it stays a manual F3-prep step. That flag does two things, not one: it enables real LabWin writes **and** it turns the pre-write gates from report-only into blocking ([ADR 0018](docs/adr/0018-gates-report-only-and-first-attempt-writes.md)). They are tied to a single setting on purpose — gates must block exactly when a real write can happen, and two flags could be set to disagree. Build and deploy settings — builder, the migrate-then-seed pre-deploy, the uvicorn start command and the `/health` check — live in [railway.json](railway.json), not in the dashboard, so a commit fully describes its own deployment. Config in that file overrides the dashboard per deploy without rewriting it (a dashboard-only seed command therefore never ran on GitHub deploys).

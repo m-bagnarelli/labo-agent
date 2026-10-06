@@ -68,7 +68,7 @@ Approved 2026-09-23. Replaces the mostrador pipeline (`decide()` / compose / scr
 
 ## ☑ Mostrador redesign (superseded by ADR 0061)
 
-Approved 2026-09-19, replaced whole on 2026-09-23: `decide()` / compose / scratchpad, Haiku interpretation and the Jev shadow classifier (ADR 0029–0060). The code is gone; its copy and policy decisions still hold where ADR 0061 does not touch them — see `docs/adr/README.md` («Mostrador era»). Its one open item, 0.5 (out-of-hours message and deferred resume after a derive), is tracked under Open gaps. The per-increment table is in git history (`git show 081c6bd:docs/roadmap.md`).
+Approved 2026-09-19, replaced whole on 2026-09-23: `decide()` / compose / scratchpad, Haiku interpretation and the Jev shadow classifier (ADR 0029–0060). The code is gone; its copy and policy decisions still hold where ADR 0061 does not touch them — see `docs/adr/README.md` («Mostrador era»). Its one open item, 0.5 (out-of-hours message and deferred resume after a derive), is tracked under Open gaps. The per-increment table is in git history (`git show b4348c1:docs/roadmap.md`).
 
 ---
 

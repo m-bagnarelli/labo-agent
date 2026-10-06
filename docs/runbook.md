@@ -4,7 +4,7 @@ Recipes that cost a session time to learn. Setup, environments and the Meta ids 
 
 ## Credentials: let Railway inject them
 
-The Railway CLI in this repo is linked to project `labo-agent`, environment `staging`, service `api`. Anything that needs a staging credential (S3 bucket, Meta Graph API, Anthropic key) runs under the service's own variables:
+Railway project `labo-agent`, environment `staging`, service `api`. Run `railway link` once per machine, and pass `--service` and `--environment` anyway so a command never hits the wrong environment. Anything that needs a staging credential (S3 bucket, Meta Graph API, Anthropic key) runs under the service's own variables:
 
 ```bash
 railway run --service api --environment staging -- <command>
@@ -29,7 +29,7 @@ railway run --service api --environment staging -- <command>
 railway ssh --service api --environment staging -- sh -c 'cd /app && .venv/bin/python -c "…"'
 ```
 
-Inside: asyncpg on `DATABASE_URL` with `+asyncpg` stripped, `SET default_transaction_read_only = on` first, print JSON, analyse locally. Postgres has no public URL. The first `railway ssh` on a machine must run in a real terminal (it asks to accept the host key; a non-interactive shell fails with «Host key verification failed»).
+Inside: asyncpg on `DATABASE_URL` with `+asyncpg` stripped, `SET default_transaction_read_only = on` first, print JSON, analyse locally. Staging's Postgres does have a public TCP proxy, but going through it means copying its credentials to the laptop; SSH keeps them on the service. The first `railway ssh` on a machine must run in a real terminal (it asks to accept the host key; a non-interactive shell fails with «Host key verification failed»).
 
 **Cancelling a deployment** — neither the CLI nor the MCP has it; the GraphQL mutation `deploymentCancel(id)` with the CLI's token works.
 
