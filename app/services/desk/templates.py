@@ -74,16 +74,18 @@ def handoff_practices_to_review(names: list[str], *, from_order: bool) -> str:
 
 def coverage_label(insurer: str | None, particular: bool) -> str | None:
     """How coverage is named to the patient: the sheet name as written, or
-    `particular` in lowercase (ADR 0059)."""
+    «Particular» (capitalized since 2026-10-06; ADR 0059 had it lowercase)."""
     if particular:
-        return "particular"
+        return "Particular"
     name = (insurer or "").strip()
     return name or None
 
 
-def dni_last4(dni: str | None) -> str | None:
+def dni_dotted(dni: str | None) -> str | None:
+    """The whole DNI as Argentines write it (39.339.557): the patient checks
+    it against their card before the alta."""
     digits = "".join(c for c in (dni or "") if c.isdigit())
-    return digits[-4:] if len(digits) >= 4 else None
+    return f"{int(digits):,}".replace(",", ".") if digits else None
 
 
 def confirmation_summary(
@@ -107,9 +109,9 @@ def confirmation_summary(
     lines.append(f"• Sede: {sede_name}")
     if coverage:
         lines.append(f"• Cobertura: {coverage}")
-    last4 = dni_last4(dni)
-    if last4:
-        lines.append(f"• DNI terminado en {last4}")
+    dotted = dni_dotted(dni)
+    if dotted:
+        lines.append(f"• DNI: {dotted}")
     lines.append("")
     lines.append(CONFIRM_QUESTION)
     return "\n".join(lines)

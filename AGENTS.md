@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-10-06:** El resumen de «¿Confirmás el alta?» muestra el DNI completo con puntos («DNI: 39.339.557»), y la cobertura particular se escribe «Particular» en el resumen y en el cierre (enmienda ADR 0059). Al modelo le sigue llegando solo `dni_last4`.
 - **2026-10-06:** Panel: el hilo sigue siempre el último mensaje; ya no fija el último mensaje del paciente arriba con espacio en blanco debajo.
 - **2026-10-05:** Una sola pregunta por mensaje (primero la orden, después la sede, etc.). Al leer la orden el bot no enumera lo leído: pide el dato que sigue (los estudios van en el resumen). Orden que dice «Consumidor(es) final(es)» = particular. Una cobertura leída que no está en la planilla se pregunta sin decir que no se pudo leer.
 - **2026-10-05:** Lectura de órdenes: en formularios preimpresos solo cuentan los estudios marcados (cruz, tilde, círculo relleno), más los escritos a mano como entradas aparte; estudios corridos en un texto se separan uno por uno. Casillero dudoso o tramo que no se puede separar → `unread_practice_count`. La visión pasa a Sonnet 5 con effort low: mismo costo, la mitad de latencia y lee bien las órdenes que 4.5 leía mal (ADR 0076). Pendiente: confirmar con el laboratorio que «Colesterol / LDL / HDL / Triglicéridos» llegue como cuatro estudios.
