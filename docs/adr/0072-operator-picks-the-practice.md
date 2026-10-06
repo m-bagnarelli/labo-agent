@@ -23,8 +23,12 @@ operator may mark it.
    other studies named, and the turn ends in the code's notice
    (`handoff_practices_to_review`, no «Leí la orden»). The patient is never
    asked to tell LabWin's variants apart (ADR 0071's up-to-three rule is
-   gone). `lookup_coverage` answers it as known, `several_variants`. A study
-   that matches nothing still gets asked about, as before.
+   gone). `lookup_coverage` answers it as known, `several_variants`, with a
+   hint to record it rather than ask. A study that matches nothing still
+   gets asked about, as before. What the operator chose for the request
+   holds when the patient re-records the studies (it is matched like an
+   alias), and `record_practices` says it replaces the list, so adding a
+   study keeps the ones already recorded.
 2. **Dossier:** `practices_to_resolve` lists a handed-off request's lines
    still without a practice — from the order's gate report (photo) or the
    form's studies without abbreviation (chat). «Resolver prácticas» offers

@@ -31,7 +31,7 @@ from app.providers.knowledge import CoverageEntry, StudyEntry, normalize
 from app.services.coverage import match_insurer
 from app.services.coverage_practice import evaluate_practice_coverage
 from app.services.desk import templates
-from app.services.gates import GateTables, is_administrative_practice, run_gates
+from app.services.gates import GateTables, is_administrative_practice, run_gates, spelling_key
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
 from app.services.opening_hours import hours_clause_for_day
 from app.services.preparation import preparation_note
@@ -137,7 +137,8 @@ TOOL_DEFINITIONS: list[dict] = [
             "Anotá los estudios que el paciente nombra cuando NO tiene orden (con orden, "
             "los estudios salen de la foto). Pasá los nombres como los escribió. Una categoría "
             "('análisis de sangre') no es un estudio. Solo los que el nomenclador reconoce "
-            "quedan anotados."
+            "quedan anotados. Reemplaza la lista: si agrega un estudio, pasá también los que "
+            "ya están anotados en practices; lo que no pases se borra."
         ),
         "strict": True,
         "input_schema": _object(
@@ -303,7 +304,14 @@ class DeskTools:
         tables = await self._gate_tables()
         if tables is None:
             return None
-        return match_practices(names, tables.nomen, tables.aliases)
+        # What an operator chose for this request (ADR 0072) holds when the
+        # patient re-records the studies, like a name remembered for good.
+        chosen = {
+            spelling_key(p.as_written): p.abbreviation
+            for p in self.form.practice_list()
+            if p.abbreviation and spelling_key(p.as_written)
+        }
+        return match_practices(names, tables.nomen, {**tables.aliases, **chosen})
 
     def _nomen_unavailable(self) -> tuple[dict, bool]:
         return self._fail(
@@ -734,6 +742,8 @@ def _practice_known(matches: PracticeMatches) -> dict:
             "practice_known": True,
             "practice": matches.ambiguous[0][0],
             "several_variants": True,
+            "hint": "Lo hacemos; la variante la elige una persona del laboratorio. No le "
+            "preguntes cuál. Si se lo quiere hacer, anotalo con record_practices.",
         }
     if matches.suggestions:
         return {"practice_known": False, "did_you_mean": matches.suggestions[0][1]}

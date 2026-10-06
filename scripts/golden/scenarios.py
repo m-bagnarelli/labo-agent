@@ -365,6 +365,13 @@ SCENARIOS: list[Scenario] = [
         "picks (ADR 0072), the patient is not asked.",
     ),
     Scenario(
+        "asked_first_several_practices_hands_off",
+        ["¿hacen colesterol?", "sí, me lo quiero hacer sin orden, con OSDE, en la sede norte"],
+        Expect(request_status="HUMAN", derived=True, reply_contains=("persona del laboratorio",)),
+        notes="The lookup says we do it; the variant is an operator's call, never the "
+        "patient's (ADR 0072).",
+    ),
+    Scenario(
         "photo_several_practices_hands_off_on_read",
         [Photo(order(practices=(("Glucemia", "GLU"), ("Colesterol", None))))],
         Expect(request_status="HUMAN", derived=True, written=False, reply_contains=("Colesterol",)),
