@@ -241,9 +241,11 @@ TERMINAL_TOOLS = frozenset({"complete_request", "confirm_order", "hand_off"})
 MAX_OFFERED = 9
 
 OFFERED_INSURERS_HINT = (
-    "Puede ser más de una de la planilla. Preguntale cuál es la suya en una oración corta, "
-    "sin nombrarlas: el sistema le muestra la lista para que elija. Si elige «Ninguna de "
-    "estas», pedile el nombre o la sigla como figura en la credencial."
+    "Puede ser más de una de la planilla. La lista para elegir va pegada a tu mensaje, en "
+    "este mismo turno: cerrá con una pregunta corta sobre la lista, sin nombrarlas, como "
+    "«¿Cuál de estas es la tuya?». No le digas que se la vas a mostrar ni le pidas que te "
+    "diga cuál antes de verla. Si elige «Ninguna de estas», pedile el nombre o la sigla como "
+    "figura en la credencial."
 )
 INSURER_NOT_FOUND_HINT = (
     "No figura en la planilla con ese nombre. Decile que no la encontrás entre las obras "
