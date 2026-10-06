@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 
 import { createClient, isAbortError } from "../lib/api";
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
-import { formatPhone } from "../lib/time";
 import {
   ApiError,
   type ConversationDetailOut,
@@ -106,16 +105,6 @@ export function Console({ onLeave, onSessionLost }: Props) {
       cancelled = true;
     };
   }, [client]);
-
-  useEffect(() => {
-    const previous = document.title;
-    const name = selected?.patient_name?.trim() || (selected ? formatPhone(selected.wa_phone) : null);
-    if (view !== "inbox") document.title = `Configuración · ${labDisplayName}`;
-    else document.title = name ? `${name} · ${labDisplayName}` : `${labDisplayName} — Consola`;
-    return () => {
-      document.title = previous;
-    };
-  }, [selected, labDisplayName, view]);
 
   const refreshList = useCallback(
     async (signal?: AbortSignal) => {
