@@ -107,16 +107,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sheets = KnowledgeProvider(
             service_account_info=google_info,
             coverage_sheet_id=settings.coverage_sheet_id,
-            studies_sheet_id=settings.studies_sheet_id,
-            studies_file_path=settings.studies_file_path,
             ttl_seconds=settings.knowledge_cache_ttl_seconds,
             client=http,
         )
         # Coverage lives in Postgres per tenant; the sheet is only an import
-        # source (ADR 0067). Studies still come from the sheet or the local
-        # CSV, under the same condition as before.
-        sheets_configured = google_info is not None and bool(settings.coverage_sheet_id)
-        knowledge = KnowledgeDirectory(sessionmaker, studies=sheets if sheets_configured else None)
+        # source (ADR 0067).
+        knowledge = KnowledgeDirectory(sessionmaker)
         # Boot snapshot: a missing token otherwise shows up as failed outbox
         # items minutes later.
         log.info(

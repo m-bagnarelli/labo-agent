@@ -1,5 +1,7 @@
 # ADR 0022 — Telling the patient how to come, and why fasting is a number
 
+> **Superseded by [ADR 0077](0077-no-preparation-until-a-real-source.md) (2026-10-06):** the mock studies CSV and the preparation feature were removed until the laboratory gives a real source.
+
 **Date:** 2026-08-22 · **Status:** accepted
 
 ## Context

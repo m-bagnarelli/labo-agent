@@ -76,19 +76,13 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("LANGFUSE_HOST", "LANGFUSE_BASE_URL"),
     )
 
-    # Google Sheets: studies at runtime, and imports by link from the panel.
-    # Coverage itself lives in Postgres (ADR 0067); COVERAGE_SHEET_ID is the
-    # default source of `scripts.import_coverage` (and, while studies are on
-    # Sheets, what enables them). The service account JSON can come inline
+    # Google Sheets: imports by link from the panel. Coverage itself lives in
+    # Postgres (ADR 0067); COVERAGE_SHEET_ID is the default source of
+    # `scripts.import_coverage`. The service account JSON can come inline
     # (Railway-friendly) or as a file path (local dev).
     google_service_account_json: str = ""
     google_service_account_json_path: Path | None = None
     coverage_sheet_id: str = ""
-    # Studies: real sheet still unmigrated (assumption #3). Until it exists,
-    # a local CSV in the final column format serves as the knowledge base;
-    # setting STUDIES_SHEET_ID switches to Sheets with no code change.
-    studies_sheet_id: str = ""
-    studies_file_path: Path = Path("data/studies_mock.csv")
     knowledge_cache_ttl_seconds: int = 300
 
     # /admin/* : bearer token still accepted as a superuser (scripts; sees every

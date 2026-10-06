@@ -194,11 +194,9 @@ export function ThreadPane({
                   const firstId = block.messages[0]?.id;
                   if (!firstId) return null;
                   return (
-                    <MessageScrollerItem
-                      key={firstId}
-                      messageId={firstId}
-                      scrollAnchor={block.identity === "patient"}
-                    >
+                    // No scrollAnchor: an anchored patient block is pinned to the top
+                    // with blank space below it; the operator follows the last message.
+                    <MessageScrollerItem key={firstId} messageId={firstId}>
                       <MessageGroup>
                         {block.messages.map((message, index) => (
                           <Message key={message.id} align={look.align}>

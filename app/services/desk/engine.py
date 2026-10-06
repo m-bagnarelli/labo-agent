@@ -62,7 +62,6 @@ from app.services.desk.tools import (
     KnowledgeSource,
     practice_names,
     practice_visit,
-    preparation_for,
     tool_result_block,
 )
 from app.services.extraction import ExtractionError
@@ -559,9 +558,6 @@ class DeskEngine:
                 protocol_number=protocol,
                 practices=practice_names(order.validated_data, form),
                 coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
-                preparation=await preparation_for(
-                    self._knowledge(payload["tenant_slug"]), form.practice_list()
-                ),
                 requires_authorization=bool(entry and entry.requires_authorization),
                 validity_days=entry.order_validity_days if entry else None,
                 visit=visit,
@@ -980,7 +976,7 @@ _SENTENCE_BREAK = re.compile(r"[.!?]\s+|\n")
 
 
 def _with_citations(reply: str, citations: list[str]) -> str:
-    """The model's text with the cited texts (hours, preparation, a coverage
+    """The model's text with the cited texts (hours, a coverage
     excerpt) appended verbatim. A closing question moves below them: the
     patient reads the answer, then the cited text, and last what we ask."""
     text = reply.rstrip()

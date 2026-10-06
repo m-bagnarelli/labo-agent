@@ -7,7 +7,7 @@
 Each scenario drives the real desk engine, ingest and repositories against
 the local database and `mock_labwin` (real LabWin writes to the mock). The
 model is real; vision is scripted by the scenario; coverage comes from
-`fixtures/knowledge_coverage.json` and studies from `data/studies_mock.csv`.
+`fixtures/knowledge_coverage.json`.
 The outbox worker is simulated in-process so the run is deterministic in
 order: turns, photo reads, writes and sends happen one after another.
 
@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import csv
 import json
 import sys
 from dataclasses import dataclass, field
@@ -32,7 +31,7 @@ from sqlalchemy import select, text
 from app.config import get_settings
 from app.db import create_engine_and_sessionmaker
 from app.models import Conversation, LabwinWrite, Order, OutboxItem, Request, Sede, Tenant
-from app.providers.knowledge import CoverageEntry, StudyEntry, normalize
+from app.providers.knowledge import CoverageEntry
 from app.providers.llm import LLMProvider
 from app.providers.whatsapp import InboundMessage
 from app.repositories.messages import MessageRepository
@@ -55,31 +54,14 @@ TENANT_SLUG = "labdemo"
 
 
 class FixtureKnowledge:
-    """Coverage fixture + the local studies CSV, same shapes as Sheets."""
+    """Coverage fixture, same shape as the Postgres list."""
 
     def __init__(self) -> None:
         raw = json.loads((FIXTURES / "knowledge_coverage.json").read_text())
         self._coverage = [CoverageEntry(**row) for row in raw]
-        self._studies = [
-            StudyEntry(
-                labwin_abbreviation=row["labwin_abbreviation"],
-                alternative_names=[n.strip() for n in row["alternative_names"].split(",")],
-                fasting_hours=int(row["fasting_hours"]) if row["fasting_hours"] else None,
-                preanalytic_requirements=row["preanalytic_requirements"],
-            )
-            for row in csv.DictReader(open("data/studies_mock.csv"))
-        ]
 
     async def list_coverage(self) -> list[CoverageEntry]:
         return self._coverage
-
-    async def get_study(self, name: str) -> StudyEntry | None:
-        key = normalize(name)
-        for study in self._studies:
-            names = [normalize(n) for n in study.alternative_names]
-            if normalize(study.labwin_abbreviation) == key or key in names:
-                return study
-        return None
 
 
 async def _fixture_timing(_slug: str) -> dict[str, tuple[tuple[int, ...], int]]:
