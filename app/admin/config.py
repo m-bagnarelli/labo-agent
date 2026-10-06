@@ -31,7 +31,7 @@ from app.providers.knowledge import (
     parse_sheet_url,
 )
 from app.repositories.coverage import CoverageRepository, DuplicateInsurer
-from app.services.coverage import match_insurer
+from app.services.coverage import chat_insurer
 from app.services.coverage_admin import (
     FIELD_LABELS,
     Applied,
@@ -185,8 +185,10 @@ class RevisionDetailOut(RevisionOut):
 
 
 class MatchOut(BaseModel):
-    # unique: the bot settles on `entries[0]`; several: it asks the patient to
-    # specify; none: it says the lab does not take that insurer (ADR 0051);
+    # What the chat does (ADR 0078): unique: settles on `entries[0]`;
+    # several: offers `entries` as a list to pick from (plus «Ninguna de
+    # estas»); too_many: asks the patient to be more specific; none: says it
+    # does not find it, asks for the credential's name, offers particular;
     # unavailable: coverage could not be read, it asks or hands off.
     result: str
     entries: list[str]
@@ -479,12 +481,9 @@ async def match_coverage(
         entries = await request.app.state.knowledge.coverage(slug)
     except KnowledgeUnavailable:
         return MatchOut(result="unavailable", entries=[])
-    match = match_insurer(entries, q)
-    if match is None:
-        return MatchOut(result="none", entries=[])
-    if match.entry is not None:
-        return MatchOut(result="unique", entries=[match.entry.name])
-    return MatchOut(result="several", entries=[e.name for e in match.candidates])
+    verdict = chat_insurer(entries, q)
+    result = {"settled": "unique", "list": "several"}.get(verdict.kind, verdict.kind)
+    return MatchOut(result=result, entries=[e.name for e in verdict.entries])
 
 
 # -- import / export --------------------------------------------------------------

@@ -24,13 +24,18 @@ function verdict(query: string, match: MatchResult): { title: string; body: stri
       };
     case "several":
       return {
-        title: "Coincide con varias",
-        body: `Le pide al paciente que especifique: ${match.entries.join(", ")}.`,
+        title: "Puede ser más de una",
+        body: `Le muestra una lista para que elija: ${match.entries.join(", ")} o «Ninguna de estas».`,
+      };
+    case "too_many":
+      return {
+        title: "Coincide con demasiadas",
+        body: "Le pide que la precise (nombre y plan, como figura en la credencial).",
       };
     case "none":
       return {
         title: "No la encuentra",
-        body: `Responde que el laboratorio no trabaja con «${query}».`,
+        body: `Le dice que no encuentra «${query}» entre las que trabajan, le pide cómo figura en la credencial y le ofrece atenderse como particular.`,
       };
     default:
       return {
