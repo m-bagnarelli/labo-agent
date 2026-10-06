@@ -1,7 +1,7 @@
 # ADR 0001 — Documentation structure: lean operating index + thematic docs
 
 **Date:** 2026-08-07 · **Status:** accepted · **Amended:** 2026-09-05,
-2026-09-19
+2026-09-19, 2026-10-06
 
 ## Context
 
@@ -23,9 +23,23 @@ The index moved from `CLAUDE.md` (Claude Code convention) to `AGENTS.md` (Cursor
 phase, last ADR, live gaps), not a changelog of increment essays. Those
 essays live in `docs/roadmap.md`. The index also carries a kickoff map
 (which files to open by ticket type). `.cursor/rules/labo.mdc` stays a
-short always-on card and does not mirror Estado or the stack. The vision
-model pin (`claude-sonnet-4-5`) lives in the index stack, not in the rule.
+short always-on card and does not mirror Estado or the stack. Model pins
+live in the index stack, not in the rule (today `claude-sonnet-5` for both
+conversation and vision — ADR 0076).
+
+### Amendment 2026-10-06
+
+The 5–8 bullet rule did not hold: «Estado actual» grew to ~35 bullets and `AGENTS.md` to 19 KB, because the closing rule asked every change for a line there (32 of 36 commits touched it). Every agent session loads that file.
+
+- **Changelog.** `docs/changelog.md` (English, newest first) is where each change is recorded. The old «Estado» bullets moved there, translated.
+- **Closing rule.** A change adds a changelog line, ticks the roadmap and writes an ADR if the decision is not trivial (adding it to the index). `AGENTS.md` «Estado actual» changes only when the big picture does (engine, an open front, an environment). The rule is stated the same in `AGENTS.md` and `.cursor/rules/labo.mdc`.
+- **Budgets.** «Estado actual» ≤ 8 bullets; `AGENTS.md` ≤ 10 KB. Checkable with `wc -c AGENTS.md`.
+- **ADR index.** `docs/adr/README.md` lists every ADR as current, superseded or mostrador era. Superseded ADRs keep their header; the index holds the status.
+- **Glossary and runbook.** `docs/glossary.md` maps the Spanish domain terms to code identifiers; `docs/runbook.md` holds operating recipes (staging credentials via `railway run`, golden, panel screenshots) that previously lived only in one agent's private memory.
+- **Current behaviour, folded.** `docs/architecture.md` «How it works today» states the end state of the practice, coverage and closing ADR chains, written against the code; a change to one of those rules updates it in the same PR.
+- **Docs close the change.** A fix or feature is not done until every doc that describes what it touched says so, in the same PR (checklist in `AGENTS.md` → Modo de trabajo).
+- **Dead docs deleted.** `docs/jev-shadow-report.md` (Jev is gone) and the mostrador redesign table in the roadmap (now a paragraph; git keeps the rest).
 
 ## Consequences
 
-No content was lost in the split. Contract details are now greppable markdown. Two places track status (`AGENTS.md` summary + roadmap detail) — the roadmap is the fine-grained truth; `AGENTS.md` carries only the coarse pointer.
+No content was lost in the split. Contract details are now greppable markdown. Two places track status (`AGENTS.md` summary + roadmap detail) — the roadmap is the fine-grained truth; `AGENTS.md` carries only the coarse pointer. Since 2026-10-06 a third place, the changelog, records what happened; the roadmap tracks what is left.

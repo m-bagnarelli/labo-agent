@@ -5,21 +5,21 @@ alwaysApply: true
 
 # labo-agent
 
-Índice operativo: `AGENTS.md`. Detalle en `docs/` y `docs/adr/`. No dupliques ni reescribas el índice.
+Índice operativo: `AGENTS.md`. Detalle en `docs/`; qué ADR sigue vigente en `docs/adr/README.md`; términos del dominio en `docs/glossary.md`. No dupliques ni reescribas el índice.
 
 ## No negociables
-- El LLM propone; el código dispone. El LLM no llama a LabWin.
+- El LLM conversa, el código custodia: herramientas validadas por código; formulario, transiciones y escrituras son código. El LLM no llama a LabWin.
 - Sin LangChain/LangGraph. FSM propia; no reescribir la arquitectura.
 - `DERIVADO_HUMANO` es la red universal: nunca silencio al paciente.
 - Staging escribe contra `mock_labwin` (`DRY_RUN=false`). Production queda `DRY_RUN=true` hasta habilitación explícita.
-- Nada a `main` sin PR. No inventes tenants ni secretos; todo por env/config.
-- No escribas ni corras tests salvo que Mariano lo pida en el prompt.
+- Nada a `main` sin PR. No inventes tenants ni secretos; todo por env/config. Credenciales de staging solo vía `railway run` (`docs/runbook.md`).
+- No escribas ni corras tests salvo que Mariano lo pida en el prompt. Golden cuesta créditos: preguntá antes.
 
 ## Idioma
-- Cara al paciente (prompts/templates): español rioplatense, tono de administrativo WhatsApp (voseo). No “asistente”, “bot” ni “virtual”.
+- Cara al paciente (prompts/templates): español rioplatense, tono de administrativo WhatsApp (voseo). La bienvenida (código) presenta al asistente virtual con IA; si le preguntan, el bot puede decir que es IA (ADR 0072).
 - Código, comentarios, DB, commits, docs técnicas: inglés.
 
 ## Cómo trabajar un ticket
 - Incrementos chicos. Ante duda de diseño, preguntá antes de implementar.
 - Tocá solo los archivos del camino del ticket. No “limpiar” el repo.
-- Al cerrar: un renglón puntero en `AGENTS.md` (Estado actual) + checkbox en `docs/roadmap.md`; ADR si hubo decisión no trivial.
+- Un fix o feature cierra con su documentación al día, en el mismo PR: `docs/changelog.md` + checkbox en `docs/roadmap.md` + ADR si hubo decisión no trivial (con su línea en `docs/adr/README.md`) + toda doc que describa lo tocado (architecture y su «How it works today», database, glossary, runbook, README). El Estado de `AGENTS.md` solo si cambia el panorama (≤ 8 renglones). Checklist completo en `AGENTS.md` → Modo de trabajo.
