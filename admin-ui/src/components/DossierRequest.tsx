@@ -68,7 +68,11 @@ function slotValue(
   }
   if (typeof value === "boolean") return yesNo(value);
   if (Array.isArray(value)) {
-    const names = value.map((item) => {
+    // A line an operator removed («Quitar») is no longer on the request.
+    const kept = value.filter(
+      (item) => !(item && typeof item === "object" && (item as { removed?: unknown }).removed === true),
+    );
+    const names = kept.map((item) => {
       if (typeof item === "string") return item;
       if (item && typeof item === "object") {
         // The nomenclator name once resolved; as written while it is not.

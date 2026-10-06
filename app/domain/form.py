@@ -44,6 +44,10 @@ class Practice(BaseModel):
     # Nomen rows that fit when several do and none was chosen yet:
     # [{"abbreviation", "name"}]. A person picks one (ADR 0073).
     candidates: list[dict] = Field(default_factory=list)
+    # An operator took the line off the request: it named no study of its
+    # own, like «UROCULTIVO» over its RTO DE COLONIAS / TIPIFICACION /
+    # ANTIBIOGRAMA lines (ADR 0073).
+    removed: bool = False
 
     def label(self) -> str:
         return (self.as_written or self.name or self.abbreviation or "").strip()
@@ -119,9 +123,10 @@ class IntakeForm(BaseModel):
         fact = getattr(self, field)
         return fact.value if fact is not None else None
 
-    def practice_list(self) -> list[Practice]:
-        """The practices on the form. Tolerates rows written before ADR 0061,
-        which stored bare names or dicts without `as_written`."""
+    def practice_list(self, include_removed: bool = False) -> list[Practice]:
+        """The practices on the form, without the lines an operator removed
+        unless asked. Tolerates rows written before ADR 0061, which stored
+        bare names or dicts without `as_written`."""
         out: list[Practice] = []
         raw = self.value("practices")
         for item in raw if isinstance(raw, list) else []:
@@ -137,9 +142,10 @@ class IntakeForm(BaseModel):
                             code=item.get("code") or item.get("codigo"),
                             name=item.get("name"),
                             candidates=list(item.get("candidates") or []),
+                            removed=bool(item.get("removed")),
                         )
                     )
-        return out
+        return out if include_removed else [p for p in out if not p.removed]
 
     @property
     def order_read(self) -> bool:
@@ -260,7 +266,9 @@ class IntakeForm(BaseModel):
     def fingerprint(self) -> str:
         """Hash of what the patient confirms. Changes if anything written changes."""
         payload = {
-            "practices": [p.model_dump() for p in self.practice_list()],
+            # `removed` left out: a summary shown before the field existed
+            # still matches (removed lines are not listed at all).
+            "practices": [p.model_dump(exclude={"removed"}) for p in self.practice_list()],
             "unread": self.unread_practice_count,
             "insurer": self.value("insurer"),
             "particular": self.value("particular"),

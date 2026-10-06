@@ -835,13 +835,16 @@ def practice_visit(
 def _with_chosen_practices(extraction: OrderExtraction, form: IntakeForm) -> OrderExtraction:
     """The order with the abbreviation an operator chose for a line it was
     handed off for (ADR 0073): the gates match it exactly instead of finding
-    the same several candidates again."""
+    the same several candidates again. A line the operator removed is not
+    checked again."""
     chosen = {p.as_written: p.abbreviation for p in form.practice_list() if p.abbreviation}
-    if not chosen:
+    removed = {p.as_written for p in form.practice_list(include_removed=True) if p.removed}
+    if not chosen and not removed:
         return extraction
     practices = [
         p.model_copy(update={"abbreviation": chosen.get((p.name or "").strip(), p.abbreviation)})
         for p in extraction.practices
+        if (p.name or "").strip() not in removed
     ]
     return extraction.model_copy(update={"practices": practices})
 
@@ -872,21 +875,26 @@ def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
     each by its nomenclator name when the gates resolved it, so a spelling the
     matcher forgave (ADR 0068) — or the practice an operator chose (ADR
     0073) — is visible to the patient. Without an order the form holds the
-    nomenclator name the same way. As written otherwise."""
+    nomenclator name the same way. As written otherwise. Each once: two
+    lines can resolve to one practice (RTO DE COLONIAS and RECUENTO DE
+    COLONIAS), and the alta sends each abbreviation once too."""
     gated = (validated_data or {}).get("practices")
     if isinstance(gated, list) and gated:
-        return [
-            str(p.get("name") or p.get("as_written") or "").strip()
+        lines = [
+            (p.get("abbreviation"), str(p.get("name") or p.get("as_written") or "").strip())
             for p in gated
             if isinstance(p, dict)
-            and p.get("status") != "skipped"
+            and p.get("status") not in ("skipped", "removed")
             and (p.get("name") or p.get("as_written"))
         ]
-    return [
-        (p.name or p.label()).strip()
-        for p in form.practice_list()
-        if not is_administrative_practice(p.as_written, p.abbreviation)
-    ]
+    else:
+        lines = [
+            (p.abbreviation, (p.name or p.label()).strip())
+            for p in form.practice_list()
+            if not is_administrative_practice(p.as_written, p.abbreviation)
+        ]
+    by_practice = {str(abbrev or "").strip() or name: name for abbrev, name in lines}
+    return list(by_practice.values())
 
 
 def tool_result_block(tool_use_id: str, result: dict, is_error: bool) -> dict:

@@ -2,7 +2,8 @@
 
 `GET …/nomen` searches the Nomen the bot validates against (the practice
 catalog in staging, LabWin's in production); `POST …/practices` applies one
-practice per pending line and reopens the request
+practice per pending line — or removes the line («Quitar») — and reopens the
+request
 (`services.practice_resolution`). Any operator may also mark a choice
 «usar siempre» (`practice_aliases`); the laboratory's admins see and delete
 those under «Configuración → Prácticas».
@@ -39,7 +40,10 @@ class ChoiceIn(BaseModel):
 
 
 class ResolveIn(BaseModel):
-    choices: list[ChoiceIn] = Field(min_length=1, max_length=50)
+    choices: list[ChoiceIn] = Field(default_factory=list, max_length=50)
+    # The `as_written` of the lines to take off the request: they name no
+    # study of their own («UROCULTIVO» over its parts).
+    removed: list[str] = Field(default_factory=list, max_length=50)
     # The `as_written` of the choices to remember for good.
     remember: list[str] = Field(default_factory=list, max_length=50)
 
@@ -104,9 +108,9 @@ async def search_nomen(
 async def resolve_endpoint(
     conversation_id: uuid.UUID, body: ResolveIn, request: Request, principal: AdminUser
 ) -> ResolveOut:
-    """One Nomen practice per pending line; the bot resumes the request. 409
-    unless the case is handed off for practices and every line is chosen
-    from Nomen."""
+    """One Nomen practice or a removal per pending line; the bot resumes the
+    request. 409 unless the case is handed off for practices, every line is
+    chosen from Nomen or removed, and a practice is left."""
     async with request.app.state.sessionmaker() as session:
         conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
         slug = await _tenant_slug(session, conversation.tenant_id)
@@ -120,6 +124,7 @@ async def resolve_endpoint(
                 session,
                 conversation,
                 [Choice(as_written=c.as_written, abrev=c.abrev) for c in body.choices],
+                removed=set(body.removed),
                 remember={r.strip() for r in body.remember},
                 nomen=nomen,
                 tenant_slug=slug,

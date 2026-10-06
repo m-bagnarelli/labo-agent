@@ -2,10 +2,12 @@
 
 The bot hands a request off when a study is not in Nomen or fits several of
 its practices (ADR 0070/0071) — with an order photo or without one. From the
-dossier an operator picks one Nomen practice per pending line; this module
-checks the choice, writes it where the gates and the summary read it, can
-remember it for good (`practice_aliases`), and reopens the request so the bot
-resumes: missing data, summary, «¿Confirmás el alta?», alta — as usual.
+dossier an operator picks one Nomen practice per pending line, or removes a
+line that names no study of its own (a heading like «UROCULTIVO» over its
+parts); this module checks the choice, writes it where the gates and the
+summary read it, can remember a pick for good (`practice_aliases`), and
+reopens the request so the bot resumes: missing data, summary, «¿Confirmás el
+alta?», alta — as usual.
 
 The bot speaks first only inside WhatsApp's 24-hour window since the
 patient's last message; outside it the request waits reopened and the bot
@@ -100,6 +102,7 @@ async def resolve_practices(
     conversation: Conversation,
     choices: list[Choice],
     *,
+    removed: set[str] | None = None,
     remember: set[str],
     nomen: list[dict],
     tenant_slug: str,
@@ -123,8 +126,13 @@ async def resolve_practices(
         raise CannotResolve("no practice to resolve")
 
     by_written = {c.as_written.strip(): c.abrev for c in choices}
-    if set(by_written) != {p.as_written for p in pending}:
-        raise CannotResolve("every pending line needs exactly one practice")
+    removed = {r.strip() for r in removed or ()}
+    if removed & set(by_written):
+        raise CannotResolve("a line is both chosen and removed")
+    if set(by_written) | removed != {p.as_written for p in pending}:
+        raise CannotResolve("every pending line needs exactly one practice or removal")
+    if not by_written and not _resolved_lines(form, order):
+        raise CannotResolve("no practice left on the request")
     chosen: dict[str, dict] = {}
     for written, abrev in by_written.items():
         nomen_row = next((r for r in nomen if str(r.get("Abrev") or "").strip() == abrev), None)
@@ -132,9 +140,9 @@ async def resolve_practices(
             raise CannotResolve(f"{abrev!r} is not in Nomen")
         chosen[written] = nomen_row
 
-    _write_on_form(form, chosen)
+    _write_on_form(form, chosen, removed)
     if order is not None:
-        _write_on_order(order, chosen)
+        _write_on_order(order, chosen, removed)
     aliases = PracticeAliasRepository(session)
     for written in remember & set(chosen):
         row_ = chosen[written]
@@ -146,9 +154,19 @@ async def resolve_practices(
             operator_id,
         )
 
-    listed = "; ".join(f"«{w}» → {r.get('Nombre') or r.get('Abrev')}" for w, r in chosen.items())
+    done = []
+    if chosen:
+        listed = "; ".join(
+            f"«{w}» → {r.get('Nombre') or r.get('Abrev')}" for w, r in chosen.items()
+        )
+        done.append(f"eligió la práctica: {listed}")
+    if removed:
+        done.append(
+            "quitó del pedido, porque no es un estudio aparte: "
+            + "; ".join(f"«{w}»" for w in sorted(removed))
+        )
     form.resume_note = (
-        f"Una persona del laboratorio eligió la práctica: {listed}. El pedido sigue: pedile lo "
+        f"Una persona del laboratorio {' y '.join(done)}. El pedido sigue: pedile lo "
         "que falte y llamá a complete_request cuando missing esté vacío. No le cuentes que hubo "
         "una revisión salvo que pregunte."
     )
@@ -179,15 +197,27 @@ async def resolve_practices(
         "handoff.practices_resolved",
         conversation_id=str(conversation.id),
         lines=len(chosen),
+        removed=len(removed),
         remembered=len(remember & set(chosen)),
         resumes="now" if inside_window else "next_message",
     )
     return Resumed(resumes="now" if inside_window else "next_message", state=conversation.state)
 
 
-def _write_on_form(form: IntakeForm, chosen: dict[str, dict]) -> None:
+def _resolved_lines(form: IntakeForm, order: Order | None) -> int:
+    """The lines already matched to a Nomen practice: what is left on the
+    request if every pending line is removed."""
+    if form.order_read:
+        rows = ((order.validated_data or {}).get("practices") if order is not None else None) or []
+        return sum(1 for r in rows if isinstance(r, dict) and r.get("status") == "matched")
+    return sum(1 for p in form.practice_list() if p.abbreviation)
+
+
+def _write_on_form(form: IntakeForm, chosen: dict[str, dict], removed: set[str]) -> None:
     practices = []
-    for p in form.practice_list():
+    for p in form.practice_list(include_removed=True):
+        if p.as_written in removed:
+            p = p.model_copy(update={"removed": True, "candidates": []})
         row = chosen.get(p.as_written)
         if row is not None:
             p = p.model_copy(
@@ -203,9 +233,9 @@ def _write_on_form(form: IntakeForm, chosen: dict[str, dict]) -> None:
         form.practices = Fact(value=practices, source=form.practices.source)
 
 
-def _write_on_order(order: Order, chosen: dict[str, dict]) -> None:
-    """The gate report as the choice leaves it: the lines matched, their
-    findings gone. The gates run again before the summary anyway."""
+def _write_on_order(order: Order, chosen: dict[str, dict], removed: set[str]) -> None:
+    """The gate report as the choice leaves it: the lines matched or removed,
+    their findings gone. The gates run again before the summary anyway."""
     data = dict(order.validated_data or {})
     rows = []
     for row in data.get("practices") or []:
@@ -219,6 +249,8 @@ def _write_on_order(order: Order, chosen: dict[str, dict]) -> None:
                 "name": nomen_row.get("Nombre"),
                 "status": "matched",
             }
+        elif written in removed:
+            row = {**row, "status": "removed", "candidates": []}
         rows.append(row)
     data["practices"] = rows
     data["report"] = [
@@ -227,7 +259,7 @@ def _write_on_order(order: Order, chosen: dict[str, dict]) -> None:
         if not (
             isinstance(f, dict)
             and f.get("item") == "practice"
-            and any(f"{w!r}" in str(f.get("detail") or "") for w in chosen)
+            and any(f"{w!r}" in str(f.get("detail") or "") for w in {*chosen, *removed})
         )
     ]
     order.validated_data = data

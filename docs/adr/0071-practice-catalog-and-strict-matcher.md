@@ -81,6 +81,19 @@ the export does, and the bot needs them (roadmap «Practice catalog» #3).
 5. `intake` deduplicates `Determinaciones` by the exact abbreviation (APB and
    APb are two lines).
 
+## Amendment (2026-10-06): word order and «rto»
+
+LabWin names some practices with the qualifier last («COLONIAS RECUENTO
+DE», «PLAQUETAS,RECUENTO DE»), and doctors write «RTO» for «recuento»: «RTO
+DE COLONIAS» on a real order matched nothing.
+
+- `spelling_key` expands «rto» to «recuento» before keying.
+- After the spelling step, a text with two or more words matches a practice
+  whose name has exactly the same words in another order (`how:
+  "word_order"`). Exact equality of the words, not containment: it adds no
+  candidates where the steps after it would have found several. Several
+  practices with those words are ambiguous, as everywhere else.
+
 ## Consequences
 
 - The stricter matcher regresses a few names against the mock's own

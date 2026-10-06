@@ -121,10 +121,10 @@ export function createClient(): AdminClient {
     searchNomen(id, q, signal) {
       return request<NomenRow[]>(`/admin/conversations/${id}/nomen?${new URLSearchParams({ q })}`, { signal });
     },
-    resolvePractices(id, choices, remember) {
+    resolvePractices(id, choices, removed, remember) {
       return request<ResolveOut>(`/admin/conversations/${id}/practices`, {
         method: "POST",
-        body: JSON.stringify({ choices, remember }),
+        body: JSON.stringify({ choices, removed, remember }),
       });
     },
   };
