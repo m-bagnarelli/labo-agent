@@ -83,7 +83,7 @@ class FixtureKnowledge:
 
 
 async def _fixture_timing(_slug: str) -> dict[str, tuple[tuple[int, ...], int]]:
-    """Days and turnaround the practice catalog would give (ADR 0073)."""
+    """Days and turnaround the practice catalog would give (ADR 0074)."""
     raw = json.loads((FIXTURES / "practice_timing.json").read_text())
     return {
         abrev: (tuple(days), turnaround)

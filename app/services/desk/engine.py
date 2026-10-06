@@ -351,7 +351,7 @@ class DeskEngine:
         return self._knowledge_for(tenant_slug) if self._knowledge_for else None
 
     async def _timing(self, tenant_slug: str) -> dict[str, tuple[tuple[int, ...], int]]:
-        """The catalog's days and turnaround (ADR 0073); empty if unreadable —
+        """The catalog's days and turnaround (ADR 0074); empty if unreadable —
         the closing then keeps the sede's hours and says nothing more."""
         if self._tables is None:
             return {}

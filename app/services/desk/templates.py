@@ -135,7 +135,7 @@ def _closing(
     """One closing layout: what was done, the facts as bullets, how to come,
     then the coverage notes. Hours, address and preparation are the curated
     strings, never rewritten (ADR 0052/0055); the days the studies are done
-    only narrow which of the sede's days apply (ADR 0073)."""
+    only narrow which of the sede's days apply (ADR 0074)."""
     address = sede.address.strip()
     rows = [*rows, f"Sede: {sede.name}, {address}" if address else f"Sede: {sede.name}"]
     hours = present_opening_hours(sede.opening_hours.strip())
@@ -221,7 +221,7 @@ def sede_hours_line(sede: Sede, hours: str | None = None) -> str | None:
 
 
 def study_days_line(sede: Sede, visit: Visit) -> str | None:
-    """`Sede: days and hours` for the studies asked about (ADR 0073), or None
+    """`Sede: days and hours` for the studies asked about (ADR 0074), or None
     when they say nothing beyond the sede's hours."""
     if visit.days:
         return f"{sede.name}: {visit.days}"
@@ -235,7 +235,7 @@ RESULTS_PREFIX = "Los resultados de "
 
 
 def results_line(practices: list[str], days: int) -> str:
-    """When results are ready, from the catalog's turnaround (ADR 0073)."""
+    """When results are ready, from the catalog's turnaround (ADR 0074)."""
     what = practices[0] if len(practices) == 1 else "los estudios"
     return f"{RESULTS_PREFIX}{what} están {results_text(days)}."
 

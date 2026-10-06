@@ -1,4 +1,4 @@
-# ADR 0073 — The days each study is done, and when results are ready
+# ADR 0074 — The days each study is done, and when results are ready
 
 **Date:** 2026-10-06 · **Status:** accepted · **Roadmap:** Practice catalog #3  
 **Builds on:** ADR 0071 (the catalog holds LabWin's «Días de realización» and «Días para finalización»)  

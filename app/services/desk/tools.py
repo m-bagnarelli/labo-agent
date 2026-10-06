@@ -605,7 +605,7 @@ class DeskTools:
         self, practices: list[str] | None
     ) -> tuple[list[tuple[str, str | None]], dict]:
         """The studies asked about, as (Nomen name, abbreviation), and what to
-        tell the model about the rest. Records nothing (ADR 0073)."""
+        tell the model about the rest. Records nothing (ADR 0074)."""
         claimed = claimed_practice_names(practices or [])
         if not claimed:
             return [], {}
@@ -776,7 +776,7 @@ def practice_visit(
     timing: dict[str, tuple[tuple[int, ...], int]],
 ) -> Visit:
     """When to come to `sede` for these (name, abbreviation) studies and when
-    their results are ready, from the laboratory's catalog (ADR 0073)."""
+    their results are ready, from the laboratory's catalog (ADR 0074)."""
     return visit(sede.opening_hours, timings(practices, timing))
 
 

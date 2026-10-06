@@ -382,7 +382,7 @@ SCENARIOS: list[Scenario] = [
         ["hola, ¿qué días puedo ir a la sede norte a hacerme un urocultivo?"],
         Expect(request_status="NONE", reply_contains=("Lunes a Jueves", "5 días hábiles")),
         notes="UROCULTIVO is done Monday to Thursday (fixture): the days, not the sede's "
-        "whole week, and when results are ready (ADR 0073).",
+        "whole week, and when results are ready (ADR 0074).",
     ),
     Scenario(
         "photo_misspelled_study",

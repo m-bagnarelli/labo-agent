@@ -1,4 +1,4 @@
-"""When a patient can come for their studies, and when results are ready (ADR 0073).
+"""When a patient can come for their studies, and when results are ready (ADR 0074).
 
 The laboratory's catalog (ADR 0071) says which weekdays each practice is done
 and how many working days its result takes. Crossed with a sede's curated

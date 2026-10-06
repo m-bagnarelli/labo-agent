@@ -48,7 +48,7 @@ class LabwinTables:
         catalog_nomen: Callable[[str], Awaitable[list[dict]]] | None = None,
         # tenant slug → names an operator resolved for good (ADR 0073).
         practice_aliases: Callable[[str], Awaitable[dict[str, str]]] | None = None,
-        # tenant slug → its catalog's days and turnaround per abbreviation (ADR 0073).
+        # tenant slug → its catalog's days and turnaround per abbreviation (ADR 0074).
         practice_timing: Callable[[str], Awaitable[dict[str, tuple[tuple[int, ...], int]]]]
         | None = None,
     ):
