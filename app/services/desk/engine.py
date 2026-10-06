@@ -36,7 +36,7 @@ from app.domain.order import (
     OrderStatus,
 )
 from app.domain.tenant import Tenant as TenantConfig
-from app.models import Conversation, LabwinWrite, Message, Order, Request, Tenant
+from app.models import Conversation, LabwinWrite, Message, Order, OutboxItem, Request, Tenant
 from app.observability import mask_digit_runs
 from app.prompts.desk import build_desk_system, state_block
 from app.providers.knowledge import normalize
@@ -49,6 +49,7 @@ from app.repositories.orders import OrderRepository
 from app.repositories.outbox import (
     OUTBOX_TYPE_LABWIN_CREATE,
     OUTBOX_TYPE_ORDER_EXTRACT,
+    OUTBOX_TYPE_SEND_TEXT,
     OutboxRepository,
 )
 from app.repositories.requests import RequestRepository, to_form
@@ -117,6 +118,11 @@ class _Snapshot:
     # The last closed request, when none is open: so a question after the
     # closing is answered instead of re-opening the same request.
     previous: dict | None = None
+    # A reply is already queued (not sent yet, so not in `history`): this is
+    # not the first touch, whatever the history says.
+    queued_reply: bool = False
+    # The welcome went out at the start of this turn (`_welcome_now`).
+    welcomed: bool = False
 
 
 @dataclass
@@ -219,9 +225,15 @@ class DeskEngine:
             outcome = self._start_photo(snap, images[-1])
         elif not texts and not events:
             outcome = _Outcome(reply=templates.UNSUPPORTED_MEDIA)
+        elif _first_touch(snap) and _only_greets(texts):
+            # Nothing for the model to answer: the whole welcome, at once.
+            outcome = _Outcome(reply=templates.welcome(snap.tenant.assistant))
+            snap.welcomed = True
         else:
+            if _first_touch(snap):
+                await self._welcome_now(snap)
             outcome = await self._converse(snap, texts, attempts, max_attempts, events)
-        if _first_touch(snap) and not outcome.derive:
+        if _first_touch(snap) and not snap.welcomed and not outcome.derive:
             _welcome(snap, outcome)
         await self._apply(snap, outcome)
         logger.info(
@@ -230,6 +242,22 @@ class DeskEngine:
             status=snap.form.status.value,
             steps=len(outcome.transcript),
         )
+
+    async def _welcome_now(self, snap: _Snapshot) -> None:
+        """Queue the welcome before the model runs, so the patient reads
+        something in seconds instead of after the whole turn (ADR 0072).
+        Its own transaction, without bumping the version: the turn applies
+        on the snapshot it read. A retried turn finds the queued reply
+        (`queued_reply`) and does not welcome twice."""
+        async with self._sessionmaker() as session, session.begin():
+            await ConversationRepository(session).acquire_lock(snap.conversation_id)
+            conversation = await session.get(Conversation, snap.conversation_id)
+            if ConversationState(conversation.state) in HUMAN_STATES:
+                return
+            await enqueue_reply(
+                session, conversation, templates.welcome_intro(snap.tenant.assistant)
+            )
+        snap.welcomed = True
 
     def _start_photo(self, snap: _Snapshot, image: Message) -> _Outcome:
         """A photo is not a model turn: read it, and say so."""
@@ -641,6 +669,16 @@ class DeskEngine:
                         previous = to_form(latest).state_for_model()
                     except Exception as exc:  # noqa: BLE001 — context only, never a crash
                         log.warning("desk.previous_unreadable", error=repr(exc))
+            queued_reply = (
+                await session.execute(
+                    select(OutboxItem.id)
+                    .where(
+                        OutboxItem.conversation_id == conversation_id,
+                        OutboxItem.type == OUTBOX_TYPE_SEND_TEXT,
+                    )
+                    .limit(1)
+                )
+            ).first() is not None
             photo_order = None
             photo_message_id = None
             if form.status is FormStatus.EXTRACTING and form.awaiting_photo:
@@ -673,6 +711,7 @@ class DeskEngine:
                 previous=previous,
                 photo_order=photo_order,
                 photo_message_id=photo_message_id,
+                queued_reply=queued_reply,
             )
 
     async def _history(self, session: AsyncSession, conversation_id: uuid.UUID) -> list[Message]:
@@ -1087,6 +1126,8 @@ def _first_touch(snap: _Snapshot) -> bool:
     """First turn of the thread: nothing sent and nothing answered before.
     Checking only outbound rows would re-greet while the first reply still
     sits in the outbox."""
+    if snap.queued_reply:
+        return False
     pending_ids = {m.id for m in snap.pending}
     return not any(m.direction == "out" or m.id not in pending_ids for m in snap.history)
 
@@ -1100,6 +1141,22 @@ def _welcome(snap: _Snapshot, outcome: _Outcome) -> None:
         outcome.reply = templates.welcome(name)
     else:
         outcome.welcome = templates.welcome_intro(name)
+
+
+# Words a message that only greets is made of. Anything else is a request
+# for the model.
+_GREETING_WORDS = frozenset(
+    {"hola", "holaa", "holis", "buenas", "buen", "buenos", "dia", "dias", "tardes", "noches"}
+    | {"que", "tal", "como", "estas", "esta", "va", "todo", "bien", "saludos", "hi", "hello"}
+)
+_GREETING_OPENERS = frozenset({"hola", "holaa", "holis", "buenas", "buen", "buenos", "hi", "hello"})
+
+
+def _only_greets(texts: list[Message]) -> bool:
+    """Every word of the burst is a greeting («hola», «buen día, ¿cómo
+    estás?»): the welcome answers it with no model call."""
+    words = _bare(normalize(" ".join(m.content or "" for m in texts))).split()
+    return bool(words) and set(words) <= _GREETING_WORDS and bool(set(words) & _GREETING_OPENERS)
 
 
 def _bare(text: str) -> str:
