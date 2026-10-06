@@ -8,6 +8,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 
 Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`. Cierres de fase: `docs/phases/`.
 
+- **2026-10-05:** La orden en PDF se lee igual que una foto (mismo acuse «Recibí tu orden.», lectura y turno); una foto mandada como archivo cuenta como foto. En el panel, «Orden en PDF» abre el archivo (ADR 0075). Pendiente: probar por WhatsApp en staging con un PDF real.
 - **2026-10-06:** Cierres y «¿cuándo puedo ir a hacerme X?» dicen los días en que se hacen los estudios (cruzados con el horario de la sede, solo si lo achican; si no comparten días, por estudio) y «Resultados: en N días hábiles» (el mayor; nada si falta un dato). Del catálogo, en todos los entornos (ADR 0074). Pendiente: estudios con hora fija.
 - **2026-10-06:** Estudio con varias prácticas posibles (con o sin orden) → deriva; en el expediente un operador elige una por renglón (candidatos + búsqueda), puede marcar «Usar siempre esta» (lista en «Prácticas») y el bot retoma solo dentro de las 24 h de WhatsApp (si no, cuando el paciente escriba) (ADR 0073).
 - **2026-10-05:** Panel → «Configuración → Prácticas» = catálogo del laboratorio (export de LabWin: abreviatura, nombre, días de realización, días para el resultado), importable por CSV/Excel; fuera de producción, con el mock y con filas, es el Nomen del bot (reemplaza ADR 0069). El matcher nunca elige entre varias prácticas: deriva como ambigua con candidatos («Amilasa», «Chagas») (ADR 0071). Staging importa el CSV recién con el selector del operador (#2).
@@ -21,7 +22,7 @@ Puntero grueso (ADR 0001). Ensayos de incremento y auditoría: `docs/roadmap.md`
 - **2026-09-23:** Panel: lima solo como acento sobre neutros papel; cola, hilo, expediente y login pulidos con shadcn (ADR 0066).
 - **2026-09-23:** «Finalizar» en el panel cierra un caso derivado o tomado con resultado (cargada a mano + protocolo, resuelto sin alta, descartado) en `case_resolutions`; sin mensaje al paciente (ADR 0065, T6/D3).
 - **2026-09-23:** Dependencias Python fijadas en `uv.lock` (`uv sync`), Python 3.13 en todos lados, langfuse `>=4,<5` (ADR 0064).
-- **2026-09-23:** Conversaciones golden: `python -m scripts.golden` (42 escenarios, ~130 llamadas al modelo, calificados por resultado, modelo real + mock). Correrlas al tocar prompt, herramientas o motor, previa consulta: cuestan créditos.
+- **2026-09-23:** Conversaciones golden: `python -m scripts.golden` (43 escenarios, ~133 llamadas al modelo, calificados por resultado, modelo real + mock). Correrlas al tocar prompt, herramientas o motor, previa consulta: cuestan créditos.
 - **2026-09-23:** Alta en LabWin desde el motor nuevo: confirmación → `POST /Pacientes` con auditoría `started` previa (re-ejecución verifica antes de crear) → cierre «quedó registrada» con protocolo. «OSDE 210» matchea OSDE (ADR 0063).
 - **2026-09-23:** Foto de la orden en el motor nuevo: acuse por plantilla, la visión guarda solo `orders` y agenda un turno; el turno anota la lectura y el modelo sigue. Ilegible → otra foto; dos → persona.
 - **2026-09-23:** El motor nuevo responde por WhatsApp (`app/services/desk/engine.py`, prompt `app/prompts/desk.py`, Sonnet 5 + herramientas). Borrados `decide()`/compose/scratchpad/interpret, Jev y replay.

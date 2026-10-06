@@ -11,6 +11,10 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
+# Inbound message types that carry an order to read (the webhook names a PDF
+# attachment `pdf` and a photo sent as a file `image`).
+ORDER_MESSAGE_TYPES = frozenset({"image", "pdf"})
+
 
 class OrderStatus(StrEnum):
     EXTRACTED = "extracted"

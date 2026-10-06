@@ -18,7 +18,7 @@ HANDOFF = (
     "Te van a contactar por este medio. Gracias por aguardar."
 )
 
-PHOTO_ACK = "Recibí la foto de la orden. La estoy leyendo y te escribo en un momento."
+PHOTO_ACK = "Recibí tu orden. La estoy leyendo y te escribo en un momento."
 
 PHOTO_WHILE_READING = "Ya estoy leyendo una orden. Cuando termine te aviso."
 
@@ -28,7 +28,7 @@ PHOTO_RETAKE = (
 )
 
 UNSUPPORTED_MEDIA = (
-    "Por ahora puedo leer mensajes de texto y fotos de órdenes médicas. ¿Me lo escribís?"
+    "Por ahora puedo leer mensajes de texto y órdenes médicas en foto o PDF. ¿Me lo escribís?"
 )
 
 WRITING = "Perfecto, estoy registrando la orden. Te aviso en un momento."

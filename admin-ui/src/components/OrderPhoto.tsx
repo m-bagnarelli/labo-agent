@@ -1,3 +1,4 @@
+import { FileTextIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { isAbortError } from "../lib/api";
@@ -16,11 +17,13 @@ import { Spinner } from "@/components/ui/spinner";
 type Props = {
   client: AdminClient;
   messageId: string;
+  pdf?: boolean;
 };
 
 const THUMB = 120;
 
-export function OrderPhoto({ client, messageId }: Props) {
+export function OrderPhoto({ client, messageId, pdf = false }: Props) {
+  const title = pdf ? "Orden en PDF" : "Foto de la orden";
   const [url, setUrl] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
 
@@ -59,7 +62,7 @@ export function OrderPhoto({ client, messageId }: Props) {
       <Attachment className="mt-2" state="error" orientation="vertical">
         <AttachmentMedia variant="icon" />
         <AttachmentContent>
-          <AttachmentTitle>Foto de la orden</AttachmentTitle>
+          <AttachmentTitle>{title}</AttachmentTitle>
           <AttachmentDescription>Todavía no disponible</AttachmentDescription>
         </AttachmentContent>
       </Attachment>
@@ -73,9 +76,27 @@ export function OrderPhoto({ client, messageId }: Props) {
           <Spinner />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>Foto de la orden</AttachmentTitle>
+          <AttachmentTitle>{title}</AttachmentTitle>
           <AttachmentDescription>Cargando…</AttachmentDescription>
         </AttachmentContent>
+      </Attachment>
+    );
+  }
+
+  if (pdf) {
+    // The bucket stores it as application/pdf, so the browser opens it inline.
+    return (
+      <Attachment className="mt-2" state="done" orientation="vertical">
+        <AttachmentMedia variant="icon">
+          <FileTextIcon />
+        </AttachmentMedia>
+        <AttachmentContent>
+          <AttachmentTitle>{title}</AttachmentTitle>
+          <AttachmentDescription>Tocá para abrir</AttachmentDescription>
+        </AttachmentContent>
+        <AttachmentTrigger asChild>
+          <a href={url} target="_blank" rel="noreferrer" aria-label="Abrir el PDF de la orden" />
+        </AttachmentTrigger>
       </Attachment>
     );
   }

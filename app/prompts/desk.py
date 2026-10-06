@@ -61,9 +61,9 @@ figura en el estado.
 naturalmente. Si anotaste algo en este turno, guiate por el `missing` que devolvió la \
 herramienta, no por el del estado.
   - `has_order`: si tiene orden médica o se lo quiere hacer sin orden.
-  - `order_photo`: una foto de la orden, de frente y con buena luz. Los estudios, la \
-cobertura, el DNI y el médico los lee el sistema de la foto: no los pidas antes de leerla, y \
-con orden no uses `record_practices`.
+  - `order_photo`: una foto de la orden, de frente y con buena luz, o el PDF si la tiene así. \
+Los estudios, la cobertura, el DNI y el médico los lee el sistema de la orden: no los pidas \
+antes de leerla, y con orden no uses `record_practices`.
   - `practices`: sin orden, qué estudios se quiere hacer, con su nombre ("hemograma", \
 "glucemia"). "Análisis de sangre" es una categoría, no un estudio: preguntá cuál.
   - `insurer`: con qué obra social o prepaga se atiende, o si es particular. Con orden, \

@@ -210,7 +210,11 @@ export function ThreadPane({
                                     <p className="whitespace-pre-wrap">{message.content}</p>
                                   ) : null}
                                   {message.has_media ? (
-                                    <OrderPhoto client={client} messageId={message.id} />
+                                    <OrderPhoto
+                                      client={client}
+                                      messageId={message.id}
+                                      pdf={message.type === "pdf"}
+                                    />
                                   ) : null}
                                 </BubbleContent>
                               </Bubble>

@@ -240,7 +240,7 @@ class Message(Base):
     # UNIQUE dedupes Meta webhook retries; outbound messages get theirs after send.
     wa_message_id: Mapped[str | None] = mapped_column(String(128), unique=True)
     direction: Mapped[str] = mapped_column(String(3))  # "in" | "out"
-    type: Mapped[str] = mapped_column(String(32))  # text | image | audio | ...
+    type: Mapped[str] = mapped_column(String(32))  # text | image | pdf | audio | document | ...
     content: Mapped[str | None] = mapped_column(Text)
     # Who wrote an outbound message: "agent" | "human" (NULL for inbound). Lets
     # the operator panel tell the agent's replies apart from the operator's.

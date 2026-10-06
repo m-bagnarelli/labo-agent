@@ -29,7 +29,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.conversation import ConversationState, can_transition, state_for_form
 from app.domain.form import FactSource, FormStatus, IntakeForm, Practice
-from app.domain.order import ExtractedPractice, OrderExtraction, OrderStatus
+from app.domain.order import (
+    ORDER_MESSAGE_TYPES,
+    ExtractedPractice,
+    OrderExtraction,
+    OrderStatus,
+)
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, LabwinWrite, Message, Order, Request, Tenant
 from app.observability import mask_digit_runs
@@ -171,7 +176,7 @@ class DeskEngine:
             await self._mark_handled(snap)
             logger.info("desk.silenced", state=snap.state.value)
             return
-        images = [m for m in snap.pending if m.type == "image" and m.media_ref]
+        images = [m for m in snap.pending if m.type in ORDER_MESSAGE_TYPES and m.media_ref]
         if snap.form.status is FormStatus.WRITING or (
             snap.form.status is FormStatus.EXTRACTING and snap.photo_order is None
         ):
@@ -1017,6 +1022,8 @@ def _render(message: Message) -> str:
             return (message.content or "").strip()
         if message.type == "image":
             return "[Sistema] El paciente mandó una foto."
+        if message.type == "pdf":
+            return "[Sistema] El paciente mandó la orden en PDF."
         return f"[Sistema] El paciente mandó un mensaje de tipo {message.type}."
     text = (message.content or "").strip()
     if message.source == "human":

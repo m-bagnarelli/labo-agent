@@ -144,7 +144,7 @@ async def drive(ctx, scenario: Scenario, phone: str) -> tuple[Run, object]:
                     wa_message_id=wa_id,
                     from_phone=phone,
                     phone_number_id=wa_number,
-                    type="image",
+                    type="pdf" if item.pdf else "image",
                     media_id=f"media-{counter}",
                 )
             else:
