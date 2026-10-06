@@ -54,6 +54,7 @@ class IngestService:
                 type=message.type,
                 content=message.text,
                 media_ref=message.media_id,
+                reply_to_wa_id=message.reply_to,
             )
             if inserted is None:
                 logger.info("ingest.duplicate_ignored")

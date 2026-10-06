@@ -708,6 +708,12 @@ class DeskEngine:
             tapped=frozenset(
                 normalize(m.content or "") for m in snap.pending if m.type == TAP_TYPE
             ),
+            confirm_taps=tuple(
+                m.reply_to_wa_id
+                for m in snap.pending
+                if m.type == TAP_TYPE and normalize(m.content or "") == normalize(options.CONFIRM)
+            ),
+            summary_wa_id=_last_summary_wa_id(snap.history),
             now=datetime.now(UTC),
             last_inbound_at=max((m.created_at for m in snap.pending), default=None),
             ready_at_start=snap.form.status is FormStatus.READY,
@@ -1064,6 +1070,17 @@ def _asked_field(reply: str, missing: list[str]) -> str | None:
     pending = {"sede" if f == "sede_id" else f for f in missing}
     found = [f for f, word in _QUESTION_WORDS.items() if f in pending and word in words]
     return found[0] if len(found) == 1 else None
+
+
+def _last_summary_wa_id(history: list[Message]) -> str | None:
+    """The WhatsApp id of the latest summary sent, found by its question —
+    with buttons or, if Meta refused them, as plain text: a tap can only be
+    on that one if it is the latest. A summary still queued is not in the
+    history yet; until it sends, the previous one counts as the latest."""
+    for message in reversed(history):
+        if message.direction == "out" and templates.CONFIRM_QUESTION in (message.content or ""):
+            return message.wa_message_id
+    return None
 
 
 def _first_touch(snap: _Snapshot) -> bool:

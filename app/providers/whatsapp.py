@@ -41,6 +41,7 @@ class InboundMessage:
     type: str  # text | tap | image | pdf | audio | document | ...
     text: str | None = None
     media_id: str | None = None
+    reply_to: str | None = None  # taps: the message whose option was tapped
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,7 @@ def parse_webhook(payload: dict) -> list[InboundMessage]:
                         type=_message_type(msg_type, media),
                         text=text,
                         media_id=media.get("id") if media else None,
+                        reply_to=(raw.get("context") or {}).get("id") if tapped else None,
                     )
                 )
     return [m for m in messages if m.wa_message_id and m.from_phone]

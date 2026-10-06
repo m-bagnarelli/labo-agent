@@ -100,6 +100,10 @@ class DeskTurn:
     # What the patient tapped in this burst, normalized: a picked option is
     # settled, never offered again as a list (ADR 0078).
     tapped: frozenset[str] = frozenset()
+    # «Sí, confirmo» taps in this burst: the WhatsApp id of the summary each
+    # was tapped on, and the id of the latest summary sent (ADR 0078).
+    confirm_taps: tuple[str | None, ...] = ()
+    summary_wa_id: str | None = None
 
     def cite(self, text: str | None) -> None:
         """Inherited text (hours, a coverage excerpt) the engine
@@ -792,6 +796,14 @@ class DeskTools:
                 "ok": False,
                 "error": "summary_not_answered",
                 "hint": "El paciente todavía no respondió el resumen; esperá su respuesta.",
+            }, True
+        tapped_on = {wa_id for wa_id in self.turn.confirm_taps if wa_id}
+        if tapped_on and self.turn.summary_wa_id and self.turn.summary_wa_id not in tapped_on:
+            return {
+                "ok": False,
+                "error": "old_summary_tapped",
+                "hint": "Tocó «Sí, confirmo» en un resumen anterior, no en el último. "
+                "Preguntale si confirma el último resumen que le mandaste.",
             }, True
         if form.confirmation_hash != form.fingerprint():
             return {
