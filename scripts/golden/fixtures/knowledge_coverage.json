@@ -25,5 +25,23 @@
     "order_validity_days": 15,
     "accepts_photo_order": true,
     "labwin_code": ""
+  },
+  {
+    "name": "ASOCIACION MUTUAL FARMACEUTICOS FLORENTINO AMEGHINO - PLAN REGIONAL",
+    "acronym": "AMFFA PLAN REGIONAL",
+    "conditions_text": "",
+    "requires_authorization": false,
+    "order_validity_days": 30,
+    "accepts_photo_order": true,
+    "labwin_code": ""
+  },
+  {
+    "name": "ASOCIACION MUTUAL FARMACEUTICOS FLORENTINO AMEGHINO - PLANES INTEGRAL - CAFAR",
+    "acronym": "AMFFA PLANES INTEGRAL - CAFAR",
+    "conditions_text": "",
+    "requires_authorization": false,
+    "order_validity_days": 30,
+    "accepts_photo_order": true,
+    "labwin_code": ""
   }
 ]

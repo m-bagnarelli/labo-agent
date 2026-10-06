@@ -1,6 +1,6 @@
 # ADR 0050 — Unknown or ambiguous insurer asks open, no shortlist
 
-**Date:** 2026-09-21 · **Status:** accepted  
+**Date:** 2026-09-21 · **Status:** accepted · **Amended by:** ADR 0078 (chat offers sheet rows as a WhatsApp list)  
 **Amends:** ADR 0020 (coverage shortlist), ADR 0040 (unmatched FAQ derive),
 ADR 0049 (shared prefix/acronym still yielded candidates)  
 **Does not change:** Exact unique match, unique prefix (PAMI), particular
