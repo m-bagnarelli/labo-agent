@@ -4,7 +4,7 @@ Source: Biodata's «LabWin WebService» PDF (full text extracted and condensed h
 
 ## Transport & auth
 
-- REST over **plain HTTP** on the lab's LAN (e.g. `http://192.168.1.46:8078`). Exposed to the internet through an nginx reverse proxy at `https://labgalizia.ddns.net` (per-sede routing pending, see `docs/assumptions.md` #1).
+- REST over **plain HTTP** on the lab's LAN (e.g. `http://192.168.1.46:8078`). Exposed to the internet through an nginx reverse proxy at `https://<lab-host>` (the laboratory's public hostname, set per sede as `labwin_base_url` in `tenants.json`) (per-sede routing pending, see `docs/assumptions.md` #1).
 - Optional static `Authorization: Bearer <token>` header, configured server-side.
 - JSON request/response. `200 OK` on success, standard HTTP codes otherwise. **No error-code table is documented** — requested from Biodata (assumption #2).
 - Reads use **GET (optionally with a JSON body)**; writes use POST/PUT.
