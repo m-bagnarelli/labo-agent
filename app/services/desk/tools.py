@@ -341,13 +341,8 @@ class DeskTools:
         if tables is None:
             return None
         # What an operator chose for this request (ADR 0073) holds when the
-        # patient re-records the studies, like a name remembered for good.
-        chosen = {
-            spelling_key(p.as_written): p.abbreviation
-            for p in self.form.practice_list()
-            if p.abbreviation and spelling_key(p.as_written)
-        }
-        return match_practices(names, tables.nomen, {**tables.aliases, **chosen})
+        # patient re-records the studies, like a study remembered for good.
+        return match_practices(names, tables.nomen, {**tables.aliases, **_chosen_keys(self.form)})
 
     def _nomen_unavailable(self) -> tuple[dict, bool]:
         return self._fail(
@@ -507,16 +502,16 @@ class DeskTools:
         their candidates — and the turn ends with the code's notice; the
         patient is never asked to tell LabWin's variants apart."""
         candidates = dict(matches.ambiguous)
-        matched = {m.as_written: m for m in matches.matched}
-        practices: list[dict] = []
-        for name in [*matched, *matches.unmatched]:
-            m = matched.get(name)
-            practice = (
-                Practice(as_written=name, abbreviation=m.abbreviation, code=m.codigo, name=m.name)
-                if m is not None
-                else Practice(as_written=name, candidates=list(candidates.get(name, ())))
-            )
-            practices.append(practice.model_dump())
+        practices = [
+            Practice(
+                as_written=m.as_written, abbreviation=m.abbreviation, code=m.codigo, name=m.name
+            ).model_dump()
+            for m in matches.matched
+        ]
+        practices.extend(
+            Practice(as_written=name, candidates=list(candidates.get(name, ()))).model_dump()
+            for name in matches.unmatched
+        )
         self.form.record("practices", practices, FactSource.STATED)
         to_choose = list(matches.unmatched)
         self.turn.end(
@@ -762,6 +757,8 @@ class DeskTools:
             self.turn.end("handoff", templates.HANDOFF, reason=f"gates unavailable: {exc}")
             return {"ok": False, "error": "gates_unavailable", "handed_off": True}, True
         particular = self.form.is_particular()
+        # What an operator chose for this request beats what is remembered.
+        chosen = _chosen_keys(self.form)
         report = run_gates(
             _with_chosen_practices(self.turn.extraction, self.form),
             entry,
@@ -770,7 +767,7 @@ class DeskTools:
             medicos_rows=tables.medicos,
             particular=particular,
             skip_photo_order=particular,
-            aliases=tables.aliases,
+            aliases={k: v for k, v in tables.aliases.items() if k not in chosen},
         )
         self.turn.validated_data = report.validated_data
         if report.critical and not report_only:
@@ -835,18 +832,37 @@ def practice_visit(
 def _with_chosen_practices(extraction: OrderExtraction, form: IntakeForm) -> OrderExtraction:
     """The order with the abbreviation an operator chose for a line it was
     handed off for (ADR 0073): the gates match it exactly instead of finding
-    the same several candidates again. A line the operator removed is not
-    checked again."""
-    chosen = {p.as_written: p.abbreviation for p in form.practice_list() if p.abbreviation}
+    the same several candidates again. A line resolved to several practices
+    (ADR 0079) is checked once per practice; a line the operator removed is
+    not checked again."""
+    chosen: dict[str, list[str]] = {}
+    for p in form.practice_list():
+        if p.abbreviation:
+            chosen.setdefault(p.as_written, []).append(p.abbreviation)
     removed = {p.as_written for p in form.practice_list(include_removed=True) if p.removed}
     if not chosen and not removed:
         return extraction
-    practices = [
-        p.model_copy(update={"abbreviation": chosen.get((p.name or "").strip(), p.abbreviation)})
-        for p in extraction.practices
-        if (p.name or "").strip() not in removed
-    ]
+    practices = []
+    for p in extraction.practices:
+        written = (p.name or "").strip()
+        if written in removed:
+            continue
+        practices.extend(
+            p.model_copy(update={"abbreviation": abbrev})
+            for abbrev in chosen.get(written) or [p.abbreviation]
+        )
     return extraction.model_copy(update={"practices": practices})
+
+
+def _chosen_keys(form: IntakeForm) -> dict[str, tuple[str, ...]]:
+    """What an operator chose for this request's studies (ADR 0073), shaped
+    like the studies remembered for good: spelling key → abbreviations."""
+    chosen: dict[str, tuple[str, ...]] = {}
+    for p in form.practice_list():
+        key = spelling_key(p.as_written)
+        if p.abbreviation and key and p.abbreviation not in chosen.get(key, ()):
+            chosen[key] = (*chosen.get(key, ()), p.abbreviation)
+    return chosen
 
 
 def _practice_known(matches: PracticeMatches) -> dict:
@@ -855,6 +871,9 @@ def _practice_known(matches: PracticeMatches) -> dict:
     about (ADR 0068)."""
     if matches.matched:
         match = matches.matched[0]
+        if len(matches.matched) > 1:
+            # A study that is several practices (ADR 0079) goes by its own name.
+            return {"practice_known": True, "practice": match.as_written}
         return {"practice_known": True, "practice": match.name or match.as_written}
     if matches.ambiguous:
         # We do it; which of its variants is a person's call (ADR 0073).

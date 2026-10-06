@@ -2,10 +2,11 @@
 
 The bot hands a request off when a study is not in Nomen or fits several of
 its practices (ADR 0070/0071) — with an order photo or without one. From the
-dossier an operator picks one Nomen practice per pending line, or removes a
-line that names no study of its own (a heading like «UROCULTIVO» over its
-parts); this module checks the choice, writes it where the gates and the
-summary read it, can remember a pick for good (`practice_aliases`), and
+dossier an operator picks the Nomen practices of each pending line — one, or
+several for a study LabWin loads as several (ADR 0079) — or removes a line
+that names no study of its own; this module checks the choice, writes it
+where the gates and the summary read it, can remember a pick for good
+(`practice_aliases`), and
 reopens the request so the bot resumes: missing data, summary, «¿Confirmás el
 alta?», alta — as usual.
 
@@ -59,7 +60,22 @@ class PendingPractice:
 @dataclass(frozen=True)
 class Choice:
     as_written: str
-    abrev: str
+    # One practice, or several for a study LabWin loads as several (ADR 0079).
+    abrevs: tuple[str, ...]
+
+
+def practices_in_nomen(abrevs, nomen: list[dict]) -> list[dict]:
+    """The Nomen row of each abbreviation, in order and once each; raises
+    CannotResolve for an empty list or one Nomen does not have."""
+    rows: list[dict] = []
+    for abrev in dict.fromkeys(a.strip() for a in abrevs if a and a.strip()):
+        row = next((r for r in nomen if str(r.get("Abrev") or "").strip() == abrev), None)
+        if row is None:
+            raise CannotResolve(f"{abrev!r} is not in Nomen")
+        rows.append(row)
+    if not rows:
+        raise CannotResolve("no practice chosen")
+    return rows
 
 
 @dataclass(frozen=True)
@@ -125,7 +141,7 @@ async def resolve_practices(
     if not pending:
         raise CannotResolve("no practice to resolve")
 
-    by_written = {c.as_written.strip(): c.abrev for c in choices}
+    by_written = {c.as_written.strip(): c.abrevs for c in choices}
     removed = {r.strip() for r in removed or ()}
     if removed & set(by_written):
         raise CannotResolve("a line is both chosen and removed")
@@ -133,31 +149,25 @@ async def resolve_practices(
         raise CannotResolve("every pending line needs exactly one practice or removal")
     if not by_written and not _resolved_lines(form, order):
         raise CannotResolve("no practice left on the request")
-    chosen: dict[str, dict] = {}
-    for written, abrev in by_written.items():
-        nomen_row = next((r for r in nomen if str(r.get("Abrev") or "").strip() == abrev), None)
-        if nomen_row is None:
-            raise CannotResolve(f"{abrev!r} is not in Nomen")
-        chosen[written] = nomen_row
+    chosen = {written: practices_in_nomen(abrevs, nomen) for written, abrevs in by_written.items()}
 
     _write_on_form(form, chosen, removed)
     if order is not None:
         _write_on_order(order, chosen, removed)
     aliases = PracticeAliasRepository(session)
     for written in remember & set(chosen):
-        row_ = chosen[written]
         await aliases.remember(
             conversation.tenant_id,
             written,
-            str(row_["Abrev"]).strip(),
-            str(row_.get("Nombre") or ""),
+            [(str(r["Abrev"]).strip(), str(r.get("Nombre") or "")) for r in chosen[written]],
             operator_id,
         )
 
     done = []
     if chosen:
         listed = "; ".join(
-            f"«{w}» → {r.get('Nombre') or r.get('Abrev')}" for w, r in chosen.items()
+            f"«{w}» → " + " + ".join(str(r.get("Nombre") or r.get("Abrev")) for r in rows)
+            for w, rows in chosen.items()
         )
         done.append(f"eligió la práctica: {listed}")
     if removed:
@@ -213,43 +223,52 @@ def _resolved_lines(form: IntakeForm, order: Order | None) -> int:
     return sum(1 for p in form.practice_list() if p.abbreviation)
 
 
-def _write_on_form(form: IntakeForm, chosen: dict[str, dict], removed: set[str]) -> None:
+def _write_on_form(form: IntakeForm, chosen: dict[str, list[dict]], removed: set[str]) -> None:
+    """A chosen line becomes one entry per practice, under its `as_written`."""
     practices = []
     for p in form.practice_list(include_removed=True):
         if p.as_written in removed:
             p = p.model_copy(update={"removed": True, "candidates": []})
-        row = chosen.get(p.as_written)
-        if row is not None:
-            p = p.model_copy(
+        rows = chosen.get(p.as_written)
+        if not rows:
+            practices.append(p.model_dump())
+            continue
+        practices.extend(
+            p.model_copy(
                 update={
                     "abbreviation": str(row["Abrev"]).strip(),
                     "name": row.get("Nombre"),
                     "code": row.get("Codigo") or None,
                     "candidates": [],
                 }
-            )
-        practices.append(p.model_dump())
+            ).model_dump()
+            for row in rows
+        )
     if form.practices is not None:
         form.practices = Fact(value=practices, source=form.practices.source)
 
 
-def _write_on_order(order: Order, chosen: dict[str, dict], removed: set[str]) -> None:
+def _write_on_order(order: Order, chosen: dict[str, list[dict]], removed: set[str]) -> None:
     """The gate report as the choice leaves it: the lines matched or removed,
     their findings gone. The gates run again before the summary anyway."""
     data = dict(order.validated_data or {})
     rows = []
     for row in data.get("practices") or []:
         written = str(row.get("as_written") or "").strip() if isinstance(row, dict) else ""
-        nomen_row = chosen.get(written)
-        if nomen_row is not None:
-            row = {
-                "as_written": row.get("as_written"),
-                "abbreviation": str(nomen_row["Abrev"]).strip(),
-                "codigo": nomen_row.get("Codigo"),
-                "name": nomen_row.get("Nombre"),
-                "status": "matched",
-            }
-        elif written in removed:
+        nomen_rows = chosen.get(written)
+        if nomen_rows:
+            rows.extend(
+                {
+                    "as_written": row.get("as_written"),
+                    "abbreviation": str(nomen_row["Abrev"]).strip(),
+                    "codigo": nomen_row.get("Codigo"),
+                    "name": nomen_row.get("Nombre"),
+                    "status": "matched",
+                }
+                for nomen_row in nomen_rows
+            )
+            continue
+        if written in removed:
             row = {**row, "status": "removed", "candidates": []}
         rows.append(row)
     data["practices"] = rows

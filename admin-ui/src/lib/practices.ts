@@ -1,6 +1,7 @@
 /** The laboratory's practice catalog: LabWin's nomenclator export, kept per lab (ADR 0071). */
 
 import { request } from "./api";
+import type { NomenRow } from "./types";
 
 export type Practice = {
   /** As LabWin writes it: case tells APB from APb. */
@@ -35,10 +36,10 @@ export type CatalogPreview = {
 
 export type PracticeAlias = {
   id: string;
-  /** As the order or the patient wrote it. */
+  /** The study as the order or the patient wrote it. */
   written: string;
-  abrev: string;
-  nombre: string;
+  /** One practice, or several for a study LabWin loads as several (ADR 0079). */
+  practices: PracticeRef[];
   operator: string | null;
   created_at: string;
 };
@@ -88,10 +89,16 @@ export const practicesApi = {
 
 const ALIASES = "/admin/config/practice-aliases";
 
-/** «Usar siempre esta» choices made from the dossier (ADR 0073). */
+/** Studies remembered for good: «Usar siempre esta» in the dossier (ADR 0073) or added here (ADR 0079). */
 export const aliasesApi = {
   list(signal?: AbortSignal) {
     return request<AliasList>(ALIASES, { signal });
+  },
+  searchNomen(q: string) {
+    return request<NomenRow[]>(`${ALIASES}/nomen?${new URLSearchParams({ q })}`);
+  },
+  add(written: string, abrevs: string[]) {
+    return request<void>(ALIASES, { method: "POST", body: JSON.stringify({ written, abrevs }) });
   },
   remove(id: string) {
     return request<void>(`${ALIASES}/${encodeURIComponent(id)}`, { method: "DELETE" });

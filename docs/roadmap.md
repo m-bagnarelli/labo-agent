@@ -165,6 +165,7 @@ The laboratory's LabWin nomenclator export (1553 practices) as a per-tenant cata
 | 2b | Import the CSV in staging after #2 deploys (done: staging matches against the real catalog, 1553 practices); try picking a practice + resume over WhatsApp | ☑ import · ☐ WhatsApp try |
 | 3 | Days and turnaround in the closings and in `opening_hours` («¿cuándo puedo ir a hacerme X?»): days all studies share, crossed with the sede's hours (said only when narrower), else per study; «Resultados: en N días hábiles» when every practice has one; «por»/«con» filler words (ADR 0074). Golden `when_to_come_for_a_study` | ☑ |
 | 4 | «Quitar» a pending line in «Resolver prácticas» (a heading like «UROCULTIVO» over its parts): removed lines leave the request and are not checked again; summary lists each practice once (ADR 0073 amendment). Matcher: «rto» = «recuento», same words in another order («RTO DE COLONIAS» → COLONIAS RECUENTO DE; ADR 0071 amendment) | ☑ code · ☐ Mariano's try |
+| 5 | A study can be several practices (ADR 0079): `practice_aliases.practices` list (migration), «Resolver prácticas» ticks one or several per line, «Nombres recordados» lets an admin add a study with its practices, an ambiguous line the request already covers is that practice (`covered_by`). Remember «UROCULTIVO» → RDC + TIP + ATB in staging | ☑ code · ☐ Mariano's try · ☐ UROCULTIVO remembered |
 
 ---
 

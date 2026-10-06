@@ -286,7 +286,8 @@ class IntakeForm(BaseModel):
             "status": self.status.value,
             "kind": self.kind.value if self.kind else None,
             "order_read": self.order_read,
-            "practices": [p.label() for p in self.practice_list()],
+            # A study of several practices (ADR 0079) is one line per practice.
+            "practices": list(dict.fromkeys(p.label() for p in self.practice_list())),
             "unread_practice_count": self.unread_practice_count,
             "insurer": self.value("insurer"),
             "particular": self.value("particular"),

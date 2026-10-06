@@ -141,7 +141,8 @@ export type PendingPractice = {
   candidates: NomenRow[];
 };
 
-export type PracticeChoice = { as_written: string; abrev: string };
+/** One pending line's practices: one, or several for a study LabWin loads as several (ADR 0079). */
+export type PracticeChoice = { as_written: string; abrevs: string[] };
 
 export type ResolveOut = {
   id: string;

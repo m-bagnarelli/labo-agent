@@ -1,0 +1,64 @@
+# ADR 0079 — A study can be several practices
+
+**Date:** 2026-10-06 · **Status:** accepted · **Roadmap:** Practice catalog #5  
+**Builds on:** ADR 0073 (an operator picks the practice; «usar siempre esta»), ADR 0071 (a matcher that never picks among several)  
+**Amends:** ADR 0073 (one practice per pending line, remembered as one abbreviation), ADR 0071 (an ambiguous line is always a person's call)  
+**Does not change:** what is sent to LabWin (only `Abrev`, each once), report-only gates in production, the confirmation before the alta, the order being authoritative for practices
+
+## Context
+
+A study, as a doctor writes it or a patient names it, is not always one
+LabWin practice. The laboratory confirmed that a «UROCULTIVO» is loaded as
+three: `RDC` (COLONIAS RECUENTO DE), `TIP` (TIPIFICACION DE GERMENES) and
+`ATB` (ANTIBIOGRAMA). A real order on 2026-10-06 read «UROCULTIVO · RTO DE
+COLONIAS · TIPIFICACION · ANTIBIOGRAMA»: the heading matched nothing, and
+TIPIFICACION and ANTIBIOGRAMA matched several practices each (TIP / TIPBAT /
+TIPBAT2 / TIPFVD; ATB / ATB2 / ATBBAT / ATBBAT2 / ATBFVD), so the request
+was handed off.
+
+`practice_aliases` ("studies remembered for good") held one abbreviation per
+study, and «Resolver prácticas» one practice per line, so neither could say
+what LabWin does. Telling the vision to drop such a heading would lose the
+order that says only «UROCULTIVO».
+
+## Decision
+
+1. **A remembered study is a list of practices.** `practice_aliases.abrev` /
+   `nombre` become `practices` JSONB `[{abrev, nombre}]` (existing rows: a
+   one-item list). The matcher's step 0 resolves the study to all of them,
+   while every abbreviation is still in Nomen (`NomenMatch.also`). The order
+   check writes one `validated_data.practices` row per practice under the
+   same `as_written`; the chat path records one form entry per practice.
+2. **The operator can pick several practices for a line.** «Resolver
+   prácticas» ticks one or several (or «Quitar»); `POST …/practices` takes
+   `abrevs` per choice. «Usar siempre» remembers the whole list. Combos like
+   «TSH-T3-T4» no longer need «Finalizar».
+3. **A line the request already covers is that practice** (`covered_by`).
+   An ambiguous line whose candidates include exactly one practice already
+   matched on the same request resolves to it: under «UROCULTIVO» (RDC +
+   TIP + ATB), TIPIFICACION is TIP and ANTIBIOGRAMA is ATB. The code still
+   never chooses among several on its own: the request names the practice.
+   With none or several of the candidates present, a person picks, as
+   before. Same rule on the order and in chat.
+4. **Studies can be remembered without a case.** «Configuración → Prácticas
+   → Nombres recordados»: an `admin` writes the study and ticks its
+   practices from the Nomen the bot reads (`GET/POST
+   /admin/config/practice-aliases[/nomen]`).
+5. What an operator chose for this request beats what is remembered: the
+   gates re-run with the request's choices instead of a remembered study of
+   the same name.
+6. The summary and closings list each practice once (by abbreviation); a
+   «¿hacen urocultivo?» lookup answers with the study's name, not its first
+   practice's.
+
+## Consequences
+
+- With «UROCULTIVO» remembered as RDC + TIP + ATB, both that order and an
+  order with only «UROCULTIVO» go through without a person.
+- The table keeps its name (`practice_aliases`); docs and the panel call
+  them studies. Renaming would touch the model, the repository, the route
+  and the panel for no behavior change.
+- `covered_by` looks only at the candidates the matcher offers (up to
+  `MAX_CANDIDATES`).
+- A coverage verdict for a study of several practices («¿lo cubre mi obra
+  social?») is still evaluated on its first practice.

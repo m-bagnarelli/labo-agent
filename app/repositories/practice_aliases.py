@@ -1,4 +1,5 @@
-"""Practice names an operator resolved once, «usar siempre esta» (ADR 0073)."""
+"""Studies remembered for good: «usar siempre esta» or added from the panel,
+each resolved to one Nomen practice or several (ADR 0073/0079)."""
 
 import uuid
 
@@ -22,37 +23,40 @@ class PracticeAliasRepository:
         )
         return list(rows.scalars().all())
 
-    async def keys_by_slug(self, tenant_slug: str) -> dict[str, str]:
-        """spelling key → abbreviation, what the matcher reads."""
+    async def keys_by_slug(self, tenant_slug: str) -> dict[str, tuple[str, ...]]:
+        """spelling key → abbreviations, what the matcher reads."""
         rows = await self._session.execute(
-            select(PracticeAlias.name_key, PracticeAlias.abrev)
+            select(PracticeAlias.name_key, PracticeAlias.practices)
             .join(Tenant, Tenant.id == PracticeAlias.tenant_id)
             .where(Tenant.slug == tenant_slug)
         )
-        return {key: abrev for key, abrev in rows.all()}
+        return {
+            key: abbrevs
+            for key, practices in rows.all()
+            if (abbrevs := tuple(str(p["abrev"]) for p in practices or () if p.get("abrev")))
+        }
 
     async def remember(
         self,
         tenant_id: uuid.UUID,
         written: str,
-        abrev: str,
-        nombre: str,
+        practices: list[tuple[str, str]],
         operator_id: uuid.UUID | None,
     ) -> None:
-        """One name → one practice; remembering it again replaces the choice."""
+        """One study → its practices as (abbreviation, Nomen name);
+        remembering it again replaces them."""
         values = {
             "id": uuid.uuid4(),
             "tenant_id": tenant_id,
             "written": written[:255],
             "name_key": spelling_key(written)[:255],
-            "abrev": abrev,
-            "nombre": nombre[:255],
+            "practices": [{"abrev": a, "nombre": n[:255]} for a, n in practices],
             "operator_id": operator_id,
         }
         stmt = insert(PracticeAlias).values(**values)
         stmt = stmt.on_conflict_do_update(
             constraint="uq_practice_alias_name",
-            set_={k: stmt.excluded[k] for k in ("written", "abrev", "nombre", "operator_id")},
+            set_={k: stmt.excluded[k] for k in ("written", "practices", "operator_id")},
         )
         await self._session.execute(stmt)
 

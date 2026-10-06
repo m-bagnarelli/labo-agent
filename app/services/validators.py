@@ -25,7 +25,12 @@ from dataclasses import dataclass
 from app.domain.tenant import Sede
 from app.providers.knowledge import CoverageEntry, normalize
 from app.services.coverage import InsurerMatch, match_insurer
-from app.services.gates import is_administrative_practice, resolve_nomen, spelling_key
+from app.services.gates import (
+    covered_by,
+    is_administrative_practice,
+    resolve_nomen,
+    spelling_key,
+)
 
 __all__ = [
     "AMBIGUOUS",
@@ -328,15 +333,19 @@ class PracticeMatches:
 
 
 def match_practices(
-    names: list[str], nomen_rows: list[dict], aliases: dict[str, str] | None = None
+    names: list[str],
+    nomen_rows: list[dict],
+    aliases: dict[str, tuple[str, ...]] | None = None,
 ) -> PracticeMatches:
     """Practices named in chat → LabWin's `Nomen` rows.
 
     What counts as a match is `services/gates.resolve_nomen`'s rule: the same
     nomenclator that gates an order read from a photo gates the studies a
     patient names out loud, so the two paths cannot disagree about what a
-    study is. The only difference is the input — a string somebody typed
-    instead of a line a model read off paper. On top of that, the chat gets
+    study is: a study remembered as several practices is several matches
+    under one name, and a study several practices fit is the one the patient
+    already named another way (ADR 0079). The only difference is the input —
+    a string somebody typed instead of a line a model read off paper. On top of that, the chat gets
     `suggestions` for unmatched names (`suggest_practice`): there is a patient
     to ask "¿te referís a…?", which a photo does not have.
 
@@ -348,6 +357,7 @@ def match_practices(
     unmatched: list[str] = []
     suggestions: list[tuple[str, str]] = []
     ambiguous: list[tuple[str, tuple[dict, ...]]] = []
+    several: list[tuple[str, tuple[dict, ...]]] = []
     for raw in names:
         name = (raw or "").strip()
         if not name:
@@ -355,28 +365,32 @@ def match_practices(
         if is_administrative_practice(name, None):
             continue
         found = resolve_nomen(name, None, nomen_rows, aliases)
-        row = found.row
-        if row is None:
+        if found.row is None:
             unmatched.append(name)
             if found.candidates:
                 # Several practices fit: a typo suggestion would pick one of
                 # them for the patient (ADR 0071).
-                candidates = tuple(
-                    {"abbreviation": c.get("Abrev"), "name": c.get("Nombre")}
-                    for c in found.candidates
-                )
-                ambiguous.append((name, candidates))
+                several.append((name, found.candidates))
                 continue
             suggestion = suggest_practice(name, nomen_rows)
             if suggestion is not None and suggestion.get("Nombre"):
                 suggestions.append((name, suggestion.get("Nombre") or ""))
             continue
-        matched.append(
-            MatchedPractice(
-                as_written=name,
-                abbreviation=row.get("Abrev"),
-                codigo=row.get("Codigo"),
-                name=row.get("Nombre"),
+        matched.extend(_matched(name, row) for row in found.rows)
+
+    present = {str(m.abbreviation).strip() for m in matched if m.abbreviation}
+    for name, candidates in several:
+        row = covered_by(list(candidates), present)
+        if row is not None:
+            unmatched.remove(name)
+            matched.append(_matched(name, row))
+            continue
+        ambiguous.append(
+            (
+                name,
+                tuple(
+                    {"abbreviation": c.get("Abrev"), "name": c.get("Nombre")} for c in candidates
+                ),
             )
         )
     return PracticeMatches(
@@ -384,6 +398,15 @@ def match_practices(
         unmatched=tuple(unmatched),
         suggestions=tuple(suggestions),
         ambiguous=tuple(ambiguous),
+    )
+
+
+def _matched(name: str, row: dict) -> MatchedPractice:
+    return MatchedPractice(
+        as_written=name,
+        abbreviation=row.get("Abrev"),
+        codigo=row.get("Codigo"),
+        name=row.get("Nombre"),
     )
 
 

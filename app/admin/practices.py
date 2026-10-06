@@ -6,6 +6,10 @@ replaces the whole catalog with LabWin's «Listado de Nomenclador base» (csv or
 xlsx), after a preview of what it adds, changes and removes. A practice's
 identity is its abbreviation exactly as LabWin writes it (case included).
 
+«Nombres recordados» lists the studies remembered for good, each with its
+practices (ADR 0073/0079); an `admin` adds one without a case («UROCULTIVO»
+→ RDC + TIP + ATB) or deletes it.
+
 Every write drops the tenant's cached LabWin tables: outside production, with
 the mock LabWin, the catalog is the Nomen the bot reads (`LabwinTables`).
 """
@@ -20,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.admin.config import ConfigAdmin, TenantUser, _tenant_slug
+from app.admin.practice_choice import NomenRowOut, nomen_for, search_nomen_rows
 from app.models import Operator, PracticeRecord
 from app.providers.knowledge import SheetFormatError
 from app.repositories.practice_aliases import PracticeAliasRepository
@@ -32,6 +37,7 @@ from app.services.coverage_import import (
     read_csv,
     read_xlsx,
 )
+from app.services.gates import spelling_key
 from app.services.labwin_tables import LabwinTables
 from app.services.practice_catalog import (
     PRACTICE_HEADER_ALIASES,
@@ -40,6 +46,7 @@ from app.services.practice_catalog import (
     duplicate_abbreviations,
     parse_practice_rows,
 )
+from app.services.practice_resolution import CannotResolve, practices_in_nomen
 
 log = structlog.get_logger(__name__)
 
@@ -48,13 +55,23 @@ router = APIRouter(prefix="/admin/config/practices", tags=["admin-config"])
 aliases_router = APIRouter(prefix="/admin/config/practice-aliases", tags=["admin-config"])
 
 
+class AliasPracticeOut(BaseModel):
+    abrev: str
+    nombre: str
+
+
 class AliasOut(BaseModel):
     id: uuid.UUID
     written: str
-    abrev: str
-    nombre: str
+    # One practice, or several for a study LabWin loads as several (ADR 0079).
+    practices: list[AliasPracticeOut]
     operator: str | None
     created_at: datetime
+
+
+class AliasIn(BaseModel):
+    written: str = Field(min_length=1, max_length=255)
+    abrevs: list[str] = Field(min_length=1, max_length=20)
 
 
 class AliasListOut(BaseModel):
@@ -304,14 +321,58 @@ async def list_aliases(request: Request, principal: TenantUser) -> AliasListOut:
             AliasOut(
                 id=a.id,
                 written=a.written,
-                abrev=a.abrev,
-                nombre=a.nombre,
+                practices=[
+                    AliasPracticeOut(
+                        abrev=str(p.get("abrev") or ""), nombre=str(p.get("nombre") or "")
+                    )
+                    for p in a.practices or []
+                ],
                 operator=names.get(a.operator_id),
                 created_at=a.created_at,
             )
             for a in aliases
         ],
     )
+
+
+@aliases_router.get("/nomen", response_model=list[NomenRowOut])
+async def search_alias_nomen(
+    request: Request, principal: ConfigAdmin, q: str = Query(min_length=1, max_length=100)
+) -> list[NomenRowOut]:
+    """The Nomen the bot matches against, to pick a study's practices."""
+    slug = await _tenant_slug(request, principal.tenant_id)
+    return search_nomen_rows(await nomen_for(request, slug), q)
+
+
+@aliases_router.post("", status_code=204)
+async def add_alias(body: AliasIn, request: Request, principal: ConfigAdmin) -> Response:
+    """Remember a study without waiting for a case (ADR 0079): «UROCULTIVO» →
+    RDC + TIP + ATB. Replaces what the same study was remembered as. 409 when
+    an abbreviation is not in Nomen."""
+    slug = await _tenant_slug(request, principal.tenant_id)
+    written = body.written.strip()
+    if not spelling_key(written):
+        raise HTTPException(status_code=422, detail="study name is empty")
+    # LabWin is read before the transaction: never hold a lock on HTTP.
+    try:
+        rows = practices_in_nomen(body.abrevs, await nomen_for(request, slug))
+    except CannotResolve as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    async with request.app.state.sessionmaker() as session, session.begin():
+        await PracticeAliasRepository(session).remember(
+            principal.tenant_id,
+            written,
+            [(str(r["Abrev"]).strip(), str(r.get("Nombre") or "")) for r in rows],
+            principal.operator_id,
+        )
+    await _invalidate(request, slug)
+    log.info(
+        "admin.config.practice_alias_added",
+        tenant=slug,
+        practices=len(rows),
+        operator=principal.username,
+    )
+    return Response(status_code=204)
 
 
 @aliases_router.delete("/{alias_id}", status_code=204)
