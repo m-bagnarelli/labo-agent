@@ -31,7 +31,7 @@ from app.providers.knowledge import CoverageEntry, StudyEntry, normalize
 from app.services.coverage import match_insurer
 from app.services.coverage_practice import evaluate_practice_coverage
 from app.services.desk import templates
-from app.services.gates import is_administrative_practice, run_gates
+from app.services.gates import GateTables, is_administrative_practice, run_gates, spelling_key
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
 from app.services.opening_hours import hours_clause_for_day
 from app.services.preparation import preparation_note
@@ -48,10 +48,6 @@ log = structlog.get_logger(__name__)
 
 WEEKDAYS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
 RECORDABLE = ("insurer", "particular", "sede", "dni", "has_order")
-# A study several practices fit is the patient's choice up to this many
-# options (ORINA COMPLETA or MICROALBUMINURIA); more is LabWin's technical
-# variants (ten for Chagas), a person's call (ADR 0071).
-MAX_PATIENT_OPTIONS = 3
 
 
 class KnowledgeSource(Protocol):
@@ -141,7 +137,8 @@ TOOL_DEFINITIONS: list[dict] = [
             "Anotá los estudios que el paciente nombra cuando NO tiene orden (con orden, "
             "los estudios salen de la foto). Pasá los nombres como los escribió. Una categoría "
             "('análisis de sangre') no es un estudio. Solo los que el nomenclador reconoce "
-            "quedan anotados."
+            "quedan anotados. Reemplaza la lista: si agrega un estudio, pasá también los que "
+            "ya están anotados en practices; lo que no pases se borra."
         ),
         "strict": True,
         "input_schema": _object(
@@ -293,15 +290,28 @@ class DeskTools:
         entries = await self._coverage() or []
         return next((e for e in entries if e.name == name), None)
 
-    async def _nomen(self) -> list[dict] | None:
-        """LabWin's nomenclator rows, or None when it cannot be read."""
+    async def _gate_tables(self) -> GateTables | None:
+        """LabWin's nomenclator (and the names operators resolved for good),
+        or None when it cannot be read."""
         if self.turn.tables is None:
             return None
         try:
-            tables = await self.turn.tables.get(self.turn.tenant.id)
+            return await self.turn.tables.get(self.turn.tenant.id)
         except TablesUnavailable:
             return None
-        return tables.nomen
+
+    async def _match(self, names: list[str]) -> PracticeMatches | None:
+        tables = await self._gate_tables()
+        if tables is None:
+            return None
+        # What an operator chose for this request (ADR 0073) holds when the
+        # patient re-records the studies, like a name remembered for good.
+        chosen = {
+            spelling_key(p.as_written): p.abbreviation
+            for p in self.form.practice_list()
+            if p.abbreviation and spelling_key(p.as_written)
+        }
+        return match_practices(names, tables.nomen, {**tables.aliases, **chosen})
 
     def _nomen_unavailable(self) -> tuple[dict, bool]:
         return self._fail(
@@ -409,31 +419,11 @@ class DeskTools:
                 "not_a_study",
                 "Eso no es el nombre de un estudio. Preguntale qué estudio se quiere hacer.",
             )
-        nomen = await self._nomen()
-        if nomen is None:
+        matches = await self._match(claimed)
+        if matches is None:
             return self._nomen_unavailable()
-        matches = match_practices(claimed, nomen)
-        if any(len(options) > MAX_PATIENT_OPTIONS for _, options in matches.ambiguous):
-            # ADR 0071: too many variants for a patient to tell apart, and
-            # "how is it called" would burn attempts on a study we do.
-            return self._fail(
-                None,
-                "several_variants",
-                "Lo hacemos, pero hay varias variantes y la elige una persona del laboratorio. "
-                "No le preguntes cuál ni cómo figura: derivá con hand_off.",
-                count=False,
-                several_variants=[name for name, _ in matches.ambiguous],
-            )
         if matches.ambiguous:
-            return self._fail(
-                "practices",
-                "which_one",
-                "Hay más de un estudio con ese nombre: preguntale cuál de los de options es, "
-                "nombrándolos como figuran ahí. Al volver a llamar record_practices, pasá todos "
-                "los estudios, con el nombre que elija.",
-                options={name: list(options) for name, options in matches.ambiguous},
-                recognized=[m.name or m.as_written for m in matches.matched],
-            )
+            return self._several_practices(matches)
         if matches.unmatched:
             # ADR 0068: a typo one edit from a single study is a question for
             # the patient, not a failed attempt. `record` replaces the list, so
@@ -471,6 +461,31 @@ class DeskTools:
         return self._ok(
             recorded="practices", practices=[p["name"] or p["as_written"] for p in practices]
         )
+
+    def _several_practices(self, matches: PracticeMatches) -> tuple[dict, bool]:
+        """A study several Nomen practices fit: an operator picks (ADR 0073).
+        Every study named goes on the form — the ones still to choose with
+        their candidates — and the turn ends with the code's notice; the
+        patient is never asked to tell LabWin's variants apart."""
+        candidates = dict(matches.ambiguous)
+        matched = {m.as_written: m for m in matches.matched}
+        practices: list[dict] = []
+        for name in [*matched, *matches.unmatched]:
+            m = matched.get(name)
+            practice = (
+                Practice(as_written=name, abbreviation=m.abbreviation, code=m.codigo, name=m.name)
+                if m is not None
+                else Practice(as_written=name, candidates=list(candidates.get(name, ())))
+            )
+            practices.append(practice.model_dump())
+        self.form.record("practices", practices, FactSource.STATED)
+        to_choose = list(matches.unmatched)
+        self.turn.end(
+            "handoff",
+            templates.handoff_practices_to_review(to_choose, from_order=False),
+            reason="practices fit several Nomen rows",
+        )
+        return {"ok": False, "error": "several_variants", "handed_off": True}, True
 
     # -- lookups ---------------------------------------------------------------
 
@@ -522,16 +537,15 @@ class DeskTools:
                 "error": "not_a_study",
                 "hint": "Eso no es el nombre de un estudio. Preguntale cuál.",
             }, True
-        nomen = await self._nomen()
-        if nomen is None:
+        matches = await self._match(claimed)
+        if matches is None:
             return self._nomen_unavailable()
-        return {"ok": True, **_practice_known(match_practices(claimed, nomen))}, False
+        return {"ok": True, **_practice_known(matches)}, False
 
     async def _practice_verdict(self, entry: CoverageEntry, practice: str) -> dict:
-        nomen = await self._nomen()
-        if nomen is None:
+        matches = await self._match(claimed_practice_names([practice]))
+        if matches is None:
             return {"practice_verdict": "unknown"}
-        matches = match_practices(claimed_practice_names([practice]), nomen)
         if not matches.matched:
             return _practice_known(matches)
         verdict = evaluate_practice_coverage(entry, matches.matched[0])
@@ -650,13 +664,14 @@ class DeskTools:
             return {"ok": False, "error": "gates_unavailable", "handed_off": True}, True
         particular = self.form.is_particular()
         report = run_gates(
-            self.turn.extraction,
+            _with_chosen_practices(self.turn.extraction, self.form),
             entry,
             nomen_rows=tables.nomen,
             obrasoc_rows=tables.obrasoc,
             medicos_rows=tables.medicos,
             particular=particular,
             skip_photo_order=particular,
+            aliases=tables.aliases,
         )
         self.turn.validated_data = report.validated_data
         if report.critical and not report_only:
@@ -700,6 +715,20 @@ class DeskTools:
         return {"ok": True, "handed_off": True}, False
 
 
+def _with_chosen_practices(extraction: OrderExtraction, form: IntakeForm) -> OrderExtraction:
+    """The order with the abbreviation an operator chose for a line it was
+    handed off for (ADR 0073): the gates match it exactly instead of finding
+    the same several candidates again."""
+    chosen = {p.as_written: p.abbreviation for p in form.practice_list() if p.abbreviation}
+    if not chosen:
+        return extraction
+    practices = [
+        p.model_copy(update={"abbreviation": chosen.get((p.name or "").strip(), p.abbreviation)})
+        for p in extraction.practices
+    ]
+    return extraction.model_copy(update={"practices": practices})
+
+
 def _practice_known(matches: PracticeMatches) -> dict:
     """A lookup's answer about one study: its nomenclator name, known with
     several variants (ADR 0071), or a `did_you_mean` to ask the patient
@@ -708,11 +737,14 @@ def _practice_known(matches: PracticeMatches) -> dict:
         match = matches.matched[0]
         return {"practice_known": True, "practice": match.name or match.as_written}
     if matches.ambiguous:
-        # We do it, in more than one variant (ADR 0071).
-        name, options = matches.ambiguous[0]
-        if len(options) > MAX_PATIENT_OPTIONS:
-            return {"practice_known": True, "practice": name, "several_variants": True}
-        return {"practice_known": True, "practice": name, "options": list(options)}
+        # We do it; which of its variants is a person's call (ADR 0073).
+        return {
+            "practice_known": True,
+            "practice": matches.ambiguous[0][0],
+            "several_variants": True,
+            "hint": "Lo hacemos; la variante la elige una persona del laboratorio. No le "
+            "preguntes cuál. Si se lo quiere hacer, anotalo con record_practices.",
+        }
     if matches.suggestions:
         return {"practice_known": False, "did_you_mean": matches.suggestions[0][1]}
     return {"practice_known": False}
@@ -721,8 +753,9 @@ def _practice_known(matches: PracticeMatches) -> dict:
 def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
     """The studies as the patient reads them in the summary and the closing:
     each by its nomenclator name when the gates resolved it, so a spelling the
-    matcher forgave (ADR 0068) is visible before the alta. As written
-    otherwise."""
+    matcher forgave (ADR 0068) — or the practice an operator chose (ADR
+    0073) — is visible to the patient. Without an order the form holds the
+    nomenclator name the same way. As written otherwise."""
     gated = (validated_data or {}).get("practices")
     if isinstance(gated, list) and gated:
         return [
@@ -733,7 +766,7 @@ def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
             and (p.get("name") or p.get("as_written"))
         ]
     return [
-        p.label()
+        (p.name or p.label()).strip()
         for p in form.practice_list()
         if not is_administrative_practice(p.as_written, p.abbreviation)
     ]

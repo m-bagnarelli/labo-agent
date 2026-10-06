@@ -1,6 +1,7 @@
-import { FolderOpenIcon } from "lucide-react";
+import { CircleCheckIcon, FolderOpenIcon } from "lucide-react";
 
-import type { ConversationDetailOut, SedeOut } from "../lib/types";
+import type { AdminClient, ConversationDetailOut, PracticeChoice, SedeOut } from "../lib/types";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { DossierExtraction } from "./DossierExtraction";
@@ -8,6 +9,7 @@ import { DossierFindings } from "./DossierFindings";
 import { CaseResolution, DossierHeader, LabwinError } from "./DossierHeader";
 import { DossierLlmDebug } from "./DossierLlmDebug";
 import { DossierOrder } from "./DossierOrder";
+import { DossierPractices } from "./DossierPractices";
 import { DossierRequest } from "./DossierRequest";
 
 // A close shown on a case that is handed off again would read as current.
@@ -16,9 +18,14 @@ const HANDED_OFF = new Set(["DERIVADO_HUMANO", "CONTROLADO_POR_HUMANO"]);
 type Props = {
   detail: ConversationDetailOut | null;
   sedes: SedeOut[];
+  client: AdminClient;
+  busy: boolean;
+  /** After the operator resolved practices: whether the bot already resumed. */
+  notice: string | null;
+  onResolvePractices: (choices: PracticeChoice[], remember: string[]) => Promise<boolean>;
 };
 
-export function DossierPane({ detail, sedes }: Props) {
+export function DossierPane({ detail, sedes, client, busy, notice, onResolvePractices }: Props) {
   if (!detail) {
     return (
       <aside className="flex h-full min-h-0 items-center justify-center border-l bg-background">
@@ -44,7 +51,29 @@ export function DossierPane({ detail, sedes }: Props) {
         actions={<DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />}
       />
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
+      {notice ? (
+        <div className="px-4 pb-4" aria-live="polite">
+          <Alert>
+            <CircleCheckIcon />
+            <AlertTitle>Prácticas resueltas</AlertTitle>
+            <AlertDescription>{notice}</AlertDescription>
+          </Alert>
+        </div>
+      ) : null}
       {resolution ? <CaseResolution resolution={resolution} /> : null}
+      {detail.practices_to_resolve?.length ? (
+        <>
+          <DossierPractices
+            key={detail.id}
+            conversationId={detail.id}
+            practices={detail.practices_to_resolve}
+            client={client}
+            busy={busy}
+            onSubmit={onResolvePractices}
+          />
+          <Separator />
+        </>
+      ) : null}
       {leadFindings ? (
         <DossierFindings findings={findings} className={detail.labwin_error ? "pt-4" : undefined} />
       ) : null}

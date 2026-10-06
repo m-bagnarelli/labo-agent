@@ -12,6 +12,7 @@ import {
   type Practice,
 } from "../lib/practices";
 import { ApiError } from "../lib/types";
+import { PracticeAliases } from "./PracticeAliases";
 import { PracticesImport } from "./PracticesImport";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -327,6 +328,8 @@ export function PracticesConfig({ onSessionLost }: Props) {
             </CardContent>
           </Card>
         ) : null}
+
+        <PracticeAliases onSessionLost={onSessionLost} />
 
         {data && data.rows.length > 0 ? (
           <section className="grid gap-2" aria-label="Prácticas">

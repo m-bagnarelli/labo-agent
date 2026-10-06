@@ -10,14 +10,19 @@ Every write drops the tenant's cached LabWin tables: outside production, with
 the mock LabWin, the catalog is the Nomen the bot reads (`LabwinTables`).
 """
 
+import uuid
+from datetime import datetime
+
 import structlog
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.admin.config import ConfigAdmin, TenantUser, _tenant_slug
-from app.models import PracticeRecord
+from app.models import Operator, PracticeRecord
 from app.providers.knowledge import SheetFormatError
+from app.repositories.practice_aliases import PracticeAliasRepository
 from app.repositories.practices import PracticeRepository, fill, to_entry
 from app.services.coverage_import import (
     MAX_ROWS,
@@ -39,6 +44,22 @@ from app.services.practice_catalog import (
 log = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/admin/config/practices", tags=["admin-config"])
+# «Usar siempre esta» choices made from the dossier (ADR 0073).
+aliases_router = APIRouter(prefix="/admin/config/practice-aliases", tags=["admin-config"])
+
+
+class AliasOut(BaseModel):
+    id: uuid.UUID
+    written: str
+    abrev: str
+    nombre: str
+    operator: str | None
+    created_at: datetime
+
+
+class AliasListOut(BaseModel):
+    can_edit: bool
+    rows: list[AliasOut]
 
 
 class CatalogOut(BaseModel):
@@ -264,3 +285,41 @@ async def apply_import(
         removed=len(changes.removed),
         total=len(body.entries),
     )
+
+
+@aliases_router.get("", response_model=AliasListOut)
+async def list_aliases(request: Request, principal: TenantUser) -> AliasListOut:
+    async with request.app.state.sessionmaker() as session:
+        aliases = await PracticeAliasRepository(session).list_aliases(principal.tenant_id)
+        operator_ids = {a.operator_id for a in aliases if a.operator_id}
+        names = {}
+        if operator_ids:
+            rows = await session.execute(
+                select(Operator.id, Operator.username).where(Operator.id.in_(operator_ids))
+            )
+            names = dict(rows.all())
+    return AliasListOut(
+        can_edit=principal.role == "admin",
+        rows=[
+            AliasOut(
+                id=a.id,
+                written=a.written,
+                abrev=a.abrev,
+                nombre=a.nombre,
+                operator=names.get(a.operator_id),
+                created_at=a.created_at,
+            )
+            for a in aliases
+        ],
+    )
+
+
+@aliases_router.delete("/{alias_id}", status_code=204)
+async def delete_alias(alias_id: uuid.UUID, request: Request, principal: ConfigAdmin) -> Response:
+    slug = await _tenant_slug(request, principal.tenant_id)
+    async with request.app.state.sessionmaker() as session, session.begin():
+        if not await PracticeAliasRepository(session).delete(principal.tenant_id, alias_id):
+            raise HTTPException(status_code=404, detail="alias not found")
+    await _invalidate(request, slug)
+    log.info("admin.config.practice_alias_deleted", tenant=slug, operator=principal.username)
+    return Response(status_code=204)

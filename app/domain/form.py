@@ -41,6 +41,9 @@ class Practice(BaseModel):
     abbreviation: str | None = None
     code: str | None = None
     name: str | None = None
+    # Nomen rows that fit when several do and none was chosen yet:
+    # [{"abbreviation", "name"}]. A person picks one (ADR 0073).
+    candidates: list[dict] = Field(default_factory=list)
 
     def label(self) -> str:
         return (self.as_written or self.name or self.abbreviation or "").strip()
@@ -106,6 +109,9 @@ class IntakeForm(BaseModel):
     summary_sent_at: datetime | None = None
     # wa_message_id of the photo being read while status is EXTRACTING.
     awaiting_photo: str | None = None
+    # What the laboratory resolved while the request was handed off, told to
+    # the model on the next turn, then cleared (ADR 0073).
+    resume_note: str | None = None
 
     # -- reading ---------------------------------------------------------------
 
@@ -130,6 +136,7 @@ class IntakeForm(BaseModel):
                             abbreviation=item.get("abbreviation"),
                             code=item.get("code") or item.get("codigo"),
                             name=item.get("name"),
+                            candidates=list(item.get("candidates") or []),
                         )
                     )
         return out

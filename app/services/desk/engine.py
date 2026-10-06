@@ -162,7 +162,9 @@ class DeskEngine:
             logger.info("desk.reset")
             return
         snap = await self._load(conversation_id)
-        if snap is None or (not snap.pending and snap.photo_order is None):
+        if snap is None or (
+            not snap.pending and snap.photo_order is None and not snap.form.resume_note
+        ):
             return
         if snap.state in HUMAN_STATES:
             await self._mark_handled(snap)
@@ -183,16 +185,22 @@ class DeskEngine:
 
         texts = [m for m in snap.pending if m.type == "text" and (m.content or "").strip()]
         events: list[str] = []
+        if snap.form.resume_note:
+            # The laboratory resolved what the request was handed off for
+            # (ADR 0073): told once, on this turn.
+            events.append(snap.form.resume_note)
+            snap.form.resume_note = None
         if snap.photo_order is not None:
-            outcome, events = await self._read_order(snap)
+            outcome, read_events = await self._read_order(snap)
+            events.extend(read_events)
             if outcome is None:
                 outcome = await self._converse(snap, texts, attempts, max_attempts, events)
         elif images:
             outcome = self._start_photo(snap, images[-1])
-        elif not texts:
+        elif not texts and not events:
             outcome = _Outcome(reply=templates.UNSUPPORTED_MEDIA)
         else:
-            outcome = await self._converse(snap, texts, attempts, max_attempts)
+            outcome = await self._converse(snap, texts, attempts, max_attempts, events)
         if _first_touch(snap) and not outcome.derive:
             _welcome(snap, outcome)
         await self._apply(snap, outcome)
@@ -307,7 +315,7 @@ class DeskEngine:
         except TablesUnavailable as exc:
             log.warning("desk.order_practices_unchecked", error=str(exc))
             return None
-        checked = check_practices(practices, tables.nomen)
+        checked = check_practices(practices, tables.nomen, tables.aliases)
         if not checked.critical:
             return None
         unknown = checked.unknown()
@@ -324,7 +332,7 @@ class DeskEngine:
                 validated_data=validated,
             )
         return _Outcome(
-            reply=templates.handoff_unknown_practices(unknown),
+            reply=templates.handoff_practices_to_review(unknown, from_order=True),
             derive=True,
             reason="order practices not in Nomen",
             validated_data=validated,
@@ -774,7 +782,11 @@ class DeskEngine:
         first_touch = _first_touch(snap)
         burst = "\n".join(t for t in (_render(m) for m in snap.pending) if t)
         if not burst and events:
-            burst = "[Sistema] Terminé de leer la orden que mandó el paciente."
+            burst = (
+                "[Sistema] Terminé de leer la orden que mandó el paciente."
+                if snap.photo_order is not None
+                else "[Sistema] El laboratorio resolvió lo que había quedado pendiente."
+            )
         items.append(
             {
                 "role": "user",

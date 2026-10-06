@@ -65,13 +65,11 @@ function slotValue(
   if (Array.isArray(value)) {
     const names = value.map((item) => {
       if (typeof item === "string") return item;
-      if (item && typeof item === "object" && "name" in item) {
-        const name = (item as { name?: unknown }).name;
-        return typeof name === "string" ? name : JSON.stringify(item);
-      }
-      if (item && typeof item === "object" && "as_written" in item) {
-        const name = (item as { as_written?: unknown }).as_written;
-        return typeof name === "string" ? name : JSON.stringify(item);
+      if (item && typeof item === "object") {
+        // The nomenclator name once resolved; as written while it is not.
+        const { name, as_written } = item as { name?: unknown; as_written?: unknown };
+        if (typeof name === "string" && name) return name;
+        if (typeof as_written === "string" && as_written) return as_written;
       }
       return JSON.stringify(item);
     });
