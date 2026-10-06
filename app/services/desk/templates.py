@@ -60,16 +60,18 @@ def welcome(assistant_name: str) -> str:
 
 def handoff_practices_to_review(names: list[str], *, from_order: bool) -> str:
     """Some studies are not in LabWin's nomenclator, or fit several of its
-    practices: a person takes over (and picks the practice, ADR 0073), and
-    the patient hears which studies, instead of the generic notice after
-    answering questions that led nowhere."""
+    practices: a person takes over (and picks the practice, ADR 0073), right
+    away instead of after questions that lead nowhere. Studies the patient
+    typed are named; an order's are not — a doctor's shorthand listed back
+    («eritro, hba1c, ac urico…») reads long and technical, and the operator
+    sees the rows in the dossier."""
+    after = "Te van a contactar por este medio para seguir con el pedido. Gracias por aguardar."
+    if from_order:
+        which = "Uno de los estudios lo" if len(names) == 1 else "Algunos estudios los"
+        return f"Leí la orden. {which} tiene que revisar una persona del laboratorio. {after}"
     listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} y {names[-1]}"
     which = "Este estudio lo" if len(names) == 1 else "Estos estudios los"
-    read = "Leí la orden. " if from_order else ""
-    return (
-        f"{read}{which} tiene que revisar una persona del laboratorio: {listed}. "
-        "Te van a contactar por este medio para seguir con el pedido. Gracias por aguardar."
-    )
+    return f"{which} tiene que revisar una persona del laboratorio: {listed}. {after}"
 
 
 def coverage_label(insurer: str | None, particular: bool) -> str | None:

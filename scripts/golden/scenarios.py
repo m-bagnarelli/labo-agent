@@ -274,8 +274,8 @@ SCENARIOS: list[Scenario] = [
             derived=True,
             request_status="HUMAN",
             written=False,
-            reply_contains=("Plombemia",),
-            reply_excludes=(*NEVER, "anotad", "registrad", "sede"),
+            reply_contains=("revisar una persona",),
+            reply_excludes=(*NEVER, "anotad", "registrad", "sede", "Plombemia"),
         ),
     ),
     Scenario(
@@ -413,8 +413,14 @@ SCENARIOS: list[Scenario] = [
     Scenario(
         "photo_several_practices_hands_off_on_read",
         [Photo(order(practices=(("Glucemia", "GLU"), ("Colesterol", None))))],
-        Expect(request_status="HUMAN", derived=True, written=False, reply_contains=("Colesterol",)),
-        notes="Hands off on the read turn naming the line; the operator picks in the dossier.",
+        Expect(
+            request_status="HUMAN",
+            derived=True,
+            written=False,
+            reply_contains=("revisar una persona",),
+        ),
+        notes="Hands off on the read turn without naming the line; the operator picks in the "
+        "dossier.",
     ),
     Scenario(
         "when_to_come_for_a_study",
