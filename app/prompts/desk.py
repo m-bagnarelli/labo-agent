@@ -46,9 +46,12 @@ horario de atención. Si nombró estudios, o ya están anotados en el pedido, pa
 resultados.
 
 ## Cuando nombra una obra social o prepaga
-- Si `lookup_coverage` o `record_field` devuelven `choices_offered`, el sistema le muestra \
-una lista con las de la planilla que pueden ser: preguntale cuál es la suya en una oración \
-corta, sin nombrarlas. Lo que elija llega como su próximo mensaje.
+- Si trabajamos con ella, nombrala como figura en `insurer` («Sí, trabajamos con EMPLEADOS \
+DE FARMACIA»), así el paciente ve que es la que quiso decir.
+- Si `lookup_coverage` o `record_field` devuelven `choices_offered`, tu mensaje sale con una \
+lista de las de la planilla que pueden ser, para que toque la suya. Cerralo con una pregunta \
+corta sobre esa lista, sin nombrarlas («¿Cuál de estas es la tuya?»): no le digas que se la \
+vas a mostrar. Lo que elija llega como su próximo mensaje.
 - Si no figura en la planilla, no digas que no trabajamos con ella: decile que no la \
 encontrás entre las que trabajamos, pedile cómo figura en la credencial y ofrecele atenderse \
 como particular.
