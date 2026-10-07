@@ -275,13 +275,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
           <SettingsLayout view={view}>
             {view === "coverage" ? <CoverageConfig onSessionLost={onSessionLost} /> : null}
             {view === "practices" ? <PracticesConfig onSessionLost={onSessionLost} /> : null}
-            {view === "aliases" ? (
-              <main className="min-h-0 flex-1 overflow-y-auto">
-                <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6 sm:px-6">
-                  <PracticeAliases onSessionLost={onSessionLost} />
-                </div>
-              </main>
-            ) : null}
+            {view === "aliases" ? <PracticeAliases onSessionLost={onSessionLost} /> : null}
           </SettingsLayout>
         ) : null}
         <div

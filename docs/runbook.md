@@ -59,7 +59,7 @@ Costs credits — ask first. Never commit patient order images (`sample_order*.p
 For before/after screenshots of `admin-ui/` changes at identical fixtures:
 
 1. `cd admin-ui && npx vite --port 5173`
-2. In Playwright, intercept the API — `page.context().route(/\/admin\/(?!-ui)/, …)` — and fulfil `/admin/session`, `/admin/sedes`, `/admin/conversations`, `/admin/conversations/{id}` and `…/messages` with fixtures; for configuration also `/admin/config/coverage`, `/admin/config/practices` and `/admin/config/practice-aliases` (shapes in `admin-ui/src/lib/coverage.ts` and `practices.ts`). A 403 on `/admin/session` shows the login.
+2. In Playwright, intercept the API — `page.context().route(/\/admin\/(?!-ui)/, …)` — and fulfil `/admin/session`, `/admin/sedes`, `/admin/conversations`, `/admin/conversations/{id}` and `…/messages` with fixtures; for configuration also `/admin/config/coverage`, `/admin/config/practices`, `/admin/config/practice-aliases` and its nomenclator search `…/practice-aliases/nomen` (shapes in `admin-ui/src/lib/coverage.ts` and `practices.ts`). A 403 on `/admin/session` shows the login.
 3. The Playwright sandbox has no global `URL`: parse paths with a regex. It writes only under the repo, in `.playwright-mcp/` (gitignored); delete it when done.
 
 Mariano reviews UI work from these screenshots, one increment at a time. React edits still go through React Doctor (`.cursor/rules/admin-ui.mdc`).

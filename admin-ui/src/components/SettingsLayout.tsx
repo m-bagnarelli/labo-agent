@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeftIcon, BookmarkIcon, FlaskConicalIcon, ShieldCheckIcon, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -15,9 +15,17 @@ type Props = { view: SettingsView; children: ReactNode };
 
 /** The laboratory's configuration behind the gear (ADR 0082): its own section nav, beside on wide screens, on top on narrow ones. */
 export function SettingsLayout({ view, children }: Props) {
+  const nav = useRef<HTMLElement>(null);
+
+  // On narrow screens the nav is a scrolling row: keep the current page in sight.
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [view]);
+
   return (
     <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[232px_minmax(0,1fr)] lg:grid-rows-1">
       <nav
+        ref={nav}
         aria-label="Configuración"
         className="flex gap-1 overflow-x-auto border-b px-3 py-2 lg:flex-col lg:overflow-x-visible lg:border-r lg:border-b-0 lg:py-4"
       >
@@ -46,5 +54,25 @@ export function SettingsLayout({ view, children }: Props) {
       </nav>
       <div className="flex min-h-0 flex-col">{children}</div>
     </div>
+  );
+}
+
+type PageProps = { title: string; description?: ReactNode; actions?: ReactNode; children: ReactNode };
+
+/** One configuration page: title, one line on what it is for, its actions on the right, then the content. */
+export function SettingsPage({ title, description, actions, children }: PageProps) {
+  return (
+    <main className="min-h-0 flex-1 overflow-y-auto">
+      <div className="grid max-w-[70rem] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-7 sm:px-10">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="grid max-w-2xl gap-1">
+            <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
+            {description ? <p className="text-sm text-pretty text-muted-foreground">{description}</p> : null}
+          </div>
+          {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+        </header>
+        {children}
+      </div>
+    </main>
   );
 }
