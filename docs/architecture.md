@@ -132,7 +132,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
   - «Listo, tu orden quedó registrada.» with Protocolo in bold;
   - with no order, «Acercate a {sede} para hacerte los estudios.», which writes nothing to LabWin (ADR 0060).
 
-  Both then list Estudios, Cobertura, Sede with address, the hours (or «Días y horario» when the studies' days narrow them; per-study days when they share none) and «Resultados: en N días hábiles» when every practice has a turnaround. After that come the coverage notes (authorization, order validity). No preparation (ADR 0077); never «turno» (ADR 0054).
+  Both then list Estudios, Cobertura, Sede with address, the hours (or «Días y horario» when the studies' days narrow them; per-study days when they share none) and «Resultados: en N días hábiles» when every practice has a turnaround. After that comes the authorization note when the coverage requires it; the order's validity is not said (2026-10-06). No preparation (ADR 0077); never «turno» (ADR 0054).
 
 ## Conversation states
 

@@ -6,6 +6,7 @@ Closing a change: add a line here, tick the roadmap, write an ADR if the decisio
 
 ## 2026-10-06
 
+- **No order validity in the closing:** «La orden tiene una validez de N días.» (from the coverage list's «Vencimiento de la orden») is no longer appended once the order is registered. The column stays in the list and in the coverage lookup the model reads, so it can still answer if a patient asks.
 - **Study names as the patient reads them (ADR 0081):** the summary and the closings list a study of several practices once, as written («Urocultivo», not its three parts), one per line when there are several, in reading order and sentence case («COLONIAS RECUENTO DE» → «Recuento de colonias», «ACIDO URICO» → «Ácido úrico»; acronyms like «TSH» stay). «Días para …» names the same studies.
 - **Dossier by topic (ADR 0080):** the dossier reads Paciente · Cobertura · Estudios · Alta en LabWin, with what asks for the operator on top and the patient's name as its title. «Estudios» shows each line of the order and the LabWin practices it became («UROCULTIVO → RDC · TIP · ATB», the other three lines «Ya incluida»). The detail endpoint returns it composed (`dossier`, `app/admin/dossier.py`); What the open request still needs shows as «Falta»; illegible fields are named. «Pedido», «Orden» and «Lectura» are gone.
 - **«UROCULTIVO» remembered in staging:** the order that handed off earlier that day now goes through (protocol 990004 on the mock).
