@@ -86,7 +86,7 @@ type PageProps = { title: string; description?: ReactNode; actions?: ReactNode; 
 export function SettingsPage({ title, description, actions, children }: PageProps) {
   return (
     <main className="min-h-0 flex-1 overflow-y-auto">
-      <div className="grid max-w-[70rem] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-7 sm:px-10">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 px-4 py-7 sm:px-10">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="grid max-w-2xl min-w-0 flex-1 basis-80 gap-1">
             <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
