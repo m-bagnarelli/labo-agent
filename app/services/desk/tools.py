@@ -688,13 +688,7 @@ class DeskTools:
         if form.kind is RequestKind.WALK_IN:
             tables = await self._gate_tables()
             visit = practice_visit(
-                sede,
-                [
-                    (p.name or p.label(), p.abbreviation)
-                    for p in form.practice_list()
-                    if not is_administrative_practice(p.as_written, p.abbreviation)
-                ],
-                tables.timing if tables else {},
+                sede, study_practices(None, form), tables.timing if tables else {}
             )
             # The closing carries the sede's hours and the studies' days itself.
             repeated = {templates.sede_hours_line(sede)}
@@ -893,27 +887,65 @@ def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
     """The studies as the patient reads them in the summary and the closing:
     each by its nomenclator name when the gates resolved it, so a spelling the
     matcher forgave (ADR 0068) — or the practice an operator chose (ADR
-    0073) — is visible to the patient. Without an order the form holds the
-    nomenclator name the same way. As written otherwise. Each once: two
-    lines can resolve to one practice (RTO DE COLONIAS and RECUENTO DE
-    COLONIAS), and the alta sends each abbreviation once too."""
+    0073) — is visible to the patient. A study that is several practices
+    («UROCULTIVO» = RDC + TIP + ATB, ADR 0079) is named once, as written,
+    instead of by its parts (ADR 0081). Without an order the form holds the
+    same. As written otherwise. Each practice once: a line whose practices an
+    earlier line already brought (RTO DE COLONIAS under UROCULTIVO) is not
+    listed again, and the alta sends each abbreviation once too."""
+    return list(dict.fromkeys(label for label, _ in _study_lines(validated_data, form)))
+
+
+def study_practices(validated_data: dict | None, form: IntakeForm) -> list[tuple[str, str | None]]:
+    """(study as listed, abbreviation) for each practice of the listed
+    studies: the closing's days and results speak of «Urocultivo», the study
+    the patient sees, not of its parts (ADR 0081). Only practices LabWin
+    knows: the catalog's timing is keyed by abbreviation."""
+    return [
+        (label, abbrev) for label, practices in _study_lines(validated_data, form)
+        for abbrev in practices if abbrev
+    ]  # fmt: skip
+
+
+def _study_lines(
+    validated_data: dict | None, form: IntakeForm
+) -> list[tuple[str, list[str | None]]]:
+    """The listed studies in reading order, each with its abbreviations."""
     gated = (validated_data or {}).get("practices")
     if isinstance(gated, list) and gated:
-        lines = [
-            (p.get("abbreviation"), str(p.get("name") or p.get("as_written") or "").strip())
+        rows = [
+            (
+                str(p.get("as_written") or "").strip(),
+                p.get("abbreviation"),
+                str(p.get("name") or p.get("as_written") or "").strip(),
+            )
             for p in gated
             if isinstance(p, dict)
             and p.get("status") not in ("skipped", "removed")
             and (p.get("name") or p.get("as_written"))
         ]
     else:
-        lines = [
-            (p.abbreviation, (p.name or p.label()).strip())
+        rows = [
+            (p.as_written.strip(), p.abbreviation, (p.name or p.label()).strip())
             for p in form.practice_list()
             if not is_administrative_practice(p.as_written, p.abbreviation)
         ]
-    by_practice = {str(abbrev or "").strip() or name: name for abbrev, name in lines}
-    return list(by_practice.values())
+    lines: dict[str, list[tuple[str, str | None, str]]] = {}
+    for as_written, abbrev, name in rows:
+        abbrev = str(abbrev or "").strip() or None
+        lines.setdefault(as_written or name, []).append((abbrev or name, abbrev, name))
+    shown: set[str] = set()
+    out: list[tuple[str, list[str | None]]] = []
+    for as_written, practices in lines.items():
+        keys = {key for key, _, _ in practices}
+        if keys <= shown:
+            continue
+        shown |= keys
+        if len(keys) > 1:
+            out.append((as_written, list(dict.fromkeys(a for _, a, _ in practices))))
+        else:
+            out.extend((name, [abbrev]) for _, abbrev, name in practices[:1])
+    return out
 
 
 def tool_result_block(tool_use_id: str, result: dict, is_error: bool) -> dict:

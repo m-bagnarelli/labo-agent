@@ -65,6 +65,7 @@ from app.services.desk.tools import (
     KnowledgeSource,
     practice_names,
     practice_visit,
+    study_practices,
     tool_result_block,
 )
 from app.services.extraction import ExtractionError
@@ -587,11 +588,7 @@ class DeskEngine:
             )
             visit = practice_visit(
                 sede,
-                [
-                    (str(p.get("name") or p.get("as_written") or ""), p.get("abbreviation"))
-                    for p in (order.validated_data or {}).get("practices") or []
-                    if isinstance(p, dict) and p.get("status") == "matched"
-                ],
+                study_practices(order.validated_data, form),
                 await self._timing(payload["tenant_slug"]),
             )
             reply = templates.closing_registered(

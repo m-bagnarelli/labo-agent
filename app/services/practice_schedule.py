@@ -74,13 +74,18 @@ def visit(opening_hours: str, studies: list[StudyTiming]) -> Visit:
         return Visit(results_days=results)
     if common:
         return Visit(days=_describe(sorted(common), open_days), results_days=results)
+    # A study of several practices («Urocultivo», ADR 0081) is listed once,
+    # on the days all of them are done.
+    merged: dict[str, set[int]] = {}
+    for s in known:
+        merged[s.name] = merged[s.name] & set(s.days) if s.name in merged else set(s.days)
     per_study = [
         (
-            s.name,
-            _describe(sorted(set(s.days) & set(open_days)), open_days)
+            name,
+            _describe(sorted(days & set(open_days)), open_days)
             or "consultá en el mostrador qué día",
         )
-        for s in known
+        for name, days in merged.items()
     ]
     return Visit(per_study=per_study, results_days=results)
 

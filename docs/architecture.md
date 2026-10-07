@@ -114,11 +114,11 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 - **Conditions text** is quoted verbatim by code (`turn.cite`), never by the model (principle 4). `lookup_coverage` with only a study answers «¿hacen X?» from Nomen.
 - **Write gate:** the row needs `labwin_code`, else `mutual_code`; neither → critical finding (blocks only when `DRY_RUN=false`).
 
-### Summary, confirmation and closing (ADR 0025 → 0053 → 0054 → 0058 → 0059 → 0060 → 0074 → 0078)
+### Summary, confirmation and closing (ADR 0025 → 0053 → 0054 → 0058 → 0059 → 0060 → 0074 → 0078 → 0081)
 
 - **Templates, not the model** (`app/services/desk/templates.py`). `complete_request` runs the gates, then sends `confirmation_summary`:
   - «Antes de registrarla, revisá que esté todo bien:»
-  - bullets: Estudios (Nomen names), unread lines, Sede, Cobertura (sheet name or «Particular»), DNI in full with dots
+  - bullets: Estudios (Nomen names in reading order and sentence case, `readable_study`; a study of several practices named once as written, «Urocultivo»; one per line when several — ADR 0081), unread lines, Sede, Cobertura (sheet name or «Particular»), DNI in full with dots
   - «¿Confirmás el alta?» with buttons «Sí, confirmo» / «Quiero cambiar algo»
 
   Never name, doctor or diagnosis.

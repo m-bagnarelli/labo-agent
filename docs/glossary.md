@@ -31,6 +31,7 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | **Finalizar** | An operator closes a handed-off case with an outcome | `finalize_case` (`app/services/handoff.py`), `case_resolutions` (ADR 0065), `FinalizeDialog.tsx` |
 | **panel**, consola | The operator SPA | `admin-ui/` served at `/admin-ui/`; API in `app/admin/` |
 | **cola / hilo / expediente** | The panel's three panes: queue, thread, dossier | `QueuePane.tsx`, `ThreadPane.tsx`, `DossierPane.tsx` (+ `Dossier*.tsx`); the dossier is composed by `app/admin/dossier.py` (ADR 0080) |
+| **nombre legible** (de un estudio) | A Nomen name in reading order and sentence case for the patient | `readable_study` (`app/services/study_names.py`, ADR 0081) |
 | **«Ya incluida»** | An order line whose practices came with an earlier line (LabWin gets each once) | `DossierStudyOut.status = included` (`app/admin/dossier.py`) |
 | **Configuración** | Panel section for coverage and practices (admin-only writes) | `app/admin/config.py`, `app/admin/practices.py`; `CoverageConfig.tsx`, `PracticesConfig.tsx` |
 | **«Probar»** | Panel probe: what the bot does with an insurer name | `chat_insurer` via `app/admin/config.py`; `CoverageProbe.tsx` |
