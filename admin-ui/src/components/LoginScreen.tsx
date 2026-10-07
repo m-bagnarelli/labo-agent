@@ -70,7 +70,7 @@ export function LoginScreen({ onLogin }: Props) {
       <div className="flex flex-col gap-6 p-6 md:p-10">
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-brand-foreground">
               <FlaskConicalIcon className="size-4.5" aria-hidden />
             </span>
             <span className="font-heading text-base font-semibold tracking-tight">Labo</span>
