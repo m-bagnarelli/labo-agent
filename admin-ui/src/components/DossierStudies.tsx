@@ -61,7 +61,7 @@ function emptyText(fromOrder: boolean, missing: string[]): string {
 }
 
 function StudyPractices({ study }: { study: DossierStudy }) {
-  // Candidates are picked in «Resolver prácticas»; a removed line has none.
+  // Candidates are picked in «Elegí la práctica»; a removed line has none.
   if (study.status !== "resolved" && study.status !== "included") return null;
   const practices = study.practices.filter((p) => p.abbreviation);
   if (practices.length === 0) return null;
