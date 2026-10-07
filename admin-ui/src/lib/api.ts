@@ -66,6 +66,11 @@ export async function logout(): Promise<void> {
   }
 }
 
+/** The lab this panel host belongs to, before login (ADR 0084); null when the host names none. */
+export async function getPortal(): Promise<{ name: string | null }> {
+  return request<{ name: string | null }>("/admin/portal");
+}
+
 export async function probeSession(): Promise<void> {
   await request<SessionOut>("/admin/session");
 }
