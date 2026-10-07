@@ -12,6 +12,7 @@ from __future__ import annotations
 from app.domain.tenant import Sede
 from app.services.opening_hours import present_opening_hours
 from app.services.practice_schedule import Visit, results_text
+from app.services.study_names import readable_study
 
 HANDOFF = (
     "Le paso tu consulta a una persona del laboratorio para que te responda. "
@@ -102,7 +103,7 @@ def confirmation_summary(
     appear (ADR 0025): only what the alta writes and where."""
     lines = ["Antes de registrarla, revisá que esté todo bien:"]
     if practices:
-        lines.append(f"• Estudios: {', '.join(practices)}")
+        lines.append(f"• {studies_row(practices)}")
     if unread_count:
         rows = "renglón" if unread_count == 1 else "renglones"
         lines.append(
@@ -117,6 +118,15 @@ def confirmation_summary(
     lines.append("")
     lines.append(CONFIRM_QUESTION)
     return "\n".join(lines)
+
+
+def studies_row(practices: list[str]) -> str:
+    """«Estudios: Urocultivo», or one per line when there are several, each
+    in reading order and sentence case (ADR 0081)."""
+    names = [readable_study(p) for p in practices]
+    if len(names) == 1:
+        return f"Estudios: {names[0]}"
+    return "Estudios:" + "".join(f"\n   – {name}" for name in names)
 
 
 def _coverage_notes(requires_authorization: bool, validity_days: int | None) -> list[str]:
@@ -148,7 +158,7 @@ def _closing(
     elif hours:
         rows.append(f"Horario: {hours}")
     if visit is not None:
-        rows.extend(f"Días para {name}: {days}" for name, days in visit.per_study)
+        rows.extend(f"Días para {readable_study(name)}: {days}" for name, days in visit.per_study)
         if visit.results_days:
             rows.append(f"Resultados: {results_text(visit.results_days)}")
     blocks = [head, "\n".join(f"• {row}" for row in rows)]
@@ -172,7 +182,7 @@ def closing_registered(
     if protocol_number:
         rows.append(f"Protocolo: *{protocol_number}*")
     if practices:
-        rows.append(f"Estudios: {', '.join(practices)}")
+        rows.append(studies_row(practices))
     if coverage:
         rows.append(f"Cobertura: {coverage}")
     return _closing(
@@ -196,7 +206,7 @@ def closing_walk_in(
     No order validity: there is no order."""
     rows: list[str] = []
     if practices:
-        rows.append(f"Estudios: {', '.join(practices)}")
+        rows.append(studies_row(practices))
     if coverage:
         rows.append(f"Cobertura: {coverage}")
     return _closing(
@@ -220,7 +230,7 @@ def study_days_line(sede: Sede, visit: Visit) -> str | None:
     if visit.days:
         return f"{sede.name}: {visit.days}"
     if visit.per_study:
-        listed = "; ".join(f"{name}, {days}" for name, days in visit.per_study)
+        listed = "; ".join(f"{readable_study(name)}, {days}" for name, days in visit.per_study)
         return f"{sede.name}: {listed}"
     return None
 
@@ -230,7 +240,7 @@ RESULTS_PREFIX = "Los resultados de "
 
 def results_line(practices: list[str], days: int) -> str:
     """When results are ready, from the catalog's turnaround (ADR 0074)."""
-    what = practices[0] if len(practices) == 1 else "los estudios"
+    what = readable_study(practices[0]) if len(practices) == 1 else "los estudios"
     return f"{RESULTS_PREFIX}{what} están {results_text(days)}."
 
 
