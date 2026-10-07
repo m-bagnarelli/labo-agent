@@ -6,6 +6,8 @@ Closing a change: add a line here, tick the roadmap, write an ADR if the decisio
 
 ## 2026-10-06
 
+- **Dossier by topic (ADR 0080):** the dossier reads Paciente · Cobertura · Estudios · Alta en LabWin, with what asks for the operator on top and the patient's name as its title. «Estudios» shows each line of the order and the LabWin practices it became («UROCULTIVO → RDC · TIP · ATB», the other three lines «Ya incluida»). The detail endpoint returns it composed (`dossier`, `app/admin/dossier.py`); What the open request still needs shows as «Falta»; illegible fields are named. «Pedido», «Orden» and «Lectura» are gone.
+- **«UROCULTIVO» remembered in staging:** the order that handed off earlier that day now goes through (protocol 990004 on the mock).
 - **Code docstrings match the tools engine:** module and class docstrings no longer point at the deleted `services/inbound.py`, the scratchpad, `decide()`, «F3.5» or the Haiku/Jev-only `turn_debug`; `resolve_insurer` names `chat_insurer` (ADR 0078) instead of «asks open». Comments only, no behaviour change.
 - **PDF orders verified on staging:** a real PDF order over WhatsApp was read end to end (ADR 0075).
 - **Agent docs:** `AGENTS.md` «Estado actual» trimmed to a coarse pointer; its history moved here. New `docs/adr/README.md` (ADR index with status), `docs/glossary.md` (Spanish domain terms ↔ code), `docs/runbook.md` (staging ops without pasted secrets, golden, panel screenshots). `docs/architecture.md` «How it works today» folds the practice, coverage and closing ADR chains into their current rules. A fix or feature now closes with every doc that describes it updated in the same PR. Stale references to the studies CSV, preparation and Jev removed (ADR 0001 amendment).

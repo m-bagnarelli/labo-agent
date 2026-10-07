@@ -1,6 +1,6 @@
 /** Spanish labels for FSM states — shared by queue chips, filters, and dossier. */
 
-import type { CaseOutcome } from "./types";
+import type { CaseOutcome, DossierStudyStatus } from "./types";
 
 export const STATE_LABELS: Record<string, string> = {
   INICIO: "Inicio",
@@ -53,4 +53,28 @@ export const OUTCOME_LABELS: Record<CaseOutcome, string> = {
 
 export function outcomeLabel(outcome: string): string {
   return OUTCOME_LABELS[outcome as CaseOutcome] ?? outcome;
+}
+
+/** How a line of the order ended up (ADR 0080); `resolved` shows its practices instead. */
+const STUDY_STATUS_LABELS: Record<DossierStudyStatus, string> = {
+  resolved: "Resuelta",
+  included: "Ya incluida",
+  to_resolve: "A resolver",
+  not_in_nomen: "No está en el nomenclador",
+  removed: "Quitada",
+  administrative: "No es un estudio",
+  unchecked: "Sin validar todavía",
+};
+
+export function studyStatusLabel(status: DossierStudyStatus, live = true): string {
+  if (!live && (status === "to_resolve" || status === "not_in_nomen")) return "Pasó a una persona";
+  return STUDY_STATUS_LABELS[status] ?? status;
+}
+
+/** The order's doctor against LabWin's Medicos; nothing to say when it matched. */
+export function doctorStatusLabel(status: string | null): string | null {
+  if (status === "not_found")
+    return "No está en Medicos: se carga sin número de médico.";
+  if (status === "ambiguous") return "Coincide con varios médicos en LabWin.";
+  return null;
 }
