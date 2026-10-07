@@ -1,20 +1,15 @@
-import { useState, type FormEvent } from "react";
-import { CircleAlertIcon, EyeIcon, EyeOffIcon, FlaskConicalIcon } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { CircleAlertIcon } from "lucide-react";
 
+import { getPortal, setPortalTitle } from "../lib/api";
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
 import { ApiError } from "../lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { LoginPreview } from "./LoginPreview";
 import { ThemeToggle } from "./ThemeToggle";
 
 type Props = {
@@ -30,6 +25,23 @@ export function LoginScreen({ onLogin }: Props) {
   const [invalidUser, setInvalidUser] = useState(false);
   const [invalidPassword, setInvalidPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The lab's name for this host (ADR 0084); none until it answers, so no other name flashes first.
+  const [portalName, setPortalName] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPortal().then(
+      (portal) => {
+        if (cancelled) return;
+        setPortalName(portal.name);
+        setPortalTitle(portal.name);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -66,95 +78,103 @@ export function LoginScreen({ onLogin }: Props) {
   };
 
   return (
-    <div className="grid min-h-full bg-background text-foreground lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <div className="flex flex-col gap-6 p-6 md:p-10">
-        <header className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-brand text-brand-foreground">
-              <FlaskConicalIcon className="size-4.5" aria-hidden />
-            </span>
-            <span className="font-heading text-base font-semibold tracking-tight">Labo</span>
-            <span className="text-sm text-muted-foreground">Consola</span>
-          </div>
-          <ThemeToggle theme={theme} onToggle={toggleTheme} />
-        </header>
+    <div className="flex min-h-full flex-col bg-background text-foreground">
+      <header className="flex items-center justify-between gap-4 px-6 py-5 sm:px-8">
+        <div className="flex min-w-0 items-center gap-3">
+          {portalName ? (
+            <>
+              <span className="truncate font-heading text-base font-semibold tracking-tight">{portalName}</span>
+              <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
+            </>
+          ) : null}
+          <span className="text-sm text-muted-foreground">Portal del laboratorio</span>
+        </div>
+        <ThemeToggle theme={theme} onToggle={toggleTheme} />
+      </header>
 
-        <main className="flex flex-1 items-center justify-center">
-          <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-8">
-            <div className="flex flex-col gap-2">
-              <h1 className="font-heading text-2xl font-semibold tracking-tight">Entrá a la consola</h1>
-              <p className="text-sm text-balance text-muted-foreground">
-                Usá el usuario y la contraseña que te dio el laboratorio.
-              </p>
-            </div>
-            <FieldGroup>
-              <Field data-invalid={invalidUser || undefined}>
-                <FieldLabel htmlFor="admin-username">Usuario</FieldLabel>
-                <Input
-                  id="admin-username"
-                  type="text"
-                  name="username"
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  enterKeyHint="next"
-                  required
-                  aria-invalid={invalidUser || undefined}
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                  className="h-10"
-                />
-              </Field>
-              <Field data-invalid={invalidPassword || undefined}>
-                <FieldLabel htmlFor="current-password">Contraseña</FieldLabel>
-                <InputGroup className="h-10">
-                  <InputGroupInput
-                    id="current-password"
-                    type={showPassword ? "text" : "password"}
-                    name="password"
-                    autoComplete="current-password"
-                    enterKeyHint="go"
-                    required
-                    aria-invalid={invalidPassword || undefined}
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                  />
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton
-                      aria-pressed={showPassword}
-                      aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-                      title={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-                      onClick={() => setShowPassword((visible) => !visible)}
-                    >
-                      {showPassword ? (
-                        <EyeOffIcon data-icon="inline-start" />
-                      ) : (
-                        <EyeIcon data-icon="inline-start" />
-                      )}
-                    </InputGroupButton>
-                  </InputGroupAddon>
-                </InputGroup>
-              </Field>
-              {error ? (
-                <Alert variant="destructive">
-                  <CircleAlertIcon />
-                  <AlertTitle>No se pudo entrar</AlertTitle>
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              ) : null}
-              <Button type="submit" size="lg" disabled={busy} className="h-10 w-full">
-                {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
-                {busy ? "Entrando…" : "Entrar"}
-              </Button>
-            </FieldGroup>
-            <p className="text-center text-xs text-balance text-muted-foreground">
-              ¿No podés entrar? Pedile acceso a quien administra la consola del laboratorio.
-            </p>
-          </form>
-        </main>
-      </div>
+      <main className="flex flex-1 items-center justify-center px-4 pt-6 pb-16">
+        <div className="flex w-full max-w-100 flex-col gap-4">
+          <Card className="gap-6 px-2 py-8 shadow-[0_1px_2px_rgb(20_18_12/0.04),0_12px_32px_-16px_rgb(20_18_12/0.12)]">
+            <CardHeader>
+              <CardTitle>
+                <h1 className="font-heading text-xl font-semibold tracking-tight">Ingresar al portal</h1>
+              </CardTitle>
+              <CardDescription>Acceso para el personal del laboratorio.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={submit}>
+                <FieldGroup className="gap-6">
+                  <FieldGroup className="gap-4">
+                    <Field data-invalid={invalidUser || undefined}>
+                      <FieldLabel htmlFor="admin-username">Usuario</FieldLabel>
+                      <Input
+                        id="admin-username"
+                        type="text"
+                        name="username"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        enterKeyHint="next"
+                        required
+                        aria-invalid={invalidUser || undefined}
+                        value={username}
+                        onChange={(event) => setUsername(event.target.value)}
+                        className="h-9.5"
+                      />
+                    </Field>
+                    <Field data-invalid={invalidPassword || undefined}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <FieldLabel htmlFor="current-password">Contraseña</FieldLabel>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="-mr-2 text-muted-foreground"
+                          aria-pressed={showPassword}
+                          aria-controls="current-password"
+                          onClick={() => setShowPassword((visible) => !visible)}
+                        >
+                          {showPassword ? "Ocultar" : "Mostrar"}
+                        </Button>
+                      </div>
+                      <Input
+                        id="current-password"
+                        type={showPassword ? "text" : "password"}
+                        name="password"
+                        autoComplete="current-password"
+                        enterKeyHint="go"
+                        required
+                        aria-invalid={invalidPassword || undefined}
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        className="h-9.5"
+                      />
+                    </Field>
+                  </FieldGroup>
+                  {error ? (
+                    <Alert variant="destructive">
+                      <CircleAlertIcon />
+                      <AlertTitle>No se pudo ingresar</AlertTitle>
+                      <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                  ) : null}
+                  <Button type="submit" disabled={busy} className="h-9.5 w-full">
+                    {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+                    {busy ? "Ingresando…" : "Ingresar"}
+                  </Button>
+                </FieldGroup>
+              </form>
+            </CardContent>
+          </Card>
+          <p className="px-2 text-center text-xs text-balance text-muted-foreground">
+            ¿No podés entrar? Pedile acceso a quien administra el portal en tu laboratorio.
+          </p>
+        </div>
+      </main>
 
-      <LoginPreview />
+      <footer className="border-t px-6 py-5 text-xs text-muted-foreground sm:px-8">
+        Acceso exclusivo para el personal autorizado.
+      </footer>
     </div>
   );
 }

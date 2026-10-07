@@ -42,6 +42,7 @@ from app.admin.session import (
 )
 from app.domain.conversation import CROSS_CUTTING_STATES, ConversationState
 from app.domain.resolution import PROTOCOL_MAX_LENGTH, CaseOutcome
+from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, Message, Sede, Tenant
 from app.providers.storage import StorageError, media_key_candidates
 from app.repositories.conversations import ConversationRepository
@@ -176,6 +177,29 @@ router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(requir
 class LoginIn(BaseModel):
     username: str
     password: str
+
+
+class PortalOut(BaseModel):
+    # None: the host names no lab and several are configured; the login shows no name.
+    name: str | None = None
+
+
+def portal_tenant(tenants: dict[str, TenantConfig], host: str | None) -> TenantConfig | None:
+    """The lab a panel host belongs to (ADR 0084); the only lab when the host is not listed."""
+    hostname = (host or "").split(":")[0].strip().lower()
+    for tenant in tenants.values():
+        if hostname and hostname in (h.strip().lower() for h in tenant.portal_hosts):
+            return tenant
+    return next(iter(tenants.values())) if len(tenants) == 1 else None
+
+
+@auth_router.get("/portal", response_model=PortalOut)
+async def get_portal(request: Request) -> PortalOut:
+    """Public: the lab's name for the login screen, resolved by Host (ADR 0084)."""
+    tenants = getattr(request.app.state, "tenants", None) or {}
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+    tenant = portal_tenant(tenants, host)
+    return PortalOut(name=tenant.portal if tenant else None)
 
 
 @auth_router.post("/login")
@@ -407,8 +431,11 @@ class SessionOut(BaseModel):
     role: str | None = None
 
 
-def _tenant_display_name(name: str) -> str:
-    """Title-case tenant names like ``LAB DEMO`` → ``Lab Demo``."""
+def _tenant_display_name(request: Request, slug: str, name: str) -> str:
+    """The lab's portal name from its config (ADR 0084); ``LAB DEMO`` → ``Lab Demo`` without one."""
+    config = (getattr(request.app.state, "tenants", None) or {}).get(slug)
+    if config is not None:
+        return config.portal
     return " ".join(part.capitalize() for part in name.split())
 
 
@@ -462,7 +489,7 @@ async def get_session(request: Request, principal: AdminUser) -> SessionOut:
         async with sessionmaker() as session:
             tenant = await session.get(Tenant, principal.tenant_id)
             if tenant is not None:
-                tenant_display_name = _tenant_display_name(tenant.name)
+                tenant_display_name = _tenant_display_name(request, tenant.slug, tenant.name)
     return SessionOut(
         username=principal.username,
         tenant_display_name=tenant_display_name,

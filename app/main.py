@@ -139,6 +139,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Reads a sheet by link for the panel import (ADR 0067).
         app.state.sheets = sheets
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
+        # The panel names the lab before and after login from this config (ADR 0084).
+        app.state.tenants = tenants_by_slug
 
         async def practice_aliases(tenant_slug: str) -> dict[str, tuple[str, ...]]:
             async with sessionmaker() as session:

@@ -25,12 +25,21 @@ class Tenant(BaseModel):
     name: str
     # How the assistant introduces itself in the welcome; the lab name if empty.
     assistant_name: str = ""
+    # The operator panel's name for this lab (login and header, ADR 0084); the title-cased name if empty.
+    portal_name: str = ""
+    # Hostnames the panel is served on for this lab; the login resolves the lab by Host (ADR 0084).
+    portal_hosts: list[str] = []
     wa_phone_number_id: str | None = None
     sedes: list[Sede] = []
 
     @property
     def assistant(self) -> str:
         return self.assistant_name.strip() or self.name
+
+    @property
+    def portal(self) -> str:
+        """``LAB DEMO`` → ``Lab Demo`` unless ``portal_name`` says otherwise."""
+        return self.portal_name.strip() or " ".join(part.capitalize() for part in self.name.split())
 
     def get_sede(self, sede_id: str) -> Sede | None:
         return next((s for s in self.sedes if s.id == sede_id), None)

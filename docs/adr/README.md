@@ -32,7 +32,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0024 | A photo is a read when it has practices | revisar |
 | 0025 | Confirmation shows the practices | Amended by 0053; summary is a template since 0061 |
 | 0026 | Sanitize structured-output schemas | `_sanitize_schema` in `app/providers/llm.py` |
-| 0027 | Own the operator panel | |
+| 0027 | Own the operator panel | Login amended by 0084 |
 | 0028 | Operators per tenant, cookie scoped to one lab | |
 | 0034 | Request form, collapsed FSM | `requests` + states live on; sin-orden write amended by 0060; engine part by 0061 |
 | 0035 | Operator return resumes the request | Jev part superseded; amended by 0065, 0073 |
@@ -61,6 +61,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0081 | Study names as the patient reads them | |
 | 0082 | Operator console: configuration behind a gear | |
 | 0083 | Operator console: neutral primary, lime as the brand accent | |
+| 0084 | The panel names its laboratory by host | |
 
 ## Superseded
 
