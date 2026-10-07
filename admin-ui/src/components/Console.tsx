@@ -10,22 +10,27 @@ import {
   type ResolveOut,
   type SedeOut,
 } from "../lib/types";
+import { SettingsIcon } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { CoverageConfig } from "./CoverageConfig";
 import { DossierPane } from "./DossierPane";
+import { PracticeAliases } from "./PracticeAliases";
 import { PracticesConfig } from "./PracticesConfig";
 import { QueuePane } from "./QueuePane";
+import { SettingsLayout, type SettingsView } from "./SettingsLayout";
 import { ThemeToggle } from "./ThemeToggle";
 import { ThreadPane } from "./ThreadPane";
 
-type View = "inbox" | "config" | "practices";
+type View = "inbox" | SettingsView;
 
 function viewFromHash(): View {
   const hash = window.location.hash;
   if (hash.startsWith("#/config/practicas")) return "practices";
-  return hash.startsWith("#/config") ? "config" : "inbox";
+  if (hash.startsWith("#/config/nombres")) return "aliases";
+  return hash.startsWith("#/config") ? "coverage" : "inbox";
 }
 
 function subscribeHash(onChange: () => void): () => void {
@@ -243,24 +248,23 @@ export function Console({ onLeave, onSessionLost }: Props) {
             Saltar al hilo
           </a>
         ) : null}
-        <header className="flex h-12 shrink-0 items-center justify-between px-4">
-          <div className="flex items-center gap-4">
-            <h1 className="font-heading text-lg font-semibold leading-none tracking-tight">{labDisplayName}</h1>
-            <nav aria-label="Secciones" className="flex items-center gap-1">
-              <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-muted">
-                <a href="#/" aria-current={view === "inbox" ? "page" : undefined}>
-                  Conversaciones
-                </a>
-              </Button>
-              <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-muted">
-                <a href="#/config" aria-current={view !== "inbox" ? "page" : undefined}>
-                  Configuración
-                </a>
-              </Button>
-            </nav>
-          </div>
-          <div className="flex items-center gap-2">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-4 px-4">
+          <h1 className="font-heading text-[15px] font-semibold leading-none tracking-tight">
+            <a href="#/">{labDisplayName}</a>
+          </h1>
+          <div className="flex items-center gap-1">
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button asChild variant="ghost" size="icon-sm" className="aria-[current=page]:bg-muted">
+                  <a href="#/config" aria-label="Configuración" aria-current={view !== "inbox" ? "page" : undefined}>
+                    <SettingsIcon />
+                  </a>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Configuración</TooltipContent>
+            </Tooltip>
+            <Separator orientation="vertical" className="mx-1.5 h-5 self-center" />
             <Button type="button" variant="ghost" size="sm" onClick={onLeave}>
               Salir
             </Button>
@@ -268,21 +272,18 @@ export function Console({ onLeave, onSessionLost }: Props) {
         </header>
         <Separator />
         {view !== "inbox" ? (
-          <nav aria-label="Configuración" className="mx-auto flex w-full max-w-7xl gap-1 px-4 pt-4 sm:px-6">
-            <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-muted">
-              <a href="#/config" aria-current={view === "config" ? "page" : undefined}>
-                Obras sociales
-              </a>
-            </Button>
-            <Button asChild variant="ghost" size="sm" className="aria-[current=page]:bg-muted">
-              <a href="#/config/practicas" aria-current={view === "practices" ? "page" : undefined}>
-                Prácticas
-              </a>
-            </Button>
-          </nav>
+          <SettingsLayout view={view}>
+            {view === "coverage" ? <CoverageConfig onSessionLost={onSessionLost} /> : null}
+            {view === "practices" ? <PracticesConfig onSessionLost={onSessionLost} /> : null}
+            {view === "aliases" ? (
+              <main className="min-h-0 flex-1 overflow-y-auto">
+                <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6 sm:px-6">
+                  <PracticeAliases onSessionLost={onSessionLost} />
+                </div>
+              </main>
+            ) : null}
+          </SettingsLayout>
         ) : null}
-        {view === "config" ? <CoverageConfig onSessionLost={onSessionLost} /> : null}
-        {view === "practices" ? <PracticesConfig onSessionLost={onSessionLost} /> : null}
         <div
           className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)_340px]"
           hidden={view !== "inbox"}

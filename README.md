@@ -28,7 +28,7 @@ Then seed the tenant rows. This is required: the webhook resolves which laborato
 python -m scripts.seed_tenants
 ```
 
-Coverage (obras sociales) lives in Postgres per tenant (ADR 0067). Import it once — from the panel («Configuración → Importar»), from the client's sheet (`COVERAGE_SHEET_ID` + Google service account) or, on a laptop, from the golden fixture. Until a tenant is imported the bot has no coverage: coverage questions derive to a person.
+Coverage (obras sociales) lives in Postgres per tenant (ADR 0067). Import it once — from the panel (⚙ «Configuración» → «Obras sociales» → «Importar»), from the client's sheet (`COVERAGE_SHEET_ID` + Google service account) or, on a laptop, from the golden fixture. Until a tenant is imported the bot has no coverage: coverage questions derive to a person.
 
 ```bash
 python -m scripts.import_coverage labdemo --dry-run    # show the diff
@@ -36,7 +36,7 @@ python -m scripts.import_coverage labdemo
 python -m scripts.import_coverage labdemo --json scripts/golden/fixtures/knowledge_coverage.json
 ```
 
-The practice catalog (LabWin's nomenclator export with days and turnaround, ADR 0071) is optional locally: empty, the bot matches against the mock's `data.json`; imported, it matches against the laboratory's real list. Panel «Configuración → Prácticas → Importar», or:
+The practice catalog (LabWin's nomenclator export with days and turnaround, ADR 0071) is optional locally: empty, the bot matches against the mock's `data.json`; imported, it matches against the laboratory's real list. Panel ⚙ «Configuración» → «Prácticas» → «Importar», or:
 
 ```bash
 python -m scripts.seed_practices    # labdemo ← data/nomenclador_labdemo.csv

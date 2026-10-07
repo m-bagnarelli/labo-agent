@@ -14,7 +14,7 @@ export function ThemeToggle({ theme, onToggle }: Props) {
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       size="icon-sm"
       onClick={onToggle}
       aria-label={label}
