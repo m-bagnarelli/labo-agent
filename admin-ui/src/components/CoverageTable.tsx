@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 
 import { PAGE_SIZES, type CoverageEntryOut } from "../lib/coverage";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -51,7 +52,11 @@ function SortHeader({ column, label, end }: { column: Column<CoverageEntryOut>; 
       type="button"
       variant="ghost"
       size="sm"
-      className={end ? "-mr-2.5 ml-auto h-7" : "-ml-2.5 h-7"}
+      className={cn(
+        "h-7 text-xs text-muted-foreground",
+        end ? "-mr-2.5 ml-auto" : "-ml-2.5",
+        sorted && "text-foreground",
+      )}
       onClick={column.getToggleSortingHandler()}
     >
       {label}
@@ -243,7 +248,7 @@ export function CoverageTable({ entries, pagination, onPaginationChange, onOpen 
   return (
     <div className="rounded-lg border bg-card">
       <Table>
-        <TableHeader>
+        <TableHeader className="bg-muted/40">
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id}>
               {group.headers.map((header) => {
@@ -253,7 +258,7 @@ export function CoverageTable({ entries, pagination, onPaginationChange, onOpen 
                   <TableHead
                     key={header.id}
                     aria-sort={sorted ? ARIA_SORT[sorted] : header.column.getCanSort() ? "none" : undefined}
-                    className={end ? "text-right" : undefined}
+                    className={cn("px-3.5 text-xs text-muted-foreground", end && "text-right")}
                   >
                     {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
                   </TableHead>
@@ -275,7 +280,7 @@ export function CoverageTable({ entries, pagination, onPaginationChange, onOpen 
                 {row.getVisibleCells().map((cell) => {
                   const end = (cell.column.columnDef.meta as { align?: string } | undefined)?.align === "end";
                   return (
-                    <TableCell key={cell.id} className={end ? "tabular text-right" : undefined}>
+                    <TableCell key={cell.id} className={cn("px-3.5", end && "tabular text-right")}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   );
@@ -285,8 +290,8 @@ export function CoverageTable({ entries, pagination, onPaginationChange, onOpen 
           )}
         </TableBody>
       </Table>
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-3 py-2">
-        <p className="tabular text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t px-3.5 py-2">
+        <p className="tabular font-mono text-xs text-muted-foreground">
           {from}–{to} de {entries.length}
         </p>
         <div className="flex flex-wrap items-center gap-4">
