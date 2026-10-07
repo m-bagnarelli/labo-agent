@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { CircleAlertIcon } from "lucide-react";
 
-import { getPortal } from "../lib/api";
+import { getPortal, setPortalTitle } from "../lib/api";
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
 import { ApiError } from "../lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -32,7 +32,9 @@ export function LoginScreen({ onLogin }: Props) {
     let cancelled = false;
     getPortal().then(
       (portal) => {
-        if (!cancelled) setPortalName(portal.name);
+        if (cancelled) return;
+        setPortalName(portal.name);
+        setPortalTitle(portal.name);
       },
       () => {},
     );

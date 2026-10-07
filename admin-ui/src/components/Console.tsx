@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { createClient, isAbortError } from "../lib/api";
+import { createClient, isAbortError, setPortalTitle } from "../lib/api";
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
 import {
   ApiError,
@@ -101,6 +101,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
         const [session, sedeList] = await Promise.all([client.getSession(), client.listSedes()]);
         if (cancelled) return;
         if (session.tenant_display_name) setLabDisplayName(session.tenant_display_name);
+        setPortalTitle(session.tenant_display_name);
         setSedes(sedeList);
       } catch {
         // Header falls back to "Labo"; sede filter stays empty.
