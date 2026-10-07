@@ -569,7 +569,6 @@ class DeskTools:
             "accepted": True,
             "insurer": entry.name,
             "requires_authorization": entry.requires_authorization,
-            "order_validity_days": entry.order_validity_days,
         }
         if practice:
             result.update(await self._practice_verdict(entry, practice))
