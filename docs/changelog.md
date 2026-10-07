@@ -4,6 +4,10 @@ One entry per merged change, newest first: what changed for the patient, the ope
 
 Closing a change: add a line here, tick the roadmap, write an ADR if the decision is not trivial, and update every doc that describes what changed (checklist in `AGENTS.md` → Modo de trabajo). Touch `AGENTS.md` «Estado actual» only when the big picture changes.
 
+## 2026-10-07
+
+- **Inbox redesigned (Claude Design canvas «Consola — Conversaciones»):** the queue's groups are a small uppercase title with a colored dot and a count; rows are flat (the selected one has a background, no card, shadow or side rail) and show sede · state on one line. The thread's header carries the case state as a chip next to the name («Necesita persona», «Cargar el alta a mano», «Tomada», «Confirmada») and «sede · hace N min» under it; «Devolver el hilo» is «Devolver al bot». Message groups are labeled with the patient's name, «Bot» and «Vos» (were «Paciente», «Labo», «Operador»). The locked composer has «Tomar y escribir», which takes the thread and puts the cursor in the box. The dossier drops its name/state header (now in the thread's) for a thin «Expediente» bar with «Agente»; section titles are small uppercase; «Resolver prácticas» is «Elegí la práctica» in an amber box on top; a study's practices are tags.
+
 ## 2026-10-06
 
 - **Counts in the configuration nav and an amber warning:** the section nav shows how many obras sociales, prácticas and nombres recordados the laboratory has (`GET /admin/config/summary`, three tenant-scoped counts; refreshed after each save or import). Standing warnings on Obras sociales («N obras sociales sin código LabWin», «No se pudo consultar LabWin») use a new `warning` Alert variant in the operator amber (`--human`). Leftovers from the redesign canvas.

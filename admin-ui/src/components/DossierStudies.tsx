@@ -29,7 +29,7 @@ export function DossierStudies({ studies, unreadLines, fromOrder, live, missing 
           {studies.map((study) => (
             <li key={study.as_written} className="flex flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className={study.status === "removed" ? "text-muted-foreground line-through" : undefined}>
+                <span className={study.status === "removed" ? "text-muted-foreground line-through" : "font-medium"}>
                   {study.as_written}
                 </span>
                 {study.status !== "resolved" ? (
@@ -61,7 +61,7 @@ function emptyText(fromOrder: boolean, missing: string[]): string {
 }
 
 function StudyPractices({ study }: { study: DossierStudy }) {
-  // Candidates are picked in «Resolver prácticas»; a removed line has none.
+  // Candidates are picked in «Elegí la práctica»; a removed line has none.
   if (study.status !== "resolved" && study.status !== "included") return null;
   const practices = study.practices.filter((p) => p.abbreviation);
   if (practices.length === 0) return null;
@@ -71,11 +71,14 @@ function StudyPractices({ study }: { study: DossierStudy }) {
     );
   }
   return (
-    <ul className="flex flex-col gap-0.5 text-xs">
+    <ul className="flex flex-wrap gap-1">
       {practices.map((p) => (
-        <li key={p.abbreviation} className="grid grid-cols-[4rem_1fr] gap-2">
-          <span className="font-mono">{p.abbreviation}</span>
-          <span className="text-muted-foreground">{p.name}</span>
+        <li
+          key={p.abbreviation}
+          className="inline-flex min-h-5.5 items-center gap-1.5 rounded-md border bg-muted/40 px-1.5 py-0.5 text-xs"
+        >
+          {p.name}
+          <span className="font-mono text-muted-foreground">{p.abbreviation}</span>
         </li>
       ))}
     </ul>

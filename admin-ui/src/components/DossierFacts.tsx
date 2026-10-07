@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export function DossierSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="px-4 py-4">
-      <h3 className="font-heading text-sm font-semibold text-pretty">{title}</h3>
+      <h3 className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">{title}</h3>
       {children}
     </section>
   );
@@ -24,7 +24,7 @@ export function Facts({ facts, empty }: { facts: Fact[]; empty: string }) {
   return (
     <dl className="mt-3 flex flex-col gap-2">
       {shown.map((fact) => (
-        <div key={fact.label} className="grid grid-cols-[92px_1fr] gap-2 text-sm">
+        <div key={fact.label} className="grid grid-cols-[104px_1fr] gap-3 text-sm">
           <dt className="text-muted-foreground">{fact.label}</dt>
           <dd className="min-w-0 break-words">{fact.value}</dd>
         </div>
