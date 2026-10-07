@@ -12,6 +12,7 @@ import {
   type CoverageList,
   type WriteResult,
 } from "../lib/coverage";
+import { announceConfigChange } from "../lib/settings";
 import { ApiError } from "../lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -92,6 +93,7 @@ export function CoverageConfig({ onSessionLost }: Props) {
         const result = await run();
         if (!dryRun) {
           setNotice({ tone: "ok", text: done, findings: result.findings.map(findingText) });
+          announceConfigChange();
           await load();
         }
         return result;
@@ -307,14 +309,14 @@ function CoverageNotices({ notice, list, missingCount }: NoticesProps) {
         </Alert>
       ) : null}
       {list && list.revision !== null && !list.labwin_checked ? (
-        <Alert>
+        <Alert variant="warning">
           <TriangleAlertIcon />
           <AlertTitle>No se pudo consultar LabWin</AlertTitle>
           <AlertDescription>Los códigos se muestran sin verificar.</AlertDescription>
         </Alert>
       ) : null}
       {missingCount > 0 ? (
-        <Alert>
+        <Alert variant="warning">
           <TriangleAlertIcon />
           <AlertTitle>
             {missingCount === 1 ? "1 obra social sin código LabWin" : `${missingCount} obras sociales sin código LabWin`}

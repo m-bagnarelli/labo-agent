@@ -81,6 +81,14 @@ class CoverageRepository:
         )
         return result.scalar_one_or_none()
 
+    async def count(self, tenant_id: uuid.UUID) -> int:
+        result = await self._session.execute(
+            select(func.count())
+            .select_from(CoverageRecord)
+            .where(CoverageRecord.tenant_id == tenant_id)
+        )
+        return result.scalar_one()
+
     async def list_entries(self, tenant_id: uuid.UUID) -> list[CoverageEntry]:
         rows = await self._session.execute(
             select(CoverageRecord)

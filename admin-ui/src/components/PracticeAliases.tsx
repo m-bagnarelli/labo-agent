@@ -3,6 +3,7 @@ import { BookmarkIcon, EllipsisIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
 import { isAbortError } from "../lib/api";
 import { aliasesApi, type AliasList, type PracticeAlias } from "../lib/practices";
+import { announceConfigChange } from "../lib/settings";
 import { ApiError, type NomenRow } from "../lib/types";
 import { NomenPicker } from "./NomenPicker";
 import { SettingsPage } from "./SettingsLayout";
@@ -85,6 +86,7 @@ export function PracticeAliases({ onSessionLost }: Props) {
     try {
       await aliasesApi.remove(alias.id);
       setDeleteFailed(false);
+      announceConfigChange();
     } catch {
       setDeleteFailed(true);
     }
@@ -109,6 +111,7 @@ export function PracticeAliases({ onSessionLost }: Props) {
         picked.map((row) => row.abbreviation),
       );
       setAdding(false);
+      announceConfigChange();
       await load();
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) onSessionLost();

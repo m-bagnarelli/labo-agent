@@ -8,6 +8,8 @@ const alertVariants = cva(
     variants: {
       variant: {
         default: "bg-card text-card-foreground",
+        // Operator tone (ADR 0083): the amber of «Necesitan persona», for standing warnings.
+        warning: "border-human/30 bg-human/5 text-card-foreground *:[svg]:text-human dark:bg-human/10",
         destructive:
           "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
       },
