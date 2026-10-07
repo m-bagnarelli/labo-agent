@@ -57,6 +57,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0077 | No study preparation until a real source | |
 | 0078 | Options the patient answers with a tap | |
 | 0079 | A study can be several practices | |
+| 0080 | The dossier is composed by the API, by topic | |
 
 ## Superseded
 

@@ -49,6 +49,7 @@ labo-agent/
 │   ├── workers/outbox.py        # Leased, concurrent consumer; per-conversation order
 │   └── admin/                   # /admin/* API + SPA static mount (ADR 0027/0028)
 │       ├── router.py            # Queue, thread, dossier, take/return, Finalizar, send
+│       ├── dossier.py           # The dossier by topic: patient, coverage, studies, alta (ADR 0080)
 │       ├── config.py            # /admin/config: coverage list, import, history, «Probar» (ADR 0067)
 │       ├── practices.py         # /admin/config practices: catalog, import, remembered names (ADR 0071/0079)
 │       ├── practice_choice.py   # Operator picks or removes a pending line's practices (ADR 0073)
@@ -93,7 +94,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 - **Chat:** an unknown name one typo from a single row → `did_you_mean`, and the patient confirms; it is not a failed attempt. Ambiguous → the request goes on the form with `candidates` and the turn hands off naming the studies. Once an order is read, the order is authoritative: changing studies by chat hands off.
 - **Order photo:** the practices are checked as soon as the read lands (`DeskEngine._unknown_practices`); any ambiguous/unknown line hands off with «Leí la orden. Algunos estudios los tiene que revisar una persona…», without naming them. Production (report-only) logs and goes on. Lines the model could not read are `unread_practice_count`, shown in the summary.
 - **Operator:** «Resolver prácticas» (`app/services/practice_resolution.py`) picks one or several practices per pending line, or «Quitar» a heading line. «Usar siempre esta» writes `practice_aliases`. The request reopens and the bot resumes on its own inside WhatsApp's 24 h window, else on the patient's next message.
-- **To LabWin:** only `Abrev`, each practice once (`app/services/intake.py`). The summary lists Nomen names.
+- **To LabWin:** only `Abrev`, each practice once (`app/services/intake.py`). The summary lists Nomen names. The dossier shows each order line with its practices, and a line whose practices came with an earlier one as «Ya incluida» (`app/admin/dossier.py`, ADR 0080).
 
 ### Coverage: from what the patient wrote to a sheet row (ADR 0008 → 0049 → 0050/0051 → 0063 → 0067 → 0078)
 

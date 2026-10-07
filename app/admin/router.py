@@ -30,6 +30,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.admin.dossier import DossierOut, build_dossier
 from app.admin.passwords import hash_password, verify_password
 from app.admin.session import (
     COOKIE_NAME,
@@ -379,6 +380,9 @@ class ConversationDetailOut(BaseModel):
     # A handed-off request's lines that still need a Nomen practice: not in
     # Nomen, or several fit. The operator picks one each (ADR 0073).
     practices_to_resolve: list[PendingPracticeOut] = []
+    # The same case folded by topic for the operator (ADR 0080): patient,
+    # coverage, studies line by line, alta. The panel paints this one.
+    dossier: DossierOut | None = None
 
 
 class WriteMessageIn(BaseModel):
@@ -647,12 +651,21 @@ async def get_conversation(
     conversation, order = dossier.conversation, dossier.order
     request_out = None
     pending: list[PendingPracticeOut] = []
+    form = to_form(dossier.request) if dossier.request is not None else None
+    handed_off = ConversationState(conversation.state) in CROSS_CUTTING_STATES
+    # The latest order and close may belong to an earlier request of the same
+    # patient: with a request, only its own order and a close after it count.
+    case_order = (
+        order if form is None or (order is not None and order.id == form.order_id) else None
+    )
+    case_resolution = dossier.resolution
     if (
-        dossier.request is not None
-        and ConversationState(conversation.state) in CROSS_CUTTING_STATES
+        case_resolution is not None
+        and dossier.request is not None
+        and case_resolution.resolution.created_at < dossier.request.created_at
     ):
-        form = to_form(dossier.request)
-        case_order = order if order is not None and order.id == form.order_id else None
+        case_resolution = None
+    if form is not None and handed_off:
         pending = [PendingPracticeOut(**p.__dict__) for p in pending_practices(form, case_order)]
     if dossier.request is not None:
         row = dossier.request
@@ -702,6 +715,17 @@ async def get_conversation(
             else None
         ),
         practices_to_resolve=pending,
+        dossier=build_dossier(
+            order=case_order,
+            form=form,
+            sede_name=dossier.sede_name,
+            write_status=dossier.labwin_write_status if case_order is not None else None,
+            resolution_protocol=case_resolution.resolution.protocol if case_resolution else None,
+            # Findings stop blocking once the case is done or an operator closed it.
+            live=conversation.state != ConversationState.DONE.value
+            and not (case_resolution is not None and not handed_off),
+            needed=list(dossier.request.needed or []) if dossier.request is not None else None,
+        ),
     )
 
 

@@ -30,7 +30,8 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | **tomar / devolver** (el control) | An operator takes over the thread or gives it back | `take_control` / `return_control` (`app/services/handoff.py`), state `CONTROLADO_POR_HUMANO` |
 | **Finalizar** | An operator closes a handed-off case with an outcome | `finalize_case` (`app/services/handoff.py`), `case_resolutions` (ADR 0065), `FinalizeDialog.tsx` |
 | **panel**, consola | The operator SPA | `admin-ui/` served at `/admin-ui/`; API in `app/admin/` |
-| **cola / hilo / expediente** | The panel's three panes: queue, thread, dossier | `QueuePane.tsx`, `ThreadPane.tsx`, `DossierPane.tsx` (+ `Dossier*.tsx`) |
+| **cola / hilo / expediente** | The panel's three panes: queue, thread, dossier | `QueuePane.tsx`, `ThreadPane.tsx`, `DossierPane.tsx` (+ `Dossier*.tsx`); the dossier is composed by `app/admin/dossier.py` (ADR 0080) |
+| **«Ya incluida»** | An order line whose practices came with an earlier line (LabWin gets each once) | `DossierStudyOut.status = included` (`app/admin/dossier.py`) |
 | **Configuración** | Panel section for coverage and practices (admin-only writes) | `app/admin/config.py`, `app/admin/practices.py`; `CoverageConfig.tsx`, `PracticesConfig.tsx` |
 | **«Probar»** | Panel probe: what the bot does with an insurer name | `chat_insurer` via `app/admin/config.py`; `CoverageProbe.tsx` |
 | **turno** (del motor) | One model run over the unhandled messages of a conversation | outbox `conversation_turn`, `DeskEngine.process_turn`. Not a medical appointment: the bot never promises a «turno» (ADR 0054) |

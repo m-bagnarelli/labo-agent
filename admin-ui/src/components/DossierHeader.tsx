@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { ConversationDetailOut, ResolutionOut } from "../lib/types";
-import { outcomeLabel, stateLabel, writeStatusLabel } from "../lib/states";
+import { outcomeLabel, stateLabel } from "../lib/states";
 import { formatClock, formatDay, formatPhone, formatWait } from "../lib/time";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -12,26 +12,20 @@ type Props = {
 };
 
 export function DossierHeader({ detail, actions }: Props) {
+  const name = detail.dossier?.patient.name;
   return (
     <header className="px-4 py-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-heading text-base font-semibold">Expediente</h2>
-          <p className="mt-1 font-mono text-xs text-muted-foreground">{formatPhone(detail.wa_phone)}</p>
+          <p className="text-xs text-muted-foreground">Expediente</p>
+          <h2 className="font-heading text-base font-semibold text-pretty">{name ?? formatPhone(detail.wa_phone)}</h2>
+          {name ? <p className="mt-1 font-mono text-xs text-muted-foreground">{formatPhone(detail.wa_phone)}</p> : null}
         </div>
         {actions}
       </div>
-      <div className="mt-3 flex flex-wrap gap-1.5">
+      <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         <Badge variant="outline">{stateLabel(detail.state)}</Badge>
-        {detail.labwin_write_status ? (
-          <Badge variant={writeVariant(detail.labwin_write_status)}>
-            {writeStatusLabel(detail.labwin_write_status)}
-          </Badge>
-        ) : null}
-      </div>
-      <p className="mt-2 text-xs text-muted-foreground">
-        En este estado hace {formatWait(detail.state_changed_at)}
-        {detail.sede_name ? ` · ${detail.sede_name}` : ""}
+        <span>En este estado hace {formatWait(detail.state_changed_at)}</span>
       </p>
     </header>
   );
@@ -58,10 +52,4 @@ export function CaseResolution({ resolution }: { resolution: ResolutionOut }) {
       </AlertDescription>
     </Alert>
   );
-}
-
-function writeVariant(status: string): "destructive" | "ok" | "outline" {
-  if (status === "failed") return "destructive";
-  if (status === "success") return "ok";
-  return "outline";
 }

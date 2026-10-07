@@ -130,6 +130,62 @@ export type ConversationDetailOut = {
   resolution?: ResolutionOut | null;
   /** Lines of a handed-off request that still need a Nomen practice (ADR 0073). */
   practices_to_resolve?: PendingPractice[];
+  /** The case folded by topic for Administración (ADR 0080). */
+  dossier?: DossierOut | null;
+};
+
+/** How one line of the order (or one study named in chat) ended up (ADR 0080). */
+export type DossierStudyStatus =
+  | "resolved"
+  | "included"
+  | "to_resolve"
+  | "not_in_nomen"
+  | "removed"
+  | "administrative"
+  | "unchecked";
+
+export type DossierPractice = { abbreviation: string | null; name: string | null };
+
+export type DossierStudy = {
+  as_written: string;
+  status: DossierStudyStatus;
+  /** The line's LabWin practices; for `to_resolve`, the candidates. */
+  practices: DossierPractice[];
+};
+
+export type DossierOut = {
+  kind: string | null;
+  patient: {
+    name: string | null;
+    document_type: string | null;
+    document: string | null;
+    birth_date: string | null;
+    credential: string | null;
+  };
+  coverage: {
+    read: string | null;
+    sheet: string | null;
+    labwin_code: string | null;
+    particular: boolean;
+    status: string | null;
+  };
+  studies: DossierStudy[];
+  alta: {
+    protocol: string | null;
+    sede: string | null;
+    write_status: LabwinWriteStatus | null;
+    doctor: { name: string; status: string | null } | null;
+    order_date: string | null;
+    unread_lines: number;
+    /** Order fields the vision marked illegible. */
+    illegible: string[];
+  };
+  /** Gate findings other than practices and doctor. */
+  findings: GateFinding[];
+  /** Whether the findings still block (open case) or are history. */
+  live: boolean;
+  /** What the open request still needs: order_photo, has_order, practices, insurer, sede_id, dni. */
+  missing: string[];
 };
 
 export type NomenRow = { abbreviation: string; name: string };

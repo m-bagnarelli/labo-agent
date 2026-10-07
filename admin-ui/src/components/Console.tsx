@@ -319,7 +319,6 @@ export function Console({ onLeave, onSessionLost }: Props) {
           />
           <DossierPane
             detail={detail}
-            sedes={sedes}
             client={client}
             busy={busy}
             notice={resolvedNotice}
