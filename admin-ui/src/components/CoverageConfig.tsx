@@ -15,6 +15,7 @@ import {
 import { ApiError } from "../lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import {
@@ -31,6 +32,7 @@ import { CoverageHistory } from "./CoverageHistory";
 import { CoverageImport } from "./CoverageImport";
 import { CoverageProbe } from "./CoverageProbe";
 import { CoverageTable } from "./CoverageTable";
+import { SettingsPage } from "./SettingsLayout";
 
 type Filter = "all" | "missing" | "unknown_code";
 
@@ -153,17 +155,13 @@ export function CoverageConfig({ onSessionLost }: Props) {
   const missingCount = list?.entries.filter((e) => e.labwin_status === "missing").length ?? 0;
 
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 px-4 py-6 sm:px-6">
-        <header className="flex flex-wrap items-end justify-between gap-3">
-          <div className="grid gap-1">
-            <h2 className="font-heading text-xl font-semibold tracking-tight">Obras sociales</h2>
-            <p className="text-sm text-muted-foreground">
-              Con qué coberturas trabaja el laboratorio: el bot responde y valida las órdenes con esta lista.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <CoverageProbe />
+    <SettingsPage
+      title="Obras sociales"
+      description="Con qué coberturas trabaja el laboratorio: el bot responde y valida las órdenes con esta lista."
+      actions={
+        <>
+          <CoverageProbe />
+          <ButtonGroup aria-label="Lista">
             <CoverageHistory revision={revision} canEdit={canEdit} error={errorText} onRestore={restore} />
             {list?.can_edit ? (
               <CoverageImport
@@ -178,86 +176,83 @@ export function CoverageConfig({ onSessionLost }: Props) {
                 Exportar
               </a>
             </Button>
-            {canEdit ? (
-              <Button type="button" size="sm" onClick={() => open({ entry: null })}>
-                <PlusIcon data-icon="inline-start" />
-                Agregar
-              </Button>
-            ) : null}
-          </div>
-        </header>
+          </ButtonGroup>
+          {canEdit ? (
+            <Button type="button" size="sm" onClick={() => open({ entry: null })}>
+              <PlusIcon data-icon="inline-start" />
+              Agregar obra social
+            </Button>
+          ) : null}
+        </>
+      }
+    >
+      <CoverageNotices notice={notice} list={list} missingCount={missingCount} />
 
-        <CoverageNotices notice={notice} list={list} missingCount={missingCount} />
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Field className="w-full max-w-sm">
-            <FieldLabel htmlFor="coverage-search" className="sr-only">
-              Buscar
-            </FieldLabel>
-            <InputGroup>
-              <InputGroupInput
-                id="coverage-search"
-                type="search"
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value);
-                  toFirstPage();
-                }}
-                placeholder="Nombre, sigla o código"
-                autoComplete="off"
-              />
-              <InputGroupAddon align="inline-start">
-                <SearchIcon />
-              </InputGroupAddon>
-            </InputGroup>
-          </Field>
-          <Field className="w-auto">
-            <FieldLabel htmlFor="coverage-filter" className="sr-only">
-              Filtro
-            </FieldLabel>
-            <Select
-              value={filter}
-              onValueChange={(value) => {
-                setFilter(value as Filter);
+      <div className="flex flex-wrap items-center gap-2">
+        <Field className="w-full max-w-sm">
+          <FieldLabel htmlFor="coverage-search" className="sr-only">
+            Buscar
+          </FieldLabel>
+          <InputGroup>
+            <InputGroupInput
+              id="coverage-search"
+              type="search"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
                 toFirstPage();
               }}
-            >
-              <SelectTrigger id="coverage-filter" size="sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {FILTERS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </Field>
-          <p className="tabular ml-auto font-mono text-xs text-muted-foreground">
-            {list ? `${entries.length} de ${list.entries.length}` : null}
-          </p>
-        </div>
-
-        {loadFailed ? <p className="text-sm text-destructive">No se pudo cargar la lista.</p> : null}
-        {list === null && !loadFailed ? (
-          <div className="grid gap-2">
-            <Skeleton className="h-9" />
-            <Skeleton className="h-9" />
-            <Skeleton className="h-9" />
-          </div>
-        ) : null}
-        {list && list.entries.length > 0 ? (
-          <CoverageTable
-            entries={entries}
-            pagination={pagination}
-            onPaginationChange={setPagination}
-            onOpen={openEntry}
-          />
-        ) : null}
+              placeholder="Buscar por nombre, sigla o código"
+              autoComplete="off"
+            />
+            <InputGroupAddon align="inline-start">
+              <SearchIcon />
+            </InputGroupAddon>
+          </InputGroup>
+        </Field>
+        <Field className="w-auto">
+          <FieldLabel htmlFor="coverage-filter" className="sr-only">
+            Filtro
+          </FieldLabel>
+          <Select
+            value={filter}
+            onValueChange={(value) => {
+              setFilter(value as Filter);
+              toFirstPage();
+            }}
+          >
+            <SelectTrigger id="coverage-filter" size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {FILTERS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
       </div>
+
+      {loadFailed ? <p className="text-sm text-destructive">No se pudo cargar la lista.</p> : null}
+      {list === null && !loadFailed ? (
+        <div className="grid gap-2">
+          <Skeleton className="h-9" />
+          <Skeleton className="h-9" />
+          <Skeleton className="h-9" />
+        </div>
+      ) : null}
+      {list && list.entries.length > 0 ? (
+        <CoverageTable
+          entries={entries}
+          pagination={pagination}
+          onPaginationChange={setPagination}
+          onOpen={openEntry}
+        />
+      ) : null}
       <CoverageEditor
         entry={editingEntry}
         open={editing !== null}
@@ -269,7 +264,7 @@ export function CoverageConfig({ onSessionLost }: Props) {
         onSave={save}
         onDelete={remove}
       />
-    </main>
+    </SettingsPage>
   );
 }
 
