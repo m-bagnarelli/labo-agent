@@ -129,13 +129,12 @@ def studies_row(practices: list[str]) -> str:
     return "Estudios:" + "".join(f"\n   – {name}" for name in names)
 
 
-def _coverage_notes(requires_authorization: bool, validity_days: int | None) -> list[str]:
-    notes: list[str] = []
+def _coverage_notes(requires_authorization: bool) -> list[str]:
+    """Only authorization: the order's validity from the coverage list is not
+    said once the order is registered (2026-10-06, Mariano)."""
     if requires_authorization:
-        notes.append("Esta cobertura requiere autorización previa.")
-    if validity_days:
-        notes.append(f"La orden tiene una validez de {validity_days} días.")
-    return notes
+        return ["Esta cobertura requiere autorización previa."]
+    return []
 
 
 def _closing(
@@ -174,7 +173,6 @@ def closing_registered(
     practices: list[str],
     coverage: str | None,
     requires_authorization: bool = False,
-    validity_days: int | None = None,
     visit: Visit | None = None,
 ) -> str:
     """The order is in LabWin. Never «turno» or «cita» (ADR 0054)."""
@@ -189,7 +187,7 @@ def closing_registered(
         "Listo, tu orden quedó registrada.",
         rows,
         sede,
-        _coverage_notes(requires_authorization, validity_days),
+        _coverage_notes(requires_authorization),
         visit,
     )
 
@@ -202,8 +200,7 @@ def closing_walk_in(
     requires_authorization: bool = False,
     visit: Visit | None = None,
 ) -> str:
-    """No order: nothing is registered, the patient comes to the sede (ADR 0060).
-    No order validity: there is no order."""
+    """No order: nothing is registered, the patient comes to the sede (ADR 0060)."""
     rows: list[str] = []
     if practices:
         rows.append(studies_row(practices))
@@ -213,7 +210,7 @@ def closing_walk_in(
         f"Acercate a {sede.name} para hacerte los estudios.",
         rows,
         sede,
-        _coverage_notes(requires_authorization, None),
+        _coverage_notes(requires_authorization),
         visit,
     )
 
