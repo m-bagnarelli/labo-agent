@@ -52,9 +52,14 @@ export function DossierPractices({ conversationId, practices, client, busy, onSu
   };
 
   return (
-    <section aria-label="Resolver prácticas" className="grid gap-3 px-4 py-4">
+    <section
+      aria-labelledby="choose-practices-title"
+      className="m-3 grid gap-3 rounded-lg border border-human/30 bg-human/5 p-3.5 dark:bg-human/10"
+    >
       <header className="grid gap-1">
-        <h3 className="text-sm font-semibold">Resolver prácticas</h3>
+        <h3 id="choose-practices-title" className="text-sm font-semibold">
+          {practices.length === 1 ? "Elegí la práctica" : "Elegí las prácticas"}
+        </h3>
         <p className="text-xs text-pretty text-muted-foreground">
           El bot no supo a qué práctica de LabWin corresponden estos estudios. Después sigue con el paciente.
         </p>
@@ -99,7 +104,7 @@ function PracticeLine({ index, conversationId, practice, client, value, onChoose
   const rows = value && value !== "remove" ? value : [];
 
   return (
-    <FieldSet aria-labelledby={titleId} className="grid gap-2 rounded-lg border p-3">
+    <FieldSet aria-labelledby={titleId} className="grid gap-2 rounded-md border bg-card p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p id={titleId} className={removed ? "text-sm text-muted-foreground line-through" : "text-sm font-medium"}>

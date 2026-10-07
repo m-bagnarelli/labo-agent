@@ -39,14 +39,17 @@ const ALL = "__all__";
 const GROUP_TONE: Record<QueueGroupId, string> = {
   human: "text-human",
   labwin: "text-destructive",
-  taken: "text-foreground",
+  taken: "text-muted-foreground",
   open: "text-muted-foreground",
-  done: "text-ok",
+  done: "text-muted-foreground",
 };
 
-const RAIL: Partial<Record<QueueGroupId, string>> = {
+const GROUP_DOT: Record<QueueGroupId, string> = {
   human: "bg-human",
   labwin: "bg-destructive",
+  taken: "bg-foreground",
+  open: "bg-border",
+  done: "bg-ok",
 };
 
 const WAIT_TONE: Record<QueueGroupId, string> = {
@@ -55,14 +58,6 @@ const WAIT_TONE: Record<QueueGroupId, string> = {
   taken: "text-muted-foreground",
   open: "text-muted-foreground",
   done: "text-muted-foreground",
-};
-
-const GROUP_BADGE: Record<QueueGroupId, "human" | "destructive" | "secondary" | "ok"> = {
-  human: "human",
-  labwin: "destructive",
-  taken: "secondary",
-  open: "secondary",
-  done: "ok",
 };
 
 export function QueuePane({
@@ -103,7 +98,7 @@ export function QueuePane({
                 type="search"
                 value={query}
                 onChange={(event) => onQuery(event.target.value)}
-                placeholder="Nombre, teléfono o mensaje"
+                placeholder="Buscar nombre, teléfono o mensaje"
                 autoComplete="off"
               />
               <InputGroupAddon align="inline-start">
@@ -173,13 +168,18 @@ export function QueuePane({
             </EmptyHeader>
           </Empty>
         ) : (
-          groups.map((group, index) => (
+          groups.map((group) => (
             <section key={group.id}>
-              {index > 0 ? <Separator /> : null}
-              <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-background px-4 py-2">
+              <div className="sticky top-0 z-10 flex h-9 items-center gap-2 bg-background px-4">
+                <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", GROUP_DOT[group.id])} />
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <h3 className={cn("w-fit text-sm font-medium", GROUP_TONE[group.id])}>
+                    <h3
+                      className={cn(
+                        "w-fit text-[11px] font-medium tracking-wider uppercase",
+                        GROUP_TONE[group.id],
+                      )}
+                    >
                       {group.title}
                       <span className="sr-only">. {group.hint}</span>
                     </h3>
@@ -188,9 +188,9 @@ export function QueuePane({
                     {group.hint}
                   </TooltipContent>
                 </Tooltip>
-                <Badge variant={GROUP_BADGE[group.id]}>{group.rows.length}</Badge>
+                <span className="tabular ml-auto font-mono text-xs text-muted-foreground">{group.rows.length}</span>
               </div>
-              <ItemGroup className="gap-1 px-2 pb-3 has-data-[size=sm]:gap-1">
+              <ItemGroup className="gap-0.5 px-2 pb-3 has-data-[size=sm]:gap-0.5">
                 {group.rows.map((row) => (
                   <QueueRow
                     key={row.id}
@@ -228,22 +228,12 @@ function QueueRow({
     <Item
       asChild
       size="sm"
-      variant={selected ? "outline" : "default"}
-      className={cn(
-        "relative px-3 hover:bg-muted/70",
-        selected && "bg-card shadow-xs hover:bg-card",
-      )}
+      className={cn("px-2.5 hover:bg-muted/60", selected && "bg-muted hover:bg-muted")}
     >
       <button type="button" aria-current={selected || undefined} onClick={() => onSelect(row.id)}>
-        {RAIL[group] ? (
-          <span
-            aria-hidden
-            className={cn("absolute top-2.5 bottom-2.5 left-0 w-0.75 rounded-full", RAIL[group])}
-          />
-        ) : null}
         <ItemContent className="min-w-0 gap-0.5">
           <div className="flex min-w-0 items-baseline justify-between gap-3">
-            <ItemTitle className="min-w-0 truncate">
+            <ItemTitle className={cn("min-w-0 truncate", selected && "font-semibold")}>
               {row.patient_name || formatPhone(row.wa_phone)}
             </ItemTitle>
             <span className={cn("tabular shrink-0 font-mono text-xs", WAIT_TONE[group])}>
@@ -254,14 +244,11 @@ function QueueRow({
             {row.last_message || "Sin mensajes"}
           </ItemDescription>
           {showState || row.sede_name || row.labwin_failed ? (
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              {showState ? <Badge variant="outline">{stateLabel(row.state)}</Badge> : null}
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               {row.labwin_failed && group !== "labwin" ? (
                 <Badge variant="destructive">Cargar a mano</Badge>
               ) : null}
-              {row.sede_name ? (
-                <span className="text-xs text-muted-foreground">{row.sede_name}</span>
-              ) : null}
+              <span>{[row.sede_name, showState ? stateLabel(row.state) : null].filter(Boolean).join(" · ")}</span>
             </div>
           ) : null}
         </ItemContent>

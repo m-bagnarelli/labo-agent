@@ -8,15 +8,18 @@ import type {
   ConversationOut,
   MessageOut,
 } from "../lib/types";
-import { dayKey, formatClock, formatDay, formatPhone } from "../lib/time";
+import { stateLabel } from "../lib/states";
+import { dayKey, formatClock, formatDay, formatPhone, formatWait } from "../lib/time";
 import { FinalizeDialog } from "./FinalizeDialog";
 import { WhatsAppText } from "./WhatsAppText";
+import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Item, ItemContent, ItemDescription, ItemMedia } from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia } from "@/components/ui/item";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import {
   InputGroup,
@@ -55,9 +58,10 @@ const LOOK: Record<
   Identity,
   { label: string; align: "start" | "end"; variant: "outline" | "muted" | "tinted" }
 > = {
+  // The patient's group is labeled with their name when the case has one.
   patient: { label: "Paciente", align: "start", variant: "outline" },
-  agent: { label: "Labo", align: "end", variant: "muted" },
-  operator: { label: "Operador", align: "end", variant: "tinted" },
+  agent: { label: "Bot", align: "end", variant: "muted" },
+  operator: { label: "Vos", align: "end", variant: "tinted" },
 };
 
 type ThreadBlock =
@@ -82,6 +86,19 @@ function threadBlocks(messages: MessageOut[]): ThreadBlock[] {
     }
   }
   return blocks;
+}
+
+type Chip = { label: string; variant: "human" | "destructive" | "secondary" | "ok" | "outline" };
+
+/** The case's state as the operator reads it, next to the patient's name. */
+function stateChip(state: string | undefined, labwinFailed: boolean): Chip | null {
+  if (!state) return null;
+  if (state === "DERIVADO_HUMANO") {
+    return labwinFailed ? { label: "Cargar el alta a mano", variant: "destructive" } : { label: "Necesita persona", variant: "human" };
+  }
+  if (state === "CONTROLADO_POR_HUMANO") return { label: "Tomada", variant: "secondary" };
+  if (state === "DONE") return { label: "Confirmada", variant: "ok" };
+  return { label: stateLabel(state), variant: "outline" };
 }
 
 type Props = {
@@ -136,44 +153,22 @@ export function ThreadPane({
     );
   }
 
-  const phone = formatPhone(conversation.wa_phone);
   const patientName = conversation.patient_name?.trim() || null;
   const blocks = threadBlocks(messages);
 
   return (
     <main id="hilo" tabIndex={-1} className="flex h-full min-h-0 min-w-0 flex-col bg-card outline-none">
-      <header className="flex items-center justify-between gap-3 px-5 py-3">
-        <div className="min-w-0">
-          {patientName ? (
-            <>
-              <h2 className="truncate font-semibold">{patientName}</h2>
-              <p className="font-mono text-xs text-muted-foreground">
-                {phone}
-                {conversation.sede_name ? ` · ${conversation.sede_name}` : ""}
-              </p>
-            </>
-          ) : (
-            <>
-              <h2 className="truncate font-mono font-semibold">{phone}</h2>
-              {conversation.sede_name ? (
-                <p className="text-xs text-muted-foreground">{conversation.sede_name}</p>
-              ) : null}
-            </>
-          )}
-        </div>
-        <div className="flex shrink-0 gap-2">
-          {canFinalize ? <FinalizeDialog busy={busy} onFinalize={onFinalize} /> : null}
-          {taken ? (
-            <Button type="button" variant="outline" size="sm" onClick={onReturn} disabled={busy}>
-              Devolver el hilo
-            </Button>
-          ) : (
-            <Button type="button" size="sm" onClick={onTake} disabled={busy}>
-              Tomar el hilo
-            </Button>
-          )}
-        </div>
-      </header>
+      <ThreadHeader
+        conversation={conversation}
+        stateChangedAt={detail?.state_changed_at ?? conversation.state_changed_at}
+        state={state}
+        taken={taken}
+        canFinalize={canFinalize}
+        busy={busy}
+        onTake={onTake}
+        onReturn={onReturn}
+        onFinalize={onFinalize}
+      />
       <Separator />
 
       <div className="min-h-0 flex-1">
@@ -202,7 +197,11 @@ export function ThreadPane({
                         {block.messages.map((message, index) => (
                           <Message key={message.id} align={look.align}>
                             <MessageContent>
-                              {index === 0 ? <MessageHeader>{look.label}</MessageHeader> : null}
+                              {index === 0 ? (
+                                <MessageHeader>
+                                  {block.identity === "patient" && patientName ? patientName : look.label}
+                                </MessageHeader>
+                              ) : null}
                               <Bubble variant={look.variant} align={look.align}>
                                 <BubbleContent>
                                   {message.content ? (
@@ -239,25 +238,98 @@ export function ThreadPane({
         key={conversation.id}
         canWrite={canWrite}
         taken={taken}
+        busy={busy}
         notice={notice}
+        onTake={onTake}
         onSend={onSend}
       />
     </main>
   );
 }
 
+type HeaderProps = {
+  conversation: ConversationOut;
+  stateChangedAt: string | null;
+  state: string | undefined;
+  taken: boolean;
+  canFinalize: boolean;
+  busy: boolean;
+  onTake: () => void;
+  onReturn: () => void;
+  onFinalize: (outcome: CaseOutcome, protocol?: string) => Promise<boolean>;
+};
+
+/** Who, in which state since when, and the thread's actions. */
+function ThreadHeader({
+  conversation,
+  stateChangedAt,
+  state,
+  taken,
+  canFinalize,
+  busy,
+  onTake,
+  onReturn,
+  onFinalize,
+}: HeaderProps) {
+  const phone = formatPhone(conversation.wa_phone);
+  const patientName = conversation.patient_name?.trim() || null;
+  const chip = stateChip(state, conversation.labwin_failed);
+  const since = formatWait(stateChangedAt);
+  const ago = since === "sin reloj" ? null : since === "recién" ? since : `hace ${since}`;
+  const meta = [conversation.sede_name, ago].filter(Boolean).join(" · ");
+  return (
+    <header className="flex items-center justify-between gap-3 px-5 py-3">
+      <div className="grid min-w-0 gap-0.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <h2 className={cn("truncate text-[15px] font-semibold tracking-tight", !patientName && "font-mono")}>
+            {patientName ?? phone}
+          </h2>
+          {chip ? (
+            <Badge variant={chip.variant} className="shrink-0">
+              {chip.label}
+            </Badge>
+          ) : null}
+        </div>
+        <p className="truncate text-xs text-muted-foreground">
+          {patientName ? <span className="font-mono">{phone}</span> : null}
+          {patientName && meta ? " · " : null}
+          {meta}
+        </p>
+      </div>
+      <div className="flex shrink-0 gap-2">
+        {canFinalize ? <FinalizeDialog busy={busy} onFinalize={onFinalize} /> : null}
+        {taken ? (
+          <Button type="button" variant="outline" size="sm" onClick={onReturn} disabled={busy}>
+            Devolver al bot
+          </Button>
+        ) : (
+          <Button type="button" size="sm" onClick={onTake} disabled={busy}>
+            Tomar el hilo
+          </Button>
+        )}
+      </div>
+    </header>
+  );
+}
+
 function ThreadComposer({
   canWrite,
   taken,
+  busy,
   notice,
+  onTake,
   onSend,
 }: {
   canWrite: boolean;
   taken: boolean;
+  busy: boolean;
   notice: string | null;
+  onTake: () => void;
   onSend: (body: string) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState("");
+  // «Tomar y escribir» lands the cursor in the box once the thread is taken.
+  const [focusOnTake, setFocusOnTake] = useState(false);
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -293,6 +365,20 @@ function ThreadComposer({
           <ItemContent>
             <ItemDescription>Tomá el hilo para escribirle al paciente.</ItemDescription>
           </ItemContent>
+          <ItemActions>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setFocusOnTake(true);
+                onTake();
+              }}
+            >
+              Tomar y escribir
+            </Button>
+          </ItemActions>
         </Item>
       </div>
     );
@@ -316,6 +402,7 @@ function ThreadComposer({
               rows={2}
               disabled={!canWrite}
               placeholder="Escribí al paciente…"
+              autoFocus={focusOnTake}
               aria-describedby="thread-draft-hint"
               className="min-h-16"
             />

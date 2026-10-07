@@ -48,14 +48,11 @@ export function DossierPane({ detail, client, busy, notice, onResolvePractices }
 
   return (
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l bg-background">
-      <DossierHeader
-        detail={detail}
-        actions={<DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />}
-      />
+      <DossierHeader actions={<DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />} />
       {/* What asks for the operator leads; the topics below are the case as it stands (ADR 0080). */}
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
       {notice ? (
-        <div className="px-4 pb-4" aria-live="polite">
+        <div className="px-4 pt-4" aria-live="polite">
           <Alert>
             <CircleCheckIcon />
             <AlertTitle>Prácticas resueltas</AlertTitle>
@@ -65,17 +62,14 @@ export function DossierPane({ detail, client, busy, notice, onResolvePractices }
       ) : null}
       {resolution ? <CaseResolution resolution={resolution} /> : null}
       {detail.practices_to_resolve?.length ? (
-        <>
-          <DossierPractices
-            key={detail.id}
-            conversationId={detail.id}
-            practices={detail.practices_to_resolve}
-            client={client}
-            busy={busy}
-            onSubmit={onResolvePractices}
-          />
-          <Separator />
-        </>
+        <DossierPractices
+          key={detail.id}
+          conversationId={detail.id}
+          practices={detail.practices_to_resolve}
+          client={client}
+          busy={busy}
+          onSubmit={onResolvePractices}
+        />
       ) : null}
       {dossier?.live ? (
         <DossierFindings findings={dossier.findings} className={detail.labwin_error ? "pt-4" : undefined} />

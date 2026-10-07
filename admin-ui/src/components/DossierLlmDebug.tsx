@@ -48,7 +48,7 @@ export function DossierLlmDebug({ turns }: Props) {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="shrink-0">
+        <Button type="button" variant="ghost" size="sm" className="shrink-0 text-muted-foreground">
           <SparklesIcon data-icon="inline-start" />
           Agente
           {turns.length > 0 ? (
