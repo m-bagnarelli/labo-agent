@@ -31,6 +31,8 @@ from app.providers.knowledge import (
     parse_sheet_url,
 )
 from app.repositories.coverage import CoverageRepository, DuplicateInsurer
+from app.repositories.practice_aliases import PracticeAliasRepository
+from app.repositories.practices import PracticeRepository
 from app.services.coverage import chat_insurer
 from app.services.coverage_admin import (
     FIELD_LABELS,
@@ -127,6 +129,14 @@ class CoverageEntryOut(BaseModel):
     # Of the effective code (LabWin, else Mutual):
     # ok | missing | unknown_code | unverified
     labwin_status: str
+
+
+class SummaryOut(BaseModel):
+    """How many rows each configuration page holds, for the panel's section nav (ADR 0082)."""
+
+    coverage: int
+    practices: int
+    aliases: int
 
 
 class CoverageListOut(BaseModel):
@@ -341,6 +351,16 @@ def _without(entries: list[CoverageEntry], key: str) -> list[CoverageEntry]:
 
 
 # -- routes -----------------------------------------------------------------------
+
+
+@router.get("/summary", response_model=SummaryOut)
+async def config_summary(request: Request, principal: TenantUser) -> SummaryOut:
+    async with request.app.state.sessionmaker() as session:
+        return SummaryOut(
+            coverage=await CoverageRepository(session).count(principal.tenant_id),
+            practices=await PracticeRepository(session).count(principal.tenant_id),
+            aliases=await PracticeAliasRepository(session).count(principal.tenant_id),
+        )
 
 
 @router.get("/coverage", response_model=CoverageListOut)

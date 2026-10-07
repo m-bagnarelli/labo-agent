@@ -1,14 +1,15 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftIcon, BookmarkIcon, FlaskConicalIcon, ShieldCheckIcon, type LucideIcon } from "lucide-react";
 
+import { getConfigSummary, onConfigChange, type ConfigSummary } from "../lib/settings";
 import { Button } from "@/components/ui/button";
 
 export type SettingsView = "coverage" | "practices" | "aliases";
 
-const SECTIONS: { view: SettingsView; href: string; label: string; icon: LucideIcon }[] = [
-  { view: "coverage", href: "#/config", label: "Obras sociales", icon: ShieldCheckIcon },
-  { view: "practices", href: "#/config/practicas", label: "Prácticas", icon: FlaskConicalIcon },
-  { view: "aliases", href: "#/config/nombres", label: "Nombres recordados", icon: BookmarkIcon },
+const SECTIONS: { view: SettingsView; href: string; label: string; icon: LucideIcon; count: keyof ConfigSummary }[] = [
+  { view: "coverage", href: "#/config", label: "Obras sociales", icon: ShieldCheckIcon, count: "coverage" },
+  { view: "practices", href: "#/config/practicas", label: "Prácticas", icon: FlaskConicalIcon, count: "practices" },
+  { view: "aliases", href: "#/config/nombres", label: "Nombres recordados", icon: BookmarkIcon, count: "aliases" },
 ];
 
 type Props = { view: SettingsView; children: ReactNode };
@@ -16,6 +17,23 @@ type Props = { view: SettingsView; children: ReactNode };
 /** The laboratory's configuration behind the gear (ADR 0082): its own section nav, beside on wide screens, on top on narrow ones. */
 export function SettingsLayout({ view, children }: Props) {
   const nav = useRef<HTMLElement>(null);
+  const [summary, setSummary] = useState<ConfigSummary | null>(null);
+
+  // Counts load once and again after a page saves; a failure just leaves them out.
+  useEffect(() => {
+    let controller = new AbortController();
+    const load = () => {
+      controller.abort();
+      controller = new AbortController();
+      getConfigSummary(controller.signal).then(setSummary, () => {});
+    };
+    load();
+    const stop = onConfigChange(load);
+    return () => {
+      stop();
+      controller.abort();
+    };
+  }, []);
 
   // On narrow screens the nav is a scrolling row: keep the current page in sight.
   useEffect(() => {
@@ -38,7 +56,7 @@ export function SettingsLayout({ view, children }: Props) {
         <p className="mt-4 mb-1 hidden px-2.5 text-[11px] font-medium tracking-wider text-muted-foreground uppercase lg:block">
           Laboratorio
         </p>
-        {SECTIONS.map(({ view: section, href, label, icon: Icon }) => (
+        {SECTIONS.map(({ view: section, href, label, icon: Icon, count }) => (
           <Button
             key={section}
             asChild
@@ -48,6 +66,11 @@ export function SettingsLayout({ view, children }: Props) {
             <a href={href} aria-current={view === section ? "page" : undefined}>
               <Icon data-icon="inline-start" className="text-muted-foreground group-aria-[current=page]/button:text-foreground" />
               {label}
+              {summary ? (
+                <span className="tabular ml-auto pl-3 font-mono text-xs font-normal text-muted-foreground">
+                  {summary[count]}
+                </span>
+              ) : null}
             </a>
           </Button>
         ))}

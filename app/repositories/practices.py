@@ -39,6 +39,14 @@ class PracticeRepository:
         key = int.from_bytes(tenant_id.bytes[:4], "big", signed=True)
         await self._session.execute(select(func.pg_advisory_xact_lock(_LOCK_CLASS, key)))
 
+    async def count(self, tenant_id: uuid.UUID) -> int:
+        result = await self._session.execute(
+            select(func.count())
+            .select_from(PracticeRecord)
+            .where(PracticeRecord.tenant_id == tenant_id)
+        )
+        return result.scalar_one()
+
     async def list_records(self, tenant_id: uuid.UUID) -> list[PracticeRecord]:
         rows = await self._session.execute(
             select(PracticeRecord)

@@ -20,6 +20,7 @@ import {
   type CatalogApplied,
   type Practice,
 } from "../lib/practices";
+import { announceConfigChange } from "../lib/settings";
 import { ApiError } from "../lib/types";
 import { PracticesImport } from "./PracticesImport";
 import { SettingsPage } from "./SettingsLayout";
@@ -132,6 +133,7 @@ export function PracticesConfig({ onSessionLost }: Props) {
     try {
       await action();
       setNotice({ tone: "ok", text: done });
+      announceConfigChange();
       await load();
       return true;
     } catch (err) {
@@ -150,6 +152,7 @@ export function PracticesConfig({ onSessionLost }: Props) {
         tone: "ok",
         text: `Importé ${result.total} prácticas: ${result.added} nuevas, ${result.changed} con cambios, ${result.removed} eliminadas.`,
       });
+      announceConfigChange();
       await load();
       return result;
     } catch (err) {

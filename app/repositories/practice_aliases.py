@@ -3,7 +3,7 @@ each resolved to one Nomen practice or several (ADR 0073/0079)."""
 
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,14 @@ from app.services.gates import spelling_key
 class PracticeAliasRepository:
     def __init__(self, session: AsyncSession):
         self._session = session
+
+    async def count(self, tenant_id: uuid.UUID) -> int:
+        result = await self._session.execute(
+            select(func.count())
+            .select_from(PracticeAlias)
+            .where(PracticeAlias.tenant_id == tenant_id)
+        )
+        return result.scalar_one()
 
     async def list_aliases(self, tenant_id: uuid.UUID) -> list[PracticeAlias]:
         rows = await self._session.execute(
