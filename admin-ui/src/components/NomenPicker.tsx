@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { SearchIcon } from "lucide-react";
+import { PlusIcon, SearchIcon } from "lucide-react";
 
 import { isAbortError } from "../lib/api";
 import type { NomenRow } from "../lib/types";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -19,13 +20,15 @@ type Props = {
 
 /**
  * Pick one LabWin practice or several: a study LabWin loads as several practices («UROCULTIVO» → RDC + TIP + ATB,
- * ADR 0079). Candidates first, then whatever the search finds; what is ticked stays listed.
+ * ADR 0079). Candidates first, then whatever the search finds; what is ticked stays listed. The search stays folded
+ * behind «Buscar otra práctica» while there are candidates to tick.
  */
 export function NomenPicker({ idPrefix, candidates = [], search, selected, onChange }: Props) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<NomenRow[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(candidates.length === 0);
   const options = [...candidates, ...selected, ...(found ?? [])].filter(
     (row, i, all) => all.findIndex((other) => other.abbreviation === row.abbreviation) === i,
   );
@@ -61,44 +64,60 @@ export function NomenPicker({ idPrefix, candidates = [], search, selected, onCha
                 checked={ticked.has(row.abbreviation)}
                 onCheckedChange={(checked) => toggle(row, checked === true)}
               />
-              <FieldLabel htmlFor={`${idPrefix}-option-${i}`} className="font-normal">
-                {row.name} <span className="font-mono text-xs text-muted-foreground">{row.abbreviation}</span>
+              <FieldLabel htmlFor={`${idPrefix}-option-${i}`} className="flex w-full justify-between gap-2 font-normal">
+                <span className="min-w-0">{row.name}</span>{" "}
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">{row.abbreviation}</span>
               </FieldLabel>
             </Field>
           ))}
         </div>
       ) : null}
-      <Field>
-        <FieldLabel htmlFor={`${idPrefix}-search`} className="sr-only">
+      {searchOpen ? (
+          <Field>
+            <FieldLabel htmlFor={`${idPrefix}-search`} className="sr-only">
+              Buscar otra práctica
+            </FieldLabel>
+            <InputGroup>
+              <InputGroupInput
+                id={`${idPrefix}-search`}
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void run();
+                  }
+                }}
+                placeholder="Buscar en el nomenclador"
+                autoComplete="off"
+                autoFocus={candidates.length > 0}
+              />
+              <InputGroupAddon align="inline-start">
+                <SearchIcon />
+              </InputGroupAddon>
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton type="button" disabled={searching || !query.trim()} onClick={() => void run()}>
+                  Buscar
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+            {failed ? <FieldDescription className="text-destructive">No se pudo buscar.</FieldDescription> : null}
+            {found !== null && found.length === 0 ? <FieldDescription>Sin resultados.</FieldDescription> : null}
+          </Field>
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="justify-self-start text-muted-foreground"
+          aria-expanded={false}
+          onClick={() => setSearchOpen(true)}
+        >
+          <PlusIcon data-icon="inline-start" />
           Buscar otra práctica
-        </FieldLabel>
-        <InputGroup>
-          <InputGroupInput
-            id={`${idPrefix}-search`}
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                void run();
-              }
-            }}
-            placeholder="Buscar en el nomenclador"
-            autoComplete="off"
-          />
-          <InputGroupAddon align="inline-start">
-            <SearchIcon />
-          </InputGroupAddon>
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton type="button" disabled={searching || !query.trim()} onClick={() => void run()}>
-              Buscar
-            </InputGroupButton>
-          </InputGroupAddon>
-        </InputGroup>
-        {failed ? <FieldDescription className="text-destructive">No se pudo buscar.</FieldDescription> : null}
-        {found !== null && found.length === 0 ? <FieldDescription>Sin resultados.</FieldDescription> : null}
-      </Field>
+        </Button>
+      )}
     </div>
   );
 }

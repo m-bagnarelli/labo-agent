@@ -2,10 +2,9 @@ import { useState, type FormEvent } from "react";
 
 import type { AdminClient, NomenRow, PendingPractice, PracticeChoice } from "../lib/types";
 import { NomenPicker } from "./NomenPicker";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Field, FieldLabel, FieldSet } from "@/components/ui/field";
 
 type Props = {
   conversationId: string;
@@ -26,10 +25,11 @@ type LineChoice = NomenRow[] | "remove";
 export function DossierPractices({ conversationId, practices, client, busy, onSubmit }: Props) {
   const [chosen, setChosen] = useState<Record<string, LineChoice>>({});
   const [remember, setRemember] = useState<Record<string, boolean>>({});
-  const ready = practices.every((p) => {
+  const pending = practices.filter((p) => {
     const choice = chosen[p.as_written];
-    return choice === "remove" || (choice !== undefined && choice.length > 0);
-  });
+    return !(choice === "remove" || (choice !== undefined && choice.length > 0));
+  }).length;
+  const ready = pending === 0;
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -55,12 +55,11 @@ export function DossierPractices({ conversationId, practices, client, busy, onSu
     <section aria-label="Resolver prácticas" className="grid gap-3 px-4 py-4">
       <header className="grid gap-1">
         <h3 className="text-sm font-semibold">Resolver prácticas</h3>
-        <p className="text-xs text-muted-foreground">
-          Marcá la práctica de LabWin de cada renglón (o varias, si LabWin lo carga así), o quitalo si no es un estudio
-          aparte. Después el bot sigue con el paciente: pide lo que falte y le muestra el resumen para confirmar.
+        <p className="text-xs text-pretty text-muted-foreground">
+          El bot no supo a qué práctica de LabWin corresponden estos estudios. Después sigue con el paciente.
         </p>
       </header>
-      <form onSubmit={(event) => void submit(event)} className="grid gap-4">
+      <form onSubmit={(event) => void submit(event)} className="grid gap-3">
         {practices.map((practice, index) => (
           <PracticeLine
             key={practice.as_written}
@@ -75,7 +74,7 @@ export function DossierPractices({ conversationId, practices, client, busy, onSu
           />
         ))}
         <Button type="submit" disabled={!ready || busy}>
-          Continuar con estas prácticas
+          {ready ? "Continuar con el paciente" : pendingLabel(pending)}
         </Button>
       </form>
     </section>
@@ -95,48 +94,59 @@ type LineProps = {
 
 function PracticeLine({ index, conversationId, practice, client, value, onChoose, remember, onRemember }: LineProps) {
   const prefix = `practice-${index}`;
+  const titleId = `${prefix}-title`;
   const removed = value === "remove";
   const rows = value && value !== "remove" ? value : [];
 
   return (
-    <FieldSet className="grid gap-2 rounded-lg border p-3">
-      <FieldLegend variant="label" className="flex flex-wrap items-center gap-2">
-        «{practice.as_written}»
-        <Badge variant="secondary">
-          {practice.status === "ambiguous" ? "Varias prácticas" : "No está en el nomenclador"}
-        </Badge>
-      </FieldLegend>
+    <FieldSet aria-labelledby={titleId} className="grid gap-2 rounded-lg border p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p id={titleId} className={removed ? "text-sm text-muted-foreground line-through" : "text-sm font-medium"}>
+            {practice.as_written}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {removed ? "Quitada" : practice.status === "ambiguous" ? "Varias posibles" : "No está en el nomenclador"}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="shrink-0 text-muted-foreground"
+          aria-label={removed ? `Volver a poner «${practice.as_written}»` : `Quitar «${practice.as_written}»`}
+          onClick={() => onChoose(removed ? [] : "remove")}
+        >
+          {removed ? "Deshacer" : "Quitar"}
+        </Button>
+      </div>
       {removed ? null : (
-        <NomenPicker
-          idPrefix={prefix}
-          candidates={practice.candidates}
-          search={(q) => client.searchNomen(conversationId, q)}
-          selected={rows}
-          onChange={onChoose}
-        />
-      )}
-      <Field orientation="horizontal">
-        <Checkbox
-          id={`${prefix}-remove`}
-          checked={removed}
-          onCheckedChange={(checked) => onChoose(checked === true ? "remove" : [])}
-        />
-        <FieldLabel htmlFor={`${prefix}-remove`} className="font-normal">
-          Quitar
-        </FieldLabel>
-      </Field>
-      {removed ? null : (
-        <Field orientation="horizontal">
-          <Checkbox
-            id={`${prefix}-remember`}
-            checked={remember}
-            onCheckedChange={(checked) => onRemember(checked === true)}
+        <>
+          <NomenPicker
+            idPrefix={prefix}
+            candidates={practice.candidates}
+            search={(q) => client.searchNomen(conversationId, q)}
+            selected={rows}
+            onChange={onChoose}
           />
-          <FieldLabel htmlFor={`${prefix}-remember`} className="font-normal">
-            Usar siempre {rows.length > 1 ? "estas" : "esta"} para «{practice.as_written}»
-          </FieldLabel>
-        </Field>
+          {rows.length > 0 ? (
+            <Field orientation="horizontal">
+              <Checkbox
+                id={`${prefix}-remember`}
+                checked={remember}
+                onCheckedChange={(checked) => onRemember(checked === true)}
+              />
+              <FieldLabel htmlFor={`${prefix}-remember`} className="text-xs font-normal text-muted-foreground">
+                Recordar para próximas órdenes
+              </FieldLabel>
+            </Field>
+          ) : null}
+        </>
       )}
     </FieldSet>
   );
+}
+
+function pendingLabel(pending: number): string {
+  return pending === 1 ? "Falta 1 renglón" : `Faltan ${pending} renglones`;
 }
