@@ -27,7 +27,7 @@ export function LoginPreview() {
       className="relative hidden overflow-hidden border-l bg-muted/60 lg:flex lg:flex-col lg:items-center lg:justify-center lg:gap-12 lg:p-12"
     >
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(var(--border)_1px,transparent_1px)] bg-size-[18px_18px] mask-[radial-gradient(ellipse_at_center,black_35%,transparent_75%)]" />
-      <div className="pointer-events-none absolute top-1/4 left-1/2 size-96 -translate-x-1/2 rounded-full bg-primary/25 blur-3xl dark:bg-primary/10" />
+      <div className="pointer-events-none absolute top-1/4 left-1/2 size-96 -translate-x-1/2 rounded-full bg-brand/25 blur-3xl dark:bg-brand/10" />
 
       <div className="relative grid w-full max-w-xl grid-cols-[13rem_minmax(0,1fr)] items-center">
         <div className="z-10 -mr-5 rounded-xl border bg-card p-3 shadow-lg">

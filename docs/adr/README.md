@@ -37,14 +37,14 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0034 | Request form, collapsed FSM | `requests` + states live on; sin-orden write amended by 0060; engine part by 0061 |
 | 0035 | Operator return resumes the request | Jev part superseded; amended by 0065, 0073 |
 | 0046 | `/reset` acks with a thumbs-up | |
-| 0048 | Operator console uses shadcn | Theme amended by 0066; nav by 0082 |
+| 0048 | Operator console uses shadcn | Theme amended by 0066, 0083; nav by 0082 |
 | 0060 | Sin orden is a walk-in, not a LabWin alta | |
 | 0061 | **Tools engine** — the model converses with tools, code keeps the form and the write | The current engine |
 | 0062 | Local Postgres for development | |
 | 0063 | An insurer written with its plan matches | |
 | 0064 | uv lockfile and Python 3.13 | |
 | 0065 | The operator finalizes a handed-off case | |
-| 0066 | Operator console theme | |
+| 0066 | Operator console theme | Point 1 (lime primary) amended by 0083 |
 | 0067 | Coverage lives in Postgres; spreadsheets are imports | |
 | 0068 | Practice names tolerate patient spelling | Amended by 0070, 0071 |
 | 0070 | Order studies checked against Nomen on read | Amended by 0071, 0073 |
@@ -60,6 +60,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0080 | The dossier is composed by the API, by topic | |
 | 0081 | Study names as the patient reads them | |
 | 0082 | Operator console: configuration behind a gear | |
+| 0083 | Operator console: neutral primary, lime as the brand accent | |
 
 ## Superseded
 

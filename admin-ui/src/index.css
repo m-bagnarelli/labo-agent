@@ -4,7 +4,8 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 
-/* Brand: shadcn lime (preset b3QvsRl3Y) as accent on warm paper neutrals (ADR 0048, 0066). */
+/* Warm paper neutrals with neutral ink as primary; shadcn lime (preset b3QvsRl3Y) is the brand accent:
+   focus ring, operator bubble, login mark (ADR 0048, 0066, 0082). */
 
 @custom-variant dark (&:is(.dark *));
 
@@ -17,9 +18,11 @@
   --card-foreground: oklch(0.17 0.008 85);
   --popover: oklch(0.992 0.003 90);
   --popover-foreground: oklch(0.17 0.008 85);
-  /* Lime is an accent: primary actions, focus, the operator bubble tint. */
-  --primary: oklch(0.841 0.238 128.85);
-  --primary-foreground: oklch(0.405 0.101 131.063);
+  /* Primary actions are ink; lime is the brand accent (focus, operator bubble, login mark). */
+  --primary: oklch(0.205 0.008 85);
+  --primary-foreground: oklch(0.985 0.003 90);
+  --brand: oklch(0.841 0.238 128.85);
+  --brand-foreground: oklch(0.405 0.101 131.063);
   --secondary: oklch(0.93 0.009 90);
   --secondary-foreground: oklch(0.17 0.008 85);
   --muted: oklch(0.93 0.009 90);
@@ -35,7 +38,7 @@
   --chart-3: oklch(0.648 0.2 131.684);
   --chart-4: oklch(0.532 0.157 131.589);
   --chart-5: oklch(0.453 0.124 130.933);
-  --radius: 0.625rem;
+  --radius: 0.4rem;
   --sidebar: oklch(0.965 0.008 90);
   --sidebar-foreground: oklch(0.17 0.008 85);
   --sidebar-primary: oklch(0.648 0.2 131.684);
@@ -57,8 +60,10 @@
   --card-foreground: oklch(0.975 0.003 90);
   --popover: oklch(0.195 0.004 90);
   --popover-foreground: oklch(0.975 0.003 90);
-  --primary: oklch(0.768 0.233 130.85);
-  --primary-foreground: oklch(0.28 0.075 131);
+  --primary: oklch(0.955 0.006 90);
+  --primary-foreground: oklch(0.17 0.008 85);
+  --brand: oklch(0.768 0.233 130.85);
+  --brand-foreground: oklch(0.28 0.075 131);
   --secondary: oklch(0.255 0.005 90);
   --secondary-foreground: oklch(0.975 0.003 90);
   --muted: oklch(0.255 0.005 90);
@@ -116,6 +121,8 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand: var(--brand);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
