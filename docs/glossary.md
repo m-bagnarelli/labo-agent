@@ -14,7 +14,7 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | **práctica** | A row of LabWin's nomenclator; an estudio resolves to one or several (ADR 0079) | `practice_catalog` table, `Practice` (`app/domain/form.py`), `Abrev` sent to LabWin |
 | **Nomen**, nomenclador | LabWin's practice table; outside production with the mock, the imported catalog | `LabwinTables` (`app/services/labwin_tables.py`), `resolve_nomen` / `spelling_key` / `covered_by` (`app/services/gates.py`) |
 | **renglón** (de la orden) | One line read off an order; may be ambiguous or unknown | a `practices` entry with `candidates`, `removed`; `unread_practice_count` for lines that could not be read |
-| **nombres recordados**, «Usar siempre esta» | A study resolved once for good by an operator | `practice_aliases` table, `app/repositories/practice_aliases.py` (ADR 0073/0079) |
+| **nombres recordados**, «Recordar para próximas órdenes» (antes «Usar siempre esta») | A study resolved once for good by an operator | `practice_aliases` table, `app/repositories/practice_aliases.py` (ADR 0073/0079) |
 | **Resolver prácticas** | Panel picker where an operator settles ambiguous lines | `app/services/practice_resolution.py`, `app/admin/practice_choice.py`, `DossierPractices.tsx` / `NomenPicker.tsx` |
 | **obra social**, cobertura, prepaga | The patient's health insurer | `coverage_entries` (`CoverageEntry`), `app/services/coverage.py` (`chat_insurer`), tool `lookup_coverage`, form slot `coverage` |
 | **particular** | Pays out of pocket, no insurer | form slot `particular`; written «Particular» in summary and closing (ADR 0059) |
