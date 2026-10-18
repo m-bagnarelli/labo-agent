@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 
 import { getPortal, setPortalTitle } from "../lib/api";
 import { persistTheme, readTheme, type Theme } from "../lib/theme";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -123,32 +124,31 @@ export function LoginScreen({ onLogin }: Props) {
                       />
                     </Field>
                     <Field data-invalid={invalidPassword || undefined}>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <FieldLabel htmlFor="current-password">Contraseña</FieldLabel>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          className="-mr-2 text-muted-foreground"
-                          aria-pressed={showPassword}
-                          aria-controls="current-password"
-                          onClick={() => setShowPassword((visible) => !visible)}
-                        >
-                          {showPassword ? "Ocultar" : "Mostrar"}
-                        </Button>
-                      </div>
-                      <Input
-                        id="current-password"
-                        type={showPassword ? "text" : "password"}
-                        name="password"
-                        autoComplete="current-password"
-                        enterKeyHint="go"
-                        required
-                        aria-invalid={invalidPassword || undefined}
-                        value={password}
-                        onChange={(event) => setPassword(event.target.value)}
-                        className="h-9.5"
-                      />
+                      <FieldLabel htmlFor="current-password">Contraseña</FieldLabel>
+                      <InputGroup className="h-9.5">
+                        <InputGroupInput
+                          id="current-password"
+                          type={showPassword ? "text" : "password"}
+                          name="password"
+                          autoComplete="current-password"
+                          enterKeyHint="go"
+                          required
+                          aria-invalid={invalidPassword || undefined}
+                          value={password}
+                          onChange={(event) => setPassword(event.target.value)}
+                        />
+                        <InputGroupAddon align="inline-end">
+                          <InputGroupButton
+                            size="icon-xs"
+                            aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                            aria-pressed={showPassword}
+                            aria-controls="current-password"
+                            onClick={() => setShowPassword((visible) => !visible)}
+                          >
+                            {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                          </InputGroupButton>
+                        </InputGroupAddon>
+                      </InputGroup>
                     </Field>
                   </FieldGroup>
                   {error ? (
