@@ -42,6 +42,12 @@ The practice catalog (LabWin's nomenclator export with days and turnaround, ADR 
 python -m scripts.seed_practices    # labdemo ← data/nomenclador_labdemo.csv
 ```
 
+The laboratory's study synonyms, once validated, load as remembered studies on top of the catalog (`--dry-run` checks and counts only; recipe for staging in [docs/runbook.md](docs/runbook.md)):
+
+```bash
+python -m scripts.seed_practice_aliases --file data/practice_aliases_labdemo.csv
+```
+
 Run the API (the outbox worker runs inside the same process, see [ADR 0003](docs/adr/0003-outbox-worker-in-api-process.md)):
 
 ```bash

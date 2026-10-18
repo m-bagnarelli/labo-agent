@@ -31,6 +31,14 @@ railway ssh --service api --environment staging -- sh -c 'cd /app && .venv/bin/p
 
 Inside: asyncpg on `DATABASE_URL` with `+asyncpg` stripped, `SET default_transaction_read_only = on` first, print JSON, analyse locally. Staging's Postgres does have a public TCP proxy, but going through it means copying its credentials to the laptop; SSH keeps them on the service. The first `railway ssh` on a machine must run in a real terminal (it asks to accept the host key; a non-interactive shell fails with «Host key verification failed»).
 
+**Loading the laboratory's study synonyms** (`scripts.seed_practice_aliases`, roadmap «Study synonyms»): the CSV (`escrito;abrevs`, abbreviations joined by `+`) must be in the deployed image, so commit it under `data/` and let it deploy first. Then, in a real terminal:
+
+```bash
+railway ssh --service api --environment staging -- sh -c 'cd /app && .venv/bin/python -m scripts.seed_practice_aliases --file data/practice_aliases_labdemo.csv --dry-run'
+```
+
+The dry run lists every problem (an abbreviation not in the catalog, two texts with the same key and different practices) and writes nothing; without `--dry-run` it upserts by key and never deletes. The bot sees the new studies within 10 minutes (table cache) or after a restart.
+
 **Cancelling a deployment** — neither the CLI nor the MCP has it; the GraphQL mutation `deploymentCancel(id)` with the CLI's token works.
 
 **Meta stops delivering webhooks** — see README «Gotchas that cost us time» (re-subscribe the WABA).
