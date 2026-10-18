@@ -5,6 +5,23 @@ borró el 2026-10-06 hasta que el laboratorio defina de dónde sale esa
 información (ADR 0077). Mientras tanto, si un paciente pregunta cómo
 prepararse, el bot deriva a una persona.
 
+## `practice_aliases_labdemo.csv` — sinónimos de estudios (BORRADOR, sin validar)
+
+Las formas en que los médicos escriben los estudios, del documento de
+sinónimos del laboratorio (`instruccion_sinonimos_estudios.pdf`, 2026-10-18),
+cada una con la práctica de LabWin que **nosotros** le asignamos: 1.305 formas
+de 173 estudios y 36 pedidos agrupados. Ni el documento ni el NBU traen códigos
+de LabWin; la columna `estado` dice «variante elegida por nosotros» donde
+LabWin tiene varias filas para el mismo estudio (propia / Manlab, SOI/SOI2/SOI3,
+T3R/T3-M…). Se carga en staging para probar; Mariano lo valida con el
+laboratorio y se corrige acá. Quedan afuera las siglas que el documento marca
+según contexto (HCG, TP, PCR, TG, ACE…): las elige una persona.
+
+Formato `escrito;abrevs` (UTF-8, `;`, abreviaturas exactas unidas por `+`,
+«UROCULTIVO;RDC+TIP+ATB»); las columnas `estudio` y `estado` son informativas.
+`python -m scripts.seed_practice_aliases` lo carga como nombres recordados,
+después de verificar cada abreviatura contra el catálogo.
+
 ## `nomenclador_labdemo.csv` — nomenclador de LabWin
 
 Export «Listado de Nomenclador base (ordenado por Denominación)» del LabWin de
