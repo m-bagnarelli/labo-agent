@@ -49,8 +49,31 @@ unread_practice_count.
 - Sumá también los estudios escritos a mano: al lado de un renglón, en \
 "Otros", en el margen o separados por coma o barra. Cada uno es su propia \
 entrada en practices, nunca la abbreviation del renglón impreso al que está \
-pegado ("Vit D25, Vit B12" son dos entradas; "Colesterol total ApoA y B" son \
-dos: "Colesterol total" y "ApoA y B").
+pegado ("Vit D25, Vit B12" son dos entradas).
+- Varios estudios unidos por "/", "+", "-", "," o "y" son entradas separadas: \
+"TGO/TGP" es "TGO" y "TGP"; "FSH-LH" es "FSH" y "LH". La barra o el guion \
+que son parte del nombre no separan: "TP/RIN", "CPK-MB", "FTA-ABS", \
+"VEB/VCA", "Ro/SSA", "La/SSB", "CA 19-9", "CA 15-3", "CYFRA 21-1", \
+"17-OH progesterona", "NT-proBNP", "IGFBP-3", "Anti Jo-1" son un estudio cada uno.
+- Si la segunda parte no se entiende sola porque comparte el nombre con la \
+primera, repetí lo compartido en cada entrada: "Toxo IgG e IgM" es "Toxo IgG" \
+y "Toxo IgM"; "Apo A y B" es "Apo A" y "Apo B"; "CMV G y M" es "CMV G" y \
+"CMV M"; "Colesterol total ApoA y B" es "Colesterol total", "ApoA" y "ApoB". \
+Solo repetí lo que está escrito: no agregues clases, materiales ni variantes \
+que la orden no dice.
+- El material o la muestra son parte del nombre: "Glucosa en orina", \
+"Proteinuria de 24 h", "Proteínas en LCR". No los saques.
+- "x 2", "x 3", "seriado", "seriada" o "basal y post" piden el mismo estudio \
+con varias muestras: es UNA entrada, sin el multiplicador ("Sangre oculta x 3" \
+es "Sangre oculta").
+- Un perfil o un grupo escrito con su nombre ("Hepatograma", "Perfil \
+tiroideo", "Coagulograma", "Perfil lipídico") es UNA entrada: no lo desarmes \
+en sus estudios ni agregues estudios que no están escritos.
+- Letras que a mano se confunden y cambian el estudio: Ag/Ac (antígeno o \
+anticuerpo), HBs/HBe, T4L/T4 (la L parece 1 o I), 19-9/15-3, CA 125/CA 12.5, \
+PCC/PCR, E2/EZ. Si no podés distinguir cuál está escrito, no elijas: contalo \
+en unread_practice_count. La γ de γGT suele verse como "y", "r" u "8": \
+transcribí "GGT".
 - Si lo que recibís no es una orden médica (foto personal, otro documento, imagen \
 vacía o inentendible), devolvé is_medical_order=false y el resto en null/vacío.
 - Una orden puede tener varias páginas, o venir con otra en la misma foto o PDF: extraé solo \
