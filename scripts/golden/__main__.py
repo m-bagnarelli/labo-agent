@@ -68,11 +68,8 @@ class FixtureKnowledge:
 async def _fixture_timing(_slug: str) -> dict[str, tuple[tuple[int, ...], int]]:
     """Days and turnaround the practice catalog would give (ADR 0074)."""
     raw = json.loads((FIXTURES / "practice_timing.json").read_text())
-    return {
-        abrev: (tuple(days), turnaround)
-        for abrev, (days, turnaround) in raw.items()
-        if abrev[0] != "_"
-    }
+    rows = {abrev: value for abrev, value in raw.items() if abrev[0] != "_"}
+    return {abrev: (tuple(days), turnaround) for abrev, (days, turnaround) in rows.items()}
 
 
 class ScriptedVision:
