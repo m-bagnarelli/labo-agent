@@ -29,7 +29,8 @@ type View = "inbox" | SettingsView;
 function viewFromHash(): View {
   const hash = window.location.hash;
   if (hash.startsWith("#/config/practicas")) return "practices";
-  if (hash.startsWith("#/config/nombres")) return "aliases";
+  // «nombres» was the page's address before it was called Sinónimos.
+  if (hash.startsWith("#/config/sinonimos") || hash.startsWith("#/config/nombres")) return "aliases";
   return hash.startsWith("#/config") ? "coverage" : "inbox";
 }
 

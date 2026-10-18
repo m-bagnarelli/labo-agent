@@ -9,8 +9,11 @@ export type SettingsView = "coverage" | "practices" | "aliases";
 const SECTIONS: { view: SettingsView; href: string; label: string; icon: LucideIcon; count: keyof ConfigSummary }[] = [
   { view: "coverage", href: "#/config", label: "Obras sociales", icon: ShieldCheckIcon, count: "coverage" },
   { view: "practices", href: "#/config/practicas", label: "Prácticas", icon: FlaskConicalIcon, count: "practices" },
-  { view: "aliases", href: "#/config/nombres", label: "Nombres recordados", icon: BookmarkIcon, count: "aliases" },
+  { view: "aliases", href: "#/config/sinonimos", label: "Sinónimos", icon: BookmarkIcon, count: "aliases" },
 ];
+
+// «1.306», with the thousands separator.
+const COUNT_FORMAT = new Intl.NumberFormat("es-AR");
 
 type Props = { view: SettingsView; children: ReactNode };
 
@@ -65,10 +68,10 @@ export function SettingsLayout({ view, children }: Props) {
           >
             <a href={href} aria-current={view === section ? "page" : undefined}>
               <Icon data-icon="inline-start" className="text-muted-foreground group-aria-[current=page]/button:text-foreground" />
-              {label}
+              <span className="min-w-0 truncate">{label}</span>
               {summary ? (
-                <span className="tabular ml-auto pl-3 font-mono text-xs font-normal text-muted-foreground">
-                  {summary[count]}
+                <span className="tabular ml-auto shrink-0 pl-3 font-mono text-xs font-normal text-muted-foreground">
+                  {COUNT_FORMAT.format(summary[count])}
                 </span>
               ) : null}
             </a>

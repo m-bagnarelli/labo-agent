@@ -6,9 +6,9 @@ replaces the whole catalog with LabWin's «Listado de Nomenclador base» (csv or
 xlsx), after a preview of what it adds, changes and removes. A practice's
 identity is its abbreviation exactly as LabWin writes it (case included).
 
-«Nombres recordados» lists the studies remembered for good, each with its
-practices (ADR 0073/0079); an `admin` adds one without a case («UROCULTIVO»
-→ RDC + TIP + ATB) or deletes it.
+«Sinónimos» (was «Nombres recordados») lists the studies remembered for good,
+each with its practices (ADR 0073/0079); an `admin` adds one without a case
+(«UROCULTIVO» → RDC + TIP + ATB) or removes it.
 
 Every write drops the tenant's cached LabWin tables: outside production, with
 the mock LabWin, the catalog is the Nomen the bot reads (`LabwinTables`).
