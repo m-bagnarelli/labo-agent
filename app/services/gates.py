@@ -258,6 +258,75 @@ def _contains(outer: list[str], inner: list[str]) -> bool:
     return 0 < n <= len(outer) and any(outer[i : i + n] == inner for i in range(len(outer) - n + 1))
 
 
+_ARTICLES = frozenset({"el", "la", "los", "las", "un", "una"})
+
+
+@lru_cache(maxsize=8192)
+def _nomen_key(text: str | None) -> str:
+    """`spelling_key` for comparing against Nomen names: an article that ends
+    the name is the name, not filler — «ANTI LA» is anti-La, and keyed as
+    «anti» it answered to any «anti» (ADR 0071 amendment, 2026-10-18). Only
+    the matcher uses it; insurer words and remembered studies keep
+    `spelling_key`."""
+    key = spelling_key(text)
+    last = "".join(ch if ch.isalnum() else " " for ch in _norm(text)).split()[-1:]
+    return f"{key} {last[0]}".strip() if last and last[0] in _ARTICLES else key
+
+
+def _rivals(text: str, hits: list[dict], nomen_rows: list[dict]) -> list[dict]:
+    """Practices other than `hits` that answer to `text` by their own whole
+    name (its words, in order) or, for one word, by their abbreviation —
+    the latter first, as the likeliest reading («IgE» is IGE)."""
+    words = _nomen_key(text).split()
+    one_word = " " not in text.strip()
+    folded = text.strip().casefold()
+    taken = {id(r) for r in hits}
+    by_abbreviation: list[dict] = []
+    by_name: list[dict] = []
+    for row in nomen_rows:
+        if id(row) in taken:
+            continue
+        if one_word and str(row.get("Abrev") or "").strip().casefold() == folded:
+            by_abbreviation.append(row)
+        elif words and _contains(_nomen_key(str(row.get("Nombre") or "")).split(), words):
+            by_name.append(row)
+    return by_abbreviation + by_name
+
+
+def _guarded(
+    found: NomenMatch | None, text: str, nomen_rows: list[dict], derived: bool
+) -> NomenMatch | None:
+    """A match through a name's derived alternative — what is inside or
+    outside its parentheses, a side of its dash — stands only when no other
+    practice answers to the text by its whole name or its abbreviation:
+    PROLACTINA (12 O 18 hs) is not «prolactina» while PROLACTINA
+    PLASMATICA-RIA exists, INMUNOGLOBULINA E (IgE) EN LAGRIMAS is not «IgE»
+    while IGE is an abbreviation. The matched row's own abbreviation being
+    the text settles it («BNP» is PEPTIDO NATRIURETICO(BNP), abbreviated BNP)."""
+    if found is None or found.row is None or not derived:
+        return found
+    if str(found.row.get("Abrev") or "").strip().casefold() == text.strip().casefold():
+        return found
+    rivals = _rivals(text, [found.row], nomen_rows)
+    if not rivals or _one_practice([found.row, *rivals]):
+        return found
+    candidates = (*rivals[:1], found.row, *rivals[1:])
+    return NomenMatch(None, "ambiguous", candidates[:MAX_CANDIDATES])
+
+
+def _weak_alternative(row: dict, alternative: list[str], full: str, words: list[str]) -> bool:
+    """A short acronym that is only a parenthesis or a dash side of the name
+    («ANTI FOSFOLIPIDOS TOTALES - IgA», «HAV - INHIBICION RELATIVA») and not
+    the row's own abbreviation: it makes the row a candidate, never a match,
+    unless the text is exactly that word. «IgA total» is not antiphospholipid
+    IgA."""
+    if len(alternative) != 1 or alternative == words or " ".join(alternative) == full:
+        return False
+    word = alternative[0]
+    short = len(word) <= 4 or any(ch.isdigit() for ch in word)
+    return short and word != _nomen_key(str(row.get("Abrev") or ""))
+
+
 def resolve_nomen(
     name: str | None,
     abbreviation: str | None,
@@ -285,6 +354,10 @@ def resolve_nomen(
     Several practices at any step are `ambiguous`, never a guess — and so is
     a text that only appears inside a more specific name («amilasa» in
     AMILASA EN ORINA, while AMILASEMIA is what the doctor meant): ADR 0071.
+    A match through only part of a name (inside or outside its parentheses,
+    a side of its dash) also has to beat the practices whose whole name or
+    abbreviation answers to the text (`_guarded`), and a short acronym that
+    is only such a part is a candidate, never a match (`_weak_alternative`).
 
     Public because the sin-orden path matches studies the patient *named*
     against the same table (`services/validators.match_practices`), and the
@@ -308,66 +381,75 @@ def resolve_nomen(
     if not text:
         return NomenMatch(None, "unknown")
 
-    found = _resolved([r for r in nomen_rows if text in _names(str(r.get("Nombre") or ""))], "name")
+    written = (name or "").strip()
+    hits = [r for r in nomen_rows if text in _names(str(r.get("Nombre") or ""))]
+    derived = not any(_norm(str(r.get("Nombre") or "")) == text for r in hits)
+    found = _guarded(_resolved(hits, "name"), written, nomen_rows, derived)
     if found is not None:
         return found
 
-    key = spelling_key(text)
+    key = _nomen_key(text)
     if not key:
         return NomenMatch(None, "unknown")
-    found = _resolved(
-        [
-            r
-            for r in nomen_rows
-            if key in {spelling_key(n) for n in _names(str(r.get("Nombre") or ""))}
-        ],
-        "spelling",
-    )
+    hits = [
+        r for r in nomen_rows if key in {_nomen_key(n) for n in _names(str(r.get("Nombre") or ""))}
+    ]
+    derived = not any(_nomen_key(str(r.get("Nombre") or "")) == key for r in hits)
+    found = _guarded(_resolved(hits, "spelling"), written, nomen_rows, derived)
     if found is not None:
         return found
     words_sorted = sorted(key.split())
     if len(words_sorted) > 1:
-        found = _resolved(
-            [
-                r
-                for r in nomen_rows
-                if any(
-                    sorted(spelling_key(n).split()) == words_sorted
-                    for n in _names(str(r.get("Nombre") or ""))
-                )
-            ],
-            "word_order",
+        hits = [
+            r
+            for r in nomen_rows
+            if any(
+                sorted(_nomen_key(n).split()) == words_sorted
+                for n in _names(str(r.get("Nombre") or ""))
+            )
+        ]
+        derived = not any(
+            sorted(_nomen_key(str(r.get("Nombre") or "")).split()) == words_sorted for r in hits
         )
+        found = _guarded(_resolved(hits, "word_order"), written, nomen_rows, derived)
         if found is not None:
             return found
 
-    if " " not in (name or "").strip():
-        found = _resolved(_by_abbreviation((name or "").strip(), nomen_rows), "abbreviation")
+    if " " not in written:
+        found = _resolved(_by_abbreviation(written, nomen_rows), "abbreviation")
         if found is not None:
             return found
 
     words = key.split()
     same: list[dict] = []  # names that differ from the text only in qualifiers
     other: list[dict] = []  # names that share words with it and differ in more
+    same_derived: set[int] = set()  # `same` through an alternative, not the whole name
     for row in nomen_rows:
         fits = None
+        full = _nomen_key(str(row.get("Nombre") or ""))
         for alternative in _names(str(row.get("Nombre") or ""), dashes=True):
-            row_words = spelling_key(alternative).split()
+            row_words = _nomen_key(alternative).split()
             if _contains(words, row_words):
                 pair = (words, row_words)
             elif _contains(row_words, words):
                 pair = (row_words, words)
             else:
                 continue
-            fits = _only_qualifiers_differ(*pair)
+            fits = _only_qualifiers_differ(*pair) and not _weak_alternative(
+                row, row_words, full, words
+            )
             if fits:
+                if " ".join(row_words) != full:
+                    same_derived.add(id(row))
                 break
         if fits is True:
             same.append(row)
         elif fits is False:
             other.append(row)
     if same and not other and _one_practice(same):
-        return NomenMatch(same[0], "contained")
+        return _guarded(
+            NomenMatch(same[0], "contained"), written, nomen_rows, id(same[0]) in same_derived
+        )
     if same or other:
         return NomenMatch(None, "ambiguous", tuple((same + other)[:MAX_CANDIDATES]))
     return NomenMatch(None, "unknown")

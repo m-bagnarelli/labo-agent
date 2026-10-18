@@ -107,6 +107,18 @@ The laboratory's LabWin nomenclator export (1553 practices) as a per-tenant cata
 | 5 | A study can be several practices (ADR 0079): `practice_aliases.practices` list (migration), «Resolver prácticas» ticks one or several per line, «Nombres recordados» lets an admin add a study with its practices, an ambiguous line the request already covers is that practice (`covered_by`). Remember «UROCULTIVO» → RDC + TIP + ATB in staging | ☑ code · ☑ Mariano's try (2026-10-06, protocol 990004) · ☑ UROCULTIVO remembered |
 | 6 | Study names as the patient reads them (ADR 0081): a study of several practices named once («Urocultivo»), one per line, «COLONIAS RECUENTO DE» → «Recuento de colonias»; days and results name the same studies | ☑ code · ☐ Mariano's try |
 
+## ☐ Study synonyms from the laboratory (2026-10-18)
+
+The laboratory sent how doctors write 110 studies (`NOMENCLADOR NBU.numbers`, then `instruccion_sinonimos_estudios.pdf`: reading rules, context-dependent acronyms, grouped requests, ~1,200 written forms; an Excel of the same table is on its way). Its names are the national NBU's, not LabWin's, and it has no `Abrev`: we draft the mapping, the laboratory validates it. Hybrid (agreed with Mariano): generic reading rules go to the vision prompt, the dictionary becomes remembered studies, context-dependent acronyms go to an operator.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | Matcher: no silent match through part of a name — a derived alternative must beat practices whose whole name or abbreviation answers to the text; short acronyms that are only a parenthesis or dash side are candidates; a trailing article is part of the name (ADR 0071 amendment). 16 wrong matches → operator, no change against the mock | ☑ code · ☑ golden `--only` (4 practice scenarios) |
+| 2 | Reading rules in the vision prompt (split «TGO/TGP», «IgG e IgM», handwriting look-alikes, «x 3», no invented profiles) | ☐ |
+| 3 | Remembered studies that always go to an operator, with their candidates (HCG, ACE, FTA, CMV, HBV, PCR, TP…) — schema change, ADR 0079 amendment | ☐ |
+| 4 | Draft NBU → LabWin mapping for the laboratory (forms, grouped requests as several practices, off-list studies like «eritro»), with the variant questions (T3R/T3-M, C12/C12Man/CA1, SOI…) | ☐ |
+| 5 | `scripts.seed_practice_aliases`: load what the laboratory validated, every `Abrev` checked against the catalog | ☐ |
+
 ---
 
 ## Open gaps (still true on main, 2026-10-06)
@@ -130,7 +142,7 @@ The laboratory's LabWin nomenclator export (1553 practices) as a per-tenant cata
 - ☑ **Read ack and deferred writing notice (2026-10-06):** after an order is read the reply opens with «Listo, ya leí tu orden.»; the «estoy registrando» notice is enqueued 8 s out and the write outcome (closing or handoff) deletes it if still pending, so a fast alta sends only the closing. The golden harness drains the queue ignoring due times, so it still shows the notice.
 - ☑ **Tap-to-answer options (ADR 0078, 2026-10-06):** coverage rows the patient may mean (words of the name, or a shared name) go as a WhatsApp list with «Ninguna de estas»; no sheet row is a soft no that asks for the credential's name and offers particular; has_order and sede questions carry buttons via the `ask` tool; the confirmation summary carries «Sí, confirmo» / «Quiero cambiar algo». A tap arrives as the option's text. Golden `insurer_by_its_people_offers_a_list`, `insurer_not_in_the_sheet_is_a_soft_no`, `taps_through_an_order`. A match by name also lists the rows sharing its rarest word («empleados de farmacia» → ADEF + FATFA); a tapped option settles (golden `insurer_named_exactly_still_lists_its_rivals`). Buttons when the model asks has_order/sede without `ask`: code adds them from the final question and the missing field (ADR 0078 §5, #97).
 - ☐ **Studies with their own time** — weekdays per study ☑ (ADR 0074); still open: some studies must be drawn at a set hour (to be listed by the laboratory, likely a column of the studies sheet like the preparation); today «¿cuándo puedo ir?» answers only the sede hours.
-- ☐ **Practice synonyms** — per-tenant alias table («azúcar» → glucemia, «análisis de orina» → orina completa).
+- ☐ **Practice synonyms** — per-tenant alias table («azúcar» → glucemia, «análisis de orina» → orina completa). Now the track «Study synonyms from the laboratory».
 
 **Engineering (2026-08 audit — re-verified against the tools engine, 2026-09-23)**
 

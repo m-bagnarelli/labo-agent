@@ -4,6 +4,11 @@ One entry per merged change, newest first: what changed for the patient, the ope
 
 Closing a change: add a line here, tick the roadmap, write an ADR if the decision is not trivial, and update every doc that describes what changed (checklist in `AGENTS.md` → Modo de trabajo). Touch `AGENTS.md` «Estado actual» only when the big picture changes.
 
+## 2026-10-18
+
+- **No silent match through part of a practice's name (ADR 0071 amendment):** checked against the laboratory's list of how doctors write 110 studies, the matcher sent 16 forms to the wrong practice — «prolactina» to PROLACTINA (12 O 18 hs), «IgE» to IgE en lágrimas, «IgA total» to antifosfolípidos IgA, «Chlamydia trachomatis» to its genome, «ANTI» to ANTI LA. A match through what is inside or outside a name's parentheses, or one side of its dash, now has to beat practices whose whole name or abbreviation answers to the text, else an operator picks; a short acronym that is only such a part is a candidate, never a match; an article ending a name is part of it. Nothing changes against the mock's Nomen; «CA 15-3» becomes a pick between C15 and C15Man.
+- **Golden harness reads its practice-timing fixture again:** the fixture's `_comment` key was unpacked as a row before being skipped, so every scenario that read practice days crashed (`ValueError: too many values to unpack`).
+
 ## 2026-10-07
 
 - **Configuration pages use the full width:** the page content no longer stops at 70rem; tables reach the right edge (Obras sociales fits every column without scrolling on a wide screen). Descriptions keep their reading width.

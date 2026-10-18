@@ -94,6 +94,54 @@ DE COLONIAS» on a real order matched nothing.
   candidates where the steps after it would have found several. Several
   practices with those words are ambiguous, as everywhere else.
 
+## Amendment (2026-10-18): no silent match through part of a name
+
+The laboratory's list of how doctors write 110 studies
+(`instruccion_sinonimos_estudios.pdf`, ~1,200 written forms) run through the
+matcher against the real catalog gave 16 matches to the wrong practice, with
+nobody asked. All of them went through *part* of a LabWin name — what is
+outside its parentheses, inside them, or one side of its dash — or through
+a filler word that was really a name:
+
+| Written | Matched (wrong) | Meant |
+|---|---|---|
+| prolactina | PL6 PROLACTINA (12 O 18 hs) | PRL PROLACTINA PLASMATICA-RIA |
+| IgE, IgE total | IEL INMUNOGLOBULINA E (IgE) EN LAGRIMAS | IGE |
+| IgA total | APX ANTI FOSFOLIPIDOS TOTALES - IgA | IGA |
+| HAV total | HAI HAV - INHIBICION RELATIVA | HAG |
+| Chlamydia trachomatis | CLGEN … (GENOMA) | the antigen |
+| Ca++ | C724 CA (ESTOMAGO) | calcio iónico |
+| ANTI, TOTALES ANTI | ALa ANTI LA («la» dropped as an article) | nothing |
+
+- **A match through a derived alternative must beat its rivals.** When the
+  name, spelling, word-order or whole-word step matches a row only by a part
+  of its name, any other practice whose *whole* name has the text's words, or
+  (one word) whose abbreviation is the text, makes it ambiguous; an
+  abbreviation rival is listed first. The matched row's own abbreviation
+  being the text keeps the match («BNP» → PEPTIDO NATRIURETICO(BNP)).
+- **A short acronym that is only a parenthesis or a dash side** (four
+  letters or fewer, or with digits) and is not the row's own abbreviation
+  makes the row a candidate in the whole-word step, never a match — unless
+  the text is exactly that word («TSH» still answers to «TSH - TIROTROFINA
+  PLASMATICA», «T3 total» to the mock's T3).
+- **An article that ends a name is part of it** for matching Nomen names
+  (`_nomen_key`): ANTI LA keys as «anti la». `spelling_key` itself is
+  unchanged — insurer words and remembered studies keep it.
+
+Measured on 1,422 texts (the PDF's forms, the NBU names, the mock's Nomen and
+the golden studies): the 16 go to an operator; nothing changes against the
+mock's Nomen; 50 «anti-…» forms lose ANTI LA as their only (wrong)
+candidate. One correct match becomes a choice: «CA 15-3» is C15 or C15Man
+(the same study sent to Manlab) — an operator picks once with «usar
+siempre».
+
+Not covered, because no rule can tell them apart: a doctor's acronym that is
+this laboratory's code for another practice (HAM is hepatitis A IgM here,
+antimülleriana for doctors; CLU, BAT, APE, ANA, CCP, PCC, CBC, HPG, HCG), and
+acronyms whose meaning depends on the rest of the order (ACE, FTA, CMV, HBV,
+HAV, PCR). They are the laboratory's data: remembered studies, and a kind of
+remembered study that always goes to an operator (roadmap «Study synonyms»).
+
 ## Consequences
 
 - The stricter matcher regresses a few names against the mock's own

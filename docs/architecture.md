@@ -89,6 +89,8 @@ The rules below are spread over chains of ADRs that amend each other. This is th
   4. the same `spelling_key` (b/v, silent h, gender, plural, «rto» = recuento; short words, digits and Roman numerals kept), then the same words in another order;
   5. a single word read as an abbreviation («TSH»);
   6. whole words differing only in qualifiers («hepatograma completo» → HEPATOGRAMA).
+
+  A match in steps 3–6 through only part of a LabWin name (inside or outside its parentheses, a side of its dash) stands only if no other practice answers to the text by its whole name or its abbreviation: «prolactina» is not PROLACTINA (12 O 18 hs) while PROLACTINA PLASMATICA-RIA exists. A short acronym that is only such a part («… - IgA») is a candidate, never a match, unless it is the row's own abbreviation or the whole text. An article ending a name is part of it (ANTI LA). ADR 0071 amendment, 2026-10-18.
 - **Never a guess.** Several practices at any step → `ambiguous` with up to 15 candidates; nothing → `unknown`. The one exception is `covered_by`: an ambiguous line whose candidates the same request already holds exactly one of is that one (TIPIFICACION under UROCULTIVO → TIP).
 - **Categories are not studies** («análisis de sangre», «chequeo»: `claimed_practice_names`). Administrative lines (Acto Bioquímico) are `skipped`.
 - **Chat:** an unknown name one typo from a single row → `did_you_mean`, and the patient confirms; it is not a failed attempt. Ambiguous → the request goes on the form with `candidates` and the turn hands off naming the studies. Once an order is read, the order is authoritative: changing studies by chat hands off.
