@@ -193,7 +193,7 @@ export function PracticeAliases({ onSessionLost }: Props) {
       ) : null}
 
       {data && data.rows.length > 0 ? (
-        <section className="grid gap-3" aria-label="Sinónimos">
+        <section className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-label="Sinónimos">
           <Field className="w-full max-w-sm">
             <FieldLabel htmlFor="alias-search" className="sr-only">
               Buscar

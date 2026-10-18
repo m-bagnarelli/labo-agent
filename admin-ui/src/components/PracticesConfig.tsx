@@ -260,7 +260,7 @@ export function PracticesConfig({ onSessionLost }: Props) {
       ) : null}
 
       {data && hasRows ? (
-        <section className="grid gap-3" aria-label="Prácticas">
+        <section className="grid grid-cols-[minmax(0,1fr)] gap-3" aria-label="Prácticas">
           <Field className="w-full max-w-sm">
             <FieldLabel htmlFor="practice-search" className="sr-only">
               Buscar
