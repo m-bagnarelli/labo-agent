@@ -184,7 +184,7 @@ class PracticeAlias(Base):
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
     # The text as written, for the panel.
     written: Mapped[str] = mapped_column(String(255))
-    # spelling_key(written): what the matcher compares.
+    # alias_key(written): what the matcher compares (ADR 0079 amendment).
     name_key: Mapped[str] = mapped_column(String(255))
     # [{"abrev", "nombre"}]: each abbreviation exactly as in Nomen (case tells
     # APB from APb), with its Nomen name when chosen, for the panel.

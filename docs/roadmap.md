@@ -115,9 +115,9 @@ The laboratory sent how doctors write 110 studies (`NOMENCLADOR NBU.numbers`, th
 |---|------|--------|
 | 1 | Matcher: no silent match through part of a name — a derived alternative must beat practices whose whole name or abbreviation answers to the text; short acronyms that are only a parenthesis or dash side are candidates; a trailing article is part of the name (ADR 0071 amendment). 16 wrong matches → operator, no change against the mock | ☑ code · ☑ golden `--only` (4 practice scenarios) |
 | 2 | Reading rules in the vision prompt (split «TGO/TGP», «IgG e IgM», handwriting look-alikes, «x 3», no invented profiles) | ☐ |
-| 3 | Remembered studies that always go to an operator, with their candidates (HCG, ACE, FTA, CMV, HBV, PCR, TP…) — schema change, ADR 0079 amendment | ☐ |
-| 4 | Draft NBU → LabWin mapping for the laboratory (forms, grouped requests as several practices, off-list studies like «eritro»), with the variant questions (T3R/T3-M, C12/C12Man/CA1, SOI…) | ☐ |
-| 5 | `scripts.seed_practice_aliases`: load what the laboratory validated, every `Abrev` checked against the catalog | ☐ |
+| 3 | Remembered studies keyed by `alias_key` (short acronyms as written: ASTO is not AST, ATTG is not ATG) + data migration (ADR 0079 amendment). Replaces «studies that always go to an operator» (dropped: context-dependent acronyms are simply not remembered, and #5 makes a bare acronym a candidate) | ☑ code |
+| 4 | Draft NBU → LabWin mapping for the laboratory (forms, grouped requests as several practices, off-list studies like «eritro»), with the variant questions (T3R/T3-M, C12/C12Man/CA1, SOI…): 173 studies + 36 grouped requests, 1,305 forms; 122 proposed, 44 variant picks, 4 not in LabWin | ☑ draft · ☐ laboratory validation |
+| 5 | `scripts.seed_practice_aliases`: load what the laboratory validated, every `Abrev` checked against the catalog; then a bare acronym read as a LabWin code (matcher step 4) becomes a candidate, not a match (HCG, HAM, CLU… go to an operator) | ☐ |
 
 ---
 

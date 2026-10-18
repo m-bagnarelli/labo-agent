@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import PracticeAlias, Tenant
-from app.services.gates import spelling_key
+from app.services.gates import alias_key
 
 
 class PracticeAliasRepository:
@@ -32,7 +32,7 @@ class PracticeAliasRepository:
         return list(rows.scalars().all())
 
     async def keys_by_slug(self, tenant_slug: str) -> dict[str, tuple[str, ...]]:
-        """spelling key → abbreviations, what the matcher reads."""
+        """`alias_key` → abbreviations, what the matcher reads."""
         rows = await self._session.execute(
             select(PracticeAlias.name_key, PracticeAlias.practices)
             .join(Tenant, Tenant.id == PracticeAlias.tenant_id)
@@ -57,7 +57,7 @@ class PracticeAliasRepository:
             "id": uuid.uuid4(),
             "tenant_id": tenant_id,
             "written": written[:255],
-            "name_key": spelling_key(written)[:255],
+            "name_key": alias_key(written)[:255],
             "practices": [{"abrev": a, "nombre": n[:255]} for a, n in practices],
             "operator_id": operator_id,
         }

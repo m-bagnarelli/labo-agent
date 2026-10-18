@@ -37,7 +37,7 @@ from app.services.coverage_import import (
     read_csv,
     read_xlsx,
 )
-from app.services.gates import spelling_key
+from app.services.gates import alias_key
 from app.services.labwin_tables import LabwinTables
 from app.services.practice_catalog import (
     PRACTICE_HEADER_ALIASES,
@@ -351,7 +351,7 @@ async def add_alias(body: AliasIn, request: Request, principal: ConfigAdmin) -> 
     an abbreviation is not in Nomen."""
     slug = await _tenant_slug(request, principal.tenant_id)
     written = body.written.strip()
-    if not spelling_key(written):
+    if not alias_key(written):
         raise HTTPException(status_code=422, detail="study name is empty")
     # LabWin is read before the transaction: never hold a lock on HTTP.
     try:

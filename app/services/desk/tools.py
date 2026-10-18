@@ -36,7 +36,7 @@ from app.services.coverage import chat_insurer
 from app.services.coverage_practice import evaluate_practice_coverage
 from app.services.desk import choices as options
 from app.services.desk import templates
-from app.services.gates import GateTables, is_administrative_practice, run_gates, spelling_key
+from app.services.gates import GateTables, alias_key, is_administrative_practice, run_gates
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
 from app.services.opening_hours import hours_clause_for_day
 from app.services.practice_schedule import Visit, timings, visit
@@ -849,10 +849,10 @@ def _with_chosen_practices(extraction: OrderExtraction, form: IntakeForm) -> Ord
 
 def _chosen_keys(form: IntakeForm) -> dict[str, tuple[str, ...]]:
     """What an operator chose for this request's studies (ADR 0073), shaped
-    like the studies remembered for good: spelling key → abbreviations."""
+    like the studies remembered for good: `alias_key` → abbreviations."""
     chosen: dict[str, tuple[str, ...]] = {}
     for p in form.practice_list():
-        key = spelling_key(p.as_written)
+        key = alias_key(p.as_written)
         if p.abbreviation and key and p.abbreviation not in chosen.get(key, ()):
             chosen[key] = (*chosen.get(key, ()), p.abbreviation)
     return chosen
