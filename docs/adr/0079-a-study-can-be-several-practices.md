@@ -51,6 +51,27 @@ order that says only «UROCULTIVO».
    «¿hacen urocultivo?» lookup answers with the study's name, not its first
    practice's.
 
+## Amendment (2026-10-18): a remembered study's key keeps short acronyms
+
+Loading the laboratory's synonyms (~1,300 written forms) showed that
+`spelling_key`, the key a remembered study was stored and looked up by, folds
+words of four or five letters: ASTO (antiestreptolisinas) keyed like AST
+(GOT), ATTG like ATG, TBio like TBII, AcHBs like AcHBe, and «anti Ro/La»
+like «anti-Ro» (the trailing «La» dropped as an article). Remembering one
+would have answered for the other, and remembering both would have kept only
+the last.
+
+- Remembered studies are keyed by `alias_key`: words of five letters or fewer
+  as written (accents and case aside), longer words with the spelling
+  tolerance («urocultibo» is still UROCULTIVO), a trailing article kept. The
+  same key stores them (`PracticeAliasRepository.remember`), looks them up
+  (`resolve_nomen` step 0) and shapes an operator's choices for the request
+  (`_chosen_keys`).
+- A data migration rekeys the stored rows. The new key only tells apart texts
+  the old one merged, so no two rows can collide.
+- Measured on the draft: 1,305 forms, 1,305 distinct keys (five collisions
+  with `spelling_key`), each resolving to its mapping.
+
 ## Consequences
 
 - With «UROCULTIVO» remembered as RDC + TIP + ATB, both that order and an

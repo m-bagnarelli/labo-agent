@@ -45,7 +45,7 @@ class GateTables:
     nomen: list[dict]
     obrasoc: list[dict]
     medicos: list[dict]
-    # Studies an operator resolved for good: spelling key → the abbreviations
+    # Studies an operator resolved for good: `alias_key` → the abbreviations
     # of its practices, one or several (ADR 0073/0079).
     aliases: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # The laboratory's catalog: abbreviation → (weekdays, working days to the
@@ -266,11 +266,29 @@ def _nomen_key(text: str | None) -> str:
     """`spelling_key` for comparing against Nomen names: an article that ends
     the name is the name, not filler — «ANTI LA» is anti-La, and keyed as
     «anti» it answered to any «anti» (ADR 0071 amendment, 2026-10-18). Only
-    the matcher uses it; insurer words and remembered studies keep
-    `spelling_key`."""
+    the matcher uses it; insurer words keep `spelling_key`, remembered
+    studies `alias_key`."""
     key = spelling_key(text)
     last = "".join(ch if ch.isalnum() else " " for ch in _norm(text)).split()[-1:]
     return f"{key} {last[0]}".strip() if last and last[0] in _ARTICLES else key
+
+
+@lru_cache(maxsize=8192)
+def alias_key(text: str | None) -> str:
+    """The key a remembered study is stored and looked up by (ADR 0079
+    amendment, 2026-10-18). Like `_nomen_key`, but words of five letters or
+    fewer stay as written: they are acronyms, and folding them made ASTO
+    (antiestreptolisinas) answer to AST (GOT), ATTG to ATG, AcHBs to AcHBe.
+    Longer words keep the spelling tolerance («urocultibo» is UROCULTIVO)."""
+    words = "".join(ch if ch.isalnum() else " " for ch in _norm(text)).split()
+    words = [_WORD_ABBREVIATIONS.get(word, word) for word in words]
+    last = len(words) - 1
+    keys = [
+        word if len(word) <= 5 else _word_key(word)
+        for i, word in enumerate(words)
+        if word not in _FILLER_WORDS or (i == last and word in _ARTICLES)
+    ]
+    return " ".join(key for key in keys if key)
 
 
 def _rivals(text: str, hits: list[dict], nomen_rows: list[dict]) -> list[dict]:
@@ -363,7 +381,7 @@ def resolve_nomen(
     against the same table (`services/validators.match_practices`), and the
     two readings of "what is this study" must not drift apart.
     """
-    written_key = spelling_key(name) if name else ""
+    written_key = alias_key(name) if name else ""
     remembered = (aliases or {}).get(written_key) if written_key else None
     if remembered:
         rows = [
