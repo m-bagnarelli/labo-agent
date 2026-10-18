@@ -364,7 +364,9 @@ def resolve_nomen(
     3. The same `spelling_key` (misspellings, gender, plural — ADR 0068),
        then the same words in another order: LabWin writes «COLONIAS
        RECUENTO DE» for «recuento de colonias».
-    4. The name written as an abbreviation («PSA», «TSH»), single words only.
+    4. A single word that is a LabWin abbreviation is only a candidate:
+       LabWin's codes are the laboratory's own («HCG» is hepatitis C genome
+       here); the acronyms doctors write are remembered studies (step 0).
     5. Whole words: one practice's name and the text differ only in
        qualifiers («hepatograma completo» → HEPATOGRAMA, «cortisol» →
        CORTISOL PLASMATICO), and no other practice shares words with it.
@@ -433,10 +435,12 @@ def resolve_nomen(
         if found is not None:
             return found
 
-    if " " not in written:
-        found = _resolved(_by_abbreviation(written, nomen_rows), "abbreviation")
-        if found is not None:
-            return found
+    # A single word that is a LabWin abbreviation is a candidate, not a match
+    # (ADR 0071 amendment, 2026-10-18): LabWin's codes are the laboratory's
+    # own, and a doctor's acronym can be another practice's code — HCG is
+    # hepatitis C genome here, gonadotropin for doctors; HAM, CLU, CBC, HPG
+    # likewise. The ones doctors do write are remembered studies (step 0).
+    by_code = _by_abbreviation(written, nomen_rows) if " " not in written else []
 
     words = key.split()
     same: list[dict] = []  # names that differ from the text only in qualifiers
@@ -464,12 +468,13 @@ def resolve_nomen(
             same.append(row)
         elif fits is False:
             other.append(row)
-    if same and not other and _one_practice(same):
+    by_code = [r for r in by_code if r not in same and r not in other]
+    if same and not other and not by_code and _one_practice(same):
         return _guarded(
             NomenMatch(same[0], "contained"), written, nomen_rows, id(same[0]) in same_derived
         )
-    if same or other:
-        return NomenMatch(None, "ambiguous", tuple((same + other)[:MAX_CANDIDATES]))
+    if by_code or same or other:
+        return NomenMatch(None, "ambiguous", tuple((by_code + same + other)[:MAX_CANDIDATES]))
     return NomenMatch(None, "unknown")
 
 

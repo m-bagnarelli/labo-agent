@@ -142,6 +142,26 @@ acronyms whose meaning depends on the rest of the order (ACE, FTA, CMV, HBV,
 HAV, PCR). They are the laboratory's data: remembered studies, and a kind of
 remembered study that always goes to an operator (roadmap «Study synonyms»).
 
+## Amendment (2026-10-18, later): a bare acronym is a candidate
+
+Step 4 read a single word that equals a LabWin abbreviation as that practice.
+LabWin's codes are the laboratory's own; a doctor's acronym can be another
+practice's code. With the laboratory's synonyms loaded as remembered studies
+(ADR 0079; `data/practice_aliases_labdemo.csv`), the acronyms doctors do write
+(TSH, PSA, GGT, GPT, HbA1c…) resolve at step 0, so step 4 now only adds
+candidates: the word goes to an operator, together with whatever the
+whole-word step finds.
+
+- Measured against the real catalog with the synonyms loaded: 9 bare words
+  stop matching — HCG, FTA, HBV, ACE, ADN (the document marks them
+  context-dependent or they are ambiguous on their own) and HEM, URE, ERI,
+  COA (LabWin's own codes written alone; an operator remembers them once).
+  Against the mock's Nomen, the golden studies are unchanged.
+- **Without remembered studies the cost is high:** against the catalog alone
+  62 bare acronyms stop matching (TSH, PSA, GGT, LDH…). Any environment must
+  load the synonyms before running this — production included, before it
+  takes patients.
+
 ## Consequences
 
 - The stricter matcher regresses a few names against the mock's own
