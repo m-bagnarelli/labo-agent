@@ -142,7 +142,7 @@ function PracticeLine({ index, conversationId, practice, client, value, onChoose
                 onCheckedChange={(checked) => onRemember(checked === true)}
               />
               <FieldLabel htmlFor={`${prefix}-remember`} className="text-xs font-normal text-muted-foreground">
-                Recordar para próximas órdenes
+                Guardar como sinónimo para próximas órdenes
               </FieldLabel>
             </Field>
           ) : null}

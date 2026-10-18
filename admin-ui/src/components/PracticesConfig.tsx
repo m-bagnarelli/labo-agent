@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
   EllipsisIcon,
   InfoIcon,
   PencilIcon,
@@ -24,6 +22,7 @@ import { announceConfigChange } from "../lib/settings";
 import { ApiError } from "../lib/types";
 import { PracticesImport } from "./PracticesImport";
 import { SettingsPage } from "./SettingsLayout";
+import { TablePager } from "./TablePager";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -352,36 +351,14 @@ export function PracticesConfig({ onSessionLost }: Props) {
                 ))}
               </TableBody>
             </Table>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t px-3.5 py-2">
-              <p className="tabular font-mono text-xs text-muted-foreground">
-                {from}–{from === 0 ? 0 : from + shown.length - 1} de {matching.length}
-              </p>
-              <nav aria-label="Paginación" className="flex items-center gap-1.5">
-                <p className="tabular mr-1 text-xs text-muted-foreground">
-                  Página {pageIndex + 1} de {pageCount}
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Página anterior"
-                  disabled={pageIndex === 0}
-                  onClick={() => setPage(pageIndex - 1)}
-                >
-                  <ChevronLeftIcon />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Página siguiente"
-                  disabled={pageIndex >= pageCount - 1}
-                  onClick={() => setPage(pageIndex + 1)}
-                >
-                  <ChevronRightIcon />
-                </Button>
-              </nav>
-            </div>
+            <TablePager
+              from={from}
+              shown={shown.length}
+              total={matching.length}
+              pageIndex={pageIndex}
+              pageCount={pageCount}
+              onPage={setPage}
+            />
           </div>
         </section>
       ) : null}
