@@ -32,11 +32,12 @@ In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/a
   - ☑ 5. Admins grant admin: «Administrador» on create, «Hacer / Quitar administrador», admins editable by other admins (amendment 2026-10-18).
   - ☑ 6. Login throttle (ADR 0087): 429 after repeated failures, frees itself.
   - ☑ 7. «Sin responder» on taken conversations, notification to the holder, deactivation releases taken conversations.
+  - ☑ 8. Permission tests (ADR 0088): `tests/`, local and blocking in CI.
 - ☑ **Dossier by topic (ADR 0080, 2026-10-06):** Paciente · Cobertura · Estudios (line → practices, «Ya incluida») · Alta en LabWin, composed by the API.
 
 ## ☑ Deploy pipeline (closed — ADR 0015)
 
-`railway.json` pre-deploy (Alembic + `seed_tenants`), push-to-`main` → staging with commit SHA. Ruff CI only (no pytest — suite deleted 2026-08-22). Production stays disconnected (`DRY_RUN=true`, F0-era shell).
+`railway.json` pre-deploy (Alembic + `seed_tenants`), push-to-`main` → staging with commit SHA. Ruff CI plus the operator panel's permission tests against a Postgres service (ADR 0088; the old suite was deleted 2026-08-22). Production stays disconnected (`DRY_RUN=true`, F0-era shell).
 
 ## ☑ `/reset` (closed — ADR 0016; ack amended ADR 0046)
 

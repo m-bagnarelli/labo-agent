@@ -81,6 +81,10 @@ For before/after screenshots of `admin-ui/` changes at identical fixtures:
 1. `cd admin-ui && npx vite --port 5173`
 2. In Playwright, intercept the API — `page.context().route(/\/admin\/(?!-ui)/, …)` — and fulfil `/admin/portal` (login name), `/admin/session`, `/admin/sedes`, `/admin/conversations`, `/admin/conversations/{id}` and `…/messages` with fixtures; for configuration also `/admin/config/summary`, `/admin/config/coverage`, `/admin/config/practices`, `/admin/config/practice-aliases` and its nomenclator search `…/practice-aliases/nomen` (shapes in `admin-ui/src/lib/coverage.ts` and `practices.ts`); for «Mi perfil» `/admin/profile` (`admin-ui/src/lib/profile.ts`); for «Usuarios» `/admin/config/operators` (`admin-ui/src/lib/operators.ts`, needs `role: "admin"` in the session). A 403 on `/admin/session` shows the login; `must_change_password: true` in it shows «Elegí tu contraseña».
 
+## Permission tests
+
+`uv run --group test pytest -q` with the docker compose Postgres up (ADR 0088). They use their own database `labo_agent_test` and truncate it before every test; `TEST_DATABASE_URL` overrides it but must be local and contain `test`. CI runs the same command against a Postgres service. Running them is agreed with Mariano like any test work (AGENTS.md).
+
 ## Locked-out admin
 
 A login answering «Demasiados intentos» is the throttle (ADR 0087): it frees itself within 15 minutes; locally `DELETE FROM login_attempts` clears it.
