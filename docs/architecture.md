@@ -44,11 +44,12 @@ labo-agent/
 │   │   ├── extraction.py        # Photo: download → bucket → vision
 │   │   ├── opening_hours.py     # Inherited copy, never regenerated
 │   │   ├── handoff.py           # DERIVADO_HUMANO / take / return control
+│   │   ├── agent_reports.py     # Operator report → snapshot → Slack summary + masked thread (ADR 0086)
 │   │   └── reset.py             # /reset wipe (non-prod)
 │   ├── repositories/            # Postgres access, one class per aggregate (conversations, messages, requests, orders, outbox, coverage, practices, practice_aliases, …)
 │   ├── workers/outbox.py        # Leased, concurrent consumer; per-conversation order
 │   └── admin/                   # /admin/* API + SPA static mount (ADR 0027/0028)
-│       ├── router.py            # Queue, thread, dossier, take/return, Finalizar, send
+│       ├── router.py            # Queue, thread, dossier, take/return, Finalizar, send, report
 │       ├── dossier.py           # The dossier by topic: patient, coverage, studies, alta (ADR 0080)
 │       ├── config.py            # /admin/config: coverage list, import, history, «Probar» (ADR 0067)
 │       ├── practices.py         # /admin/config practices: catalog, import, remembered names (ADR 0071/0079)
@@ -161,6 +162,7 @@ The request facts live in one place: the `IntakeForm` stored as the `requests` r
 - **Per-conversation order.** Sends and turns are claimed head-of-line per conversation and type: bubbles never race, and a conversation never runs two turns at once.
 - Delivery is **at-least-once**: handlers must be safe to re-run. Turns only consume unhandled messages; extraction is keyed by `wa_message_id`; a LabWin retry verifies before creating.
 - The consumer runs as an asyncio task inside the API process (ADR 0003); splitting it out is a deployment change.
+- **Team notifications (ADR 0086).** `slack_report` posts an operator's report through `app/providers/slack.py` (bot token, `chat.postMessage`): the summary once (its `ts` is saved), then the masked transcript in its thread. It is keyed by `report_id` (no `conversation_id`, so `/reset` leaves it), it is not serial, and it is not a give-up type: a dead Slack post never derives a patient. It is not gated by `DRY_RUN`; with no token or channel it only logs `slack.disabled`.
 - Every LabWin write audited in `labwin_writes`.
 - `POST /Pacientes` creates on the first attempt and only **verifies before creating on a retry** (ADR 0018) — the verification window matches any protocol the patient already has from the same day, which on a first attempt silently swallows the new order.
 - `DRY_RUN=true` (the default, and what production still runs): external writes (LabWin, later payments) are logged, not executed. It also puts the **pre-write gates in report-only mode** (ADR 0018): findings are still persisted to `orders.validated_data` but do not derive the conversation. The two are deliberately tied to one setting so gates block exactly when a real write can happen.

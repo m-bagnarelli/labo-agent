@@ -12,7 +12,7 @@ railway run --service api --environment staging -- <command>
 
 - **Never print the environment wholesale** (`env`, `env | cut -d= -f1`, `printenv`): `GOOGLE_SERVICE_ACCOUNT_JSON` is multiline and its private key prints in full (a key had to be rotated on 2026-09-26). To see variable *names*: `railway run … -- python3 -c "import os; print(sorted(os.environ))"`. To check one value exists, test it inside the command instead of echoing it.
 - `mcp__railway__list_variables` (and `railway variables`) dumps every secret — avoid it when one `railway run` answers the question.
-- **Running the API locally under `railway run`:** blank `WA_ACCESS_TOKEN`, `ANTHROPIC_API_KEY` and `S3_*`, and override `DATABASE_URL`, `TENANTS_CONFIG_PATH` and `ADMIN_API_TOKEN`. Otherwise the in-process outbox worker acts on staging (sends WhatsApp, writes the bucket).
+- **Running the API locally under `railway run`:** blank `WA_ACCESS_TOKEN`, `ANTHROPIC_API_KEY`, `SLACK_BOT_TOKEN` and `S3_*`, and override `DATABASE_URL`, `TENANTS_CONFIG_PATH` and `ADMIN_API_TOKEN`. Otherwise the in-process outbox worker acts on staging (sends WhatsApp, writes the bucket).
 - The system python.org Python on macOS fails TLS (no CA bundle); use the project venv (`uv run python …`).
 
 ## Reading staging
@@ -42,6 +42,18 @@ The dry run lists every problem (an abbreviation not in the catalog, two texts w
 **Cancelling a deployment** — neither the CLI nor the MCP has it; the GraphQL mutation `deploymentCancel(id)` with the CLI's token works.
 
 **Meta stops delivering webhooks** — see README «Gotchas that cost us time» (re-subscribe the WABA).
+
+## Slack: operator reports (ADR 0086)
+
+One Slack app for the workspace; one channel per environment keeps staging noise apart (every summary also starts with `[staging]` / `[production]`).
+
+1. <https://api.slack.com/apps> → **Create New App** → *From scratch* → name it (e.g. «labo-agent») in the team's workspace.
+2. **OAuth & Permissions** → *Bot Token Scopes* → add `chat:write`. **Install to Workspace** and copy the *Bot User OAuth Token* (`xoxb-…`).
+3. Create the channel (e.g. `#labo-reportes`, and `#labo-reportes-staging` if you want them apart). In the channel: `/invite @labo-agent`. The channel id is at the bottom of *channel details* (`C…`).
+4. In Railway (service `api`, each environment), set `SLACK_BOT_TOKEN`, `SLACK_REPORTS_CHANNEL` (the id, not `#name`) and `ADMIN_UI_PUBLIC_URL` (e.g. `https://<host>/admin-ui/`). The boot log shows `slack_configured: true`.
+5. Check: report a conversation from the console. The summary appears in the channel with the transcript in its thread. A wrong channel id or a bot that was not invited shows up as a `failed` `slack_report` item with `slack refused: channel_not_found` / `not_in_channel` in `last_error`. Re-invite and re-report, because a failed item is not retried.
+
+Errors and deploys need no code: connect Sentry's Slack integration (alert rules → Slack) and Railway's (project settings → Webhooks / Slack) to an alerts channel.
 
 ## Golden conversations
 

@@ -262,6 +262,10 @@ export type LlmTurnOut = {
   desk?: DeskRunOut[] | null;
 };
 
+export type ReportOut = {
+  id: string;
+};
+
 export type ConversationStateOut = {
   id: string;
   state: string;
@@ -303,6 +307,8 @@ export type AdminClient = {
   returnControl: (id: string) => Promise<ConversationStateOut>;
   finalize: (id: string, outcome: CaseOutcome, protocol?: string) => Promise<ConversationStateOut>;
   sendMessage: (id: string, body: string) => Promise<ConversationStateOut>;
+  /** Report the agent to the team (ADR 0086); `note` is optional. */
+  reportConversation: (id: string, note: string) => Promise<ReportOut>;
   searchNomen: (id: string, q: string, signal?: AbortSignal) => Promise<NomenRow[]>;
   /** `removed`: the `as_written` of the lines to take off the request («Quitar»). */
   resolvePractices: (

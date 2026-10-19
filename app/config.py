@@ -76,6 +76,15 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("LANGFUSE_HOST", "LANGFUSE_BASE_URL"),
     )
 
+    # Slack: team notifications (ADR 0086). A bot token, not a webhook, so a
+    # report's transcript can go in its thread. Not gated by DRY_RUN — it is
+    # internal, not a write to a laboratory; empty token or channel = off.
+    slack_bot_token: str = ""
+    slack_reports_channel: str = ""  # channel id (C…), not the #name
+    # Where operators open the console, for links in Slack messages
+    # (e.g. https://staging.example.com/admin-ui/). Empty = no link.
+    admin_ui_public_url: str = ""
+
     # Google Sheets: imports by link from the panel. Coverage itself lives in
     # Postgres (ADR 0067); COVERAGE_SHEET_ID is the default source of
     # `scripts.import_coverage`. The service account JSON can come inline
@@ -142,6 +151,10 @@ class Settings(BaseSettings):
             and self.s3_access_key_id
             and self.s3_secret_access_key
         )
+
+    def slack_configured(self) -> bool:
+        """Whether reports can reach Slack (token and reports channel)."""
+        return bool(self.slack_bot_token and self.slack_reports_channel)
 
     def load_tenants(self) -> list[Tenant]:
         """Load the tenant/sede hierarchy from the configured JSON file."""

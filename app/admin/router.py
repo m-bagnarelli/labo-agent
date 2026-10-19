@@ -1,6 +1,6 @@
 """Endpoints for the operator panel: list conversations, view a
 conversation's history, take control, write as a human, return control,
-finalize a handed-off case (ADR 0065).
+finalize a handed-off case (ADR 0065), report the agent to the team (ADR 0086).
 
 The in-house SPA (``/admin-ui/``, ADR 0027) is the operator client. Cookie
 sessions are operators from the ``operators`` table, scoped to one tenant
@@ -49,6 +49,7 @@ from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.operators import OperatorRepository
 from app.repositories.requests import to_form
+from app.services import agent_reports
 from app.services.handoff import (
     InvalidResolution,
     InvalidTransition,
@@ -463,6 +464,15 @@ class FinalizeIn(BaseModel):
     outcome: CaseOutcome
     # Required for `loaded_by_hand`; ignored otherwise.
     protocol: str | None = Field(default=None, max_length=PROTOCOL_MAX_LENGTH)
+
+
+class ReportIn(BaseModel):
+    # Optional: what the agent got wrong, in the operator's words.
+    note: str | None = Field(default=None, max_length=agent_reports.NOTE_MAX_LENGTH)
+
+
+class ReportOut(BaseModel):
+    id: uuid.UUID
 
 
 class ConversationStateOut(BaseModel):
@@ -1060,3 +1070,32 @@ async def write_as_human(
         state = conversation.state
     log.info("admin.message_written", conversation_id=str(conversation_id))
     return ConversationStateOut(id=conversation_id, state=state)
+
+
+@router.post("/conversations/{conversation_id}/report", response_model=ReportOut)
+async def report_agent(
+    conversation_id: uuid.UUID, body: ReportIn, request: Request, principal: AdminUser
+) -> ReportOut:
+    """Report something the agent got wrong (ADR 0086): freezes the
+    conversation into `agent_reports` and enqueues its Slack post. Any state;
+    reads the conversation without changing it, so no lock. Sends nothing to
+    the patient."""
+    sessionmaker = request.app.state.sessionmaker
+    async with sessionmaker() as session, session.begin():
+        conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
+        report = await agent_reports.create(
+            session,
+            conversation,
+            note=body.note,
+            operator_id=principal.operator_id,
+            reported_by=principal.display_name or principal.username,
+        )
+        report_id = report.id
+    log.info(
+        "admin.agent_reported",
+        conversation_id=str(conversation_id),
+        report_id=str(report_id),
+        operator=principal.username,
+        has_note=bool(body.note and body.note.strip()),
+    )
+    return ReportOut(id=report_id)

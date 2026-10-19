@@ -405,6 +405,33 @@ class CaseResolution(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class AgentReport(Base):
+    """An operator flagged something the agent got wrong (ADR 0086).
+
+    `snapshot` is the conversation as it stood at the click: state, form,
+    messages and the agent's turn records. The conversation keeps moving, and
+    `/reset` wipes it; the report keeps its own copy and survives the reset
+    (no FK to messages, requests, orders or turn_debug). `slack_ts` is the
+    Slack message once posted, so a retried delivery never posts it twice.
+    `operator_id` is null when the break-glass bearer reported.
+    """
+
+    __tablename__ = "agent_reports"
+    __table_args__ = (
+        Index("ix_agent_reports_tenant_created", "tenant_id", "created_at"),
+        Index("ix_agent_reports_conversation_id", "conversation_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"))
+    operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
+    note: Mapped[str | None] = mapped_column(Text)
+    snapshot: Mapped[dict] = mapped_column(JSONB)
+    slack_ts: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = _created_at()
+
+
 class OutboxItem(Base):
     """Effect queue. Rows are enqueued in the same transaction as the state
     change that originates them; claimed with FOR UPDATE SKIP LOCKED and held
