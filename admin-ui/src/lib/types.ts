@@ -2,8 +2,8 @@ export type LabwinBackend = "mock" | "lab";
 export type LabwinWriteStatus = "success" | "failed" | "dry_run";
 export type MessageSource = "agent" | "human";
 
-/** The operator who took a conversation (ADR 0085). */
-export type HolderOut = { id: string; display_name: string };
+/** An operator as the panel names them: who holds a conversation, who wrote a message (ADR 0085). */
+export type OperatorRef = { id: string; display_name: string };
 
 export type ConversationOut = {
   id: string;
@@ -18,7 +18,7 @@ export type ConversationOut = {
   patient_name: string | null;
   labwin_failed: boolean;
   /** Who has it while CONTROLADO_POR_HUMANO; null otherwise or when taken before ADR 0085. */
-  controlled_by?: HolderOut | null;
+  controlled_by?: OperatorRef | null;
 };
 
 export type MessageOut = {
@@ -29,6 +29,8 @@ export type MessageOut = {
   source: MessageSource | null;
   has_media: boolean;
   created_at: string;
+  /** Who wrote a human message (ADR 0085); null before it was recorded. */
+  author?: OperatorRef | null;
 };
 
 export type MediaOut = {
@@ -138,7 +140,7 @@ export type ConversationDetailOut = {
   labwin_backend: LabwinBackend;
   llm_turns?: LlmTurnOut[];
   resolution?: ResolutionOut | null;
-  controlled_by?: HolderOut | null;
+  controlled_by?: OperatorRef | null;
   /** Lines of a handed-off request that still need a Nomen practice (ADR 0073). */
   practices_to_resolve?: PendingPractice[];
   /** The case folded by topic for Administración (ADR 0080). */

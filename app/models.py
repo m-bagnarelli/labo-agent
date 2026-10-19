@@ -259,6 +259,9 @@ class Message(Base):
     # Who wrote an outbound message: "agent" | "human" (NULL for inbound). Lets
     # the operator panel tell the agent's replies apart from the operator's.
     source: Mapped[str | None] = mapped_column(String(16))
+    # Which operator wrote a `human` message (ADR 0085); null for inbound,
+    # the agent, and human messages from before it was recorded.
+    operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
     media_ref: Mapped[str | None] = mapped_column(String(512))  # R2 object key (F2)
     # Inbound taps only: the WhatsApp id of the message whose button or list
     # was tapped (ADR 0078).

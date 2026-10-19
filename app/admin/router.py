@@ -265,8 +265,9 @@ async def logout(response: Response) -> dict[str, bool]:
     return {"ok": True}
 
 
-class HolderOut(BaseModel):
-    """The operator who took a conversation (ADR 0085)."""
+class OperatorRefOut(BaseModel):
+    """An operator as the panel names them: who holds a conversation, who
+    wrote a message (ADR 0085)."""
 
     id: uuid.UUID
     display_name: str
@@ -292,7 +293,7 @@ class ConversationOut(BaseModel):
     labwin_failed: bool = False
     # Who has it while CONTROLADO_POR_HUMANO; null otherwise or when taken
     # before ADR 0085. The queue splits «Mías» / «De otros» on it.
-    controlled_by: HolderOut | None = None
+    controlled_by: OperatorRefOut | None = None
 
 
 class MessageOut(BaseModel):
@@ -303,6 +304,8 @@ class MessageOut(BaseModel):
     source: str | None = None  # "agent" | "human" for outbound; None for inbound
     has_media: bool = False  # fetch it from /admin/media/{id}
     created_at: datetime
+    # Who wrote a human message (ADR 0085); null before it was recorded.
+    author: OperatorRefOut | None = None
 
 
 class MediaOut(BaseModel):
@@ -442,7 +445,7 @@ class ConversationDetailOut(BaseModel):
     # coverage, studies line by line, alta. The panel paints this one.
     dossier: DossierOut | None = None
     # Who has it while CONTROLADO_POR_HUMANO (ADR 0085).
-    controlled_by: HolderOut | None = None
+    controlled_by: OperatorRefOut | None = None
 
 
 class WriteMessageIn(BaseModel):
@@ -487,11 +490,11 @@ def _tenant_display_name(request: Request, slug: str, name: str) -> str:
     return " ".join(part.capitalize() for part in name.split())
 
 
-def _holder_out(conversation: Conversation, name: str | None) -> HolderOut | None:
+def _holder_out(conversation: Conversation, name: str | None) -> OperatorRefOut | None:
     holder = conversation.controlled_by_operator_id
     if holder is None or conversation.state != ConversationState.CONTROLADO_POR_HUMANO.value:
         return None
-    return HolderOut(id=holder, display_name=name or "")
+    return OperatorRefOut(id=holder, display_name=name or "")
 
 
 async def _holder_name(session, conversation: Conversation) -> str | None:
@@ -902,6 +905,20 @@ async def get_conversation_messages(
     async with sessionmaker() as session:
         await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
         messages = await MessageRepository(session).list_for_conversation(conversation_id)
+        author_ids = {m.operator_id for m in messages if m.operator_id is not None}
+        names = (
+            dict(
+                (
+                    await session.execute(
+                        select(Operator.id, Operator.display_name).where(
+                            Operator.id.in_(author_ids)
+                        )
+                    )
+                ).all()
+            )
+            if author_ids
+            else {}
+        )
     return [
         MessageOut(
             id=m.id,
@@ -911,6 +928,11 @@ async def get_conversation_messages(
             source=m.source,
             has_media=bool(m.media_ref),
             created_at=m.created_at,
+            author=(
+                OperatorRefOut(id=m.operator_id, display_name=names.get(m.operator_id, ""))
+                if m.operator_id is not None
+                else None
+            ),
         )
         for m in messages
     ]
@@ -1032,7 +1054,9 @@ async def write_as_human(
             if name is None:
                 raise _holder_conflict("not_taken", "Tomá la conversación para escribir.", None)
             raise _holder_conflict("not_holder", f"La tiene {name}. Tomala primero.", name)
-        await enqueue_reply(session, conversation, body.body, source="human")
+        await enqueue_reply(
+            session, conversation, body.body, source="human", operator_id=principal.operator_id
+        )
         state = conversation.state
     log.info("admin.message_written", conversation_id=str(conversation_id))
     return ConversationStateOut(id=conversation_id, state=state)

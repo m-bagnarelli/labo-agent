@@ -48,13 +48,15 @@ async def enqueue_reply(
     notice: str | None = None,
     delay_seconds: float = 0,
     choices: dict | None = None,
+    operator_id: uuid.UUID | None = None,
 ) -> None:
     """Queue one outbound text for this conversation in the caller's tx.
     `source` records who wrote it — "agent" (default) or "human" — so the
     operator panel can tell the agent's replies apart from the operator's.
     A `notice` is a delayed bubble that `cancel_pending_notice` can drop
     before it goes out. `choices` (`Choices.to_payload()`) sends the text
-    with options to tap (ADR 0078)."""
+    with options to tap (ADR 0078). `operator_id` is the author of a human
+    message (ADR 0085), stored on the logged message once it is sent."""
     payload = {
         "conversation_id": str(conversation.id),
         "to": conversation.wa_phone,
@@ -65,6 +67,8 @@ async def enqueue_reply(
         payload["notice"] = notice
     if choices:
         payload["choices"] = choices
+    if operator_id is not None:
+        payload["operator_id"] = str(operator_id)
     await OutboxRepository(session).enqueue(
         OUTBOX_TYPE_SEND_TEXT, payload, delay_seconds=delay_seconds
     )

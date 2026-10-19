@@ -123,6 +123,7 @@ class MessageRepository:
         wa_message_id: str | None = None,
         media_ref: str | None = None,
         source: str | None = "agent",
+        operator_id: uuid.UUID | None = None,
     ) -> Message:
         message = Message(
             conversation_id=conversation_id,
@@ -132,6 +133,7 @@ class MessageRepository:
             content=content,
             media_ref=media_ref,
             source=source,
+            operator_id=operator_id,
         )
         self._session.add(message)
         await self._session.flush()

@@ -6,7 +6,7 @@ import type {
   CaseOutcome,
   ConversationDetailOut,
   ConversationOut,
-  HolderOut,
+  OperatorRef,
   MessageOut,
 } from "../lib/types";
 import { stateLabel } from "../lib/states";
@@ -72,12 +72,20 @@ const LOOK: Record<
   // The patient's group is labeled with their name when the case has one.
   patient: { label: "Paciente", align: "start", variant: "outline" },
   agent: { label: "Bot", align: "end", variant: "muted" },
-  operator: { label: "Vos", align: "end", variant: "tinted" },
+  // Human messages carry their author (ADR 0085); «Operador» for older ones.
+  operator: { label: "Operador", align: "end", variant: "tinted" },
 };
 
 type ThreadBlock =
   | { kind: "day"; key: string; label: string }
-  | { kind: "group"; identity: Identity; messages: MessageOut[] };
+  | { kind: "group"; identity: Identity; author: OperatorRef | null; messages: MessageOut[] };
+
+/** A group's header: the patient's name, «Bot», «Vos» or the operator who wrote it. */
+function groupLabel(identity: Identity, author: OperatorRef | null, patientName: string | null, myId: string | null) {
+  if (identity === "patient") return patientName ?? LOOK.patient.label;
+  if (identity === "operator" && author) return author.id === myId ? "Vos" : author.display_name;
+  return LOOK[identity].label;
+}
 
 function threadBlocks(messages: MessageOut[]): ThreadBlock[] {
   const blocks: ThreadBlock[] = [];
@@ -89,11 +97,13 @@ function threadBlocks(messages: MessageOut[]): ThreadBlock[] {
       currentDay = day;
     }
     const identity = identityOf(message);
+    const author = identity === "operator" ? (message.author ?? null) : null;
     const tail = blocks.at(-1);
-    if (tail?.kind === "group" && tail.identity === identity) {
+    // Two operators writing in a row are two groups, each under its name.
+    if (tail?.kind === "group" && tail.identity === identity && tail.author?.id === author?.id) {
       tail.messages.push(message);
     } else {
-      blocks.push({ kind: "group", identity, messages: [message] });
+      blocks.push({ kind: "group", identity, author, messages: [message] });
     }
   }
   return blocks;
@@ -103,7 +113,7 @@ type Chip = { label: string; variant: "human" | "destructive" | "secondary" | "o
 
 /** The case's state as the operator reads it, next to the patient's name. */
 /** «Tomada por vos» / «Tomada por Ana» (ADR 0085); plain «Tomada» when taken before holders existed. */
-function takenLabel(holder: HolderOut | null, myId: string | null): string {
+function takenLabel(holder: OperatorRef | null, myId: string | null): string {
   if (!holder) return "Tomada";
   return holder.id === myId ? "Tomada por vos" : `Tomada por ${holder.display_name}`;
 }
@@ -120,7 +130,7 @@ function stateChip(state: string | undefined, labwinFailed: boolean, taken: stri
 
 type Control = {
   taken: boolean;
-  holder: HolderOut | null;
+  holder: OperatorRef | null;
   mine: boolean;
   heldByOther: boolean;
   canFinalize: boolean;
@@ -175,7 +185,7 @@ export function ThreadPane({
   onSend,
 }: Props) {
   // Who the operator was warned about; the dialog closes if that changes under it.
-  const [confirmTake, setConfirmTake] = useState<HolderOut | null>(null);
+  const [confirmTake, setConfirmTake] = useState<OperatorRef | null>(null);
   const state = detail?.state ?? conversation?.state;
   const { taken, holder, mine, heldByOther, canFinalize } = controlOf(conversation, detail, myId);
   const canWrite = mine && !busy;
@@ -251,7 +261,7 @@ export function ThreadPane({
                             <MessageContent>
                               {index === 0 ? (
                                 <MessageHeader>
-                                  {block.identity === "patient" && patientName ? patientName : look.label}
+                                  {groupLabel(block.identity, block.author, patientName, myId)}
                                 </MessageHeader>
                               ) : null}
                               <Bubble variant={look.variant} align={look.align}>

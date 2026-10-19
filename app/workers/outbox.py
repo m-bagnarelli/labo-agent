@@ -184,6 +184,10 @@ class OutboxWorker:
                 wa_message_id=wa_message_id or None,
                 # Old pending items predate the source field: all were agent writes.
                 source=payload.get("source", "agent"),
+                # Who wrote a human message (ADR 0085); absent on older items.
+                operator_id=(
+                    uuid.UUID(payload["operator_id"]) if payload.get("operator_id") else None
+                ),
             )
             await self._finish_in(session, item_id)
 

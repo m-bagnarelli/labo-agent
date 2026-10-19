@@ -62,7 +62,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0082 | Operator console: configuration behind a gear | |
 | 0083 | Operator console: neutral primary, lime as the brand accent | |
 | 0084 | The panel names its laboratory by host | |
-| 0085 | Operator accounts, «Mi perfil», per-operator control | Increments 1–3 (profile, Usuarios, per-operator control) shipped; 4 pending |
+| 0085 | Operator accounts, «Mi perfil», per-operator control | |
 
 ## Superseded
 
