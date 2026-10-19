@@ -265,6 +265,13 @@ async def logout(response: Response) -> dict[str, bool]:
     return {"ok": True}
 
 
+class HolderOut(BaseModel):
+    """The operator who took a conversation (ADR 0085)."""
+
+    id: uuid.UUID
+    display_name: str
+
+
 class ConversationOut(BaseModel):
     id: uuid.UUID
     wa_phone: str
@@ -283,6 +290,9 @@ class ConversationOut(BaseModel):
     # The latest order's last LabWin write failed, so the order needs loading
     # by hand. Splits the "derivada" queue group in two for the operator.
     labwin_failed: bool = False
+    # Who has it while CONTROLADO_POR_HUMANO; null otherwise or when taken
+    # before ADR 0085. The queue splits «Mías» / «De otros» on it.
+    controlled_by: HolderOut | None = None
 
 
 class MessageOut(BaseModel):
@@ -431,10 +441,19 @@ class ConversationDetailOut(BaseModel):
     # The same case folded by topic for the operator (ADR 0080): patient,
     # coverage, studies line by line, alta. The panel paints this one.
     dossier: DossierOut | None = None
+    # Who has it while CONTROLADO_POR_HUMANO (ADR 0085).
+    controlled_by: HolderOut | None = None
 
 
 class WriteMessageIn(BaseModel):
     body: str
+
+
+class TakeControlIn(BaseModel):
+    # Who the panel showed holding the conversation (null: nobody). When
+    # someone else has it by now, taking is refused (ADR 0085): an operator
+    # never takes a conversation away from someone they did not see.
+    expected_holder: uuid.UUID | None = None
 
 
 class FinalizeIn(BaseModel):
@@ -466,6 +485,41 @@ def _tenant_display_name(request: Request, slug: str, name: str) -> str:
     if config is not None:
         return config.portal
     return " ".join(part.capitalize() for part in name.split())
+
+
+def _holder_out(conversation: Conversation, name: str | None) -> HolderOut | None:
+    holder = conversation.controlled_by_operator_id
+    if holder is None or conversation.state != ConversationState.CONTROLADO_POR_HUMANO.value:
+        return None
+    return HolderOut(id=holder, display_name=name or "")
+
+
+async def _holder_name(session, conversation: Conversation) -> str | None:
+    if conversation.controlled_by_operator_id is None:
+        return None
+    operator = await session.get(Operator, conversation.controlled_by_operator_id)
+    return operator.display_name if operator is not None else None
+
+
+def _holder_conflict(code: str, message: str, holder: str | None) -> HTTPException:
+    """409 the panel can explain: who has the conversation now."""
+    return HTTPException(
+        status_code=409, detail={"code": code, "message": message, "holder": holder}
+    )
+
+
+async def ensure_holder(session, conversation: Conversation, principal: AdminPrincipal) -> None:
+    """A taken conversation is its holder's (ADR 0085): another operator
+    takes it first. No holder (taken before ADR 0085) and the bearer pass."""
+    holder = conversation.controlled_by_operator_id
+    if (
+        conversation.state == ConversationState.CONTROLADO_POR_HUMANO.value
+        and holder is not None
+        and principal.operator_id is not None
+        and holder != principal.operator_id
+    ):
+        name = await _holder_name(session, conversation)
+        raise _holder_conflict("not_holder", f"La tiene {name}. Tomala primero.", name)
 
 
 async def _get_conversation_or_404(
@@ -505,6 +559,7 @@ async def list_conversations(
             state_changed_at=row.conversation.state_changed_at,
             patient_name=_patient_name(row.extraction),
             labwin_failed=row.labwin_failed,
+            controlled_by=_holder_out(row.conversation, row.holder_name),
         )
         for row in rows
     ]
@@ -785,6 +840,7 @@ async def get_conversation(
             and not (case_resolution is not None and not handed_off),
             needed=list(dossier.request.needed or []) if dossier.request is not None else None,
         ),
+        controlled_by=_holder_out(conversation, dossier.holder_name),
     )
 
 
@@ -862,19 +918,42 @@ async def get_conversation_messages(
 
 @router.post("/conversations/{conversation_id}/take-control", response_model=ConversationStateOut)
 async def take_control_endpoint(
-    conversation_id: uuid.UUID, request: Request, principal: AdminUser
+    conversation_id: uuid.UUID,
+    request: Request,
+    principal: AdminUser,
+    body: TakeControlIn | None = None,
 ) -> ConversationStateOut:
+    """The calling operator takes the conversation (ADR 0085), also from
+    another operator who holds it — but only the holder the panel showed
+    (`expected_holder`); 409 `holder_changed` when it moved since. The bearer
+    has no person to hold it: 403."""
+    if principal.operator_id is None:
+        raise HTTPException(status_code=403, detail="taking control needs an operator session")
+    expected = body.expected_holder if body is not None else None
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
         conversations = ConversationRepository(session)
         await conversations.acquire_lock(conversation_id)
         conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
+        holder = (
+            conversation.controlled_by_operator_id
+            if conversation.state == ConversationState.CONTROLADO_POR_HUMANO.value
+            else None
+        )
+        if holder is not None and holder not in (principal.operator_id, expected):
+            name = await _holder_name(session, conversation)
+            raise _holder_conflict("holder_changed", f"Ahora la tiene {name}.", name)
         try:
-            await take_control(session, conversation)
+            previous = await take_control(session, conversation, principal.operator_id)
         except InvalidTransition as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         state = conversation.state
-    log.info("admin.take_control", conversation_id=str(conversation_id))
+    log.info(
+        "admin.take_control",
+        conversation_id=str(conversation_id),
+        operator=principal.username,
+        taken_from=str(previous) if previous and previous != principal.operator_id else None,
+    )
     return ConversationStateOut(id=conversation_id, state=state)
 
 
@@ -887,6 +966,7 @@ async def return_control_endpoint(
         conversations = ConversationRepository(session)
         await conversations.acquire_lock(conversation_id)
         conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
+        await ensure_holder(session, conversation, principal)
         try:
             await return_control(session, conversation)
         except InvalidTransition as exc:
@@ -908,6 +988,7 @@ async def finalize_endpoint(
         conversations = ConversationRepository(session)
         await conversations.acquire_lock(conversation_id)
         conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
+        await ensure_holder(session, conversation, principal)
         try:
             await finalize_case(
                 session,
@@ -934,12 +1015,23 @@ async def finalize_endpoint(
 async def write_as_human(
     conversation_id: uuid.UUID, body: WriteMessageIn, request: Request, principal: AdminUser
 ) -> ConversationStateOut:
-    """Enqueue a human-authored reply. Does not require CONTROLADO_POR_HUMANO
-    — an operator may want to send one message without formally taking over
-    (the sent message is logged as outbound once the worker delivers it)."""
+    """Enqueue a human-authored reply. Only the operator holding the
+    conversation writes (ADR 0085): 409 `not_taken` when nobody took it,
+    `not_holder` when someone else did. The sent message is logged as
+    outbound once the worker delivers it."""
+    if principal.operator_id is None:
+        raise HTTPException(status_code=403, detail="writing needs an operator session")
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
+        await ConversationRepository(session).acquire_lock(conversation_id)
         conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
+        if conversation.state != ConversationState.CONTROLADO_POR_HUMANO.value:
+            raise _holder_conflict("not_taken", "Tomá la conversación para escribir.", None)
+        if conversation.controlled_by_operator_id != principal.operator_id:
+            name = await _holder_name(session, conversation)
+            if name is None:
+                raise _holder_conflict("not_taken", "Tomá la conversación para escribir.", None)
+            raise _holder_conflict("not_holder", f"La tiene {name}. Tomala primero.", name)
         await enqueue_reply(session, conversation, body.body, source="human")
         state = conversation.state
     log.info("admin.message_written", conversation_id=str(conversation_id))

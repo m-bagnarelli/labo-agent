@@ -27,7 +27,7 @@ In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/a
 - **Operator accounts and per-operator control (ADR 0085):**
   - ☑ 1. «Mi perfil» (name, password), display name, forced change of a temporary password, deactivation honored by login and cookie.
   - ☑ 2. «Usuarios»: a laboratory's admins create, reset and deactivate operators.
-  - ☐ 3. A taken conversation belongs to one operator: «Tomada por X», take it away with a warning, only the holder writes, gives back or finalizes; queue «Mías / De otros».
+  - ☑ 3. A taken conversation belongs to one operator: «Tomada por X», take it away with a warning, only the holder writes, gives back or finalizes; queue «Mías / De otros».
   - ☐ 4. Author per human message.
 - ☑ **Dossier by topic (ADR 0080, 2026-10-06):** Paciente · Cobertura · Estudios (line → practices, «Ya incluida») · Alta en LabWin, composed by the API.
 

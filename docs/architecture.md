@@ -141,7 +141,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 
 ## Conversation states
 
-`conversations.state` mirrors the open request's status (`state_for_form`): `INICIO` (no request), `COLLECTING`, `EXTRACTING`, `READY` (summary shown, waiting for yes), `WRITING`, `DONE`. Cross-cutting: `DERIVADO_HUMANO` and `CONTROLADO_POR_HUMANO` (an operator took over; the agent stays silent). `ESPERANDO_PAGO` / `PAGO_CONFIRMADO` are reserved for F4. `VALID_TRANSITIONS` in `app/domain/conversation.py` is checked on apply; an undeclared move derives (ADR 0017). `return_control` resumes the open request's status.
+`conversations.state` mirrors the open request's status (`state_for_form`): `INICIO` (no request), `COLLECTING`, `EXTRACTING`, `READY` (summary shown, waiting for yes), `WRITING`, `DONE`. Cross-cutting: `DERIVADO_HUMANO` and `CONTROLADO_POR_HUMANO` (an operator took over; the agent stays silent). A taken conversation has a holder (`controlled_by_operator_id`, ADR 0085): only they write, give it back, finalize it or pick its practices; another operator takes it from them first (the panel asks, and the server refuses if the holder changed since). `set_state` clears the holder on any move out of `CONTROLADO_POR_HUMANO`. `ESPERANDO_PAGO` / `PAGO_CONFIRMADO` are reserved for F4. `VALID_TRANSITIONS` in `app/domain/conversation.py` is checked on apply; an undeclared move derives (ADR 0017). `return_control` resumes the open request's status.
 
 The request facts live in one place: the `IntakeForm` stored as the `requests` row. `conversations.context` is empty since ADR 0061.
 

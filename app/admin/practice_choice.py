@@ -15,7 +15,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from app.admin.router import AdminUser, _get_conversation_or_404
+from app.admin.router import AdminUser, _get_conversation_or_404, ensure_holder
 from app.models import Tenant
 from app.providers.knowledge import normalize
 from app.repositories.conversations import ConversationRepository
@@ -127,6 +127,8 @@ async def resolve_endpoint(
     async with request.app.state.sessionmaker() as session, session.begin():
         await ConversationRepository(session).acquire_lock(conversation_id)
         conversation = await _get_conversation_or_404(session, conversation_id, principal.tenant_id)
+        # Resuming the bot takes a taken conversation back: its holder's call (ADR 0085).
+        await ensure_holder(session, conversation, principal)
         try:
             resumed = await resolve_practices(
                 session,

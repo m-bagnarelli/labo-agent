@@ -227,6 +227,10 @@ class Conversation(Base):
     # Bumped by every applied turn; a turn whose snapshot is stale is retried
     # instead of overwriting a newer one (ADR 0061).
     version: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    # The operator who took the conversation (CONTROLADO_POR_HUMANO only):
+    # only they write, give it back or finalize it. Null otherwise, and for
+    # conversations taken before ADR 0085. Cleared by `set_state`.
+    controlled_by_operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
 
 
 class Message(Base):

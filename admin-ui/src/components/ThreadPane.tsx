@@ -6,6 +6,7 @@ import type {
   CaseOutcome,
   ConversationDetailOut,
   ConversationOut,
+  HolderOut,
   MessageOut,
 } from "../lib/types";
 import { stateLabel } from "../lib/states";
@@ -14,6 +15,16 @@ import { FinalizeDialog } from "./FinalizeDialog";
 import { WhatsAppText } from "./WhatsAppText";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
@@ -91,14 +102,47 @@ function threadBlocks(messages: MessageOut[]): ThreadBlock[] {
 type Chip = { label: string; variant: "human" | "destructive" | "secondary" | "ok" | "outline" };
 
 /** The case's state as the operator reads it, next to the patient's name. */
-function stateChip(state: string | undefined, labwinFailed: boolean): Chip | null {
+/** «Tomada por vos» / «Tomada por Ana» (ADR 0085); plain «Tomada» when taken before holders existed. */
+function takenLabel(holder: HolderOut | null, myId: string | null): string {
+  if (!holder) return "Tomada";
+  return holder.id === myId ? "Tomada por vos" : `Tomada por ${holder.display_name}`;
+}
+
+function stateChip(state: string | undefined, labwinFailed: boolean, taken: string): Chip | null {
   if (!state) return null;
   if (state === "DERIVADO_HUMANO") {
     return labwinFailed ? { label: "Cargar el alta a mano", variant: "destructive" } : { label: "Necesita persona", variant: "human" };
   }
-  if (state === "CONTROLADO_POR_HUMANO") return { label: "Tomada", variant: "secondary" };
+  if (state === "CONTROLADO_POR_HUMANO") return { label: taken, variant: "secondary" };
   if (state === "DONE") return { label: "Confirmada", variant: "ok" };
   return { label: stateLabel(state), variant: "outline" };
+}
+
+type Control = {
+  taken: boolean;
+  holder: HolderOut | null;
+  mine: boolean;
+  heldByOther: boolean;
+  canFinalize: boolean;
+};
+
+/** Who may do what with the thread. A taken conversation is its holder's (ADR 0085). */
+function controlOf(
+  conversation: ConversationOut | undefined,
+  detail: ConversationDetailOut | null,
+  myId: string | null,
+): Control {
+  const state = detail?.state ?? conversation?.state;
+  const taken = state === "CONTROLADO_POR_HUMANO";
+  // The detail is fresher than the queue row: once loaded, it alone says who has it.
+  const source = detail ? detail.controlled_by : conversation?.controlled_by;
+  const holder = taken ? (source ?? null) : null;
+  const mine = holder !== null && holder.id === myId;
+  const heldByOther = holder !== null && !mine;
+  // The server refuses while the alta is in flight (ADR 0065): its outcome comes first.
+  const canFinalize =
+    ((taken && !heldByOther) || state === "DERIVADO_HUMANO") && detail?.request?.status !== "WRITING";
+  return { taken, holder, mine, heldByOther, canFinalize };
 }
 
 type Props = {
@@ -108,7 +152,10 @@ type Props = {
   messages: MessageOut[];
   busy: boolean;
   notice: string | null;
-  onTake: () => void;
+  /** The logged-in operator (`/admin/session`); null for the bearer. */
+  myId: string | null;
+  /** `expectedHolder`: who the panel showed holding it; the server refuses if that changed. */
+  onTake: (expectedHolder: string | null) => void;
   onReturn: () => void;
   onFinalize: (outcome: CaseOutcome, protocol?: string) => Promise<boolean>;
   onSend: (body: string) => Promise<boolean>;
@@ -121,17 +168,20 @@ export function ThreadPane({
   messages,
   busy,
   notice,
+  myId,
   onTake,
   onReturn,
   onFinalize,
   onSend,
 }: Props) {
+  // Who the operator was warned about; the dialog closes if that changes under it.
+  const [confirmTake, setConfirmTake] = useState<HolderOut | null>(null);
   const state = detail?.state ?? conversation?.state;
-  const taken = state === "CONTROLADO_POR_HUMANO";
-  // The server refuses while the alta is in flight (ADR 0065): its outcome comes first.
-  const canFinalize =
-    (taken || state === "DERIVADO_HUMANO") && detail?.request?.status !== "WRITING";
-  const canWrite = taken && !busy;
+  const { taken, holder, mine, heldByOther, canFinalize } = controlOf(conversation, detail, myId);
+  const canWrite = mine && !busy;
+  // Taking it from someone else asks first; the server checks they still have it.
+  const requestTake = () => (heldByOther ? setConfirmTake(holder) : onTake(null));
+  if (confirmTake && confirmTake.id !== holder?.id) setConfirmTake(null);
 
   if (!conversation) {
     return (
@@ -162,10 +212,12 @@ export function ThreadPane({
         conversation={conversation}
         stateChangedAt={detail?.state_changed_at ?? conversation.state_changed_at}
         state={state}
-        taken={taken}
+        takenLabel={takenLabel(holder, myId)}
+        canReturn={taken && !heldByOther}
+        heldByOther={heldByOther}
         canFinalize={canFinalize}
         busy={busy}
-        onTake={onTake}
+        onTake={requestTake}
         onReturn={onReturn}
         onFinalize={onFinalize}
       />
@@ -237,12 +289,28 @@ export function ThreadPane({
       <ThreadComposer
         key={conversation.id}
         canWrite={canWrite}
-        taken={taken}
+        mine={mine}
+        lockedBy={heldByOther ? (holder?.display_name ?? null) : null}
         busy={busy}
         notice={notice}
-        onTake={onTake}
+        onTake={requestTake}
         onSend={onSend}
       />
+
+      <AlertDialog open={confirmTake !== null} onOpenChange={(open) => (open ? null : setConfirmTake(null))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Quitarle la conversación a {confirmTake?.display_name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              La está atendiendo {confirmTake?.display_name}. Si la tomás, deja de poder escribirle al paciente.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => onTake(confirmTake?.id ?? null)}>Tomarla</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }
@@ -251,7 +319,9 @@ type HeaderProps = {
   conversation: ConversationOut;
   stateChangedAt: string | null;
   state: string | undefined;
-  taken: boolean;
+  takenLabel: string;
+  canReturn: boolean;
+  heldByOther: boolean;
   canFinalize: boolean;
   busy: boolean;
   onTake: () => void;
@@ -264,7 +334,9 @@ function ThreadHeader({
   conversation,
   stateChangedAt,
   state,
-  taken,
+  takenLabel,
+  canReturn,
+  heldByOther,
   canFinalize,
   busy,
   onTake,
@@ -273,7 +345,7 @@ function ThreadHeader({
 }: HeaderProps) {
   const phone = formatPhone(conversation.wa_phone);
   const patientName = conversation.patient_name?.trim() || null;
-  const chip = stateChip(state, conversation.labwin_failed);
+  const chip = stateChip(state, conversation.labwin_failed, takenLabel);
   const since = formatWait(stateChangedAt);
   const ago = since === "sin reloj" ? null : since === "recién" ? since : `hace ${since}`;
   const meta = [conversation.sede_name, ago].filter(Boolean).join(" · ");
@@ -298,30 +370,53 @@ function ThreadHeader({
       </div>
       <div className="flex shrink-0 gap-2">
         {canFinalize ? <FinalizeDialog busy={busy} onFinalize={onFinalize} /> : null}
-        {taken ? (
-          <Button type="button" variant="outline" size="sm" onClick={onReturn} disabled={busy}>
-            Devolver al bot
-          </Button>
-        ) : (
-          <Button type="button" size="sm" onClick={onTake} disabled={busy}>
-            Tomar el hilo
-          </Button>
-        )}
+        <ControlButton canReturn={canReturn} heldByOther={heldByOther} busy={busy} onTake={onTake} onReturn={onReturn} />
       </div>
     </header>
   );
 }
 
+function ControlButton({
+  canReturn,
+  heldByOther,
+  busy,
+  onTake,
+  onReturn,
+}: {
+  canReturn: boolean;
+  heldByOther: boolean;
+  busy: boolean;
+  onTake: () => void;
+  onReturn: () => void;
+}) {
+  if (canReturn) {
+    return (
+      <Button type="button" variant="outline" size="sm" onClick={onReturn} disabled={busy}>
+        Devolver al bot
+      </Button>
+    );
+  }
+  return (
+    <Button type="button" size="sm" variant={heldByOther ? "outline" : "default"} onClick={onTake} disabled={busy}>
+      {heldByOther ? "Quitarle la conversación" : "Tomar el hilo"}
+    </Button>
+  );
+}
+
 function ThreadComposer({
   canWrite,
-  taken,
+  mine,
+  lockedBy,
   busy,
   notice,
   onTake,
   onSend,
 }: {
   canWrite: boolean;
-  taken: boolean;
+  /** Only the holder writes (ADR 0085). */
+  mine: boolean;
+  /** Who has it when it is not the caller. */
+  lockedBy: string | null;
   busy: boolean;
   notice: string | null;
   onTake: () => void;
@@ -354,7 +449,7 @@ function ThreadComposer({
     </Alert>
   ) : null;
 
-  if (!taken) {
+  if (!mine) {
     return (
       <div className="px-5 py-3">
         {alert}
@@ -363,7 +458,11 @@ function ThreadComposer({
             <LockIcon />
           </ItemMedia>
           <ItemContent>
-            <ItemDescription>Tomá el hilo para escribirle al paciente.</ItemDescription>
+            <ItemDescription>
+              {lockedBy
+                ? `La está atendiendo ${lockedBy}. Para escribir, quitásela.`
+                : "Tomá el hilo para escribirle al paciente."}
+            </ItemDescription>
           </ItemContent>
           <ItemActions>
             <Button
@@ -376,7 +475,7 @@ function ThreadComposer({
                 onTake();
               }}
             >
-              Tomar y escribir
+              {lockedBy ? "Quitarle y escribir" : "Tomar y escribir"}
             </Button>
           </ItemActions>
         </Item>

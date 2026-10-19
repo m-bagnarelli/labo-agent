@@ -32,6 +32,8 @@ type Props = {
   onStateFilter: (value: string) => void;
   onSedeFilter: (value: string) => void;
   onSelect: (id: string) => void;
+  /** The logged-in operator: splits «Tomadas por vos» from «Tomadas por otros». */
+  myId: string | null;
 };
 
 const ALL = "__all__";
@@ -39,7 +41,8 @@ const ALL = "__all__";
 const GROUP_TONE: Record<QueueGroupId, string> = {
   human: "text-human",
   labwin: "text-destructive",
-  taken: "text-muted-foreground",
+  mine: "text-muted-foreground",
+  others: "text-muted-foreground",
   open: "text-muted-foreground",
   done: "text-muted-foreground",
 };
@@ -47,7 +50,8 @@ const GROUP_TONE: Record<QueueGroupId, string> = {
 const GROUP_DOT: Record<QueueGroupId, string> = {
   human: "bg-human",
   labwin: "bg-destructive",
-  taken: "bg-foreground",
+  mine: "bg-foreground",
+  others: "bg-muted-foreground",
   open: "bg-border",
   done: "bg-ok",
 };
@@ -55,7 +59,8 @@ const GROUP_DOT: Record<QueueGroupId, string> = {
 const WAIT_TONE: Record<QueueGroupId, string> = {
   human: "text-human",
   labwin: "text-destructive",
-  taken: "text-muted-foreground",
+  mine: "text-muted-foreground",
+  others: "text-muted-foreground",
   open: "text-muted-foreground",
   done: "text-muted-foreground",
 };
@@ -71,6 +76,7 @@ export function QueuePane({
   onStateFilter,
   onSedeFilter,
   onSelect,
+  myId,
 }: Props) {
   const selectedSede = sedes.find((sede) => sede.id === sedeFilter);
   const visible = rows.filter((row) => {
@@ -78,7 +84,7 @@ export function QueuePane({
     if (!selectedSede) return true;
     return row.sede_name === selectedSede.name;
   });
-  const groups = groupQueue(visible);
+  const groups = groupQueue(visible, myId);
 
   return (
     <aside className="flex h-full min-h-0 flex-col border-r bg-background">
@@ -223,6 +229,8 @@ function QueueRow({
   const wait = formatWait(row.state_changed_at);
   // The group already names the state; only "En curso" mixes several.
   const showState = group === "open";
+  // «Tomadas por otros»: who has each one (ADR 0085).
+  const holder = group === "others" ? (row.controlled_by?.display_name ?? "sin operador") : null;
 
   return (
     <Item
@@ -243,12 +251,14 @@ function QueueRow({
           <ItemDescription className="line-clamp-1">
             {row.last_message || "Sin mensajes"}
           </ItemDescription>
-          {showState || row.sede_name || row.labwin_failed ? (
+          {showState || holder || row.sede_name || row.labwin_failed ? (
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
               {row.labwin_failed && group !== "labwin" ? (
                 <Badge variant="destructive">Cargar a mano</Badge>
               ) : null}
-              <span>{[row.sede_name, showState ? stateLabel(row.state) : null].filter(Boolean).join(" · ")}</span>
+              <span>
+                {[holder, row.sede_name, showState ? stateLabel(row.state) : null].filter(Boolean).join(" · ")}
+              </span>
             </div>
           ) : null}
         </ItemContent>
