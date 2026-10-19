@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { EllipsisIcon, KeyRoundIcon, PencilIcon, PlusIcon, UserRoundCheckIcon, UserRoundXIcon } from "lucide-react";
+import {
+  EllipsisIcon,
+  KeyRoundIcon,
+  PencilIcon,
+  PlusIcon,
+  ShieldIcon,
+  ShieldOffIcon,
+  UserRoundCheckIcon,
+  UserRoundXIcon,
+} from "lucide-react";
 
 import { isAbortError } from "../lib/api";
 import { createError, operatorsApi, USERNAME_PATTERN, type IssuedPassword, type OperatorAccount } from "../lib/operators";
@@ -19,6 +28,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogClose,
@@ -35,7 +45,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -48,7 +58,8 @@ type Pending =
   | { kind: "create" }
   | { kind: "rename"; account: OperatorAccount }
   | { kind: "reset"; account: OperatorAccount }
-  | { kind: "disable"; account: OperatorAccount };
+  | { kind: "disable"; account: OperatorAccount }
+  | { kind: "role"; account: OperatorAccount };
 
 function StatusBadge({ account }: { account: OperatorAccount }) {
   if (account.disabled) return <Badge variant="outline">Desactivado</Badge>;
@@ -100,11 +111,11 @@ export function OperatorsConfig({ onSessionLost }: Props) {
   return (
     <SettingsPage
       title="Usuarios"
-      description="Quiénes entran a la consola de este laboratorio. Cada operador entra con su usuario y una contraseña temporal que cambia al primer ingreso."
+      description="Quiénes entran a la consola de este laboratorio. Cada cuenta entra con su usuario y una contraseña temporal que cambia al primer ingreso. Los administradores además editan la configuración y las cuentas."
       actions={
         <Button type="button" size="sm" onClick={() => setPending({ kind: "create" })}>
           <PlusIcon data-icon="inline-start" />
-          Nuevo operador
+          Nueva cuenta
         </Button>
       }
     >
@@ -149,7 +160,7 @@ export function OperatorsConfig({ onSessionLost }: Props) {
                       <StatusBadge account={account} />
                     </TableCell>
                     <TableCell className="py-1">
-                      {account.role === "operator" ? (
+                      {!account.is_me ? (
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button
@@ -172,6 +183,10 @@ export function OperatorsConfig({ onSessionLost }: Props) {
                             >
                               <KeyRoundIcon />
                               Nueva contraseña temporal
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setPending({ kind: "role", account })}>
+                              {account.role === "admin" ? <ShieldOffIcon /> : <ShieldIcon />}
+                              {account.role === "admin" ? "Quitar administrador" : "Hacer administrador"}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             {account.disabled ? (
@@ -273,6 +288,15 @@ export function OperatorsConfig({ onSessionLost }: Props) {
         </AlertDialogContent>
       </AlertDialog>
 
+      <RoleDialog
+        account={pending?.kind === "role" ? pending.account : null}
+        onClose={() => setPending(null)}
+        onConfirm={(account) => {
+          setPending(null);
+          void act(() => operatorsApi.update(account.id, { role: account.role === "admin" ? "operator" : "admin" }));
+        }}
+      />
+
       <IssuedPasswordDialog issued={issued} onClose={() => setIssued(null)} />
     </SettingsPage>
   );
@@ -280,9 +304,48 @@ export function OperatorsConfig({ onSessionLost }: Props) {
 
 type CreateProps = { open: boolean; onClose: () => void; onCreated: (issued: IssuedPassword) => void };
 
+type RoleProps = {
+  account: OperatorAccount | null;
+  onClose: () => void;
+  onConfirm: (account: OperatorAccount) => void;
+};
+
+/** Grant or take away admin (ADR 0085): what it lets the account do, before it changes. */
+function RoleDialog({ account, onClose, onConfirm }: RoleProps) {
+  const granting = account?.role !== "admin";
+  return (
+    <AlertDialog open={account !== null} onOpenChange={(open) => (open ? null : onClose())}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {granting
+              ? `¿Hacer administrador a ${account?.display_name}?`
+              : `¿Quitarle el rol de administrador a ${account?.display_name}?`}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {granting
+              ? "Va a poder editar la configuración del laboratorio (obras sociales, prácticas, sinónimos) y administrar las cuentas, incluida la tuya."
+              : "Sigue atendiendo conversaciones, pero deja de poder editar la configuración y las cuentas."}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            variant={granting ? "default" : "destructive"}
+            onClick={() => (account ? onConfirm(account) : null)}
+          >
+            {granting ? "Hacer administrador" : "Quitar administrador"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function CreateDialog({ open, onClose, onCreated }: CreateProps) {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
+  const [admin, setAdmin] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -292,9 +355,10 @@ function CreateDialog({ open, onClose, onCreated }: CreateProps) {
     setSaving(true);
     setError(null);
     try {
-      const result = await operatorsApi.create(username.trim(), name.trim());
+      const result = await operatorsApi.create(username.trim(), name.trim(), admin ? "admin" : "operator");
       setName("");
       setUsername("");
+      setAdmin(false);
       onCreated(result);
     } catch (err) {
       setError(createError(err));
@@ -315,7 +379,7 @@ function CreateDialog({ open, onClose, onCreated }: CreateProps) {
       <DialogContent className="sm:max-w-md">
         <form onSubmit={(event) => void submit(event)} className="grid gap-5">
           <DialogHeader>
-            <DialogTitle>Nuevo operador</DialogTitle>
+            <DialogTitle>Nueva cuenta</DialogTitle>
             <DialogDescription>Al crearlo te mostramos una contraseña temporal para pasarle.</DialogDescription>
           </DialogHeader>
           <FieldGroup className="gap-4">
@@ -346,6 +410,15 @@ function CreateDialog({ open, onClose, onCreated }: CreateProps) {
                 required
               />
               <FieldDescription>Con el que entra. No se puede cambiar después.</FieldDescription>
+            </Field>
+            <Field orientation="horizontal">
+              <Checkbox id="operator-admin" checked={admin} onCheckedChange={(value) => setAdmin(value === true)} />
+              <FieldContent>
+                <FieldLabel htmlFor="operator-admin" className="font-normal">
+                  Administrador
+                </FieldLabel>
+                <FieldDescription>Además edita la configuración del laboratorio y administra las cuentas.</FieldDescription>
+              </FieldContent>
             </Field>
           </FieldGroup>
           {error ? (

@@ -2,9 +2,12 @@
 
 Behind the configuration admin gate: a tenant-scoped session with
 ``role = admin``; the break-glass bearer stays out (ADR 0067 §6). Admins
-create, rename, reset and deactivate ``role = operator`` rows of their own
-laboratory only. Admins (themselves included) are listed but not edited here:
-their own account is «Mi perfil». Another laboratory's row is 404.
+create accounts (operator or admin), rename them, issue a new temporary
+password, change their role and deactivate them — any account of their own
+laboratory except their own, which is «Mi perfil». Another laboratory's row
+is 404. A change that touches an admin locks the laboratory's active admins
+and re-checks the caller is still one, so two admins demoting each other at
+once can never leave the laboratory without an admin.
 
 Temporary passwords are generated here and returned once, in the response
 that set them; only their hash is stored. The account must replace one before
@@ -16,6 +19,7 @@ import re
 import secrets
 import uuid
 from datetime import UTC, datetime
+from typing import Literal
 
 import structlog
 from fastapi import APIRouter, HTTPException, Request
@@ -58,14 +62,20 @@ class OperatorListOut(BaseModel):
     rows: list[OperatorOut]
 
 
+Role = Literal["operator", "admin"]
+
+
 class OperatorCreateIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     display_name: str = Field(min_length=1, max_length=DISPLAY_NAME_MAX_LENGTH)
+    # An admin also edits the laboratory's configuration and manages accounts.
+    role: Role = "operator"
 
 
 class OperatorUpdateIn(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=DISPLAY_NAME_MAX_LENGTH)
     disabled: bool | None = None
+    role: Role | None = None
 
 
 class IssuedPasswordOut(BaseModel):
@@ -96,12 +106,21 @@ def _clean_name(name: str) -> str:
 
 
 async def _editable(session, principal, operator_id: uuid.UUID) -> Operator:
-    """A row this admin may change: an operator of their own laboratory."""
-    row = await OperatorRepository(session).get_by_id(operator_id)
+    """A row this admin may change: any account of their own laboratory but
+    their own. Touching an admin locks the laboratory's active admins and
+    re-checks the caller is still one of them (it is the caller's admin role
+    that keeps one admin left)."""
+    operators = OperatorRepository(session)
+    row = await operators.get_by_id(operator_id)
     if row is None or row.tenant_id != principal.tenant_id:
         raise HTTPException(status_code=404, detail="operator not found")
-    if row.role != "operator":
-        raise HTTPException(status_code=403, detail="admins_not_editable")
+    if row.id == principal.operator_id:
+        raise HTTPException(status_code=403, detail="self_not_editable")
+    if row.role == "admin":
+        admins = await operators.lock_active_admins(principal.tenant_id)
+        if principal.operator_id not in {admin.id for admin in admins}:
+            raise HTTPException(status_code=403, detail="only an admin edits configuration")
+        await session.refresh(row)
     return row
 
 
@@ -116,8 +135,9 @@ async def list_operators(request: Request, principal: ConfigAdmin) -> OperatorLi
 async def create_operator(
     body: OperatorCreateIn, request: Request, principal: ConfigAdmin
 ) -> IssuedPasswordOut:
-    """A new operator with a temporary password. 409 ``username_taken`` when
-    the login exists anywhere in the product — without saying where."""
+    """A new account (operator, or admin when asked) with a temporary
+    password. 409 ``username_taken`` when the login exists anywhere in the
+    product — without saying where."""
     username = body.username.strip()
     if not USERNAME_PATTERN.match(username):
         raise HTTPException(status_code=422, detail="username_invalid")
@@ -128,12 +148,16 @@ async def create_operator(
             operators = OperatorRepository(session)
             if await operators.get_by_username(username) is not None:
                 raise HTTPException(status_code=409, detail="username_taken")
-            row = await operators.create(principal.tenant_id, username, display_name, password)
+            row = await operators.create(
+                principal.tenant_id, username, display_name, password, role=body.role
+            )
             out = _out(row, principal)
     except IntegrityError as exc:
         # Two admins picked the same login at once: the unique index decides.
         raise HTTPException(status_code=409, detail="username_taken") from exc
-    log.info("admin.operator_created", operator_id=str(out.id), by=principal.username)
+    log.info(
+        "admin.operator_created", operator_id=str(out.id), role=out.role, by=principal.username
+    )
     return IssuedPasswordOut(operator=out, temporary_password=password)
 
 
@@ -141,20 +165,24 @@ async def create_operator(
 async def update_operator(
     operator_id: uuid.UUID, body: OperatorUpdateIn, request: Request, principal: ConfigAdmin
 ) -> OperatorOut:
-    """Rename, deactivate or reactivate. A deactivated account cannot log in
-    and its open sessions end on their next request."""
+    """Rename, change the role, deactivate or reactivate. A deactivated
+    account cannot log in and its open sessions end on their next request; a
+    role change applies on the account's next request."""
     async with request.app.state.sessionmaker() as session, session.begin():
         row = await _editable(session, principal, operator_id)
         if body.display_name is not None:
             row.display_name = _clean_name(body.display_name)
         if body.disabled is not None and body.disabled != (row.disabled_at is not None):
             row.disabled_at = datetime.now(UTC) if body.disabled else None
+        if body.role is not None:
+            row.role = body.role
         await session.flush()
         out = _out(row, principal)
     log.info(
         "admin.operator_updated",
         operator_id=str(operator_id),
         disabled=out.disabled,
+        role=out.role,
         by=principal.username,
     )
     return out

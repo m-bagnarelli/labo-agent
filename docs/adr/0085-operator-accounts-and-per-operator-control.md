@@ -39,12 +39,11 @@ re-signs the caller's cookie in the same response — the new hash changes the
 fingerprint (ADR 0028), which ends every other session of the account but not
 the one that saved. The bearer has no profile.
 
-**5. A laboratory's admins create operators, never admins** (increment 2).
-Under `/admin/config/operators`, behind the same admin gate as configuration
-(the bearer stays out, ADR 0067 §6). Create, issue a new temporary password,
-rename, deactivate or reactivate — only `role = operator` rows of their own
-laboratory; admins (themselves included) are listed, not edited, and another
-laboratory's row is 404. The server generates temporary passwords (12
+**5. A laboratory's admins manage its accounts** (increment 2; admins too
+since 2026-10-18, see the amendment below). Under `/admin/config/operators`,
+behind the same admin gate as configuration (the bearer stays out, ADR 0067
+§6). Create, issue a new temporary password, rename, deactivate or
+reactivate — rows of their own laboratory; another laboratory's row is 404. The server generates temporary passwords (12
 characters without look-alikes such as 0/O or 1/l) and returns each once, in
 the response that set it; only the hash is stored. A username is 3–64 letters,
 digits, dot, dash or underscore, and one taken by another laboratory is a
@@ -68,10 +67,28 @@ vos» from «Tomadas por otros» (with the holder's name).
 **7. Each human message records its author** (increment 4):
 `messages.operator_id`, carried through the outbox payload.
 
+### Amendment 2026-10-18 — admins grant admin
+
+Shipped as «only operators» (§5), the panel could not create an admin nor fix
+one created by mistake. Now:
+
+- Creating takes an optional `role` (`operator` by default, or `admin`);
+  the panel has an «Administrador» checkbox.
+- An admin edits any account of their laboratory except their own (403
+  `self_not_editable`; their own is «Mi perfil»): rename, new temporary
+  password, deactivate, and `role` — «Hacer administrador» / «Quitar
+  administrador», each confirmed in the panel. A role change applies on the
+  account's next request (the role is read on every request, ADR 0067).
+- A laboratory always keeps an active admin: the caller is one and cannot
+  edit themselves. A change that touches an admin row-locks the laboratory's
+  active admins and re-checks the caller is still one, so two admins demoting
+  or deactivating each other at once resolve to one success and one 403.
+
 ## Consequences
 
-- Locked-out admins come back through the env seed: `seed_tenants` re-enables
-  the demo operator and clears its forced change.
+- A locked-out admin gets a new temporary password from another admin of
+  their laboratory; the env-seeded demo admin also comes back through
+  `seed_tenants`, which re-enables it and clears its forced change.
 - Once increment 2 ships, adding an operator no longer needs a database row by
   hand (ADR 0028's recipe).
 - Rows taken before increment 3 have no holder: anyone may give them back;
