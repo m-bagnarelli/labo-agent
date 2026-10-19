@@ -83,6 +83,8 @@ For before/after screenshots of `admin-ui/` changes at identical fixtures:
 
 ## Locked-out admin
 
+A login answering «Demasiados intentos» is the throttle (ADR 0087): it frees itself within 15 minutes; locally `DELETE FROM login_attempts` clears it.
+
 The env-seeded demo admin (`ADMIN_UI_USERNAME`) gets back in through the seed: set a new `ADMIN_UI_PASSWORD` and run `python -m scripts.seed_tenants` (every deploy runs it). It rehashes the password, re-enables the row and clears any forced change (ADR 0085). Do not point `ADMIN_UI_USERNAME` at another laboratory's admin: the seed re-homes that row onto `labdemo`. Anyone who forgot their password, admins included, gets a new temporary one from another admin of their laboratory («Configuración → Usuarios»); only a laboratory whose every admin is locked out needs the seed (demo admin) or `app.admin.passwords.hash_password` on a row.
 3. The Playwright sandbox has no global `URL`: parse paths with a regex. It writes only under the repo, in `.playwright-mcp/` (gitignored); delete it when done.
 

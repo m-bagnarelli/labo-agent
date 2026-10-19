@@ -46,6 +46,7 @@ from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, Message, Operator, Sede, Tenant
 from app.providers.storage import StorageError, media_key_candidates
 from app.repositories.conversations import ConversationRepository
+from app.repositories.login_attempts import LoginAttemptRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.operators import OperatorRepository
 from app.repositories.requests import to_form
@@ -234,28 +235,48 @@ async def get_portal(request: Request) -> PortalOut:
     return PortalOut(name=tenant.portal if tenant else None)
 
 
+def client_ip(request: Request) -> str:
+    """The caller's IP. Railway's edge sets ``X-Real-IP`` (the socket peer is
+    the proxy, the same for everyone); locally it is the peer itself."""
+    real = request.headers.get("x-real-ip", "").strip()
+    if real:
+        return real
+    return request.client.host if request.client else "unknown"
+
+
 @auth_router.post("/login")
 async def login(payload: LoginIn, request: Request, response: Response) -> dict[str, bool]:
     """Mint an httpOnly session cookie. The SPA never sees ADMIN_API_TOKEN.
-    ``must_change_password`` tells the SPA to ask for a new password first."""
+    ``must_change_password`` tells the SPA to ask for a new password first.
+    429 ``too_many_attempts`` after repeated failures (ADR 0087): checked
+    before the password, so a throttled guess learns nothing."""
     settings = request.app.state.settings
     token = settings.admin_api_token
     if not token:
         log.warning("admin.login_not_configured")
         raise HTTPException(status_code=403, detail="admin login not configured")
+    ip = client_ip(request)
     sessionmaker = request.app.state.sessionmaker
-    async with sessionmaker() as session:
+    async with sessionmaker() as session, session.begin():
+        attempts = LoginAttemptRepository(session)
+        if await attempts.throttled(payload.username, ip):
+            log.warning("admin.login_throttled", ip=ip)
+            raise HTTPException(status_code=429, detail="too_many_attempts")
         operator = await OperatorRepository(session).get_by_username(payload.username)
         stored = operator.password_hash if operator is not None else _dummy_hash()
         ok = verify_password(payload.password, stored)
         # A deactivated account reads as a wrong password: nothing to probe.
-        if operator is None or not ok or operator.disabled_at is not None:
-            log.info("admin.login_denied")
-            raise HTTPException(status_code=403, detail="invalid credentials")
-        issue_session(response, settings, operator)
-        tenant_id = operator.tenant_id
-        username = operator.username
-        must_change = operator.must_change_password
+        succeeded = operator is not None and ok and operator.disabled_at is None
+        await attempts.record(payload.username, ip, succeeded=succeeded)
+        if succeeded:
+            issue_session(response, settings, operator)
+            tenant_id = operator.tenant_id
+            username = operator.username
+            must_change = operator.must_change_password
+    if not succeeded:
+        # The failure is committed above: it counts even though this raises.
+        log.info("admin.login_denied", ip=ip)
+        raise HTTPException(status_code=403, detail="invalid credentials")
     log.info("admin.login_ok", username=username, tenant_id=str(tenant_id))
     return {"ok": True, "must_change_password": must_change}
 

@@ -4,6 +4,10 @@ One entry per merged change, newest first: what changed for the patient, the ope
 
 Closing a change: add a line here, tick the roadmap, write an ADR if the decision is not trivial, and update every doc that describes what changed (checklist in `AGENTS.md` → Modo de trabajo). Touch `AGENTS.md` «Estado actual» only when the big picture changes.
 
+## 2026-10-19
+
+- **Login throttle (ADR 0087):** `POST /admin/login` answers 429 `too_many_attempts` after 5 failures of one username from one IP (since its last success) or 30 failures from one IP, within 15 minutes; it frees itself. Checked before the password. The IP is Railway's `X-Real-IP`. New table `login_attempts` (rows kept a day). The login screen says «Demasiados intentos. Esperá unos minutos y probá de nuevo.»
+
 ## 2026-10-18
 
 - **Admins grant admin (ADR 0085 amendment):** «Nueva cuenta» (was «Nuevo operador») has an optional «Administrador» checkbox (`role` on `POST /admin/config/operators`, `operator` by default). Every account but one's own now has actions, admins included: «Cambiar nombre», «Nueva contraseña temporal», «Hacer administrador» / «Quitar administrador» (confirmed; `role` on `PATCH`) and «Desactivar». Editing one's own account is 403 `self_not_editable` («Mi perfil» is for that). A change touching an admin locks the laboratory's active admins and re-checks the caller, so a laboratory always keeps an admin even when two admins demote each other at once.
