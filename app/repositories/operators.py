@@ -35,22 +35,43 @@ class OperatorRepository:
         return list(result.scalars())
 
     async def create(
-        self, tenant_id: uuid.UUID, username: str, display_name: str, temporary_password: str
+        self,
+        tenant_id: uuid.UUID,
+        username: str,
+        display_name: str,
+        temporary_password: str,
+        *,
+        role: str = "operator",
     ) -> Operator:
-        """A non-admin account with a temporary password (ADR 0085). The caller
-        checks the username is free; the unique index still guards a race."""
+        """An account with a temporary password (ADR 0085). The caller checks
+        the username is free; the unique index still guards a race."""
         row = Operator(
             id=uuid.uuid4(),
             tenant_id=tenant_id,
             username=username,
             display_name=display_name,
             password_hash=hash_password(temporary_password),
-            role="operator",
+            role=role,
             must_change_password=True,
         )
         self._session.add(row)
         await self._session.flush()
         return row
+
+    async def lock_active_admins(self, tenant_id: uuid.UUID) -> list[Operator]:
+        """A laboratory's active admins, row-locked until commit: serializes
+        changes that could leave it without one (two admins demoting each
+        other at once)."""
+        result = await self._session.execute(
+            select(Operator)
+            .where(
+                Operator.tenant_id == tenant_id,
+                Operator.role == "admin",
+                Operator.disabled_at.is_(None),
+            )
+            .with_for_update()
+        )
+        return list(result.scalars())
 
     async def set_password(self, operator: Operator, password: str, *, temporary: bool) -> None:
         """Store a new hash. A temporary one (issued by an admin) forces a

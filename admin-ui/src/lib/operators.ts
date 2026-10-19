@@ -7,13 +7,13 @@ export type OperatorAccount = {
   id: string;
   username: string;
   display_name: string;
-  /** operator | admin; only operators are edited here. */
+  /** operator | admin. */
   role: string;
   disabled: boolean;
   /** Still on a temporary password. */
   must_change_password: boolean;
   created_at: string;
-  /** The caller's own row: edited from «Mi perfil». */
+  /** The caller's own row: not edited here, it is «Mi perfil». */
   is_me: boolean;
 };
 
@@ -26,13 +26,13 @@ export const operatorsApi = {
   list(signal?: AbortSignal) {
     return request<{ rows: OperatorAccount[] }>(BASE, { signal });
   },
-  create(username: string, displayName: string) {
+  create(username: string, displayName: string, role: "operator" | "admin") {
     return request<IssuedPassword>(BASE, {
       method: "POST",
-      body: JSON.stringify({ username, display_name: displayName }),
+      body: JSON.stringify({ username, display_name: displayName, role }),
     });
   },
-  update(id: string, change: { display_name?: string; disabled?: boolean }) {
+  update(id: string, change: { display_name?: string; disabled?: boolean; role?: "operator" | "admin" }) {
     return request<OperatorAccount>(`${BASE}/${id}`, { method: "PATCH", body: JSON.stringify(change) });
   },
   resetPassword(id: string) {
