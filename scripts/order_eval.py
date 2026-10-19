@@ -242,6 +242,15 @@ body.only-derive .order:not(.derive){display:none}
 """
 
 LINE_CLASS = {"matched": "ok", "skipped": "", "ambiguous": "warn", "unknown": "bad"}
+# What «Elegí la práctica» leaves to the operator for a pending line.
+OPERATOR_TASK = {
+    "ambiguous": "Operador elige entre {n} opciones",
+    "unknown": "Operador busca en el nomenclador",
+}
+
+
+def _operator_orders(orders: list[Order], status: str) -> int:
+    return sum(1 for o in orders if any(line["status"] == status for line in o.lines))
 
 
 def _e(value: object) -> str:
@@ -279,6 +288,8 @@ def render(orders: list[Order], out: Path, usage: Counter, coverage_used: bool) 
         ("Pide otra foto", len(retakes)),
         ("Órdenes con estudios", len(medical)),
         ("Sin derivar", f"{len(clean)} ({_pct(len(clean), len(medical))})"),
+        ("Operador elige de una lista", _operator_orders(medical, "ambiguous")),
+        ("Operador busca en el nomenclador", _operator_orders(medical, "unknown")),
         ("Renglones", len(lines)),
         ("Renglones sin leer", unread),
         ("DNI leído", sum(1 for o in medical if o.dni)),
@@ -387,7 +398,13 @@ def _render_order(o: Order, out: Path) -> str:
                     )
                     + "</div>"
                 )
-            result = line["status"] if line["status"] != "matched" else f"matched ({line['how']})"
+            if line["status"] in OPERATOR_TASK:
+                n = len(line.get("candidates") or [])
+                result = OPERATOR_TASK[line["status"]].format(n=n)
+            elif line["status"] == "matched":
+                result = f"matched ({line['how']})"
+            else:
+                result = line["status"]
             cls = LINE_CLASS.get(line["status"], "")
             body.append(
                 f"<tr><td>{written}</td><td class='{cls}'>{_e(result)}</td><td>{labwin}</td></tr>"
