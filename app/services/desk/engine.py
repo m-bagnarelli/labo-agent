@@ -269,13 +269,27 @@ class DeskEngine:
 
     async def _read_order(self, snap: _Snapshot) -> tuple[_Outcome | None, list[str]]:
         """Put what vision read on the form. An unreadable photo asks for
-        another (code, no model); a read order becomes an event line for the
-        model, which continues the request from there."""
+        another (code, no model); an order whose study lines were all seen
+        but none read hands off at once — another photo does not fix
+        handwriting (ADR 0070 amendment); a read order becomes an event line
+        for the model, which continues the request from there."""
         form = snap.form
         extraction = OrderExtraction.model_validate(snap.photo_order.extraction or {})
         form.awaiting_photo = None
         form.status = FormStatus.COLLECTING
         practices = [p for p in extraction.practices if (p.name or "").strip()]
+        unread = int(extraction.unread_practice_count or 0)
+        if extraction.is_medical_order and not practices and unread:
+            # The order is on the request, so the dossier shows it and the
+            # lines nobody could read.
+            form.order_id = snap.photo_order.id
+            form.unread_practice_count = unread
+            form.record("has_order", True, FactSource.FROM_ORDER)
+            return _Outcome(
+                reply=templates.HANDOFF_ORDER_UNREAD,
+                derive=True,
+                reason=f"order studies unreadable ({unread} lines)",
+            ), []
         if not extraction.is_medical_order or not practices:
             used = form.note_failure("order_photo")
             if form.budget_spent("order_photo"):
@@ -288,7 +302,7 @@ class DeskEngine:
 
         form.order_id = snap.photo_order.id
         snap.extraction = extraction
-        form.unread_practice_count = int(extraction.unread_practice_count or 0)
+        form.unread_practice_count = unread
         form.record(
             "practices",
             [

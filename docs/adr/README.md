@@ -47,7 +47,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0066 | Operator console theme | Point 1 (lime primary) amended by 0083 |
 | 0067 | Coverage lives in Postgres; spreadsheets are imports | |
 | 0068 | Practice names tolerate patient spelling | Amended by 0070, 0071 |
-| 0070 | Order studies checked against Nomen on read | Amended by 0071, 0073 |
+| 0070 | Order studies checked against Nomen on read; an order whose studies are all unreadable hands off at once (amendment 2026-10-19) | Amended by 0071, 0073 |
 | 0071 | Practice catalog; a matcher that never picks among several | Amended by 0073, 0079 |
 | 0072 | Code-owned welcome; the assistant says it is an AI | |
 | 0073 | An operator picks the practice; the bot resumes | Amended by 0079 |

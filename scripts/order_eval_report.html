@@ -126,7 +126,8 @@ main.wide { max-width: none; }
 .v-pick .dot, .seg.v-pick { background: var(--warning); }
 .v-search .dot, .seg.v-search { background: var(--serious); }
 .v-retake .dot, .seg.v-retake { background: var(--critical); }
-.v-handoff .dot, .seg.v-handoff, .v-error .dot, .seg.v-error { background: var(--neutral); }
+.v-handoff .dot, .seg.v-handoff, .v-error .dot, .seg.v-error,
+.v-unreadable .dot, .seg.v-unreadable { background: var(--neutral); }
 .v-retake .dot { color: #ffffff; }
 
 /* horizontal bars */
@@ -268,10 +269,11 @@ const VERDICTS = {
   pick: { label: "Operador elige de una lista", icon: "≡" },
   search: { label: "Operador busca en el nomenclador", icon: "?" },
   handoff: { label: "Deriva: sin estudios de LabWin", icon: "→" },
+  unreadable: { label: "Deriva: estudios ilegibles", icon: "✎" },
   retake: { label: "Pide otra foto", icon: "↺" },
   error: { label: "No se leyó", icon: "!" },
 };
-const VERDICT_ORDER = ["ok", "pick", "search", "handoff", "retake", "error"];
+const VERDICT_ORDER = ["ok", "pick", "search", "unreadable", "handoff", "retake", "error"];
 const RESULT = {
   resolved: { icon: "✓", cls: "v-ok" },
   confirm: { icon: "≡", cls: "v-pick" },
@@ -326,7 +328,7 @@ for (const b of document.querySelectorAll("nav button")) b.addEventListener("cli
 
 /* ---------- aggregates ---------- */
 const read = ORDERS.filter((o) => o.verdict !== "error");
-const withStudies = ORDERS.filter((o) => !["error", "retake"].includes(o.verdict));
+const withStudies = ORDERS.filter((o) => !["error", "retake", "unreadable"].includes(o.verdict));
 const verdictCount = Object.fromEntries(VERDICT_ORDER.map((v) => [v, ORDERS.filter((o) => o.verdict === v).length]));
 const allGroups = withStudies.flatMap((o) => o.groups.map((g) => ({ ...g, order: o })));
 const resolvedGroups = allGroups.filter((g) => g.result === "resolved");
