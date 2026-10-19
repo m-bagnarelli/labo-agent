@@ -10,7 +10,17 @@ from sqlalchemy import select, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Conversation, LabwinWrite, Message, Order, Request, Sede, TurnDebug
+from app.domain.conversation import ConversationState
+from app.models import (
+    Conversation,
+    LabwinWrite,
+    Message,
+    Operator,
+    Order,
+    Request,
+    Sede,
+    TurnDebug,
+)
 from app.repositories.requests import RequestRepository
 from app.repositories.resolutions import ResolutionRepository, ResolutionView
 from app.repositories.turn_debug import TurnDebugRepository
@@ -25,6 +35,8 @@ class QueueRow(NamedTuple):
     sede_name: str | None
     extraction: dict | None
     labwin_failed: bool
+    # Display name of the operator holding a taken conversation (ADR 0085).
+    holder_name: str | None = None
 
 
 class Dossier(NamedTuple):
@@ -44,6 +56,8 @@ class Dossier(NamedTuple):
     llm_turns: list[TurnDebug]
     # The latest operator close (ADR 0065), if the case was ever finalized.
     resolution: ResolutionView | None = None
+    # Display name of the operator holding a taken conversation (ADR 0085).
+    holder_name: str | None = None
 
 
 def _write_error(write: LabwinWrite) -> str:
@@ -128,8 +142,10 @@ class ConversationRepository:
                 Sede.name,
                 last_order.c.extraction,
                 last_write.c.status,
+                Operator.display_name,
             )
             .outerjoin(Sede, Sede.id == Conversation.sede_id)
+            .outerjoin(Operator, Operator.id == Conversation.controlled_by_operator_id)
             .outerjoin(last_message, true())
             .outerjoin(last_order, true())
             .outerjoin(last_write, true())
@@ -150,6 +166,7 @@ class ConversationRepository:
                 sede_name=row[3],
                 extraction=row[4],
                 labwin_failed=row[5] == "failed",
+                holder_name=row[6],
             )
             for row in result.all()
         ]
@@ -162,8 +179,9 @@ class ConversationRepository:
         last LabWin write failed, the error it returned. None when the
         conversation does not exist."""
         stmt = (
-            select(Conversation, Sede.name)
+            select(Conversation, Sede.name, Operator.display_name)
             .outerjoin(Sede, Sede.id == Conversation.sede_id)
+            .outerjoin(Operator, Operator.id == Conversation.controlled_by_operator_id)
             .where(Conversation.id == conversation_id)
         )
         if tenant_id is not None:
@@ -171,7 +189,7 @@ class ConversationRepository:
         row = (await self._session.execute(stmt)).first()
         if row is None:
             return None
-        conversation, sede_name = row
+        conversation, sede_name, holder_name = row
 
         order = (
             await self._session.execute(
@@ -227,15 +245,20 @@ class ConversationRepository:
             resolution=await ResolutionRepository(self._session).latest_for_conversation(
                 conversation_id
             ),
+            holder_name=holder_name,
         )
 
     async def set_state(self, conversation: Conversation, state: str) -> None:
         """The single chokepoint for FSM moves — hence the only place
         state_changed_at is stamped. A no-op transition leaves it alone so
-        re-entering the same state does not reset the operator's wait clock."""
+        re-entering the same state does not reset the operator's wait clock.
+        Leaving CONTROLADO_POR_HUMANO releases its holder (ADR 0085), whatever
+        moved it: give back, finalize, derive, practice pick or /reset."""
         if conversation.state != state:
             conversation.state = state
             conversation.state_changed_at = datetime.now(UTC)
+        if state != ConversationState.CONTROLADO_POR_HUMANO.value:
+            conversation.controlled_by_operator_id = None
         await self._session.flush()
 
     async def acquire_lock(self, conversation_id: uuid.UUID) -> None:

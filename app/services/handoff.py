@@ -94,15 +94,30 @@ async def derive_to_human(
     )
 
 
-async def take_control(session: AsyncSession, conversation: Conversation) -> None:
-    """Operator takes over: the agent goes silent until control returns."""
+async def take_control(
+    session: AsyncSession, conversation: Conversation, operator_id: uuid.UUID
+) -> uuid.UUID | None:
+    """Operator takes over: the agent goes silent until control returns.
+    Taking a conversation another operator holds moves it to this one (ADR
+    0085); the caller checks the operator saw who had it. Returns the
+    previous holder."""
     current = ConversationState(conversation.state)
     if not can_transition(current, ConversationState.CONTROLADO_POR_HUMANO):
         raise InvalidTransition(f"{current} -> CONTROLADO_POR_HUMANO")
+    previous = conversation.controlled_by_operator_id
     await ConversationRepository(session).set_state(
         conversation, ConversationState.CONTROLADO_POR_HUMANO.value
     )
-    log.info("handoff.taken", conversation_id=str(conversation.id), from_state=current.value)
+    conversation.controlled_by_operator_id = operator_id
+    await session.flush()
+    log.info(
+        "handoff.taken",
+        conversation_id=str(conversation.id),
+        from_state=current.value,
+        operator_id=str(operator_id),
+        taken_from=str(previous) if previous and previous != operator_id else None,
+    )
+    return previous
 
 
 async def return_control(session: AsyncSession, conversation: Conversation) -> None:

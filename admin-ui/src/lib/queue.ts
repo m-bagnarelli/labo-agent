@@ -1,6 +1,6 @@
 import type { ConversationOut } from "./types";
 
-export type QueueGroupId = "human" | "labwin" | "taken" | "open" | "done";
+export type QueueGroupId = "human" | "labwin" | "mine" | "others" | "open" | "done";
 
 export type QueueGroup = {
   id: QueueGroupId;
@@ -19,17 +19,20 @@ export function sortByWait(rows: ConversationOut[]): ConversationOut[] {
   return [...rows].sort((a, b) => waitStamp(a) - waitStamp(b));
 }
 
-export function groupQueue(rows: ConversationOut[]): QueueGroup[] {
+/** `myId`: the logged-in operator, to split taken conversations into theirs and others' (ADR 0085). */
+export function groupQueue(rows: ConversationOut[], myId: string | null): QueueGroup[] {
   const human: ConversationOut[] = [];
   const labwin: ConversationOut[] = [];
-  const taken: ConversationOut[] = [];
+  const mine: ConversationOut[] = [];
+  const others: ConversationOut[] = [];
   const done: ConversationOut[] = [];
   const open: ConversationOut[] = [];
 
   for (const row of rows) {
     if (row.state === "DERIVADO_HUMANO" && row.labwin_failed) labwin.push(row);
     else if (row.state === "DERIVADO_HUMANO") human.push(row);
-    else if (row.state === "CONTROLADO_POR_HUMANO") taken.push(row);
+    else if (row.state === "CONTROLADO_POR_HUMANO" && myId && row.controlled_by?.id === myId) mine.push(row);
+    else if (row.state === "CONTROLADO_POR_HUMANO") others.push(row);
     else if (row.state === "DONE") done.push(row);
     else open.push(row);
   }
@@ -48,10 +51,16 @@ export function groupQueue(rows: ConversationOut[]): QueueGroup[] {
       rows: sortByWait(labwin),
     },
     {
-      id: "taken",
-      title: "Tomadas",
+      id: "mine",
+      title: "Tomadas por vos",
       hint: "Las contestás vos. El agente no responde hasta que devuelvas el hilo.",
-      rows: sortByWait(taken),
+      rows: sortByWait(mine),
+    },
+    {
+      id: "others",
+      title: "Tomadas por otros",
+      hint: "Las está atendiendo otra persona del laboratorio.",
+      rows: sortByWait(others),
     },
     {
       id: "open",

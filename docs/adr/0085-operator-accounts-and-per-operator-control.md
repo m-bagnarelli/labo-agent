@@ -54,9 +54,16 @@ generic 409 `username_taken` that does not say where.
 `conversations.controlled_by_operator_id`. Any operator may take a conversation
 another holds — the panel shows «Tomada por Ana» and asks before taking it
 away — but only the holder writes to the patient, gives it back or finalizes
-it from `CONTROLADO_POR_HUMANO`. Taking needs an operator session. Every state
-change goes through `ConversationRepository.set_state`, which clears the
-holder when the conversation leaves `CONTROLADO_POR_HUMANO`.
+it from `CONTROLADO_POR_HUMANO`, or picks its practices (which resumes the
+bot). Taking sends the holder the panel showed (`expected_holder`); if it
+changed meanwhile the server answers 409 `holder_changed`, so nobody takes a
+conversation from someone they did not see. Writing needs the conversation
+taken by the caller (409 `not_taken` / `not_holder`, with who has it). Taking
+and writing need an operator session; the bearer may still give back or
+finalize (break-glass). Every state change goes through
+`ConversationRepository.set_state`, which clears the holder when the
+conversation leaves `CONTROLADO_POR_HUMANO`. The queue splits «Tomadas por
+vos» from «Tomadas por otros» (with the holder's name).
 
 **7. Each human message records its author** (increment 4):
 `messages.operator_id`, carried through the outbox payload.

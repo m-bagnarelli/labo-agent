@@ -2,6 +2,9 @@ export type LabwinBackend = "mock" | "lab";
 export type LabwinWriteStatus = "success" | "failed" | "dry_run";
 export type MessageSource = "agent" | "human";
 
+/** The operator who took a conversation (ADR 0085). */
+export type HolderOut = { id: string; display_name: string };
+
 export type ConversationOut = {
   id: string;
   wa_phone: string;
@@ -14,6 +17,8 @@ export type ConversationOut = {
   state_changed_at: string | null;
   patient_name: string | null;
   labwin_failed: boolean;
+  /** Who has it while CONTROLADO_POR_HUMANO; null otherwise or when taken before ADR 0085. */
+  controlled_by?: HolderOut | null;
 };
 
 export type MessageOut = {
@@ -133,6 +138,7 @@ export type ConversationDetailOut = {
   labwin_backend: LabwinBackend;
   llm_turns?: LlmTurnOut[];
   resolution?: ResolutionOut | null;
+  controlled_by?: HolderOut | null;
   /** Lines of a handed-off request that still need a Nomen practice (ADR 0073). */
   practices_to_resolve?: PendingPractice[];
   /** The case folded by topic for Administración (ADR 0080). */
@@ -290,7 +296,8 @@ export type AdminClient = {
   getConversation: (id: string, signal?: AbortSignal) => Promise<ConversationDetailOut>;
   getMessages: (id: string, signal?: AbortSignal) => Promise<MessageOut[]>;
   getMedia: (messageId: string, signal?: AbortSignal) => Promise<MediaOut>;
-  takeControl: (id: string) => Promise<ConversationStateOut>;
+  /** `expectedHolder`: who the panel showed holding it (null: nobody); 409 when that changed. */
+  takeControl: (id: string, expectedHolder?: string | null) => Promise<ConversationStateOut>;
   returnControl: (id: string) => Promise<ConversationStateOut>;
   finalize: (id: string, outcome: CaseOutcome, protocol?: string) => Promise<ConversationStateOut>;
   sendMessage: (id: string, body: string) => Promise<ConversationStateOut>;

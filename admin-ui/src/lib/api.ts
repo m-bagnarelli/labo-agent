@@ -107,9 +107,10 @@ export function createClient(): AdminClient {
     getMedia(messageId, signal) {
       return request<MediaOut>(`/admin/media/${messageId}`, { signal });
     },
-    takeControl(id) {
+    takeControl(id, expectedHolder) {
       return request<ConversationStateOut>(`/admin/conversations/${id}/take-control`, {
         method: "POST",
+        body: JSON.stringify({ expected_holder: expectedHolder ?? null }),
       });
     },
     returnControl(id) {

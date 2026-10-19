@@ -75,6 +75,8 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [displayName, setDisplayName] = useState("");
   // Only an admin sees «Usuarios» (ADR 0085); the server enforces it too.
   const [isAdmin, setIsAdmin] = useState(false);
+  // Who «Tomada por vos» is (ADR 0085); null for the bearer.
+  const [myId, setMyId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ConversationDetailOut | null>(null);
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [busy, setBusy] = useState(false);
@@ -113,6 +115,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
         if (session.tenant_display_name) setLabDisplayName(session.tenant_display_name);
         setDisplayName(session.display_name ?? session.username ?? "");
         setIsAdmin(session.role === "admin");
+        setMyId(session.operator_id);
         setPortalTitle(session.tenant_display_name);
         setSedes(sedeList);
       } catch {
@@ -239,8 +242,13 @@ export function Console({ onLeave, onSessionLost }: Props) {
         onSessionLost();
         return false;
       }
-      if (err instanceof ApiError && err.status === 409) setNotice(CONFLICT);
-      else setNotice(err instanceof Error ? err.message : "No se pudo");
+      // A holder conflict (ADR 0085) says who has it now; other 409s are a state the action does not fit.
+      if (err instanceof ApiError && err.status === 409) {
+        setNotice(err.data ? err.message : CONFLICT);
+        // The queue and the thread are stale: show who has it now.
+        void refreshList().catch(() => {});
+        if (selectedId) void refreshThread(selectedId).catch(() => {});
+      } else setNotice(err instanceof Error ? err.message : "No se pudo");
       return false;
     } finally {
       setBusy(false);
@@ -309,6 +317,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
             onQuery={setQuery}
             onStateFilter={setStateFilter}
             onSedeFilter={setSedeFilter}
+            myId={myId}
             onSelect={(id) => {
               setNotice(null);
               setResolvedNotice(null);
@@ -322,7 +331,8 @@ export function Console({ onLeave, onSessionLost }: Props) {
             messages={messages}
             busy={busy}
             notice={notice}
-            onTake={() => void runAction(() => client.takeControl(selectedId!))}
+            myId={myId}
+            onTake={(expectedHolder) => void runAction(() => client.takeControl(selectedId!, expectedHolder))}
             onReturn={() => void runAction(() => client.returnControl(selectedId!))}
             onFinalize={(outcome, protocol) =>
               runAction(() => client.finalize(selectedId!, outcome, protocol))
