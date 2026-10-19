@@ -41,9 +41,14 @@ the one that saved. The bearer has no profile.
 
 **5. A laboratory's admins create operators, never admins** (increment 2).
 Under `/admin/config/operators`, behind the same admin gate as configuration
-(the bearer stays out, ADR 0067 §6). Create with a temporary password, reset
-it, rename, deactivate or reactivate — only `role = operator` rows of their
-own laboratory. A username taken by another laboratory is a generic 409.
+(the bearer stays out, ADR 0067 §6). Create, issue a new temporary password,
+rename, deactivate or reactivate — only `role = operator` rows of their own
+laboratory; admins (themselves included) are listed, not edited, and another
+laboratory's row is 404. The server generates temporary passwords (12
+characters without look-alikes such as 0/O or 1/l) and returns each once, in
+the response that set it; only the hash is stored. A username is 3–64 letters,
+digits, dot, dash or underscore, and one taken by another laboratory is a
+generic 409 `username_taken` that does not say where.
 
 **6. A taken conversation belongs to one operator** (increment 3).
 `conversations.controlled_by_operator_id`. Any operator may take a conversation

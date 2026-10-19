@@ -30,6 +30,7 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | **tomar / devolver** (el control) | An operator takes over the thread or gives it back | `take_control` / `return_control` (`app/services/handoff.py`), state `CONTROLADO_POR_HUMANO` |
 | **Finalizar** | An operator closes a handed-off case with an outcome | `finalize_case` (`app/services/handoff.py`), `case_resolutions` (ADR 0065), `FinalizeDialog.tsx` |
 | **Mi perfil**, nombre visible, contraseña temporal | An operator's own account page; the name the panel shows for them; a password an admin issued that must be replaced before the console opens | `app/admin/profile.py`, `Profile.tsx`, `ChangePasswordScreen.tsx`; `operators.display_name` / `must_change_password` (ADR 0085) |
+| **Usuarios**, contraseña temporal nueva, desactivar | Configuration page where a laboratory's admins create operators, issue them a new temporary password, rename or deactivate them; admins are listed, not edited | `app/admin/operators.py`, `OperatorsConfig.tsx`, `IssuedPasswordDialog.tsx` (ADR 0085) |
 | **panel**, consola | The operator SPA | `admin-ui/` served at `/admin-ui/`; API in `app/admin/` |
 | **cola / hilo / expediente** | The panel's three panes: queue, thread, dossier | `QueuePane.tsx`, `ThreadPane.tsx`, `DossierPane.tsx` (+ `Dossier*.tsx`); the dossier is composed by `app/admin/dossier.py` (ADR 0080) |
 | **nombre legible** (de un estudio) | A Nomen name in reading order and sentence case for the patient | `readable_study` (`app/services/study_names.py`, ADR 0081) |

@@ -25,6 +25,33 @@ class OperatorRepository:
     async def get_by_id(self, operator_id: uuid.UUID) -> Operator | None:
         return await self._session.get(Operator, operator_id)
 
+    async def list_for_tenant(self, tenant_id: uuid.UUID) -> list[Operator]:
+        """A laboratory's accounts: active first, then by name."""
+        result = await self._session.execute(
+            select(Operator)
+            .where(Operator.tenant_id == tenant_id)
+            .order_by(Operator.disabled_at.is_not(None), func.lower(Operator.display_name))
+        )
+        return list(result.scalars())
+
+    async def create(
+        self, tenant_id: uuid.UUID, username: str, display_name: str, temporary_password: str
+    ) -> Operator:
+        """A non-admin account with a temporary password (ADR 0085). The caller
+        checks the username is free; the unique index still guards a race."""
+        row = Operator(
+            id=uuid.uuid4(),
+            tenant_id=tenant_id,
+            username=username,
+            display_name=display_name,
+            password_hash=hash_password(temporary_password),
+            role="operator",
+            must_change_password=True,
+        )
+        self._session.add(row)
+        await self._session.flush()
+        return row
+
     async def set_password(self, operator: Operator, password: str, *, temporary: bool) -> None:
         """Store a new hash. A temporary one (issued by an admin) forces a
         change on the next session; the new fingerprint drops every cookie

@@ -21,6 +21,7 @@ import structlog
 from fastapi import FastAPI, Request, Response
 
 from app.admin.config import router as admin_config_router
+from app.admin.operators import router as admin_operators_router
 from app.admin.practice_choice import router as admin_practice_choice_router
 from app.admin.practices import aliases_router as admin_practice_aliases_router
 from app.admin.practices import router as admin_practices_router
@@ -217,6 +218,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_practice_aliases_router)
     app.include_router(admin_practice_choice_router)
     app.include_router(admin_profile_router)
+    app.include_router(admin_operators_router)
     # After /admin so the API keeps the prefix (ADR 0027).
     mount_admin_ui(app)
 

@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { AccountMenu } from "./AccountMenu";
 import { CoverageConfig } from "./CoverageConfig";
 import { DossierPane } from "./DossierPane";
+import { OperatorsConfig } from "./OperatorsConfig";
 import { PracticeAliases } from "./PracticeAliases";
 import { PracticesConfig } from "./PracticesConfig";
 import { Profile } from "./Profile";
@@ -32,6 +33,7 @@ function viewFromHash(): View {
   const hash = window.location.hash;
   if (hash.startsWith("#/perfil")) return "profile";
   if (hash.startsWith("#/config/practicas")) return "practices";
+  if (hash.startsWith("#/config/usuarios")) return "operators";
   // «nombres» was the page's address before it was called Sinónimos.
   if (hash.startsWith("#/config/sinonimos") || hash.startsWith("#/config/nombres")) return "aliases";
   return hash.startsWith("#/config") ? "coverage" : "inbox";
@@ -71,6 +73,8 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [labDisplayName, setLabDisplayName] = useState("Labo");
   // The operator's own name for the account menu (ADR 0085); empty for the bearer.
   const [displayName, setDisplayName] = useState("");
+  // Only an admin sees «Usuarios» (ADR 0085); the server enforces it too.
+  const [isAdmin, setIsAdmin] = useState(false);
   const [detail, setDetail] = useState<ConversationDetailOut | null>(null);
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [busy, setBusy] = useState(false);
@@ -108,6 +112,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
         if (cancelled) return;
         if (session.tenant_display_name) setLabDisplayName(session.tenant_display_name);
         setDisplayName(session.display_name ?? session.username ?? "");
+        setIsAdmin(session.role === "admin");
         setPortalTitle(session.tenant_display_name);
         setSedes(sedeList);
       } catch {
@@ -282,10 +287,11 @@ export function Console({ onLeave, onSessionLost }: Props) {
         </header>
         <Separator />
         {view !== "inbox" ? (
-          <SettingsLayout view={view}>
+          <SettingsLayout view={view} isAdmin={isAdmin}>
             {view === "coverage" ? <CoverageConfig onSessionLost={onSessionLost} /> : null}
             {view === "practices" ? <PracticesConfig onSessionLost={onSessionLost} /> : null}
             {view === "aliases" ? <PracticeAliases onSessionLost={onSessionLost} /> : null}
+            {view === "operators" && isAdmin ? <OperatorsConfig onSessionLost={onSessionLost} /> : null}
             {view === "profile" ? <Profile onSessionLost={onSessionLost} onRenamed={setDisplayName} /> : null}
           </SettingsLayout>
         ) : null}
