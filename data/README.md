@@ -23,6 +23,12 @@ todo recetas digitales con redacción SNOMED, «medición de colesterol total»)
 Para validar con el laboratorio: `~/Desktop/sinonimos_ordenes_reales_BORRADOR.xlsx`
 (hoja «Preguntas»: TG, metanefrinas e IgE específica quedan afuera).
 
+Las 24 siguientes (2026-10-19) salen de 50 órdenes recientes del portal del
+laboratorio, leídas con `scripts.order_eval`: formas que el borrador no tenía
+(«VitD3», «Vit B 12», «TIROTROFINA SERICA», «PSA libre y total»…). Para validar:
+`~/Desktop/sinonimos_lote2_BORRADOR.xlsx` (hoja «Preguntas»: TG, PCR, sedimento
+y microbiología quedan afuera).
+
 Formato `escrito;abrevs` (UTF-8, `;`, abreviaturas exactas unidas por `+`,
 «UROCULTIVO;RDC+TIP+ATB»); las columnas `estudio` y `estado` son informativas.
 `python -m scripts.seed_practice_aliases` lo carga como nombres recordados,
