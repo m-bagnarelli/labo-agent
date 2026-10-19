@@ -41,3 +41,6 @@ LAB DEMO (2026-10-05, 1553 prácticas; CSV latin-1 con `;`). Es la fuente del
 catálogo de prácticas (ADR 0071): `python -m scripts.seed_practices` lo
 importa al tenant local, igual que «Importar» en el panel. La columna
 «Sección» solo se usa para dejar afuera lo marcado «NO USAR»; no se guarda.
+Una sola edición nuestra (2026-10-19): «AAA · ANALISIS DE PRUEBA», una práctica de
+prueba del LabWin que aparecía como candidata de «pruebas de función hepática» o
+«prueba de embarazo», está marcada «NO USAR» acá y se borró del catálogo de staging.
