@@ -657,6 +657,7 @@ class DeskEngine:
             history = await self._history(session, conversation_id)
             requests = RequestRepository(session)
             form = await requests.load_open_form(conversation_id, conversation.tenant_id)
+            form.assume_sole_sede(tenant.sole_sede.id if tenant.sole_sede else None)
             previous = None
             if form.id is None:
                 latest = await requests.latest_for_conversation(conversation_id)
