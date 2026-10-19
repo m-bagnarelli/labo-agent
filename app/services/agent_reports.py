@@ -35,6 +35,9 @@ _LOCAL_TZ = timezone(timedelta(hours=-3))
 # Slack truncates long messages; one thread reply stays under this.
 _REPLY_MAX_CHARS = 3500
 
+# Slack refuses a section over 3000 chars; room for the quote marks.
+_NOTE_BLOCK_MAX = 2800
+
 # A long phone is masked in two passes ("[tel][num]"): show it as one.
 _PHONE_TAIL = re.compile(r"\[tel\](?:[\s\-]*\[num\])+")
 
@@ -157,6 +160,9 @@ def _summary(
         f"*Mensajes:* {len(snapshot.get('messages') or [])}",
     ]
     note_text = _escape(_mask(note)) if note else "_sin nota_"
+    # Masking and escaping grow the text; a section over 3000 chars is `invalid_blocks`.
+    if len(note_text) > _NOTE_BLOCK_MAX:
+        note_text = note_text[: _NOTE_BLOCK_MAX - 1].rsplit(" ", 1)[0] + "…"
     blocks: list[dict] = [
         {"type": "section", "text": {"type": "mrkdwn", "text": f"*{_escape(title)}*"}},
         {"type": "section", "fields": [{"type": "mrkdwn", "text": f} for f in fields]},

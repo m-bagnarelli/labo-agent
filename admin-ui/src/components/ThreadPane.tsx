@@ -366,8 +366,9 @@ function ThreadHeader({
   const ago = since === "sin reloj" ? null : since === "recién" ? since : `hace ${since}`;
   const meta = [conversation.sede_name, ago].filter(Boolean).join(" · ");
   return (
-    <header className="flex items-center justify-between gap-3 px-5 py-3">
-      <div className="grid min-w-0 gap-0.5">
+    <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3">
+      {/* Below ~12rem for the name, the actions wrap to their own line (phones). */}
+      <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
         <div className="flex min-w-0 items-center gap-2.5">
           <h2 className={cn("truncate text-[15px] font-semibold tracking-tight", !patientName && "font-mono")}>
             {patientName ?? phone}
