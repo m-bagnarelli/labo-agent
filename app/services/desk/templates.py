@@ -28,6 +28,14 @@ PHOTO_RETAKE = (
     "entera?"
 )
 
+# An order whose study lines are there but none could be read: handwriting,
+# not the photo, so a person reads it instead of asking for another
+# (ADR 0070 amendment).
+HANDOFF_ORDER_UNREAD = (
+    "Recibí tu orden. Los estudios los tiene que leer una persona del laboratorio. "
+    "Te van a contactar por este medio para seguir con el pedido. Gracias por aguardar."
+)
+
 UNSUPPORTED_MEDIA = (
     "Por ahora puedo leer mensajes de texto y órdenes médicas en foto o PDF. ¿Me lo escribís?"
 )

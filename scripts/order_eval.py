@@ -146,6 +146,7 @@ class Order:
     error: str | None = None
     lines: list[dict] = field(default_factory=list)
     retake: bool = False  # the bot asks for another photo
+    unreadable: bool = False  # study lines seen, none read: a person reads them
     critical: bool = False
     insurer: str = ""  # matched | particular | ambiguous | not_in_sheet | none | unchecked
     insurer_entry: str = ""
@@ -187,9 +188,12 @@ def score(
     extraction = order.extraction
     if extraction is None:
         return
-    # As `DeskEngine._read_order`: blank lines dropped; no order or no study
-    # read is a retake, before any gate.
+    # As `DeskEngine._read_order`: blank lines dropped; study lines seen but
+    # none read hand off, no order or no line is a retake, before any gate.
     practices = [p for p in extraction.practices if (p.name or "").strip()]
+    if extraction.is_medical_order and not practices and extraction.unread_practice_count:
+        order.unreadable = True
+        return
     if not extraction.is_medical_order or not practices:
         order.retake = True
         return
@@ -254,6 +258,8 @@ def _verdict(o: Order) -> str:
         return "error"
     if o.retake:
         return "retake"
+    if o.unreadable:
+        return "unreadable"
     statuses = {line["status"] for line in o.lines}
     if "unknown" in statuses:
         return "search"
@@ -319,8 +325,13 @@ def _order_data(o: Order, out: Path) -> dict:
     reason = None
     if x is not None and not x.is_medical_order:
         reason = "La visión dice que no es una orden médica."
+    elif o.unreadable:
+        reason = (
+            f"Vio {x.unread_practice_count} renglón(es) de estudios y no leyó ninguno con certeza: "
+            "deriva sin pedir otra foto."
+        )
     elif o.retake:
-        reason = "Es una orden, pero no leyó ningún estudio con certeza."
+        reason = "Es una orden, pero no se ve ningún renglón de estudios."
     return {
         "file": o.path.name,
         "title": re.sub(r"[0-9a-f]{16,}", "…", o.path.stem),
@@ -439,7 +450,8 @@ async def main(args: argparse.Namespace) -> int:
     write_unresolved(orders, out / "unresolved_aliases.csv")
     medical = [o for o in orders if o.extraction and not o.retake]
     print(
-        f"{len(medical)} órdenes · {sum(not o.critical for o in medical)} sin derivar · "
+        f"{len(medical)} órdenes · {sum(not o.critical for o in medical if not o.unreadable)} "
+        "sin derivar · "
         f"visión: {usage['calls']} llamadas, {usage['input']:,} tokens in, "
         f"{usage['output']:,} out",
         file=sys.stderr,

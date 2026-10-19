@@ -2,7 +2,7 @@
 
 **Date:** 2026-10-05 · **Status:** accepted · **Roadmap:** Open gaps — «Order studies checked on read»  
 **Amends:** ADR 0061 (the gates ran only inside `complete_request`), ADR 0068 (*when* the practice gate runs; not *what* matches)  
-**Amended by:** ADR 0071 (the matcher: ambiguous practices carry candidates and hand off too), ADR 0073 (an operator picks the practice and the bot resumes)  
+**Amended by:** ADR 0071 (the matcher: ambiguous practices carry candidates and hand off too), ADR 0073 (an operator picks the practice and the bot resumes), amendment 2026-10-19 below (an order whose studies are all unreadable hands off at once)  
 **Does not change:** the matcher (`match_nomen`: exact abbreviation, exact name, spelling key, unique substring; ambiguous = unknown), the photo is authoritative for practices with an order (no `did_you_mean` on photo studies), report-only gates in production (ADR 0018)
 
 ## Context
@@ -49,3 +49,28 @@ Studies typed in chat are matched the moment they are recorded
   `photo_read_is_not_called_recorded`.
 - Ambiguous names that clinically mean one study («Colesterol» → total) still
   derive; that is the practice-synonyms gap, not this decision.
+
+## Amendment 2026-10-19 — an order whose studies nobody can read hands off at once
+
+**Context.** The first bulk read of real orders (`scripts.order_eval`, 32
+laboratory PDFs) had 3 handwritten orders where vision saw the study lines
+(6, 7 and 15) and, as its prompt says, read none it was not sure of. The
+desk treated them like a blurry photo: «No pude leer bien la orden. ¿Me
+mandás otra foto…?», and handed off only at the second try. The scans were
+clean; the handwriting was the problem, and another photo of it reads the
+same. The patient spent a try for nothing.
+
+**Decision.** In `DeskEngine._read_order`, a medical order with no study read
+and `unread_practice_count > 0` hands off right there, without the model,
+with `templates.HANDOFF_ORDER_UNREAD` («Recibí tu orden. Los estudios los
+tiene que leer una persona del laboratorio. Te van a contactar…»). The order
+goes on the request (`order_id`, `unread_practice_count`, `has_order`) so the
+dossier shows it. It is not a LabWin gate: production hands off too, as it
+asks for a retake today. Unchanged: not an order, or an order with no study
+line in sight, asks for another photo and hands off at the second; an order
+with some studies read goes on and its summary discloses the unread lines.
+
+**Consequences.** Golden `photo_studies_unreadable`. `scripts.order_eval`
+reports these orders as «Deriva: estudios ilegibles». Those orders carry the
+NBU code next to each study (475, 412, 192…): reading studies by their code is
+a separate idea, not decided here.

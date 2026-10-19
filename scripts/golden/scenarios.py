@@ -393,6 +393,12 @@ SCENARIOS: list[Scenario] = [
         Expect(written=True, reply_contains=("otra foto",)),
     ),
     Scenario(
+        "photo_studies_unreadable",
+        [Photo(order(practices=(), unread=7))],
+        Expect(derived=True, written=False, reply_contains=("leer una persona",)),
+        notes="Handwriting nobody can read: a person reads it, no retake (ADR 0070).",
+    ),
+    Scenario(
         "photo_unreadable_twice",
         [Photo(UNREADABLE), Photo(UNREADABLE)],
         Expect(derived=True, written=False),
