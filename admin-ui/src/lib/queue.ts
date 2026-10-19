@@ -1,4 +1,4 @@
-import type { ConversationOut } from "./types";
+import type { ConversationOut, QueueFilter } from "./types";
 
 export type QueueGroupId = "human" | "labwin" | "mine" | "others" | "open" | "done";
 
@@ -8,6 +8,18 @@ export type QueueGroup = {
   hint: string;
   rows: ConversationOut[];
 };
+
+const HUMAN_TITLE = "Necesitan persona";
+const OPEN_TITLE = "En curso";
+const DONE_TITLE = "Confirmadas";
+
+/** «Estado» options: the queue's groups, by what a person does — not the FSM step (seconds-long steps filtered to nothing). */
+export const QUEUE_FILTER_OPTIONS: { value: QueueFilter; label: string }[] = [
+  { value: "human", label: HUMAN_TITLE },
+  { value: "taken", label: "Tomadas" },
+  { value: "open", label: OPEN_TITLE },
+  { value: "done", label: DONE_TITLE },
+];
 
 function waitStamp(row: ConversationOut): number {
   const raw = row.state_changed_at ?? row.created_at ?? row.updated_at;
@@ -40,7 +52,7 @@ export function groupQueue(rows: ConversationOut[], myId: string | null): QueueG
   const groups: QueueGroup[] = [
     {
       id: "human",
-      title: "Necesitan persona",
+      title: HUMAN_TITLE,
       hint: "Hablarle al paciente. El flujo se rindió.",
       rows: sortByWait(human),
     },
@@ -64,13 +76,13 @@ export function groupQueue(rows: ConversationOut[], myId: string | null): QueueG
     },
     {
       id: "open",
-      title: "En curso",
+      title: OPEN_TITLE,
       hint: "Siguen con el flujo.",
       rows: sortByWait(open),
     },
     {
       id: "done",
-      title: "Confirmadas",
+      title: DONE_TITLE,
       hint: "Alta hecha. Quedan en la cola por si vuelve a escribir.",
       rows: sortByWait(done),
     },

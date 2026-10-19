@@ -38,7 +38,7 @@ from app.admin.session import (
     read_claims,
     verify_session,
 )
-from app.domain.conversation import CROSS_CUTTING_STATES, ConversationState
+from app.domain.conversation import CROSS_CUTTING_STATES, ConversationState, QueueGroup
 from app.domain.resolution import PROTOCOL_MAX_LENGTH, CaseOutcome
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, Message, Operator, Sede, Tenant
@@ -519,14 +519,15 @@ async def _get_conversation_or_404(
 async def list_conversations(
     request: Request,
     principal: AdminUser,
-    state: str | None = None,
+    group: QueueGroup | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> list[ConversationOut]:
+    """The operator queue, newest activity first; `group` is the «Estado» filter."""
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session:
         rows = await ConversationRepository(session).list_with_last_message(
-            state, limit, offset, tenant_id=principal.tenant_id
+            group, limit, offset, tenant_id=principal.tenant_id
         )
     return [
         ConversationOut(
