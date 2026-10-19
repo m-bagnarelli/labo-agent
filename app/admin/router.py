@@ -43,7 +43,7 @@ from app.admin.session import (
 from app.domain.conversation import CROSS_CUTTING_STATES, ConversationState
 from app.domain.resolution import PROTOCOL_MAX_LENGTH, CaseOutcome
 from app.domain.tenant import Tenant as TenantConfig
-from app.models import Conversation, Message, Sede, Tenant
+from app.models import Conversation, Message, Operator, Sede, Tenant
 from app.providers.storage import StorageError, media_key_candidates
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
@@ -86,6 +86,11 @@ class AdminPrincipal:
     operator_id: uuid.UUID | None = None
     # operator | admin (ADR 0067); None for the bearer.
     role: str | None = None
+    # What the panel shows for this person (ADR 0085); None for the bearer.
+    display_name: str | None = None
+    # An admin-issued temporary password: only the session and the profile
+    # answer until the operator picks their own (ADR 0085).
+    must_change_password: bool = False
 
 
 def _patient_name(extraction: dict | None) -> str | None:
@@ -126,22 +131,27 @@ async def _cookie_principal(request: Request, *, secret: str) -> AdminPrincipal 
         if claims is None:
             return None
         operator = await OperatorRepository(session).get_by_username(claims.username)
-        if operator is None:
+        # A deactivated account keeps its hash, so the MAC alone would still pass.
+        if operator is None or operator.disabled_at is not None:
             return None
         password_hash = operator.password_hash
-        tenant_id = operator.tenant_id
-        username = operator.username
-        operator_id = operator.id
-        role = operator.role
+        principal = AdminPrincipal(
+            tenant_id=operator.tenant_id,
+            username=operator.username,
+            operator_id=operator.id,
+            role=operator.role,
+            display_name=operator.display_name,
+            must_change_password=operator.must_change_password,
+        )
     verified = verify_session(value, secret=secret, password_hash=password_hash)
-    if verified is None or verified.tenant_id != tenant_id:
+    if verified is None or verified.tenant_id != principal.tenant_id:
         return None
-    return AdminPrincipal(
-        tenant_id=tenant_id, username=username, operator_id=operator_id, role=role
-    )
+    return principal
 
 
-async def require_admin_token(request: Request) -> AdminPrincipal:
+async def require_session(request: Request) -> AdminPrincipal:
+    """Any valid caller, including an operator who still has to change a
+    temporary password. Only the session probe and the profile use it."""
     settings = request.app.state.settings
     token = settings.admin_api_token
     if not token:
@@ -155,6 +165,16 @@ async def require_admin_token(request: Request) -> AdminPrincipal:
     return principal
 
 
+async def require_admin_token(
+    principal: Annotated[AdminPrincipal, Depends(require_session)],
+) -> AdminPrincipal:
+    """The console's gate: a valid caller whose password is their own."""
+    if principal.must_change_password:
+        raise HTTPException(status_code=403, detail="password_change_required")
+    return principal
+
+
+SessionUser = Annotated[AdminPrincipal, Depends(require_session)]
 AdminUser = Annotated[AdminPrincipal, Depends(require_admin_token)]
 
 
@@ -168,6 +188,17 @@ def _set_session_cookie(response: Response, value: str, *, secure: bool) -> None
         httponly=True,
         samesite="lax",
     )
+
+
+def issue_session(response: Response, settings, operator: Operator) -> None:
+    """Sign a cookie over the operator's current hash and set it."""
+    cookie = mint_session(
+        operator.username,
+        tenant_id=operator.tenant_id,
+        secret=settings.admin_api_token,
+        password_hash=operator.password_hash,
+    )
+    _set_session_cookie(response, cookie, secure=settings.environment == "production")
 
 
 auth_router = APIRouter(prefix="/admin", tags=["admin"])
@@ -204,7 +235,8 @@ async def get_portal(request: Request) -> PortalOut:
 
 @auth_router.post("/login")
 async def login(payload: LoginIn, request: Request, response: Response) -> dict[str, bool]:
-    """Mint an httpOnly session cookie. The SPA never sees ADMIN_API_TOKEN."""
+    """Mint an httpOnly session cookie. The SPA never sees ADMIN_API_TOKEN.
+    ``must_change_password`` tells the SPA to ask for a new password first."""
     settings = request.app.state.settings
     token = settings.admin_api_token
     if not token:
@@ -215,24 +247,16 @@ async def login(payload: LoginIn, request: Request, response: Response) -> dict[
         operator = await OperatorRepository(session).get_by_username(payload.username)
         stored = operator.password_hash if operator is not None else _dummy_hash()
         ok = verify_password(payload.password, stored)
-        if operator is None or not ok:
+        # A deactivated account reads as a wrong password: nothing to probe.
+        if operator is None or not ok or operator.disabled_at is not None:
             log.info("admin.login_denied")
             raise HTTPException(status_code=403, detail="invalid credentials")
-        cookie = mint_session(
-            operator.username,
-            tenant_id=operator.tenant_id,
-            secret=token,
-            password_hash=operator.password_hash,
-        )
+        issue_session(response, settings, operator)
         tenant_id = operator.tenant_id
         username = operator.username
-    _set_session_cookie(
-        response,
-        cookie,
-        secure=settings.environment == "production",
-    )
+        must_change = operator.must_change_password
     log.info("admin.login_ok", username=username, tenant_id=str(tenant_id))
-    return {"ok": True}
+    return {"ok": True, "must_change_password": must_change}
 
 
 @auth_router.post("/logout")
@@ -429,6 +453,11 @@ class SessionOut(BaseModel):
     tenant_display_name: str | None = None
     # operator | admin; None for the bearer. Only an admin edits configuration.
     role: str | None = None
+    # None for the bearer.
+    operator_id: uuid.UUID | None = None
+    display_name: str | None = None
+    # The console stays closed until the operator sets their own (ADR 0085).
+    must_change_password: bool = False
 
 
 def _tenant_display_name(request: Request, slug: str, name: str) -> str:
@@ -481,8 +510,8 @@ async def list_conversations(
     ]
 
 
-@router.get("/session", response_model=SessionOut)
-async def get_session(request: Request, principal: AdminUser) -> SessionOut:
+@auth_router.get("/session", response_model=SessionOut)
+async def get_session(request: Request, principal: SessionUser) -> SessionOut:
     tenant_display_name = None
     if principal.tenant_id is not None:
         sessionmaker = request.app.state.sessionmaker
@@ -494,6 +523,9 @@ async def get_session(request: Request, principal: AdminUser) -> SessionOut:
         username=principal.username,
         tenant_display_name=tenant_display_name,
         role=principal.role,
+        operator_id=principal.operator_id,
+        display_name=principal.display_name,
+        must_change_password=principal.must_change_password,
     )
 
 

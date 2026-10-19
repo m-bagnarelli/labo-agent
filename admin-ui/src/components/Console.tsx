@@ -15,10 +15,12 @@ import { SettingsIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { AccountMenu } from "./AccountMenu";
 import { CoverageConfig } from "./CoverageConfig";
 import { DossierPane } from "./DossierPane";
 import { PracticeAliases } from "./PracticeAliases";
 import { PracticesConfig } from "./PracticesConfig";
+import { Profile } from "./Profile";
 import { QueuePane } from "./QueuePane";
 import { SettingsLayout, type SettingsView } from "./SettingsLayout";
 import { ThemeToggle } from "./ThemeToggle";
@@ -28,6 +30,7 @@ type View = "inbox" | SettingsView;
 
 function viewFromHash(): View {
   const hash = window.location.hash;
+  if (hash.startsWith("#/perfil")) return "profile";
   if (hash.startsWith("#/config/practicas")) return "practices";
   // «nombres» was the page's address before it was called Sinónimos.
   if (hash.startsWith("#/config/sinonimos") || hash.startsWith("#/config/nombres")) return "aliases";
@@ -66,6 +69,8 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [sedeFilter, setSedeFilter] = useState("");
   const [sedes, setSedes] = useState<SedeOut[]>([]);
   const [labDisplayName, setLabDisplayName] = useState("Labo");
+  // The operator's own name for the account menu (ADR 0085); empty for the bearer.
+  const [displayName, setDisplayName] = useState("");
   const [detail, setDetail] = useState<ConversationDetailOut | null>(null);
   const [messages, setMessages] = useState<MessageOut[]>([]);
   const [busy, setBusy] = useState(false);
@@ -102,6 +107,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
         const [session, sedeList] = await Promise.all([client.getSession(), client.listSedes()]);
         if (cancelled) return;
         if (session.tenant_display_name) setLabDisplayName(session.tenant_display_name);
+        setDisplayName(session.display_name ?? session.username ?? "");
         setPortalTitle(session.tenant_display_name);
         setSedes(sedeList);
       } catch {
@@ -259,7 +265,11 @@ export function Console({ onLeave, onSessionLost }: Props) {
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button asChild variant="ghost" size="icon-sm" className="aria-[current=page]:bg-muted">
-                  <a href="#/config" aria-label="Configuración" aria-current={view !== "inbox" ? "page" : undefined}>
+                  <a
+                    href="#/config"
+                    aria-label="Configuración"
+                    aria-current={view !== "inbox" && view !== "profile" ? "page" : undefined}
+                  >
                     <SettingsIcon />
                   </a>
                 </Button>
@@ -267,9 +277,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
               <TooltipContent>Configuración</TooltipContent>
             </Tooltip>
             <Separator orientation="vertical" className="mx-1.5 h-5 self-center" />
-            <Button type="button" variant="ghost" size="sm" onClick={onLeave}>
-              Salir
-            </Button>
+            <AccountMenu displayName={displayName} onLeave={onLeave} />
           </div>
         </header>
         <Separator />
@@ -278,6 +286,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
             {view === "coverage" ? <CoverageConfig onSessionLost={onSessionLost} /> : null}
             {view === "practices" ? <PracticesConfig onSessionLost={onSessionLost} /> : null}
             {view === "aliases" ? <PracticeAliases onSessionLost={onSessionLost} /> : null}
+            {view === "profile" ? <Profile onSessionLost={onSessionLost} onRenamed={setDisplayName} /> : null}
           </SettingsLayout>
         ) : null}
         <div

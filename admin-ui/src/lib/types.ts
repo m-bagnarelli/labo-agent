@@ -42,6 +42,11 @@ export type SessionOut = {
   tenant_display_name: string | null;
   /** operator | admin; only an admin edits configuration (ADR 0067). */
   role: string | null;
+  /** null for the bearer. */
+  operator_id: string | null;
+  display_name: string | null;
+  /** An admin-issued temporary password: the console stays closed until it changes (ADR 0085). */
+  must_change_password: boolean;
 };
 
 export type ExtractedPractice = {

@@ -16,7 +16,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0003 | Outbox worker runs inside the API process | Claim became a lease (0061) |
 | 0004 | Normalize Argentine WhatsApp ids before sending | |
 | 0005 | The LLM call runs outside the inbound transaction | |
-| 0007 | `messages.source` | |
+| 0007 | `messages.source` | Author of human messages: 0085 |
 | 0009 | Media storage: Railway bucket, derived keys | |
 | 0011 | Durable order-extraction pipeline behind the outbox | |
 | 0012 | Pre-write gates against LabWin tables | Matching rules amended by 0068/0071 |
@@ -33,7 +33,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0025 | Confirmation shows the practices | Amended by 0053; summary is a template since 0061 |
 | 0026 | Sanitize structured-output schemas | `_sanitize_schema` in `app/providers/llm.py` |
 | 0027 | Own the operator panel | Login amended by 0084 |
-| 0028 | Operators per tenant, cookie scoped to one lab | |
+| 0028 | Operators per tenant, cookie scoped to one lab | Accounts in the panel, forced change, deactivation: 0085 |
 | 0034 | Request form, collapsed FSM | `requests` + states live on; sin-orden write amended by 0060; engine part by 0061 |
 | 0035 | Operator return resumes the request | Jev part superseded; amended by 0065, 0073 |
 | 0046 | `/reset` acks with a thumbs-up | |
@@ -62,6 +62,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0082 | Operator console: configuration behind a gear | |
 | 0083 | Operator console: neutral primary, lime as the brand accent | |
 | 0084 | The panel names its laboratory by host | |
+| 0085 | Operator accounts, «Mi perfil», per-operator control | Increment 1 (profile) shipped; 2–4 pending |
 
 ## Superseded
 

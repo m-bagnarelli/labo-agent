@@ -1,15 +1,26 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeftIcon, BookmarkIcon, FlaskConicalIcon, ShieldCheckIcon, type LucideIcon } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeftIcon, BookmarkIcon, FlaskConicalIcon, ShieldCheckIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
 
 import { getConfigSummary, onConfigChange, type ConfigSummary } from "../lib/settings";
 import { Button } from "@/components/ui/button";
 
-export type SettingsView = "coverage" | "practices" | "aliases";
+export type SettingsView = "coverage" | "practices" | "aliases" | "profile";
 
-const SECTIONS: { view: SettingsView; href: string; label: string; icon: LucideIcon; count: keyof ConfigSummary }[] = [
-  { view: "coverage", href: "#/config", label: "Obras sociales", icon: ShieldCheckIcon, count: "coverage" },
-  { view: "practices", href: "#/config/practicas", label: "Prácticas", icon: FlaskConicalIcon, count: "practices" },
-  { view: "aliases", href: "#/config/sinonimos", label: "Sinónimos", icon: BookmarkIcon, count: "aliases" },
+type Section = { view: SettingsView; href: string; label: string; icon: LucideIcon; count?: keyof ConfigSummary };
+
+const SECTIONS: { title: string; sections: Section[] }[] = [
+  {
+    title: "Laboratorio",
+    sections: [
+      { view: "coverage", href: "#/config", label: "Obras sociales", icon: ShieldCheckIcon, count: "coverage" },
+      { view: "practices", href: "#/config/practicas", label: "Prácticas", icon: FlaskConicalIcon, count: "practices" },
+      { view: "aliases", href: "#/config/sinonimos", label: "Sinónimos", icon: BookmarkIcon, count: "aliases" },
+    ],
+  },
+  {
+    title: "Cuenta",
+    sections: [{ view: "profile", href: "#/perfil", label: "Mi perfil", icon: UserRoundIcon }],
+  },
 ];
 
 // «1.306», with the thousands separator.
@@ -17,7 +28,7 @@ const COUNT_FORMAT = new Intl.NumberFormat("es-AR");
 
 type Props = { view: SettingsView; children: ReactNode };
 
-/** The laboratory's configuration behind the gear (ADR 0082): its own section nav, beside on wide screens, on top on narrow ones. */
+/** The laboratory's configuration behind the gear (ADR 0082) and the operator's own account (ADR 0085): one section nav, beside on wide screens, on top on narrow ones. */
 export function SettingsLayout({ view, children }: Props) {
   const nav = useRef<HTMLElement>(null);
   const [summary, setSummary] = useState<ConfigSummary | null>(null);
@@ -56,26 +67,30 @@ export function SettingsLayout({ view, children }: Props) {
             Conversaciones
           </a>
         </Button>
-        <p className="mt-4 mb-1 hidden px-2.5 text-[11px] font-medium tracking-wider text-muted-foreground uppercase lg:block">
-          Laboratorio
-        </p>
-        {SECTIONS.map(({ view: section, href, label, icon: Icon, count }) => (
-          <Button
-            key={section}
-            asChild
-            variant="ghost"
-            className="justify-start gap-2.5 aria-[current=page]:bg-muted aria-[current=page]:font-medium"
-          >
-            <a href={href} aria-current={view === section ? "page" : undefined}>
-              <Icon data-icon="inline-start" className="text-muted-foreground group-aria-[current=page]/button:text-foreground" />
-              <span className="min-w-0 truncate">{label}</span>
-              {summary ? (
-                <span className="tabular ml-auto shrink-0 pl-3 font-mono text-xs font-normal text-muted-foreground">
-                  {COUNT_FORMAT.format(summary[count])}
-                </span>
-              ) : null}
-            </a>
-          </Button>
+        {SECTIONS.map(({ title, sections }) => (
+          <Fragment key={title}>
+            <p className="mt-4 mb-1 hidden px-2.5 text-[11px] font-medium tracking-wider text-muted-foreground uppercase lg:block">
+              {title}
+            </p>
+            {sections.map(({ view: section, href, label, icon: Icon, count }) => (
+              <Button
+                key={section}
+                asChild
+                variant="ghost"
+                className="justify-start gap-2.5 aria-[current=page]:bg-muted aria-[current=page]:font-medium"
+              >
+                <a href={href} aria-current={view === section ? "page" : undefined}>
+                  <Icon data-icon="inline-start" className="text-muted-foreground group-aria-[current=page]/button:text-foreground" />
+                  <span className="min-w-0 truncate">{label}</span>
+                  {summary && count ? (
+                    <span className="tabular ml-auto shrink-0 pl-3 font-mono text-xs font-normal text-muted-foreground">
+                      {COUNT_FORMAT.format(summary[count])}
+                    </span>
+                  ) : null}
+                </a>
+              </Button>
+            ))}
+          </Fragment>
         ))}
       </nav>
       <div className="flex min-h-0 flex-col">{children}</div>
