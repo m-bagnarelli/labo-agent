@@ -33,6 +33,7 @@ In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/a
   - ☑ 6. Login throttle (ADR 0087): 429 after repeated failures, frees itself.
   - ☑ 7. «Sin responder» on taken conversations, notification to the holder, deactivation releases taken conversations.
   - ☑ 8. Permission tests (ADR 0088): `tests/`, local and blocking in CI.
+  - ☑ 9. Delete an account nothing points at yet; any other is only deactivated.
 - ☑ **Dossier by topic (ADR 0080, 2026-10-06):** Paciente · Cobertura · Estudios (line → practices, «Ya incluida») · Alta en LabWin, composed by the API.
 
 ## ☑ Deploy pipeline (closed — ADR 0015)

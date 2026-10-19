@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from typing import Literal
 
 import structlog
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -60,6 +60,9 @@ class OperatorOut(BaseModel):
     created_at: datetime
     # The caller's own row: edited from «Mi perfil», not here.
     is_me: bool
+    # Nothing points at it yet (created by mistake, never used): it can be
+    # deleted. Otherwise it can only be deactivated (ADR 0085).
+    deletable: bool = False
 
 
 class OperatorListOut(BaseModel):
@@ -89,7 +92,7 @@ class IssuedPasswordOut(BaseModel):
     temporary_password: str
 
 
-def _out(row: Operator, principal) -> OperatorOut:
+def _out(row: Operator, principal, *, deletable: bool = False) -> OperatorOut:
     return OperatorOut(
         id=row.id,
         username=row.username,
@@ -99,6 +102,7 @@ def _out(row: Operator, principal) -> OperatorOut:
         must_change_password=row.must_change_password,
         created_at=row.created_at,
         is_me=row.id == principal.operator_id,
+        deletable=deletable and row.id != principal.operator_id,
     )
 
 
@@ -164,8 +168,12 @@ async def _editable(session, principal, operator_id: uuid.UUID) -> Operator:
 @router.get("", response_model=OperatorListOut)
 async def list_operators(request: Request, principal: ConfigAdmin) -> OperatorListOut:
     async with request.app.state.sessionmaker() as session:
-        rows = await OperatorRepository(session).list_for_tenant(principal.tenant_id)
-        return OperatorListOut(rows=[_out(row, principal) for row in rows])
+        operators = OperatorRepository(session)
+        rows = await operators.list_for_tenant(principal.tenant_id)
+        used = await operators.with_history([row.id for row in rows])
+        return OperatorListOut(
+            rows=[_out(row, principal, deletable=row.id not in used) for row in rows]
+        )
 
 
 @router.post("", response_model=IssuedPasswordOut, status_code=201)
@@ -242,3 +250,25 @@ async def reset_password(
         out = _out(row, principal)
     log.info("admin.operator_password_reset", operator_id=str(operator_id), by=principal.username)
     return IssuedPasswordOut(operator=out, temporary_password=password)
+
+
+@router.delete("/{operator_id}", status_code=204)
+async def delete_operator(
+    operator_id: uuid.UUID, request: Request, principal: ConfigAdmin
+) -> Response:
+    """Delete an account nothing points at yet — one created by mistake
+    (ADR 0085). One with history is 409 ``has_history``: deactivate it
+    instead, so what it did keeps its author. The foreign keys back this up
+    if something points at it between the check and the delete."""
+    try:
+        async with request.app.state.sessionmaker() as session, session.begin():
+            row = await _editable(session, principal, operator_id)
+            operators = OperatorRepository(session)
+            if await operators.with_history([row.id]):
+                raise HTTPException(status_code=409, detail="has_history")
+            username = row.username
+            await operators.delete(row)
+    except IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="has_history") from exc
+    log.info("admin.operator_deleted", username=username, by=principal.username)
+    return Response(status_code=204)

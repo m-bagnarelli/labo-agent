@@ -99,6 +99,18 @@ depends on its holder. Decided with Mariano: no timer moves it anywhere.
   `DERIVADO_HUMANO` («Necesita persona»), each under its lock, with no message
   to the patient (they already talk to a person).
 
+### Amendment 2026-10-19 — deleting an account created by mistake
+
+Accounts are still deactivated, not deleted (§1), except one nothing points
+at yet — say, created with a mistyped username. `DELETE
+/admin/config/operators/{id}` deletes it under the same rules as any edit
+(own laboratory, not oneself, the admin lock); one with history is 409
+`has_history`. «History» is any row whose foreign key points at the account,
+read from the models, so a new reference counts by itself; the foreign keys
+also refuse the delete if one appears between the check and the delete. The
+list marks each account `deletable`, and the panel offers «Eliminar» only on
+those.
+
 ## Consequences
 
 - A locked-out admin gets a new temporary password from another admin of
