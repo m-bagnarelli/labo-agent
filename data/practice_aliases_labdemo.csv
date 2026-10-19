@@ -1304,3 +1304,35 @@ HAV;HAG+HAM;pedido agrupado;propuesta
 VHA;HAG+HAM;pedido agrupado;propuesta
 HOMA;OMA;pedido agrupado;propuesta
 índice HOMA;OMA;pedido agrupado;propuesta
+medición de colesterol total;COL;COLESTEROL TOTAL;propuesta
+medición de creatinina;ECRE;CREATININA;propuesta
+medición de glucosa en sangre;GLU;GLUCEMIA;propuesta
+grupo de pruebas de la función hepática;HEP;HEPATOGRAMA;propuesta
+análisis de orina, de rutina y microscópico;ORI;ORINA COMPLETA;propuesta
+medición de triglicéridos;TGL;TRIGLICERIDOS;propuesta
+medición de antígeno prostático específico;PSA;ANTIGENO PROSTATICO ESPECIFICO;propuesta
+medición del colesterol de las lipoproteínas de alta densidad;HDR;COLESTEROL HDL;variante elegida por nosotros
+medición de lipoproteínas de baja densidad;LDL;COLESTEROL LDL;propuesta
+medición del nivel plasmático de tirotrofina;TSH;TIROTROFINA PLASMATICA - RIA;propuesta
+determinación de la velocidad de eritrosedimentación;ERI;ERITROSEDIMENTACION.;propuesta
+medición de uremia;URE;UREMIA;propuesta
+medición de inmunoglobulina E (procedimiento);IGE;INMUNOGLOBULINA E IGE CUANT. RIA;propuesta
+medición de T4 libre;T4L;T4 LIBRE;propuesta
+medición de 25 - hidroxi vitamina D;VD25;VITAMINA D 25;variante elegida por nosotros
+prueba de embarazo en suero (gonadotrofina coriónica humana - subunidad beta);GCS;GONADOTROFINA CORIONICA SERICA;variante elegida por nosotros
+Uremia y creatininemia;URE+ECRE;pedido agrupado;propuesta
+T3 - T4 libre - TSH;T3R+T4L+TSH;pedido agrupado;variante elegida por nosotros
+HDL-LDL;HDR+LDL;pedido agrupado;variante elegida por nosotros
+Triiodotironina total T3;T3R;TRIIODOTIRONINA - T3 RIA;variante elegida por nosotros
+hemoglobina glucosilada A1c;A1C;HEMOGLOBINA GLICOSILADA;propuesta
+VB12;B12;VITAMINA B 12;propuesta
+Clearance de Cr;CDC;CREATININA CLEARENCE O DEPURAC.;propuesta
+PCR Ultrasensible;PCC;PROTEINA C REACTIVA CUANTITATIVA;variante elegida por nosotros
+Prueba de coombs indirecta cualitativa y cuantitativa;CBI;COOMBS INDIRECTA;propuesta
+Ionograma en sangre;ION;IONOGRAMA PLASMATICO;propuesta
+TSH - Tirotrofina;TSH;TIROTROFINA PLASMATICA - RIA;propuesta
+Urea Serica;URE;UREMIA;propuesta
+Glucosa Serica;GLU;GLUCEMIA;propuesta
+Chagas HAI;CHH;CHAGAS POR HEMAGLUTINACION;propuesta
+ACIDO URICO SERICO;AUR;ACIDO URICO;variante elegida por nosotros
+RAZON INTERNACIONAL NORMATIZADA;RIN;RIN;propuesta

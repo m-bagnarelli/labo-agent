@@ -17,6 +17,12 @@ T3R/T3-M…). Se carga en staging para probar; Mariano lo valida con el
 laboratorio y se corrige acá. Quedan afuera las siglas que el documento marca
 según contexto (HCG, TP, PCR, TG, ACE…): las elige una persona.
 
+Las últimas 32 filas (2026-10-19) salen de leer 32 órdenes reales con
+`scripts.order_eval`: lo que esas órdenes escriben y hoy va al operador (sobre
+todo recetas digitales con redacción SNOMED, «medición de colesterol total»).
+Para validar con el laboratorio: `~/Desktop/sinonimos_ordenes_reales_BORRADOR.xlsx`
+(hoja «Preguntas»: TG, metanefrinas e IgE específica quedan afuera).
+
 Formato `escrito;abrevs` (UTF-8, `;`, abreviaturas exactas unidas por `+`,
 «UROCULTIVO;RDC+TIP+ATB»); las columnas `estudio` y `estado` son informativas.
 `python -m scripts.seed_practice_aliases` lo carga como nombres recordados,
