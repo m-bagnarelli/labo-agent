@@ -145,6 +145,8 @@ export function Console({ onLeave, onSessionLost }: Props) {
         if (session.tenant_display_name) setLabDisplayName(session.tenant_display_name);
         setDisplayName(session.display_name ?? session.username ?? "");
         setIsAdmin(session.role === "admin");
+        // «Usuarios» is an admin's page: anyone else who lands on it goes to the conversations.
+        if (session.role !== "admin" && viewFromHash() === "operators") window.location.replace("#/");
         setMyId(session.operator_id);
         setPortalTitle(session.tenant_display_name);
         setSedes(sedeList);

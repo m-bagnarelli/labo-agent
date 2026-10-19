@@ -38,7 +38,16 @@ export function App() {
     setGate(result.must_change_password ? "password" : "console");
   }, []);
 
+  // A lost session keeps the page: the same person logs back in where they were.
+  const lost = useCallback(() => {
+    void logout();
+    setGate("login");
+  }, []);
+
+  // «Salir» forgets the page too: whoever logs in next starts at the conversations,
+  // not on the previous person's screen (an admin's «Usuarios», say).
   const leave = useCallback(() => {
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
     void logout();
     setGate("login");
   }, []);
@@ -57,5 +66,5 @@ export function App() {
   if (gate === "password") {
     return <ChangePasswordScreen username={username} onChanged={() => setGate("console")} onLeave={leave} />;
   }
-  return <Console onLeave={leave} onSessionLost={leave} />;
+  return <Console onLeave={leave} onSessionLost={lost} />;
 }
