@@ -113,6 +113,17 @@ Errors and deploys need no code: connect Sentry's Slack integration (alert rules
 
 The run prints the vision calls and tokens (`_eval/usage.json` adds them up across runs). Open `report.html` in a browser; the PDFs show inside it because the page links them by relative path. Portal scans can be cleaner than a patient's WhatsApp photo: read the numbers as an upper bound.
 
+### Downloading a batch from the laboratory's portal
+
+The laboratory's document portal (DigiDocFinder; URL in Mariano's hands, not in the repo) holds the scanned orders. The laboratory agreed to bulk downloads for testing. There is no API: the browser does it, in Claude in Chrome.
+
+1. Mariano logs in himself in a tab of Claude's tab group (credentials are never typed by the agent) and opens «Repositorio General» (~125,000 documents; the list takes a minute).
+2. Each row calls `decryptSelectedFile(<id>)`: `POST fileDecrypt.php {idFile, userToken: globalToken}` writes the decrypted PDF to `documento<globalToken>.pdf`, which the page then loads. Only that call is used — never `callAction` / `workFlowAction.php` (they move documents in the laboratory's workflow).
+3. Only recent documents still have their file (ids ≥ ~115,000; older ones answer «No such file» and an empty PDF). Pick N random ids in that range, one at a time with a pause of ~1 s, keep the bytes in page memory, pack them into one `.tar` and add a button for Mariano to click (Chrome blocks a download without a user gesture). Name files `<id>_<scan name>.pdf`, never with the token.
+4. Untar into `~/Desktop/ORDENES_LOTE_<n>` (outside the repo), check every file is a PDF and none repeats an earlier batch (sha256), then run `scripts.order_eval` as above.
+
+The auto-mode classifier may stop the in-page script mid-batch; Mariano approves it in `/permissions` (recent denials) for that one action.
+
 For a one-off call on a single file, `LLMProvider.extract_order` with staging's key and nothing else live:
 
 ```bash
