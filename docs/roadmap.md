@@ -132,7 +132,7 @@ The laboratory sent how doctors write 110 studies: `NOMENCLADOR NBU.numbers` (th
 | 4 | Draft NBU → LabWin mapping for the laboratory (forms, grouped requests as several practices, off-list studies like «eritro»), with the variant questions (T3R/T3-M, C12/C12Man/CA1, SOI…): 173 studies + 36 grouped requests, 1,305 forms; 122 proposed, 44 variant picks, 4 not in LabWin | ☑ draft · ☐ laboratory validation |
 | 5 | `scripts.seed_practice_aliases`: load what the laboratory validated, every `Abrev` checked against the catalog, nothing written if any row fails, `--dry-run` (checked end to end on a throwaway database with the 1,305-form draft) | ☑ code · ☑ draft CSV in `data/` (not validated) · ☑ loaded in staging (2026-10-18: 1,303 new, 2 unchanged) · ☐ laboratory validation |
 | 6 | After #5 is loaded: a bare acronym read as a LabWin code (matcher step 4) becomes a candidate, not a match — HCG, FTA, HBV, ACE… go to an operator (ADR 0071 amendment). Needs the synonyms loaded wherever it runs | ☑ code |
-| 7 | `scripts.order_eval`: real orders read in bulk offline (vision + matcher + strict insurer) into a local report and a CSV of unresolved texts for the synonyms; vision cached so re-scoring is free (runbook «Vision on real orders in bulk») | ☑ code · ☐ pilot (10) · ☐ full run (≤ 100) |
+| 7 | `scripts.order_eval`: real orders read in bulk offline (vision + matcher + strict insurer) into a local report and a CSV of unresolved texts for the synonyms; vision cached so re-scoring is free (runbook «Vision on real orders in bulk») | ☑ code · ☑ first run: 32 real orders (2026-10-19): 11 go on alone, 13 need a search in the nomenclator, 5 a pick from a list, 3 a retake |
 
 ## ☐ Agent reports & team notifications (ADR 0086, 2026-10-18)
 
