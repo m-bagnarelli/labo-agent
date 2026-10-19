@@ -64,6 +64,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0084 | The panel names its laboratory by host | |
 | 0085 | Operator accounts, «Mi perfil», per-operator control | Admins grant admin: amendment 2026-10-18 |
 | 0086 | Operators report the agent to the team, in Slack | Increment 1 (reports) shipped; alerts channel pending |
+| 0087 | Throttle panel logins | |
 
 ## Superseded
 

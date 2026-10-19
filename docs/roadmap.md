@@ -30,6 +30,7 @@ In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/a
   - ☑ 3. A taken conversation belongs to one operator: «Tomada por X», take it away with a warning, only the holder writes, gives back or finalizes; queue «Mías / De otros».
   - ☑ 4. Author per human message.
   - ☑ 5. Admins grant admin: «Administrador» on create, «Hacer / Quitar administrador», admins editable by other admins (amendment 2026-10-18).
+  - ☑ 6. Login throttle (ADR 0087): 429 after repeated failures, frees itself.
 - ☑ **Dossier by topic (ADR 0080, 2026-10-06):** Paciente · Cobertura · Estudios (line → practices, «Ya incluida») · Alta en LabWin, composed by the API.
 
 ## ☑ Deploy pipeline (closed — ADR 0015)

@@ -60,7 +60,10 @@ export function LoginScreen({ onLogin }: Props) {
     try {
       await onLogin(user, password);
     } catch (err) {
-      if (err instanceof ApiError && err.status === 403) {
+      if (err instanceof ApiError && err.status === 429) {
+        // Throttled after repeated failures (ADR 0087); frees itself.
+        setError("Demasiados intentos. Esperá unos minutos y probá de nuevo.");
+      } else if (err instanceof ApiError && err.status === 403) {
         setError("Usuario o contraseña no válidos.");
         setInvalidUser(true);
         setInvalidPassword(true);

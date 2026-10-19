@@ -107,6 +107,24 @@ class Operator(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class LoginAttempt(Base):
+    """One panel login try, for the throttle (ADR 0087). Pruned after a day."""
+
+    __tablename__ = "login_attempts"
+    __table_args__ = (
+        Index("ix_login_attempts_user_ip", "username_key", "ip", "created_at"),
+        Index("ix_login_attempts_ip", "ip", "created_at"),
+        Index("ix_login_attempts_created_at", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    # The username as typed, case-folded: unknown names count too.
+    username_key: Mapped[str] = mapped_column(String(64))
+    ip: Mapped[str] = mapped_column(String(64))
+    succeeded: Mapped[bool] = mapped_column(Boolean)
+    created_at: Mapped[datetime] = _created_at()
+
+
 class CoverageRecord(Base):
     """One insurer the laboratory works with (ADR 0067). Postgres is the
     source of truth; a spreadsheet is only an import. `conditions_text` is
