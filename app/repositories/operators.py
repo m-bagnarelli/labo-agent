@@ -2,11 +2,23 @@
 
 import uuid
 
-from sqlalchemy import func, select
+from sqlalchemy import Column, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin.passwords import hash_password
-from app.models import Operator, Tenant
+from app.models import Base, Operator, Tenant
+
+
+def _references() -> list[Column]:
+    """Every column that points at an operator: what an account leaves behind
+    (revisions, synonyms, messages, closes, reports, a taken conversation).
+    Read from the models, so a new reference counts without touching this."""
+    return [
+        fk.parent
+        for table in Base.metadata.sorted_tables
+        for fk in table.foreign_keys
+        if fk.column.table is Operator.__table__
+    ]
 
 
 class OperatorRepository:
@@ -57,6 +69,23 @@ class OperatorRepository:
         self._session.add(row)
         await self._session.flush()
         return row
+
+    async def with_history(self, operator_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+        """The accounts some row points at: they cannot be deleted, only
+        deactivated (ADR 0085)."""
+        if not operator_ids:
+            return set()
+        found: set[uuid.UUID] = set()
+        for column in _references():
+            rows = await self._session.execute(
+                select(column).where(column.in_(operator_ids)).distinct()
+            )
+            found.update(rows.scalars())
+        return found
+
+    async def delete(self, operator: Operator) -> None:
+        await self._session.delete(operator)
+        await self._session.flush()
 
     async def lock_active_admins(self, tenant_id: uuid.UUID) -> list[Operator]:
         """A laboratory's active admins, row-locked until commit: serializes

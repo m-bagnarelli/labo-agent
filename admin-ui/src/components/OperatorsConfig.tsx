@@ -6,6 +6,7 @@ import {
   PlusIcon,
   ShieldIcon,
   ShieldOffIcon,
+  Trash2Icon,
   UserRoundCheckIcon,
   UserRoundXIcon,
 } from "lucide-react";
@@ -59,7 +60,8 @@ type Pending =
   | { kind: "rename"; account: OperatorAccount }
   | { kind: "reset"; account: OperatorAccount }
   | { kind: "disable"; account: OperatorAccount }
-  | { kind: "role"; account: OperatorAccount };
+  | { kind: "role"; account: OperatorAccount }
+  | { kind: "delete"; account: OperatorAccount };
 
 function StatusBadge({ account }: { account: OperatorAccount }) {
   if (account.disabled) return <Badge variant="outline">Desactivado</Badge>;
@@ -73,7 +75,7 @@ export function OperatorsConfig({ onSessionLost }: Props) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [issued, setIssued] = useState<IssuedPassword | null>(null);
-  const [actionFailed, setActionFailed] = useState(false);
+  const [actionFailed, setActionFailed] = useState<string | null>(null);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -99,11 +101,15 @@ export function OperatorsConfig({ onSessionLost }: Props) {
   }, [load]);
 
   const act = async (action: () => Promise<unknown>) => {
-    setActionFailed(false);
+    setActionFailed(null);
     try {
       await action();
-    } catch {
-      setActionFailed(true);
+    } catch (err) {
+      setActionFailed(
+        err instanceof ApiError && err.message === "has_history"
+          ? "Esa cuenta ya tiene actividad registrada: no se puede eliminar. Desactivala."
+          : "No se pudo hacer el cambio. Intentá de nuevo.",
+      );
     }
     await load();
   };
@@ -122,7 +128,7 @@ export function OperatorsConfig({ onSessionLost }: Props) {
       {loadFailed ? <p className="text-sm text-destructive">No se pudieron cargar los usuarios.</p> : null}
       {actionFailed ? (
         <p role="alert" className="text-sm text-destructive">
-          No se pudo hacer el cambio. Intentá de nuevo.
+          {actionFailed}
         </p>
       ) : null}
       {rows === null && !loadFailed ? (
@@ -205,6 +211,15 @@ export function OperatorsConfig({ onSessionLost }: Props) {
                                 Desactivar
                               </DropdownMenuItem>
                             )}
+                            {account.deletable ? (
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onSelect={() => setPending({ kind: "delete", account })}
+                              >
+                                <Trash2Icon />
+                                Eliminar
+                              </DropdownMenuItem>
+                            ) : null}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       ) : null}
@@ -283,6 +298,34 @@ export function OperatorsConfig({ onSessionLost }: Props) {
               }}
             >
               Desactivar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={pending?.kind === "delete"} onOpenChange={(open) => (open ? null : setPending(null))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              ¿Eliminar la cuenta de {pending?.kind === "delete" ? pending.account.display_name : ""}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Todavía no hizo nada en la consola, así que se puede borrar del todo. No se puede deshacer. Las cuentas
+              con actividad solo se desactivan, para que lo que hicieron siga a su nombre.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (pending?.kind !== "delete") return;
+                const { id } = pending.account;
+                setPending(null);
+                void act(() => operatorsApi.remove(id));
+              }}
+            >
+              Eliminar
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

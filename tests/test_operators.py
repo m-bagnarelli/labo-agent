@@ -7,7 +7,7 @@ from conftest import ADMIN_TOKEN, PASSWORD, login, make_operator, make_tenant
 from sqlalchemy import select
 
 from app.domain.conversation import ConversationState
-from app.models import Conversation, Operator
+from app.models import Conversation, Message, Operator
 
 BASE = "/admin/config/operators"
 
@@ -144,3 +144,55 @@ async def test_temporary_password_is_not_the_test_password(client_factory, sessi
     issued = (await admin.post(BASE, json={"username": "ana.op", "display_name": "Ana"})).json()
     assert len(issued["temporary_password"]) == 12
     assert issued["temporary_password"] != PASSWORD
+
+
+async def test_an_unused_account_is_deleted(client_factory, sessionmaker, tenant):
+    ana = await make_operator(sessionmaker, tenant, "ana.op")
+    _, admin = await _admin(client_factory, sessionmaker, tenant)
+    rows = {row["username"]: row for row in (await admin.get(BASE)).json()["rows"]}
+    assert rows["ana.op"]["deletable"] is True
+    assert rows["admin.lab"]["deletable"] is False  # one's own account
+    assert (await admin.delete(f"{BASE}/{ana.id}")).status_code == 204
+    gone = await client_factory().post(
+        "/admin/login", json={"username": "ana.op", "password": PASSWORD}
+    )
+    assert gone.status_code == 403
+
+
+async def test_an_account_with_history_is_only_deactivated(client_factory, sessionmaker, tenant):
+    ana = await make_operator(sessionmaker, tenant, "ana.op")
+    _, admin = await _admin(client_factory, sessionmaker, tenant)
+    async with sessionmaker() as session, session.begin():
+        conversation = Conversation(
+            id=uuid.uuid4(), tenant_id=tenant.id, wa_phone="5490000000001", state="INICIO"
+        )
+        session.add(conversation)
+        await session.flush()
+        session.add(
+            Message(
+                conversation_id=conversation.id,
+                direction="out",
+                type="text",
+                content="Hola, soy Ana.",
+                source="human",
+                operator_id=ana.id,
+            )
+        )
+    rows = {row["username"]: row for row in (await admin.get(BASE)).json()["rows"]}
+    assert rows["ana.op"]["deletable"] is False
+    response = await admin.delete(f"{BASE}/{ana.id}")
+    assert response.status_code == 409
+    assert response.json()["detail"] == "has_history"
+
+
+async def test_who_may_delete(client_factory, sessionmaker, tenant):
+    other_lab = await make_tenant(sessionmaker, "otrolab")
+    stranger = await make_operator(sessionmaker, other_lab, "zoe.op")
+    ana = await make_operator(sessionmaker, tenant, "ana.op")
+    me, admin = await _admin(client_factory, sessionmaker, tenant)
+    assert (await admin.delete(f"{BASE}/{me.id}")).status_code == 403
+    assert (await admin.delete(f"{BASE}/{stranger.id}")).status_code == 404
+    operator = client_factory()
+    await login(operator, "ana.op")
+    assert (await operator.delete(f"{BASE}/{me.id}")).status_code == 403
+    assert ana.id  # still there
