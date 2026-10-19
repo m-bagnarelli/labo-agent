@@ -401,6 +401,8 @@ def _render_order(o: Order, out: Path) -> str:
             if line["status"] in OPERATOR_TASK:
                 n = len(line.get("candidates") or [])
                 result = OPERATOR_TASK[line["status"]].format(n=n)
+                if n == 1:
+                    result = "Operador confirma la única opción"
             elif line["status"] == "matched":
                 result = f"matched ({line['how']})"
             else:
