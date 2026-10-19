@@ -101,10 +101,11 @@ Errors and deploys need no code: connect Sentry's Slack integration (alert rules
    ```
 
    Without it the report leaves the insurer unchecked.
-3. Pilot, then the rest (the key comes from staging; Langfuse is never configured by the script):
+3. Pilot, then the rest. The key comes from staging; the script refuses to run with Langfuse keys set (parsed orders carry names and DNI):
 
    ```bash
-   railway run --service api --environment staging -- \
+   railway run --service api --environment staging -- env LANGFUSE_PUBLIC_KEY= LANGFUSE_SECRET_KEY= \
+     DATABASE_URL=postgresql+asyncpg://x@localhost/x \
      uv run python -m scripts.order_eval --orders ~/ordenes --coverage ~/ordenes/_coverage.json --limit 10
    ```
 

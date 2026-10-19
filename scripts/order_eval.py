@@ -10,8 +10,10 @@ Each file goes through the photo path of production, nothing reimplemented:
 effort of settings) → `check_practices` against the LabWin catalog export
 and the laboratory's synonyms in `data/` (what staging matches against) →
 the strict `match_insurer` the photo uses, after the private-pay words.
+The verdict follows `DeskEngine._read_order` as staging runs it (gates
+blocking): no order or no study read asks for another photo; otherwise
 «Deriva» is `check_practices(...).critical`, the condition on which the desk
-hands an order off as soon as it is read.
+hands an order off as soon as it is read. Production only reports it today.
 
 Vision is the only paid step and is cached per file content in
 `<out>/cache/`: re-running after the synonyms change re-scores every order
@@ -144,6 +146,7 @@ class Order:
     extraction: OrderExtraction | None = None
     error: str | None = None
     lines: list[dict] = field(default_factory=list)
+    retake: bool = False  # the bot asks for another photo
     critical: bool = False
     insurer: str = ""  # matched | particular | ambiguous | not_in_sheet | none | unchecked
     insurer_entry: str = ""
@@ -185,12 +188,15 @@ def score(
     extraction = order.extraction
     if extraction is None:
         return
-    checked = check_practices(extraction.practices, nomen, aliases)
+    # As `DeskEngine._read_order`: blank lines dropped; no order or no study
+    # read is a retake, before any gate.
+    practices = [p for p in extraction.practices if (p.name or "").strip()]
+    if not extraction.is_medical_order or not practices:
+        order.retake = True
+        return
+    checked = check_practices(practices, nomen, aliases)
     order.critical = checked.critical
-    how = {
-        p.name: resolve_nomen(p.name, p.abbreviation, nomen, aliases).how
-        for p in extraction.practices
-    }
+    how = {p.name: resolve_nomen(p.name, p.abbreviation, nomen, aliases).how for p in practices}
     order.lines = [dict(line, how=how.get(line["as_written"], "")) for line in checked.practices]
     for line in order.lines:
         if line["status"] == "matched" and line["how"] == "ambiguous":
@@ -248,7 +254,8 @@ def _pct(part: int, whole: int) -> str:
 
 def render(orders: list[Order], out: Path, usage: Counter, coverage_used: bool) -> str:
     read = [o for o in orders if o.extraction is not None]
-    medical = [o for o in read if o.extraction.is_medical_order]
+    retakes = [o for o in read if o.retake]
+    medical = [o for o in read if not o.retake]
     clean = [o for o in medical if not o.critical]
     # One per line written on the order: a study remembered as several
     # practices (UROCULTIVO → RDC + TIP + ATB) counts once.
@@ -269,7 +276,8 @@ def render(orders: list[Order], out: Path, usage: Counter, coverage_used: bool) 
     stats = [
         ("Archivos", len(orders)),
         ("Leídos", len(read)),
-        ("Órdenes médicas", len(medical)),
+        ("Pide otra foto", len(retakes)),
+        ("Órdenes con estudios", len(medical)),
         ("Sin derivar", f"{len(clean)} ({_pct(len(clean), len(medical))})"),
         ("Renglones", len(lines)),
         ("Renglones sin leer", unread),
@@ -285,7 +293,8 @@ def render(orders: list[Order], out: Path, usage: Counter, coverage_used: bool) 
         f"<title>Lectura de órdenes</title><style>{STYLE}</style></head><body>",
         "<h1>Lectura de órdenes</h1>",
         "<p class='note'>Mismo camino que una foto por WhatsApp: visión → prácticas contra el "
-        "nomenclador y los sinónimos de <code>data/</code> → obra social estricta. Las imágenes "
+        "nomenclador y los sinónimos de <code>data/</code> → obra social estricta. El veredicto es el "
+        "de staging (las compuertas bloquean); producción hoy solo lo reporta. Las imágenes "
         "del portal pueden ser más limpias que las fotos de un paciente.</p>",
         "<div class='stats'>",
         *(f"<div class='stat'>{_e(k)}<b>{_e(v)}</b></div>" for k, v in stats),
@@ -324,11 +333,13 @@ def _render_order(o: Order, out: Path) -> str:
     else:
         preview = f"<a href='{href}' target='_blank'><img src='{href}' loading='lazy'></a>"
     x = o.extraction
-    derive = x is None or (x.is_medical_order and o.critical) or not x.is_medical_order
+    derive = x is None or o.retake or o.critical
     if o.error:
         verdict = f"<span class='bad'>{_e(o.error)}</span>"
     elif not x.is_medical_order:
-        verdict = "<span class='bad'>No es una orden (pide otra foto)</span>"
+        verdict = "<span class='bad'>No es una orden: pide otra foto</span>"
+    elif o.retake:
+        verdict = "<span class='bad'>No se leyó ningún estudio: pide otra foto</span>"
     elif o.critical:
         verdict = "<span class='bad'>Deriva: hay estudios que revisa una persona</span>"
     else:
@@ -423,6 +434,11 @@ async def main(args: argparse.Namespace) -> int:
 
     client = None
     provider = None
+    settings = get_settings()
+    if settings.langfuse_public_key or settings.langfuse_secret_key:
+        # The parsed orders (names, DNI) would be traced if anything set it up.
+        print("blank LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY first", file=sys.stderr)
+        return 1
     if not args.dry:
         if not get_settings().anthropic_api_key:
             print("ANTHROPIC_API_KEY is not set (or use --dry)", file=sys.stderr)
@@ -446,7 +462,7 @@ async def main(args: argparse.Namespace) -> int:
         render(orders, out, usage, coverage is not None), encoding="utf-8"
     )
     write_unresolved(orders, out / "unresolved_aliases.csv")
-    medical = [o for o in orders if o.extraction and o.extraction.is_medical_order]
+    medical = [o for o in orders if o.extraction and not o.retake]
     print(
         f"{len(medical)} órdenes · {sum(not o.critical for o in medical)} sin derivar · "
         f"visión: {usage['calls']} llamadas, {usage['input']:,} tokens in, "
