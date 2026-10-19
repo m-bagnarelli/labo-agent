@@ -227,10 +227,6 @@ function QueueRow({
   onSelect: (id: string) => void;
 }) {
   const wait = formatWait(row.state_changed_at);
-  // The group already names the state; only "En curso" mixes several.
-  const showState = group === "open";
-  // «Tomadas por otros»: who has each one (ADR 0085).
-  const holder = group === "others" ? (row.controlled_by?.display_name ?? "sin operador") : null;
 
   return (
     <Item
@@ -251,18 +247,30 @@ function QueueRow({
           <ItemDescription className="line-clamp-1">
             {row.last_message || "Sin mensajes"}
           </ItemDescription>
-          {showState || holder || row.sede_name || row.labwin_failed ? (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-              {row.labwin_failed && group !== "labwin" ? (
-                <Badge variant="destructive">Cargar a mano</Badge>
-              ) : null}
-              <span>
-                {[holder, row.sede_name, showState ? stateLabel(row.state) : null].filter(Boolean).join(" · ")}
-              </span>
-            </div>
-          ) : null}
+          <RowMeta row={row} group={group} />
         </ItemContent>
       </button>
     </Item>
+  );
+}
+
+/** The row's last line: «Sin responder», «Cargar a mano», who has it, sede, state. */
+function RowMeta({ row, group }: { row: ConversationOut; group: QueueGroupId }) {
+  // The group already names the state; only "En curso" mixes several.
+  const showState = group === "open";
+  const taken = group === "mine" || group === "others";
+  // «Tomadas por otros»: who has each one (ADR 0085).
+  const holder = group === "others" ? (row.controlled_by?.display_name ?? "sin operador") : null;
+  // A taken conversation whose patient is waiting: the bot stays silent, so only a person answers.
+  const unanswered = taken ? (row.awaiting_reply_since ?? null) : null;
+  const loadByHand = row.labwin_failed && group !== "labwin";
+  const text = [holder, row.sede_name, showState ? stateLabel(row.state) : null].filter(Boolean).join(" · ");
+  if (!unanswered && !loadByHand && !text) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      {unanswered ? <Badge variant="human">Sin responder · {formatWait(unanswered)}</Badge> : null}
+      {loadByHand ? <Badge variant="destructive">Cargar a mano</Badge> : null}
+      {text ? <span>{text}</span> : null}
+    </div>
   );
 }

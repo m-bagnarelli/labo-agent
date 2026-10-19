@@ -78,6 +78,23 @@ export function groupQueue(rows: ConversationOut[], myId: string | null): QueueG
   return groups.filter((group) => group.rows.length > 0);
 }
 
+/** Taken by `myId` with the patient waiting: id → when their unanswered message arrived (ADR 0085). */
+export function waitingOnMe(rows: ConversationOut[], myId: string | null): Map<string, string> {
+  const waiting = new Map<string, string>();
+  if (!myId) return waiting;
+  for (const row of rows) {
+    if (row.state === "CONTROLADO_POR_HUMANO" && row.controlled_by?.id === myId && row.awaiting_reply_since) {
+      waiting.set(row.id, row.awaiting_reply_since);
+    }
+  }
+  return waiting;
+}
+
+/** Conversations whose patient wrote again since `before`: new or newer unanswered messages. */
+export function wroteAgain(now: Map<string, string>, before: Map<string, string>): string[] {
+  return [...now].filter(([id, since]) => before.get(id) !== since).map(([id]) => id);
+}
+
 export function matchesQuery(row: ConversationOut, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;

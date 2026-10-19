@@ -19,6 +19,8 @@ export type ConversationOut = {
   labwin_failed: boolean;
   /** Who has it while CONTROLADO_POR_HUMANO; null otherwise or when taken before ADR 0085. */
   controlled_by?: OperatorRef | null;
+  /** When the patient's unanswered message arrived, while the latest message is theirs (ADR 0085). */
+  awaiting_reply_since?: string | null;
 };
 
 export type MessageOut = {

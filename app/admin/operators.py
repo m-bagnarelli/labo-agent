@@ -24,12 +24,16 @@ from typing import Literal
 import structlog
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.admin.config import ConfigAdmin
 from app.admin.profile import DISPLAY_NAME_MAX_LENGTH
-from app.models import Operator
+from app.domain.conversation import ConversationState
+from app.models import Conversation, Operator
+from app.repositories.conversations import ConversationRepository
 from app.repositories.operators import OperatorRepository
+from app.services.handoff import derive_to_human
 
 log = structlog.get_logger(__name__)
 
@@ -105,6 +109,39 @@ def _clean_name(name: str) -> str:
     return cleaned
 
 
+async def _release_taken(session, operator: Operator) -> int:
+    """A deactivated account's taken conversations go to «Necesita persona»
+    (ADR 0085): nobody else would answer them while they stay its. The
+    patient already talks to a person, so nothing is sent."""
+    ids = (
+        (
+            await session.execute(
+                select(Conversation.id).where(
+                    Conversation.controlled_by_operator_id == operator.id,
+                    Conversation.state == ConversationState.CONTROLADO_POR_HUMANO.value,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    conversations = ConversationRepository(session)
+    released = 0
+    for conversation_id in ids:
+        await conversations.acquire_lock(conversation_id)
+        conversation = await session.get(Conversation, conversation_id, populate_existing=True)
+        # Re-read under the lock: it may have been given back or taken since.
+        if (
+            conversation is None
+            or conversation.controlled_by_operator_id != operator.id
+            or conversation.state != ConversationState.CONTROLADO_POR_HUMANO.value
+        ):
+            continue
+        await derive_to_human(session, conversation, "holder_deactivated", notify=False)
+        released += 1
+    return released
+
+
 async def _editable(session, principal, operator_id: uuid.UUID) -> Operator:
     """A row this admin may change: any account of their own laboratory but
     their own. Touching an admin locks the laboratory's active admins and
@@ -166,14 +203,18 @@ async def update_operator(
     operator_id: uuid.UUID, body: OperatorUpdateIn, request: Request, principal: ConfigAdmin
 ) -> OperatorOut:
     """Rename, change the role, deactivate or reactivate. A deactivated
-    account cannot log in and its open sessions end on their next request; a
-    role change applies on the account's next request."""
+    account cannot log in, its open sessions end on their next request and
+    the conversations it had taken go to «Necesita persona»; a role change
+    applies on the account's next request."""
+    released = 0
     async with request.app.state.sessionmaker() as session, session.begin():
         row = await _editable(session, principal, operator_id)
         if body.display_name is not None:
             row.display_name = _clean_name(body.display_name)
         if body.disabled is not None and body.disabled != (row.disabled_at is not None):
             row.disabled_at = datetime.now(UTC) if body.disabled else None
+            if body.disabled:
+                released = await _release_taken(session, row)
         if body.role is not None:
             row.role = body.role
         await session.flush()
@@ -183,6 +224,7 @@ async def update_operator(
         operator_id=str(operator_id),
         disabled=out.disabled,
         role=out.role,
+        released=released,
         by=principal.username,
     )
     return out

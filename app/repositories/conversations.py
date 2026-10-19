@@ -37,6 +37,8 @@ class QueueRow(NamedTuple):
     labwin_failed: bool
     # Display name of the operator holding a taken conversation (ADR 0085).
     holder_name: str | None = None
+    # Direction of the latest message: "in" means the patient is waiting.
+    last_direction: str | None = None
 
 
 class Dossier(NamedTuple):
@@ -113,7 +115,7 @@ class ConversationRepository:
         omit it for the bearer superuser.
         """
         last_message = (
-            select(Message.content, Message.created_at)
+            select(Message.content, Message.created_at, Message.direction)
             .where(Message.conversation_id == Conversation.id)
             .order_by(Message.created_at.desc())
             .limit(1)
@@ -143,6 +145,7 @@ class ConversationRepository:
                 last_order.c.extraction,
                 last_write.c.status,
                 Operator.display_name,
+                last_message.c.direction,
             )
             .outerjoin(Sede, Sede.id == Conversation.sede_id)
             .outerjoin(Operator, Operator.id == Conversation.controlled_by_operator_id)
@@ -167,6 +170,7 @@ class ConversationRepository:
                 extraction=row[4],
                 labwin_failed=row[5] == "failed",
                 holder_name=row[6],
+                last_direction=row[7],
             )
             for row in result.all()
         ]

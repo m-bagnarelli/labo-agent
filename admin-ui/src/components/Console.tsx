@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AccountMenu } from "./AccountMenu";
+import { useQueueNotices } from "./useQueueNotices";
 import { CoverageConfig } from "./CoverageConfig";
 import { DossierPane } from "./DossierPane";
 import { OperatorsConfig } from "./OperatorsConfig";
@@ -108,13 +109,11 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   // What happens after the operator resolved practices (ADR 0073), on the dossier.
   const [resolvedNotice, setResolvedNotice] = useState<string | null>(null);
-  const knownHuman = useRef<Set<string>>(new Set());
-  const notifiedReady = useRef(false);
   const selectedIdRef = useRef<string | null>(selectedId);
-  const pendingNotify = useRef<ConversationOut | null>(null);
   const selected =
     rows.find((row) => row.id === selectedId) ??
     (detail !== null && detail.id === selectedId ? fromDetail(detail) : undefined);
+  const observeQueue = useQueueNotices(myId);
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
@@ -136,17 +135,6 @@ export function Console({ onLeave, onSessionLost }: Props) {
   }, []);
 
 
-  useEffect(() => {
-    const ask = () => {
-      void requestNotifyPermission(pendingNotify);
-    };
-    window.addEventListener("pointerdown", ask, { once: true });
-    window.addEventListener("keydown", ask, { once: true });
-    return () => {
-      window.removeEventListener("pointerdown", ask);
-      window.removeEventListener("keydown", ask);
-    };
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,20 +166,9 @@ export function Console({ onLeave, onSessionLost }: Props) {
       });
       if (signal?.aborted) return;
       setRows(list);
-      const humanIds = list.filter((row) => row.state === "DERIVADO_HUMANO").map((row) => row.id);
-      if (!notifiedReady.current) {
-        knownHuman.current = new Set(humanIds);
-        notifiedReady.current = true;
-        return;
-      }
-      const fresh = humanIds.filter((id) => !knownHuman.current.has(id));
-      if (fresh.length > 0) {
-        const first = list.find((row) => row.id === fresh[0]);
-        maybeNotify(first, pendingNotify);
-      }
-      knownHuman.current = new Set(humanIds);
+      observeQueue(list);
     },
-    [client, stateFilter],
+    [client, stateFilter, observeQueue],
   );
 
   const refreshThread = useCallback(
@@ -407,32 +384,4 @@ export function Console({ onLeave, onSessionLost }: Props) {
       </div>
     </TooltipProvider>
   );
-}
-
-function requestNotifyPermission(pending: { current: ConversationOut | null }): void {
-  if (typeof Notification === "undefined") return;
-  if (Notification.permission !== "default") return;
-  void Notification.requestPermission().then((permission) => {
-    const row = pending.current;
-    pending.current = null;
-    if (permission === "granted" && row) pushNotify(row);
-  });
-}
-
-function maybeNotify(
-  row: ConversationOut | undefined,
-  pending: { current: ConversationOut | null },
-): void {
-  if (!row || typeof Notification === "undefined") return;
-  if (Notification.permission === "granted") {
-    pushNotify(row);
-    return;
-  }
-  if (Notification.permission === "default") pending.current = row;
-}
-
-function pushNotify(row: ConversationOut): void {
-  const title = row.labwin_failed ? "Hay que cargar un alta a mano" : "Hay que atender a alguien";
-  const body = row.patient_name || row.wa_phone;
-  new Notification(title, { body, tag: row.id });
 }

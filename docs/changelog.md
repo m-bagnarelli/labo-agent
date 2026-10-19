@@ -6,6 +6,7 @@ Closing a change: add a line here, tick the roadmap, write an ADR if the decisio
 
 ## 2026-10-19
 
+- **Taken conversations nobody answers (ADR 0085 amendment):** queue rows in «Tomadas por vos» and «Tomadas por otros» show «Sin responder · N min» while the latest message is the patient's (`awaiting_reply_since` on `GET /admin/conversations`). The holder gets a browser notification «Te escribió un paciente» when the patient writes again (notifications moved to `useQueueNotices`). Deactivating an account moves the conversations it had taken to «Necesita persona», without a message to the patient; the confirmation says so. No timer: a waiting conversation stays taken (Mariano's call).
 - **Login throttle (ADR 0087):** `POST /admin/login` answers 429 `too_many_attempts` after 5 failures of one username from one IP (since its last success) or 30 failures from one IP, within 15 minutes; it frees itself. Checked before the password. The IP is Railway's `X-Real-IP`. New table `login_attempts` (rows kept a day). The login screen says «Demasiados intentos. Esperá unos minutos y probá de nuevo.»
 
 ## 2026-10-18
