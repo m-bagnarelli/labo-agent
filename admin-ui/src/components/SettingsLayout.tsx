@@ -1,12 +1,27 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeftIcon, BookmarkIcon, FlaskConicalIcon, ShieldCheckIcon, UserRoundIcon, type LucideIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  BookmarkIcon,
+  FlaskConicalIcon,
+  ShieldCheckIcon,
+  UserRoundIcon,
+  UsersRoundIcon,
+  type LucideIcon,
+} from "lucide-react";
 
 import { getConfigSummary, onConfigChange, type ConfigSummary } from "../lib/settings";
 import { Button } from "@/components/ui/button";
 
-export type SettingsView = "coverage" | "practices" | "aliases" | "profile";
+export type SettingsView = "coverage" | "practices" | "aliases" | "operators" | "profile";
 
-type Section = { view: SettingsView; href: string; label: string; icon: LucideIcon; count?: keyof ConfigSummary };
+type Section = {
+  view: SettingsView;
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  count?: keyof ConfigSummary;
+  adminOnly?: boolean;
+};
 
 const SECTIONS: { title: string; sections: Section[] }[] = [
   {
@@ -15,6 +30,7 @@ const SECTIONS: { title: string; sections: Section[] }[] = [
       { view: "coverage", href: "#/config", label: "Obras sociales", icon: ShieldCheckIcon, count: "coverage" },
       { view: "practices", href: "#/config/practicas", label: "Prácticas", icon: FlaskConicalIcon, count: "practices" },
       { view: "aliases", href: "#/config/sinonimos", label: "Sinónimos", icon: BookmarkIcon, count: "aliases" },
+      { view: "operators", href: "#/config/usuarios", label: "Usuarios", icon: UsersRoundIcon, adminOnly: true },
     ],
   },
   {
@@ -26,10 +42,10 @@ const SECTIONS: { title: string; sections: Section[] }[] = [
 // «1.306», with the thousands separator.
 const COUNT_FORMAT = new Intl.NumberFormat("es-AR");
 
-type Props = { view: SettingsView; children: ReactNode };
+type Props = { view: SettingsView; isAdmin: boolean; children: ReactNode };
 
 /** The laboratory's configuration behind the gear (ADR 0082) and the operator's own account (ADR 0085): one section nav, beside on wide screens, on top on narrow ones. */
-export function SettingsLayout({ view, children }: Props) {
+export function SettingsLayout({ view, isAdmin, children }: Props) {
   const nav = useRef<HTMLElement>(null);
   const [summary, setSummary] = useState<ConfigSummary | null>(null);
 
@@ -68,11 +84,12 @@ export function SettingsLayout({ view, children }: Props) {
           </a>
         </Button>
         {SECTIONS.map(({ title, sections }) => (
+          // «Usuarios» only for an admin (ADR 0085).
           <Fragment key={title}>
             <p className="mt-4 mb-1 hidden px-2.5 text-[11px] font-medium tracking-wider text-muted-foreground uppercase lg:block">
               {title}
             </p>
-            {sections.map(({ view: section, href, label, icon: Icon, count }) => (
+            {sections.filter((section) => isAdmin || !section.adminOnly).map(({ view: section, href, label, icon: Icon, count }) => (
               <Button
                 key={section}
                 asChild
