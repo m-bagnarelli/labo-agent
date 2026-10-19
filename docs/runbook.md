@@ -81,16 +81,44 @@ Errors and deploys need no code: connect Sentry's Slack integration (alert rules
 - The harness drains the queue ignoring due times, so deferred notices (the 8 s «estoy registrando») still show in its transcripts.
 - Setup and flags: README «Golden conversations».
 
-## Vision on sample orders (ad hoc)
+## Vision on real orders in bulk
 
-`LLMProvider.extract_order` against a local file, with staging's key and nothing else live:
+`python -m scripts.order_eval` reads a folder of order photos/PDFs the way a WhatsApp photo is read (vision → `check_practices` against `data/nomenclador_labdemo.csv` + `data/practice_aliases_labdemo.csv` → strict `match_insurer`) and writes `<folder>/_eval/report.html` plus `unresolved_aliases.csv` (`escrito;abrevs`, ready to fill and load with `scripts.seed_practice_aliases`). Nothing is written anywhere else. Vision costs credits — ask first.
+
+1. Put the orders in a folder **outside the repo** (they are real patient data; never commit them).
+2. Optional: a snapshot of staging's coverage list, read-only, in a real terminal:
+
+   ```bash
+   railway ssh --service api --environment staging -- sh -c 'cd /app && .venv/bin/python -c "
+   import asyncio, asyncpg, json, os
+   async def main():
+       c = await asyncpg.connect(os.environ[\"DATABASE_URL\"].replace(\"+asyncpg\", \"\"))
+       await c.execute(\"SET default_transaction_read_only = on\")
+       rows = await c.fetch(\"SELECT e.name, e.acronym, e.labwin_code, e.mutual_code FROM coverage_entries e JOIN tenants t ON t.id = e.tenant_id WHERE t.slug = \$1 ORDER BY e.position\", \"labdemo\")
+       print(json.dumps([dict(r) for r in rows]))
+   asyncio.run(main())
+   "' > ~/ordenes/_coverage.json
+   ```
+
+   Without it the report leaves the insurer unchecked.
+3. Pilot, then the rest. The key comes from staging; the script refuses to run with Langfuse keys set (parsed orders carry names and DNI):
+
+   ```bash
+   railway run --service api --environment staging -- env LANGFUSE_PUBLIC_KEY= LANGFUSE_SECRET_KEY= \
+     DATABASE_URL=postgresql+asyncpg://x@localhost/x \
+     uv run python -m scripts.order_eval --orders ~/ordenes --coverage ~/ordenes/_coverage.json --limit 10
+   ```
+
+   Drop `--limit` for the whole folder. Each read is cached by file content in `_eval/cache/`, so the full run pays only for new files, and `--dry` (no key needed) re-scores everything for free after the synonyms or the matcher change. `--refresh` reads again (after a vision prompt change).
+
+The run prints the vision calls and tokens (`_eval/usage.json` adds them up across runs). Open `report.html` in a browser; the PDFs show inside it because the page links them by relative path. Portal scans can be cleaner than a patient's WhatsApp photo: read the numbers as an upper bound.
+
+For a one-off call on a single file, `LLMProvider.extract_order` with staging's key and nothing else live:
 
 ```bash
 railway run --service api --environment staging -- env LANGFUSE_PUBLIC_KEY= LANGFUSE_SECRET_KEY= \
   DATABASE_URL=postgresql+asyncpg://x@localhost/x uv run python <script>
 ```
-
-Costs credits — ask first. Never commit patient order images (`sample_order*.png` is gitignored).
 
 ## Operator panel screenshots without a backend
 
