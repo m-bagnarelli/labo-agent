@@ -30,7 +30,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hashlib
-import html
 import json
 import os
 import re
@@ -223,197 +222,139 @@ def score(
 
 # --- report -----------------------------------------------------------------
 
-STYLE = """
-:root{--bg:#fff;--fg:#1c1c1c;--muted:#666;--line:#ddd;--ok:#1b7f3b;--warn:#a15c00;--bad:#b3261e;--chip:#f2f2f2}
-@media (prefers-color-scheme:dark){:root{--bg:#161616;--fg:#e8e8e8;--muted:#9a9a9a;--line:#333;--ok:#5cc47e;--warn:#e0a24a;--bad:#ef6b62;--chip:#262626}}
-body{background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;margin:0 auto;max-width:1200px;padding:16px}
-h1{font-size:20px}h2{font-size:16px;margin:0 0 8px}
-.note{color:var(--muted)}
-table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
-.stats{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.stat{background:var(--chip);border-radius:6px;padding:8px 12px}
-.stat b{display:block;font-size:18px}
-.order{border:1px solid var(--line);border-radius:8px;display:grid;gap:16px;grid-template-columns:minmax(0,320px) minmax(0,1fr);margin:16px 0;padding:12px}
-@media (max-width:700px){.order{grid-template-columns:minmax(0,1fr)}}
-.order img{border:1px solid var(--line);max-width:100%}
-.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
-.fields td:first-child{color:var(--muted);white-space:nowrap;width:1%}
-.cands{color:var(--muted);font-size:12px}
-body.only-derive .order:not(.derive){display:none}
-"""
+TEMPLATE = Path(__file__).with_name("order_eval_report.html")
 
-LINE_CLASS = {"matched": "ok", "skipped": "", "ambiguous": "warn", "unknown": "bad"}
-# What «Elegí la práctica» leaves to the operator for a pending line.
-OPERATOR_TASK = {
-    "ambiguous": "Operador elige entre {n} opciones",
-    "unknown": "Operador busca en el nomenclador",
+HOW_LABELS = {
+    "alias": "Sinónimo",
+    "abbreviation": "Abreviatura impresa",
+    "name": "Nombre exacto",
+    "spelling": "Misma ortografía",
+    "word_order": "Mismas palabras en otro orden",
+    "contained": "Solo difieren calificadores",
+    "covered_by": "Por el resto de la orden",
+}
+RESULT_LABELS = {
+    "confirm": "Operador confirma la única opción",
+    "pick": "Operador elige de una lista",
+    "search": "Operador busca en el nomenclador",
+    "skipped": "Administrativo: se omite",
+}
+INSURER_LABELS = {
+    "matched": "En la planilla",
+    "particular": "Particular",
+    "ambiguous": "Varias filas de la planilla",
+    "not_in_sheet": "No está en la planilla: se le pregunta",
+    "none": "La orden no la trae",
+    "unchecked": "Sin chequear",
 }
 
 
-def _operator_orders(orders: list[Order], status: str) -> int:
-    return sum(1 for o in orders if any(line["status"] == status for line in o.lines))
+def _verdict(o: Order) -> str:
+    if o.extraction is None:
+        return "error"
+    if o.retake:
+        return "retake"
+    statuses = {line["status"] for line in o.lines}
+    if "unknown" in statuses:
+        return "search"
+    if "ambiguous" in statuses:
+        return "pick"
+    return "handoff" if o.critical else "ok"
 
 
-def _e(value: object) -> str:
-    return html.escape("" if value is None else str(value))
-
-
-def _pct(part: int, whole: int) -> str:
-    return f"{100 * part / whole:.0f}%" if whole else "—"
-
-
-def render(orders: list[Order], out: Path, usage: Counter, coverage_used: bool) -> str:
-    read = [o for o in orders if o.extraction is not None]
-    retakes = [o for o in read if o.retake]
-    medical = [o for o in read if not o.retake]
-    clean = [o for o in medical if not o.critical]
-    # One per line written on the order: a study remembered as several
-    # practices (UROCULTIVO → RDC + TIP + ATB) counts once.
-    lines = [
-        line
-        for o in medical
-        for line in {line["as_written"]: line for line in reversed(o.lines)}.values()
-    ]
-    by_how = Counter(
-        line["how"] if line["status"] == "matched" else line["status"] for line in lines
-    )
-    insurer = Counter(o.insurer for o in medical)
-    unresolved = Counter(
-        line["as_written"].strip() for line in lines if line["status"] in ("unknown", "ambiguous")
-    )
-    unread = sum(o.extraction.unread_practice_count for o in medical)
-
-    stats = [
-        ("Archivos", len(orders)),
-        ("Leídos", len(read)),
-        ("Pide otra foto", len(retakes)),
-        ("Órdenes con estudios", len(medical)),
-        ("Sin derivar", f"{len(clean)} ({_pct(len(clean), len(medical))})"),
-        ("Operador elige de una lista", _operator_orders(medical, "ambiguous")),
-        ("Operador busca en el nomenclador", _operator_orders(medical, "unknown")),
-        ("Renglones", len(lines)),
-        ("Renglones sin leer", unread),
-        ("DNI leído", sum(1 for o in medical if o.dni)),
-        (
-            "Llamadas / tokens",
-            f"{usage['calls']} / {usage['input']:,} in · {usage['output']:,} out",
-        ),
-    ]
-    parts = [
-        "<!doctype html><html lang='es'><head><meta charset='utf-8'>",
-        "<meta name='viewport' content='width=device-width,initial-scale=1'>",
-        f"<title>Lectura de órdenes</title><style>{STYLE}</style></head><body>",
-        "<h1>Lectura de órdenes</h1>",
-        "<p class='note'>Mismo camino que una foto por WhatsApp: visión → prácticas contra el "
-        "nomenclador y los sinónimos de <code>data/</code> → obra social estricta. El veredicto es el "
-        "de staging (las compuertas bloquean); producción hoy solo lo reporta. Las imágenes "
-        "del portal pueden ser más limpias que las fotos de un paciente.</p>",
-        "<div class='stats'>",
-        *(f"<div class='stat'>{_e(k)}<b>{_e(v)}</b></div>" for k, v in stats),
-        "</div>",
-        "<h2>Renglones por resultado</h2><table><tr><th>Resultado</th><th>Renglones</th></tr>",
-        *(f"<tr><td>{_e(k)}</td><td>{v}</td></tr>" for k, v in by_how.most_common()),
-        "</table><br>",
-        "<h2>Obra social</h2><table><tr><th>Resultado</th><th>Órdenes</th></tr>",
-        *(f"<tr><td>{_e(k)}</td><td>{v}</td></tr>" for k, v in insurer.most_common()),
-        "</table>",
-    ]
-    if not coverage_used:
-        parts.append(
-            "<p class='note'>Sin <code>--coverage</code>: la obra social no se chequeó.</p>"
-        )
-    parts += [
-        "<br><h2>Textos que van a una persona (unknown / ambiguous)</h2>",
-        "<p class='note'>También en <code>unresolved_aliases.csv</code>, listo para completar "
-        "las abreviaturas.</p><table><tr><th>Escrito</th><th>Veces</th></tr>",
-        *(f"<tr><td>{_e(k)}</td><td>{v}</td></tr>" for k, v in unresolved.most_common()),
-        "</table>",
-        "<p><label><input type='checkbox' "
-        "onchange=\"document.body.classList.toggle('only-derive',this.checked)\"> "
-        "Solo las que derivan</label></p>",
-    ]
-    for o in orders:
-        parts.append(_render_order(o, out))
-    parts.append("</body></html>")
-    return "\n".join(parts)
-
-
-def _render_order(o: Order, out: Path) -> str:
-    href = _e(os.path.relpath(o.path, out))
-    if o.path.suffix.lower() == ".pdf":
-        preview = f"<a href='{href}' target='_blank'>Abrir PDF</a>"
-    else:
-        preview = f"<a href='{href}' target='_blank'><img src='{href}' loading='lazy'></a>"
-    x = o.extraction
-    derive = x is None or o.retake or o.critical
-    if o.error:
-        verdict = f"<span class='bad'>{_e(o.error)}</span>"
-    elif not x.is_medical_order:
-        verdict = "<span class='bad'>No es una orden: pide otra foto</span>"
-    elif o.retake:
-        verdict = "<span class='bad'>No se leyó ningún estudio: pide otra foto</span>"
-    elif o.critical:
-        verdict = "<span class='bad'>Deriva: hay estudios que revisa una persona</span>"
-    else:
-        verdict = "<span class='ok'>Sigue sola</span>"
-    body = [f"<h2>{_e(o.path.name)}</h2><p>{verdict}</p>"]
-    if x is not None and x.is_medical_order:
-        insurer = _e(x.insurer_name)
-        if o.insurer_entry:
-            insurer += f" → {_e(o.insurer_entry)}"
-        insurer += f" <span class='cands'>({_e(o.insurer)})</span>"
-        fields = [
-            ("Paciente", _e(x.patient_full_name)),
-            (
-                "Documento",
-                f"{_e(x.document_type)} {_e(x.document_number)}"
-                + (
-                    ""
-                    if o.dni or not x.document_number
-                    else " <span class='warn'>(no pasa como DNI)</span>"
-                ),
-            ),
-            ("Nacimiento", _e(x.birth_date)),
-            ("Obra social", insurer),
-            ("Credencial", _e(x.credential_number)),
-            ("Médico", _e(x.doctor_name)),
-            ("Fecha", _e(x.order_date)),
-            ("Sin leer", f"{x.unread_practice_count} renglón(es)"),
-            ("Ilegible", _e(", ".join(x.illegible_fields))),
-        ]
-        body.append("<table class='fields'>")
-        body += [f"<tr><td>{k}</td><td>{v}</td></tr>" for k, v in fields]
-        body.append("</table><br><table><tr><th>Escrito</th><th>Resultado</th><th>LabWin</th></tr>")
-        for line in o.lines:
-            written = _e(line["as_written"])
-            labwin = (
-                f"{_e(line['abbreviation'])} · {_e(line['name'])}"
-                if line["status"] == "matched"
-                else ""
-            )
-            if line.get("candidates"):
-                labwin = (
-                    "<div class='cands'>"
-                    + "<br>".join(
-                        f"{_e(c['abbreviation'])} · {_e(c['name'])}" for c in line["candidates"]
-                    )
-                    + "</div>"
-                )
-            if line["status"] in OPERATOR_TASK:
-                n = len(line.get("candidates") or [])
-                result = OPERATOR_TASK[line["status"]].format(n=n)
-                if n == 1:
-                    result = "Operador confirma la única opción"
-            elif line["status"] == "matched":
-                result = f"matched ({line['how']})"
+def _groups(o: Order) -> list[dict]:
+    """One per line written on the order, with every practice it became."""
+    groups: dict[str, dict] = {}
+    for line in o.lines:
+        written = line["as_written"]
+        group = groups.get(written)
+        if group is None:
+            candidates = [[c["abbreviation"], c["name"]] for c in line.get("candidates") or []]
+            if line["status"] == "matched":
+                result, label = "resolved", HOW_LABELS.get(line["how"], line["how"])
+            elif line["status"] == "skipped":
+                result, label = "skipped", RESULT_LABELS["skipped"]
+            elif line["status"] == "unknown":
+                result, label = "search", RESULT_LABELS["search"]
+            elif len(candidates) == 1:
+                result, label = "confirm", RESULT_LABELS["confirm"]
             else:
-                result = line["status"]
-            cls = LINE_CLASS.get(line["status"], "")
-            body.append(
-                f"<tr><td>{written}</td><td class='{cls}'>{_e(result)}</td><td>{labwin}</td></tr>"
-            )
-        body.append("</table>")
-    klass = "order derive" if derive else "order"
-    return f"<section class='{klass}'><div>{preview}</div><div>{''.join(body)}</div></section>"
+                result, label = "pick", f"Operador elige entre {len(candidates)} opciones"
+            group = groups[written] = {
+                "key": alias_key(written) or written,
+                "written": written.strip(),
+                "abbreviation": None if line["status"] == "matched" else line.get("abbreviation"),
+                "result": result,
+                "how": line["how"],
+                "label": label,
+                "practices": [],
+                "candidates": candidates,
+            }
+        if line["status"] == "matched":
+            group["practices"].append([line["abbreviation"], line["name"]])
+    return list(groups.values())
+
+
+def _order_data(o: Order, out: Path) -> dict:
+    x = o.extraction
+    fields: list[list[str | None]] = []
+    if x is not None:
+        insurer = x.insurer_name or ""
+        if o.insurer_entry:
+            insurer += f" → {o.insurer_entry}"
+        fields = [
+            ["Paciente", x.patient_full_name, None],
+            [
+                "Documento",
+                " ".join(filter(None, [x.document_type, x.document_number])),
+                None if o.dni or not x.document_number else "no pasa como DNI",
+            ],
+            ["Nacimiento", x.birth_date, None],
+            ["Obra social", insurer, INSURER_LABELS.get(o.insurer) if x.insurer_name else None],
+            ["Credencial", x.credential_number, None],
+            ["Médico", x.doctor_name, None],
+            ["Fecha", x.order_date, None],
+            ["Ilegible", ", ".join(x.illegible_fields), None],
+        ]
+    reason = None
+    if x is not None and not x.is_medical_order:
+        reason = "La visión dice que no es una orden médica."
+    elif o.retake:
+        reason = "Es una orden, pero no leyó ningún estudio con certeza."
+    return {
+        "file": o.path.name,
+        "title": re.sub(r"[0-9a-f]{16,}", "…", o.path.stem),
+        "href": os.path.relpath(o.path, out),
+        "pdf": o.path.suffix.lower() == ".pdf",
+        "verdict": _verdict(o),
+        "error": o.error,
+        "reason": reason,
+        "patient": x.patient_full_name if x else None,
+        "dni": bool(o.dni),
+        "fields": fields,
+        "unread": x.unread_practice_count if x else 0,
+        "insurer": {"status": o.insurer or "none", "entry": o.insurer_entry},
+        "groups": _groups(o),
+    }
+
+
+def render(
+    orders: list[Order], out: Path, usage: Counter, *, coverage_used: bool, nomen: int, aliases: int
+) -> str:
+    """The report page: the template with the run as JSON (rendered in the
+    browser; no dependencies, works offline)."""
+    run = {
+        "orders": [_order_data(o, out) for o in orders],
+        "nomen": nomen,
+        "aliases": aliases,
+        "coverage_used": coverage_used,
+        "usage": {k: usage[k] for k in ("calls", "input", "output")},
+        "how_labels": HOW_LABELS,
+        "result_labels": RESULT_LABELS,
+        "insurer_labels": INSURER_LABELS,
+    }
+    payload = json.dumps(run, ensure_ascii=False).replace("</", "<\\/")
+    return TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/null", payload)
 
 
 def write_unresolved(orders: list[Order], path: Path) -> None:
@@ -435,7 +376,10 @@ async def main(args: argparse.Namespace) -> int:
     cache = out / "cache"
     cache.mkdir(parents=True, exist_ok=True)
 
-    files = sorted(p for p in folder.iterdir() if p.suffix.lower() in MEDIA_TYPES and p.is_file())
+    files = sorted(
+        (p for p in folder.iterdir() if p.suffix.lower() in MEDIA_TYPES and p.is_file()),
+        key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p.name)],
+    )
     if args.limit:
         files = files[: args.limit]
     if not files:
@@ -476,9 +420,21 @@ async def main(args: argparse.Namespace) -> int:
     for o in orders:
         score(o, nomen, aliases, coverage)
 
-    usage = client.usage if client else Counter()
+    # Vision usage over every run into this folder: a --dry re-score keeps it.
+    usage_file = out / "usage.json"
+    usage = Counter(json.loads(usage_file.read_text())) if usage_file.exists() else Counter()
+    usage.update(client.usage if client else Counter())
+    usage_file.write_text(json.dumps(dict(usage)))
     (out / "report.html").write_text(
-        render(orders, out, usage, coverage is not None), encoding="utf-8"
+        render(
+            orders,
+            out,
+            usage,
+            coverage_used=coverage is not None,
+            nomen=len(nomen),
+            aliases=len(aliases),
+        ),
+        encoding="utf-8",
     )
     write_unresolved(orders, out / "unresolved_aliases.csv")
     medical = [o for o in orders if o.extraction and not o.retake]

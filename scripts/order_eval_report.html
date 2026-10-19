@@ -1,0 +1,583 @@
+<!doctype html>
+<!-- Template of the report `scripts.order_eval` writes: the script replaces
+     the JSON placeholder below with the run. Local file, real patient data:
+     never published. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lectura de órdenes</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --raised: #ffffff;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11, 11, 11, 0.10);
+  --wash: rgba(11, 11, 11, 0.04);
+  --select: #cde2fb;
+  --bar: #2a78d6;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+  --neutral: #898781;
+  --good-ink: #006300;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --raised: #222221;
+    --ink: #ffffff;
+    --ink-2: #c3c2b7;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255, 255, 255, 0.10);
+    --wash: rgba(255, 255, 255, 0.05);
+    --select: #184f95;
+    --bar: #3987e5;
+    --good-ink: #0ca30c;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #1a1a19;
+  --raised: #222221;
+  --ink: #ffffff;
+  --ink-2: #c3c2b7;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --border: rgba(255, 255, 255, 0.10);
+  --wash: rgba(255, 255, 255, 0.05);
+  --select: #184f95;
+  --bar: #3987e5;
+  --good-ink: #0ca30c;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+button { font: inherit; color: inherit; }
+header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px;
+  padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+  position: sticky; top: 0; z-index: 5;
+}
+header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+header .meta { color: var(--muted); font-size: 12px; }
+nav { display: flex; gap: 4px; margin-left: auto; }
+nav button {
+  border: 1px solid var(--border); background: transparent; border-radius: 6px;
+  padding: 6px 12px; cursor: pointer;
+}
+nav button[aria-selected="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+main { padding: 16px; max-width: 1400px; margin: 0 auto; }
+main.wide { max-width: none; }
+.view[hidden] { display: none !important; }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 16px; margin-bottom: 16px;
+}
+.card h2 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+.card .sub { color: var(--ink-2); font-size: 12px; margin: 0 0 12px; }
+.note { color: var(--ink-2); font-size: 12px; }
+
+/* stat tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.tile .label { color: var(--ink-2); font-size: 12px; }
+.tile .value { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .hint { color: var(--muted); font-size: 12px; }
+
+/* verdict stacked bar */
+.stack { display: flex; gap: 2px; height: 28px; margin: 8px 0 12px; }
+.stack .seg { border-radius: 4px; min-width: 4px; cursor: pointer; }
+.stack .seg:hover { outline: 2px solid var(--ink); outline-offset: 1px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.legend button {
+  display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 2px 0; cursor: pointer;
+}
+.legend button:hover .lname { text-decoration: underline; }
+.lname { color: var(--ink); }
+.lval { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* verdict badge: color + icon + label, never color alone */
+.badge {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink);
+  border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px 2px 4px; white-space: nowrap;
+}
+.dot {
+  width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center;
+  font-size: 10px; font-weight: 700; color: #0b0b0b; flex: none;
+}
+.v-ok .dot, .seg.v-ok { background: var(--good); }
+.v-pick .dot, .seg.v-pick { background: var(--warning); }
+.v-search .dot, .seg.v-search { background: var(--serious); }
+.v-retake .dot, .seg.v-retake { background: var(--critical); }
+.v-handoff .dot, .seg.v-handoff, .v-error .dot, .seg.v-error { background: var(--neutral); }
+.v-retake .dot { color: #ffffff; }
+
+/* horizontal bars */
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.grid2 .card { margin-bottom: 0; }
+.bars { display: grid; grid-template-columns: minmax(0, 45%) minmax(0, 1fr); gap: 6px 12px; align-items: center; }
+.bars .group { grid-column: 1 / -1; color: var(--muted); font-size: 12px; margin-top: 8px; text-transform: uppercase; letter-spacing: .04em; }
+.bars .group:first-child { margin-top: 0; }
+.bars .name { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bars .name.link { cursor: pointer; }
+.bars .name.link:hover { text-decoration: underline; }
+.bars .track { display: flex; align-items: center; gap: 8px; border-left: 1px solid var(--axis); min-height: 20px; }
+.bars .fill { height: 14px; background: var(--bar); border-radius: 0 4px 4px 0; min-width: 2px; }
+.bars .num { color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 12px; }
+.bars .row-hit:hover + .track .fill, .bars .track:hover .fill { filter: brightness(1.15); }
+
+/* orders view */
+.orders { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; height: calc(100vh - 96px); }
+.list { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.filters { padding: 12px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
+.filters input {
+  width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--ink); font: inherit;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button {
+  border: 1px solid var(--border); background: transparent; border-radius: 999px; padding: 2px 10px 2px 4px;
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer;
+}
+.chips button[aria-pressed="true"] { background: var(--wash); border-color: var(--ink-2); }
+.chips button.all { padding-left: 10px; }
+.items { overflow: auto; flex: 1; }
+.item {
+  display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border);
+  background: transparent; padding: 10px 12px; cursor: pointer;
+}
+.item:hover { background: var(--wash); }
+.item[aria-current="true"] { background: var(--select); }
+.item .t { display: flex; gap: 8px; align-items: center; }
+.item .f { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .s { color: var(--ink-2); font-size: 12px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count { color: var(--muted); font-size: 12px; padding: 8px 12px; }
+
+.detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; min-height: 0; }
+.viewer { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+.viewer .bar { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--ink-2); }
+.viewer .bar a { color: var(--bar); }
+.viewer iframe, .viewer img { flex: 1; width: 100%; border: 0; background: #ffffff; min-height: 0; object-fit: contain; }
+.read { overflow: auto; min-height: 0; }
+.read .card { margin-bottom: 12px; }
+.verdict { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.verdict .dot { width: 22px; height: 22px; font-size: 13px; }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; margin: 0; }
+.kv dt { color: var(--ink-2); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.warn-note { color: var(--ink-2); font-size: 12px; }
+.empty { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; }
+.lines { table-layout: fixed; }
+.lines th:nth-child(1) { width: 32%; }
+.lines th:nth-child(2) { width: 28%; }
+td { overflow-wrap: anywhere; }
+th { text-align: left; color: var(--ink-2); font-weight: 500; font-size: 12px; border-bottom: 1px solid var(--axis); padding: 4px 8px; }
+td { border-bottom: 1px solid var(--grid); padding: 6px 8px; vertical-align: top; }
+.res { display: inline-flex; align-items: flex-start; gap: 6px; }
+.res .dot { margin-top: 2px; }
+.res .dot { width: 14px; height: 14px; font-size: 9px; }
+.r-skipped .dot { background: var(--grid); color: var(--ink-2); }
+.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.cands { margin: 4px 0 0; padding: 0; list-style: none; color: var(--ink-2); font-size: 12px; }
+.cands li { padding: 1px 0; }
+.kbd { color: var(--muted); font-size: 12px; }
+
+/* texts view */
+.texts td.n { font-variant-numeric: tabular-nums; text-align: right; width: 1%; }
+.texts .orders-links button {
+  border: 0; background: none; color: var(--bar); padding: 0 6px 0 0; cursor: pointer; font-size: 12px;
+}
+.texts .orders-links button:hover { text-decoration: underline; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.toolbar a { color: var(--bar); }
+
+#tip {
+  position: fixed; pointer-events: none; z-index: 20; background: var(--raised); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); display: none; max-width: 320px;
+}
+
+@media (max-width: 1100px) {
+  .detail { grid-template-columns: minmax(0, 1fr); }
+  .viewer { min-height: 70vh; }
+  .orders { height: auto; }
+  .read { overflow: visible; }
+}
+@media (max-width: 760px) {
+  .orders { grid-template-columns: minmax(0, 1fr); }
+  .items { max-height: 50vh; }
+  nav { margin-left: 0; }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Lectura de órdenes</h1>
+  <span class="meta" id="meta"></span>
+  <nav role="tablist">
+    <button role="tab" data-view="summary" aria-selected="true">Resumen</button>
+    <button role="tab" data-view="orders" aria-selected="false">Órdenes</button>
+    <button role="tab" data-view="texts" aria-selected="false">Textos para sinónimos</button>
+  </nav>
+</header>
+<main>
+  <section class="view" id="view-summary"></section>
+  <section class="view" id="view-orders" hidden>
+    <div class="orders">
+      <div class="list">
+        <div class="filters">
+          <input id="q" type="search" placeholder="Buscar archivo, paciente o estudio…" autocomplete="off">
+          <div class="chips" id="chips"></div>
+        </div>
+        <div class="count" id="count"></div>
+        <div class="items" id="items"></div>
+      </div>
+      <div class="detail" id="detail"></div>
+    </div>
+  </section>
+  <section class="view" id="view-texts" hidden></section>
+</main>
+<div id="tip" role="tooltip"></div>
+<script id="data" type="application/json">/*DATA*/null</script>
+<script>
+"use strict";
+const RUN = JSON.parse(document.getElementById("data").textContent);
+const ORDERS = RUN.orders;
+
+const VERDICTS = {
+  ok: { label: "Sigue sola", icon: "✓" },
+  pick: { label: "Operador elige de una lista", icon: "≡" },
+  search: { label: "Operador busca en el nomenclador", icon: "?" },
+  handoff: { label: "Deriva: sin estudios de LabWin", icon: "→" },
+  retake: { label: "Pide otra foto", icon: "↺" },
+  error: { label: "No se leyó", icon: "!" },
+};
+const VERDICT_ORDER = ["ok", "pick", "search", "handoff", "retake", "error"];
+const RESULT = {
+  resolved: { icon: "✓", cls: "v-ok" },
+  confirm: { icon: "≡", cls: "v-pick" },
+  pick: { icon: "≡", cls: "v-pick" },
+  search: { icon: "?", cls: "v-search" },
+  skipped: { icon: "–", cls: "r-skipped" },
+};
+
+const $ = (sel, root = document) => root.querySelector(sel);
+function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "style") el.style.cssText = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat()) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+const pct = (a, b) => (b ? Math.round((100 * a) / b) + "%" : "—");
+const fmt = (n) => n.toLocaleString("es-AR");
+function verdictBadge(v) {
+  return h("span", { class: "badge v-" + v }, h("span", { class: "dot", "aria-hidden": "true" }, VERDICTS[v].icon), VERDICTS[v].label);
+}
+
+/* tooltip */
+const tip = $("#tip");
+function hover(el, text) {
+  el.addEventListener("pointermove", (e) => {
+    tip.textContent = text;
+    tip.style.display = "block";
+    const x = Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + "px";
+    tip.style.top = e.clientY + 14 + "px";
+  });
+  el.addEventListener("pointerleave", () => (tip.style.display = "none"));
+}
+
+/* tabs */
+function show(view) {
+  for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-selected", String(b.dataset.view === view));
+  for (const s of document.querySelectorAll(".view")) s.hidden = s.id !== "view-" + view;
+  document.querySelector("main").classList.toggle("wide", view === "orders");
+  try { localStorage.setItem("order-eval-view", view); } catch {}
+}
+for (const b of document.querySelectorAll("nav button")) b.addEventListener("click", () => show(b.dataset.view));
+
+/* ---------- aggregates ---------- */
+const read = ORDERS.filter((o) => o.verdict !== "error");
+const withStudies = ORDERS.filter((o) => !["error", "retake"].includes(o.verdict));
+const verdictCount = Object.fromEntries(VERDICT_ORDER.map((v) => [v, ORDERS.filter((o) => o.verdict === v).length]));
+const allGroups = withStudies.flatMap((o) => o.groups.map((g) => ({ ...g, order: o })));
+const resolvedGroups = allGroups.filter((g) => g.result === "resolved");
+const operatorGroups = allGroups.filter((g) => ["confirm", "pick", "search"].includes(g.result));
+
+const texts = new Map();
+for (const g of operatorGroups) {
+  const key = g.key;
+  if (!texts.has(key)) texts.set(key, { written: g.written, results: new Set(), candidates: new Map(), orders: [] });
+  const t = texts.get(key);
+  t.results.add(g.result);
+  for (const c of g.candidates) t.candidates.set(c[0], c[1]);
+  if (!t.orders.includes(g.order)) t.orders.push(g.order);
+}
+const textList = [...texts.values()].sort((a, b) => b.orders.length - a.orders.length || a.written.localeCompare(b.written));
+
+$("#meta").textContent =
+  `${ORDERS.length} archivos · Nomen ${fmt(RUN.nomen)} · sinónimos ${fmt(RUN.aliases)} · ` +
+  `visión (todas las corridas) ${RUN.usage.calls} llamadas, ${fmt(RUN.usage.input)} tokens in / ${fmt(RUN.usage.output)} out`;
+
+/* ---------- summary ---------- */
+function barList(rows, { onClick } = {}) {
+  const max = Math.max(1, ...rows.filter((r) => !r.group).map((r) => r.value));
+  const box = h("div", { class: "bars" });
+  for (const r of rows) {
+    if (r.group) { box.append(h("div", { class: "group" }, r.group)); continue; }
+    const name = h("div", { class: "name" + (onClick ? " link" : ""), title: r.label }, r.label);
+    if (onClick) name.addEventListener("click", () => onClick(r));
+    const track = h("div", { class: "track" },
+      h("div", { class: "fill", style: `width:${(100 * r.value) / max}%` }),
+      h("span", { class: "num" }, r.value));
+    hover(track, r.tip || `${r.label}: ${r.value}`);
+    box.append(name, track);
+  }
+  return box;
+}
+
+function renderSummary() {
+  const root = $("#view-summary");
+  const ok = verdictCount.ok;
+  root.append(
+    h("div", { class: "tiles" },
+      tile("Órdenes con estudios", withStudies.length, `de ${ORDERS.length} archivos`),
+      tile("Siguen solas", pct(ok, ORDERS.length), `${ok} de ${ORDERS.length} archivos`),
+      tile("Renglones resueltos solos", pct(resolvedGroups.length, resolvedGroups.length + operatorGroups.length),
+        `${resolvedGroups.length} de ${resolvedGroups.length + operatorGroups.length}`),
+      tile("Textos distintos para el operador", textList.length, "candidatos a sinónimo"),
+      tile("DNI leído", withStudies.filter((o) => o.dni).length, `de ${withStudies.length} órdenes`),
+    ),
+  );
+
+  const stack = h("div", { class: "stack", role: "img", "aria-label": "Resultado por orden" });
+  const legend = h("div", { class: "legend" });
+  for (const v of VERDICT_ORDER) {
+    const n = verdictCount[v];
+    if (!n) continue;
+    const seg = h("div", { class: "seg v-" + v, style: `flex:${n}` });
+    hover(seg, `${VERDICTS[v].label}: ${n} (${pct(n, ORDERS.length)})`);
+    seg.addEventListener("click", () => openOrders({ verdict: v }));
+    stack.append(seg);
+    legend.append(h("button", { onclick: () => openOrders({ verdict: v }) },
+      h("span", { class: "badge v-" + v, style: "border:0;padding:0" }, h("span", { class: "dot", "aria-hidden": "true" }, VERDICTS[v].icon)),
+      h("span", { class: "lname" }, VERDICTS[v].label),
+      h("span", { class: "lval" }, `${n} · ${pct(n, ORDERS.length)}`)));
+  }
+  root.append(h("div", { class: "card" },
+    h("h2", {}, "Qué pasa con cada orden"),
+    h("p", { class: "sub" }, "Veredicto de staging (las compuertas bloquean); producción hoy solo lo reporta. Una orden con renglones para elegir y para buscar cuenta como «busca». Click para ver esas órdenes."),
+    stack, legend));
+
+  const HOW = RUN.how_labels;
+  const resolvedBy = countBy(resolvedGroups, (g) => g.how);
+  const operatorBy = countBy(operatorGroups, (g) => g.result);
+  const skipped = allGroups.filter((g) => g.result === "skipped").length;
+  const lineRows = [
+    { group: "Resueltos solos" },
+    ...Object.entries(resolvedBy).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: HOW[k] || k, value: v })),
+    { group: "Van al operador" },
+    ...["confirm", "pick", "search"].filter((k) => operatorBy[k]).map((k) => ({ label: RUN.result_labels[k], value: operatorBy[k] })),
+  ];
+  if (skipped) lineRows.push({ group: "Se omiten" }, { label: "Administrativos (acto bioquímico…)", value: skipped });
+
+  const topTexts = textList.slice(0, 15).map((t) => ({
+    label: t.written, value: t.orders.length, text: t,
+    tip: `${t.written}: en ${t.orders.length} orden(es)`,
+  }));
+  root.append(h("div", { class: "grid2" },
+    h("div", { class: "card" },
+      h("h2", {}, "Renglones por resultado"),
+      h("p", { class: "sub" }, `${allGroups.length} renglones escritos en ${withStudies.length} órdenes`),
+      barList(lineRows)),
+    h("div", { class: "card" },
+      h("h2", {}, "Textos que más van al operador"),
+      h("p", { class: "sub" }, "Órdenes en las que aparece cada texto. Click para verlas; la lista completa está en «Textos para sinónimos»."),
+      barList(topTexts, { onClick: (r) => openOrders({ q: r.text.written }) })),
+  ));
+
+  const insurer = countBy(withStudies, (o) => o.insurer.status);
+  root.append(h("div", { class: "card" },
+    h("h2", {}, "Obra social"),
+    RUN.coverage_used ? null : h("p", { class: "sub" }, "Corrida sin --coverage: la obra social no se chequeó contra la planilla."),
+    barList(Object.entries(insurer).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: RUN.insurer_labels[k] || k, value: v })))));
+
+  root.append(h("p", { class: "note" },
+    "Mismo camino que una foto por WhatsApp: visión → prácticas contra el nomenclador y los sinónimos de data/ → obra social estricta. Las imágenes del portal pueden ser más limpias que las fotos de un paciente."));
+}
+function tile(label, value, hint) {
+  return h("div", { class: "tile" }, h("div", { class: "label" }, label), h("div", { class: "value" }, value), h("div", { class: "hint" }, hint));
+}
+function countBy(list, key) {
+  const out = {};
+  for (const x of list) out[key(x)] = (out[key(x)] || 0) + 1;
+  return out;
+}
+
+/* ---------- orders ---------- */
+const state = { verdict: null, q: "", current: null };
+function openOrders({ verdict = null, q = "" } = {}) {
+  state.verdict = verdict;
+  state.q = q;
+  $("#q").value = q;
+  show("orders");
+  renderList(true);
+}
+function haystack(o) {
+  return [o.file, o.patient || "", ...o.groups.map((g) => g.written)].join(" ").toLowerCase();
+}
+function filtered() {
+  const q = state.q.trim().toLowerCase();
+  return ORDERS.filter((o) => (!state.verdict || o.verdict === state.verdict) && (!q || haystack(o).includes(q)));
+}
+function renderChips() {
+  const box = $("#chips");
+  box.replaceChildren(h("button", { class: "all", "aria-pressed": String(!state.verdict), onclick: () => { state.verdict = null; renderList(true); } }, `Todas · ${ORDERS.length}`));
+  for (const v of VERDICT_ORDER) {
+    if (!verdictCount[v]) continue;
+    box.append(h("button", {
+      class: "v-" + v, "aria-pressed": String(state.verdict === v),
+      onclick: () => { state.verdict = state.verdict === v ? null : v; renderList(true); },
+    }, h("span", { class: "dot", "aria-hidden": "true" }, VERDICTS[v].icon), `${VERDICTS[v].label} · ${verdictCount[v]}`));
+  }
+}
+function renderList(selectFirst) {
+  renderChips();
+  const list = filtered();
+  $("#count").textContent = `${list.length} de ${ORDERS.length}`;
+  const box = $("#items");
+  box.replaceChildren(...list.map((o) => {
+    const op = o.groups.filter((g) => ["confirm", "pick", "search"].includes(g.result)).length;
+    return h("button", { class: "item", "aria-current": String(o === state.current), onclick: () => select(o) },
+      h("div", { class: "t v-" + o.verdict },
+        h("span", { class: "dot", title: VERDICTS[o.verdict].label, "aria-label": VERDICTS[o.verdict].label }, VERDICTS[o.verdict].icon),
+        h("span", { class: "f" }, o.title)),
+      h("div", { class: "s" }, [o.patient, o.groups.length ? `${o.groups.length} renglones${op ? ` · ${op} al operador` : ""}` : null].filter(Boolean).join(" · ")));
+  }));
+  if (selectFirst || !list.includes(state.current)) select(list[0] || null);
+}
+function select(o) {
+  state.current = o;
+  for (const el of document.querySelectorAll(".item")) el.setAttribute("aria-current", "false");
+  const idx = filtered().indexOf(o);
+  const el = $("#items").children[idx];
+  if (el) { el.setAttribute("aria-current", "true"); el.scrollIntoView({ block: "nearest" }); }
+  renderDetail(o);
+}
+function renderDetail(o) {
+  const box = $("#detail");
+  if (!o) { box.replaceChildren(h("p", { class: "empty" }, "Ninguna orden con ese filtro.")); return; }
+  const viewer = h("div", { class: "viewer" },
+    h("div", { class: "bar" }, h("span", {}, o.file), h("a", { href: o.href, target: "_blank", rel: "noopener" }, "Abrir aparte")),
+    o.pdf ? h("iframe", { src: o.href + "#view=FitH", title: o.file }) : h("img", { src: o.href, alt: o.file }));
+
+  const read = h("div", { class: "read" });
+  read.append(h("div", { class: "card" },
+    h("div", { class: "verdict v-" + o.verdict }, h("span", { class: "dot", "aria-hidden": "true" }, VERDICTS[o.verdict].icon), VERDICTS[o.verdict].label),
+    o.error ? h("p", { class: "note" }, o.error) : null,
+    o.reason ? h("p", { class: "note" }, o.reason) : null));
+
+  if (o.fields.length) {
+    const dl = h("dl", { class: "kv" });
+    for (const [k, v, note] of o.fields) {
+      dl.append(h("dt", {}, k), h("dd", {}, v || h("span", { class: "empty" }, "—"), note ? h("span", { class: "warn-note" }, ` (${note})`) : null));
+    }
+    read.append(h("div", { class: "card" }, h("h2", {}, "Lo que leyó la visión"), dl));
+  }
+
+  if (o.groups.length) {
+    const tbody = h("tbody");
+    for (const g of o.groups) {
+      const r = RESULT[g.result];
+      const labwin = g.practices.length
+        ? g.practices.map(([a, n]) => h("div", {}, h("span", { class: "code" }, a), " · ", n))
+        : g.candidates.length
+          ? h("ul", { class: "cands" }, g.candidates.map(([a, n]) => h("li", {}, h("span", { class: "code" }, a), " · ", n)))
+          : h("span", { class: "empty" }, g.result === "search" ? "Sin candidatos" : "—");
+      tbody.append(h("tr", {},
+        h("td", {}, g.written, g.abbreviation ? h("div", { class: "note" }, "abrev. ", h("span", { class: "code" }, g.abbreviation)) : null),
+        h("td", {}, h("span", { class: "res " + r.cls }, h("span", { class: "dot", "aria-hidden": "true" }, r.icon), g.label)),
+        h("td", {}, labwin)));
+    }
+    read.append(h("div", { class: "card" },
+      h("h2", {}, "Estudios"),
+      o.unread ? h("p", { class: "sub" }, `${o.unread} renglón(es) que la visión vio pero no leyó con certeza.`) : null,
+      h("table", { class: "lines" }, h("thead", {}, h("tr", {}, h("th", {}, "Escrito"), h("th", {}, "Resultado"), h("th", {}, "LabWin"))), tbody)));
+  }
+  read.append(h("p", { class: "kbd" }, "↑ ↓ para moverte entre órdenes"));
+  box.replaceChildren(viewer, read);
+}
+$("#q").addEventListener("input", (e) => { state.q = e.target.value; renderList(false); });
+document.addEventListener("keydown", (e) => {
+  if ($("#view-orders").hidden || e.target.matches("input")) return;
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const list = filtered();
+  const i = list.indexOf(state.current);
+  const next = list[e.key === "ArrowDown" ? Math.min(i + 1, list.length - 1) : Math.max(i - 1, 0)];
+  if (next) { e.preventDefault(); select(next); }
+});
+
+/* ---------- texts ---------- */
+function renderTexts() {
+  const root = $("#view-texts");
+  const tbody = h("tbody");
+  for (const t of textList) {
+    const results = [...t.results].map((k) => RUN.result_labels[k]).join(" / ");
+    const cands = [...t.candidates.entries()];
+    tbody.append(h("tr", {},
+      h("td", {}, t.written),
+      h("td", { class: "n" }, t.orders.length),
+      h("td", {}, results),
+      h("td", {}, cands.length
+        ? h("ul", { class: "cands" }, cands.slice(0, 6).map(([a, n]) => h("li", {}, h("span", { class: "code" }, a), " · ", n)),
+          cands.length > 6 ? h("li", {}, `y ${cands.length - 6} más`) : null)
+        : h("span", { class: "empty" }, "Sin candidatos")),
+      h("td", { class: "orders-links" }, t.orders.map((o) => h("button", { onclick: () => { openOrders({ q: t.written }); select(o); } }, o.title)))));
+  }
+  root.append(h("div", { class: "card" },
+    h("div", { class: "toolbar" },
+      h("div", {}, h("h2", {}, "Textos para sinónimos"),
+        h("p", { class: "sub", style: "margin:0" }, `${textList.length} textos distintos que hoy van al operador. Cargados como sinónimo, la próxima orden que los traiga sigue sola.`)),
+      h("a", { href: "unresolved_aliases.csv", download: true }, "Descargar CSV (escrito;abrevs)")),
+    h("table", { class: "texts" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Escrito"), h("th", {}, "Órdenes"), h("th", {}, "Hoy"), h("th", {}, "Candidatos del nomenclador"), h("th", {}, "Aparece en"))),
+      tbody)));
+}
+
+renderSummary();
+renderTexts();
+renderList(true);
+let start = "summary";
+try { start = localStorage.getItem("order-eval-view") || start; } catch {}
+show(start);
+</script>
+</body>
+</html>

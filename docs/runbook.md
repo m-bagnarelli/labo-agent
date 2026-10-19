@@ -111,7 +111,7 @@ Errors and deploys need no code: connect Sentry's Slack integration (alert rules
 
    Drop `--limit` for the whole folder. Each read is cached by file content in `_eval/cache/`, so the full run pays only for new files, and `--dry` (no key needed) re-scores everything for free after the synonyms or the matcher change. `--refresh` reads again (after a vision prompt change).
 
-The run prints the vision calls and tokens. Portal scans can be cleaner than a patient's WhatsApp photo: read the numbers as an upper bound.
+The run prints the vision calls and tokens (`_eval/usage.json` adds them up across runs). Open `report.html` in a browser; the PDFs show inside it because the page links them by relative path. Portal scans can be cleaner than a patient's WhatsApp photo: read the numbers as an upper bound.
 
 For a one-off call on a single file, `LLMProvider.extract_order` with staging's key and nothing else live:
 
