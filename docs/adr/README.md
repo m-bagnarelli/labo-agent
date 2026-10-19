@@ -41,7 +41,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0060 | Sin orden is a walk-in, not a LabWin alta | |
 | 0061 | **Tools engine** — the model converses with tools, code keeps the form and the write | The current engine |
 | 0062 | Local Postgres for development | |
-| 0063 | An insurer written with its plan matches | |
+| 0063 | An insurer written with its plan matches; a leading «Obra social» / «OS» is ignored when nothing else matched (amendment 2026-10-19) | |
 | 0064 | uv lockfile and Python 3.13 | |
 | 0065 | The operator finalizes a handed-off case | |
 | 0066 | Operator console theme | Point 1 (lime primary) amended by 0083 |
