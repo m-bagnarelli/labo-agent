@@ -8,7 +8,6 @@ import { DossierAlta } from "./DossierAlta";
 import { DossierCoverage } from "./DossierCoverage";
 import { DossierFindings } from "./DossierFindings";
 import { CaseResolution, DossierHeader, LabwinError } from "./DossierHeader";
-import { DossierLlmDebug } from "./DossierLlmDebug";
 import { DossierPatient } from "./DossierPatient";
 import { DossierPractices } from "./DossierPractices";
 import { DossierStudies } from "./DossierStudies";
@@ -48,7 +47,7 @@ export function DossierPane({ detail, client, busy, notice, onResolvePractices }
 
   return (
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l bg-background">
-      <DossierHeader actions={<DossierLlmDebug key={detail.id} turns={detail.llm_turns ?? []} />} />
+      <DossierHeader />
       {/* What asks for the operator leads; the topics below are the case as it stands (ADR 0080). */}
       {detail.labwin_error ? <LabwinError message={detail.labwin_error} /> : null}
       {notice ? (

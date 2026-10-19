@@ -18,12 +18,10 @@ HTTP to them, no logic is duplicated here.
 
 import hashlib
 import hmac
-import json
-import math
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -382,56 +380,6 @@ class ResolutionOut(BaseModel):
     created_at: datetime
 
 
-class LlmCallOut(BaseModel):
-    """One legacy Haiku/Jev prompt/response block for the dossier (ADR 0039;
-    rows from before the tools engine)."""
-
-    status: str
-    call: str | None = None
-    prompt: str | None = None
-    response: str | None = None
-    reason: str | None = None
-    error: str | None = None
-    choice: str | None = None
-    confidence: float | None = None
-    probabilities: dict[str, float] | None = None
-
-
-class DeskToolCallOut(BaseModel):
-    name: str
-    input: dict = Field(default_factory=dict)
-    result: dict = Field(default_factory=dict)
-    error: bool = False
-
-
-class DeskStepOut(BaseModel):
-    text: str = ""
-    tools: list[DeskToolCallOut] = Field(default_factory=list)
-
-
-class DeskRunOut(BaseModel):
-    """One model run of a desk turn (ADR 0061). Digits are masked."""
-
-    status: str
-    reason: str | None = None
-    reply: str | None = None
-    steps: list[DeskStepOut] = Field(default_factory=list)
-
-
-class LlmTurnOut(BaseModel):
-    """One turn of the agent, newest first. `desk` for the tools engine
-    (ADR 0061); `haiku`/`haiku_render`/`jev` only on rows from before it."""
-
-    id: uuid.UUID
-    inbound_message_id: uuid.UUID
-    created_at: datetime
-    patient_text: str | None = None
-    haiku: LlmCallOut
-    haiku_render: LlmCallOut | None = None
-    jev: LlmCallOut
-    desk: list[DeskRunOut] | None = None
-
-
 class PendingPracticeOut(BaseModel):
     as_written: str
     # ambiguous | unknown
@@ -459,10 +407,6 @@ class ConversationDetailOut(BaseModel):
     # / any tenant file that points at it). `lab` = a laboratory host. Never
     # shown to the patient — operator dossier only (ADR 0023).
     labwin_backend: str = "lab"
-    # Per-turn agent record from `turn_debug`: the tool transcript (ADR 0061),
-    # or the legacy Haiku/Jev shape for older rows (ADR 0039). Empty when no
-    # turn has been logged yet. Digit runs are redacted as ``[num]``. Never tokens.
-    llm_turns: list[LlmTurnOut] = []
     resolution: ResolutionOut | None = None
     # A handed-off request's lines that still need a Nomen practice: not in
     # Nomen, or several fit. The operator picks one each (ADR 0073).
@@ -654,141 +598,14 @@ def _labwin_backend(settings, sede_url: str | None) -> str:
     return "lab"
 
 
-def _as_float(value: Any) -> float | None:
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, int | float):
-        number = float(value)
-        return number if math.isfinite(number) else None
-    if isinstance(value, str) and value.strip() != "" and "[num]" not in value:
-        try:
-            number = float(value)
-        except ValueError:
-            return None
-        return number if math.isfinite(number) else None
-    return None
-
-
-def _as_float_map(value: Any) -> dict[str, float]:
-    if not isinstance(value, dict):
-        return {}
-    out: dict[str, float] = {}
-    for key, item in value.items():
-        number = _as_float(item)
-        if number is not None:
-            out[str(key)] = number
-    return out
-
-
-def _parse_json_object(text: Any) -> dict | None:
-    if not isinstance(text, str) or "[num]" in text:
-        return None
-    try:
-        value = json.loads(text)
-    except json.JSONDecodeError:
-        return None
-    return value if isinstance(value, dict) else None
-
-
-def _llm_call_out(payload: dict | None, *, jev: bool = False) -> LlmCallOut:
-    data = payload if isinstance(payload, dict) else {}
-    parsed = _parse_json_object(data.get("response")) if jev else None
-    jsonb_probabilities = _as_float_map(data.get("probabilities"))
-    parsed_probabilities = _as_float_map(parsed.get("probabilities") if parsed else None)
-    # Keep the real Choice distribution. Never copy confidence onto the winner.
-    if len(jsonb_probabilities) >= len(parsed_probabilities):
-        probabilities = jsonb_probabilities or parsed_probabilities
-    else:
-        probabilities = parsed_probabilities
-    confidence = _as_float(data.get("confidence"))
-    if confidence is None and parsed is not None:
-        confidence = _as_float(parsed.get("confidence"))
-    choice = data.get("choice")
-    if not isinstance(choice, str) or not choice:
-        parsed_choice = parsed.get("choice") if parsed is not None else None
-        choice = parsed_choice if isinstance(parsed_choice, str) and parsed_choice else None
-    response = data.get("response") if isinstance(data.get("response"), str) else None
-    if jev:
-        if isinstance(response, str) and "[num]" in response:
-            response = None
-            parsed_probabilities = {}
-        stored_is_tiny = len(parsed_probabilities) <= 1
-        have_full_map = len(probabilities) > 1
-        if response is None or (stored_is_tiny and have_full_map):
-            if probabilities or confidence is not None or choice:
-                response = json.dumps(
-                    {
-                        "choice": choice,
-                        "probabilities": probabilities,
-                        "confidence": confidence,
-                    },
-                    ensure_ascii=False,
-                    indent=2,
-                )
-    return LlmCallOut(
-        status=str(data.get("status") or "skipped"),
-        call=data.get("call"),
-        prompt=data.get("prompt"),
-        response=response,
-        reason=data.get("reason"),
-        error=data.get("error"),
-        choice=choice,
-        confidence=confidence,
-        probabilities=probabilities or None,
-    )
-
-
-def _llm_turn_out(row) -> LlmTurnOut:
-    haiku = row.haiku if isinstance(row.haiku, dict) else {}
-    render = haiku.get("render") if isinstance(haiku.get("render"), dict) else None
-    desk = None
-    if haiku.get("engine") == "desk":
-        runs = [haiku, *[f for f in haiku.get("followups", []) if isinstance(f, dict)]]
-        desk = [_desk_run_out(run) for run in runs]
-    return LlmTurnOut(
-        id=row.id,
-        inbound_message_id=row.inbound_message_id,
-        created_at=row.created_at,
-        patient_text=row.patient_text,
-        haiku=_llm_call_out(haiku),
-        haiku_render=_llm_call_out(render) if render is not None else None,
-        jev=_llm_call_out(row.jev if isinstance(row.jev, dict) else {}, jev=True),
-        desk=desk,
-    )
-
-
-def _desk_run_out(run: dict) -> DeskRunOut:
-    steps = []
-    for step in run.get("transcript") or []:
-        if not isinstance(step, dict):
-            continue
-        tools = [
-            DeskToolCallOut(
-                name=str(t.get("name") or ""),
-                input=t.get("input") if isinstance(t.get("input"), dict) else {},
-                result=t.get("result") if isinstance(t.get("result"), dict) else {},
-                error=bool(t.get("error")),
-            )
-            for t in step.get("tools") or []
-            if isinstance(t, dict)
-        ]
-        steps.append(DeskStepOut(text=str(step.get("text") or ""), tools=tools))
-    return DeskRunOut(
-        status=str(run.get("status") or "ok"),
-        reason=run.get("reason") or None,
-        reply=run.get("reply"),
-        steps=steps,
-    )
-
-
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetailOut)
 async def get_conversation(
     conversation_id: uuid.UUID, request: Request, principal: AdminUser
 ) -> ConversationDetailOut:
     """The dossier panel: conversation, sede, the latest request form
-    (status, kind, slots with sources, needed), the latest order, and the
-    agent's record of recent turns (`turn_debug`: the tool transcript since
-    ADR 0061, the Haiku/Jev shape before it). Digit runs are redacted.
+    (status, kind, slots with sources, needed) and the latest order. The
+    agent's per-turn record (`turn_debug`) is no longer shown here; it travels
+    in agent reports to Slack (ADR 0086).
 
     Gate findings travel as `order.validated_data` once the gates have run; until
     then the field is null and the panel must not invent a pass. Patient
@@ -855,7 +672,6 @@ async def get_conversation(
         labwin_error=dossier.labwin_error,
         labwin_write_status=dossier.labwin_write_status,
         labwin_backend=_labwin_backend(request.app.state.settings, dossier.labwin_base_url),
-        llm_turns=[_llm_turn_out(row) for row in dossier.llm_turns],
         resolution=(
             ResolutionOut(
                 outcome=dossier.resolution.resolution.outcome,

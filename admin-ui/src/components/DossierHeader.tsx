@@ -1,20 +1,14 @@
-import type { ReactNode } from "react";
-
 import type { ResolutionOut } from "../lib/types";
 import { outcomeLabel } from "../lib/states";
 import { formatClock, formatDay } from "../lib/time";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
-type Props = {
-  actions?: ReactNode;
-};
-
-/** The dossier's bar: the patient and the case state are in the thread's header. */
-export function DossierHeader({ actions }: Props) {
+/** The dossier's bar, titled like the queue's «Conversaciones»: a pane, above its uppercase sections.
+ * The patient and the case state are in the thread's header. */
+export function DossierHeader() {
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b px-4">
-      <h2 className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">Expediente</h2>
-      {actions}
+    <header className="flex h-12 shrink-0 items-center border-b px-4">
+      <h2 className="font-heading text-base font-semibold">Expediente</h2>
     </header>
   );
 }
