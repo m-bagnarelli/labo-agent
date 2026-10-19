@@ -136,11 +136,18 @@ The laboratory sent how doctors write 110 studies: `NOMENCLADOR NBU.numbers` (th
 
 Operators flag what the agent got wrong from the console; the team receives and follows it in Slack, which later carries other notices for developers and partners.
 
+**Where it stands (2026-10-19):**
+- #1 is merged (#132) and live in staging, posting to `#labo-reportes-staging`.
+- The first real report from the console is still to be checked.
+- Production has no channel or variables yet (`docs/runbook.md` → «Slack: operator reports»).
+- #2 and #4 were deferred by Mariano on 2026-10-18.
+
 | # | Item | Status |
 |---|------|--------|
-| 1 | Reports: flag icon + dialog in the thread header, `agent_reports` with a snapshot (survives `/reset`), `slack_report` outbox item → summary + masked transcript in its thread, `#/conversaciones/<id>` deep link. Setup per environment in `docs/runbook.md` | ☑ code; Slack app + Railway variables pending |
-| 2 | Alerts channel (`SlackChannel.ALERTS`): dead letters, `give_up`, failed LabWin writes, through the outbox. Sentry → Slack and Railway → Slack configured in those tools | ☐ |
+| 1 | Reports: flag icon + dialog in the thread header, `agent_reports` with a snapshot (survives `/reset`), `slack_report` outbox item → summary + masked transcript in its thread, `#/conversaciones/<id>` deep link. Setup per environment in `docs/runbook.md` | ☑ merged #132; staging configured; production channel + variables pending |
+| 2 | Alerts channel (`SlackChannel.ALERTS`, production only): dead letters, `give_up`, failed LabWin writes, WhatsApp refusing sends (expired token, blocked number), a stuck queue (overlaps T7, the watchdog). Through the outbox, deduplicated. Sentry → Slack, Railway → Slack and GitHub → Slack configured in those tools | ☐ |
 | 3 | If Slack falls short: report one message from its bubble; a «Reportes» list with a status in the panel | ☐ later |
+| 4 | Daily digest (`#labo-resumen`) for Mariano and his partners: conversations, altas, handoffs by reason, reports; what the agent could not resolve (studies missing from the catalog and synonyms, unmatched insurers); model cost from Langfuse; handed-off cases waiting too long during opening hours | ☐ later |
 
 ---
 
