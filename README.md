@@ -61,9 +61,18 @@ Run the LabWin mock, when working on anything that talks to LabWin:
 uvicorn mock_labwin.main:app --port 8078
 ```
 
-There is no unit test suite (deleted 2026-08-22; the old one at `67a454e` targets the
-pipeline ADR 0061 removed, so restoring it is not useful). Behaviour is verified with the
-golden conversations below; tests come back at the end of the project.
+The only tests are the operator panel's permission tests (`tests/`, ADR 0088): login and
+sessions, «Mi perfil», «Usuarios», taking a conversation. They run against a local
+Postgres database `labo_agent_test` (created and migrated on the first run; override with
+`TEST_DATABASE_URL`, which must be local and contain `test`), and in CI:
+
+```bash
+docker compose up -d
+uv run --group test pytest -q
+```
+
+The bot's behaviour is verified with the golden conversations below (the old unit suite was
+deleted on 2026-08-22).
 
 Migrations and tenant sync normally need no manual run — every Railway deploy runs `alembic upgrade head` and then `python -m scripts.seed_tenants` as a pre-deploy step (the seed reads `TENANTS_CONFIG_PATH`; staging points it at `tenants.staging.json`, production keeps the default `tenants.json`). To apply migrations by hand:
 

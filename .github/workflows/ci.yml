@@ -1,9 +1,10 @@
 # Deploy gate. Railway's "Wait for CI" holds a deployment until this workflow
-# passes, so keep it fast and self-contained: no secrets, no database.
+# passes, so keep it fast and self-contained: no secrets.
 #
-# There is no test suite (deleted 2026-08-22, back at the end of the project).
-# Behaviour is checked with the golden conversations, which call the real model
-# and cost credits, so they run by hand (README «Golden conversations»).
+# The only test suite is the operator panel's permission tests (ADR 0088),
+# against a throwaway Postgres service. The bot's behaviour is checked with the
+# golden conversations, which call the real model and cost credits, so they run
+# by hand (README «Golden conversations»).
 name: CI
 
 on:
@@ -27,6 +28,28 @@ jobs:
       - run: ruff check .
 
       - run: ruff format --check .
+
+  # Who may do what in the operator panel: accounts, sessions, taking a
+  # conversation (ADR 0088). Blocking, like lint.
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - run: uv run --frozen --group test pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/labo_agent_test
 
   # Advisory only (blocking: none). Does not fail this workflow, so Wait for CI
   # still turns on ruff. Scope is the operator SPA; Python-only PRs should be a
