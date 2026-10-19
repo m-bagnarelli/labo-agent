@@ -108,7 +108,8 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 - **`match_insurer`** (`app/services/coverage.py`) is the strict chain:
   1. exact name or acronym;
   2. unambiguous prefix («PAMI» → PAMI UGL…);
-  3. name + plan («OSDE 210» → OSDE; the longest name wins, a tie is ambiguous).
+  3. name + plan («OSDE 210» → OSDE; the longest name wins, a tie is ambiguous);
+  4. only if nothing matched: 1–3 again without a leading «Obra social» / «O.S.» / «OS» («OBRA SOCIAL LUIS PASTEUR» → the row with acronym LUIS PASTEUR; ADR 0063 amendment).
 
   No fuzzy step. The order photo uses only this: a read insurer that matches is recorded `from_order`; one that does not is asked for without saying it could not be read.
 - **`chat_insurer`** widens it for chat; the bot and the panel's «Probar» both call it.

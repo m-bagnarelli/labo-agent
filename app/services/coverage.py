@@ -7,6 +7,9 @@ The chain is deterministic (AGENTS.md principle 1: the model never picks the row
 3. A sheet name or acronym followed by a plan ("OSDE 210" → OSDE,
    "Swiss Medical SMG20" → SWISS MEDICAL). The longest name wins; a tie is
    ambiguous (ADR 0063).
+4. When none of those matched, the same three after a leading «Obra social»,
+   «O.S.» or «OS» («OBRA SOCIAL LUIS PASTEUR» → the row with acronym LUIS
+   PASTEUR; ADR 0063 amendment, 2026-10-19).
 
 A shared acronym is a unique hit only when exactly one of those rows has that
 name ("OSDE" → the row named OSDE). Several remaining rows are ``candidates``.
@@ -39,11 +42,27 @@ class InsurerMatch:
     candidates: tuple[CoverageEntry, ...] = ()
 
 
+# Words an order or a patient puts before an insurer the sheet names without
+# them. Only tried when the text as written matched nothing.
+_GENERIC_PREFIXES = ("obra social ", "o.s. ", "o. s. ", "os ")
+
+
 def match_insurer(entries: list[CoverageEntry], query: str) -> InsurerMatch | None:
     query = normalize(query)
     if not query:
         return None
+    match = _match_strict(entries, query)
+    if match is not None:
+        return match
+    for prefix in _GENERIC_PREFIXES:
+        if query.startswith(prefix):
+            rest = query[len(prefix) :].strip()
+            return _match_strict(entries, rest) if rest else None
+    return None
 
+
+def _match_strict(entries: list[CoverageEntry], query: str) -> InsurerMatch | None:
+    """Steps 1–3 on an already normalized query."""
     exact = [
         entry
         for entry in entries
