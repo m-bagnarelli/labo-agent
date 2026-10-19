@@ -1088,7 +1088,7 @@ async def report_agent(
             conversation,
             note=body.note,
             operator_id=principal.operator_id,
-            reported_by=principal.username,
+            reported_by=principal.display_name or principal.username,
         )
         report_id = report.id
     log.info(

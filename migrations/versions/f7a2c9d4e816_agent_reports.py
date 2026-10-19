@@ -6,7 +6,7 @@ message once posted. Only conversation, tenant and operator are foreign keys,
 so the report survives `/reset`.
 
 Revision ID: f7a2c9d4e816
-Revises: a3f6d2b8c517
+Revises: d2f6b8a4c913
 Create Date: 2026-10-18 23:00:00.000000
 
 """
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 revision: str = "f7a2c9d4e816"
-down_revision: Union[str, None] = "a3f6d2b8c517"
+down_revision: Union[str, None] = "d2f6b8a4c913"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

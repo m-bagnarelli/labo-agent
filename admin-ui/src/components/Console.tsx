@@ -60,6 +60,7 @@ function fromDetail(detail: ConversationDetailOut): ConversationOut {
     state_changed_at: detail.state_changed_at,
     patient_name: null,
     labwin_failed: detail.labwin_error !== null,
+    controlled_by: detail.controlled_by ?? null,
   };
 }
 

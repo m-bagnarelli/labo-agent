@@ -15,10 +15,11 @@ import uuid
 from datetime import UTC, datetime, timedelta, timezone
 
 import structlog
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
-from app.models import AgentReport, Conversation, Tenant
+from app.models import AgentReport, Conversation, Operator, Tenant
 from app.observability import mask_digit_runs, mask_sensitive
 from app.providers.slack import SlackChannel, SlackNotifier
 from app.repositories.conversations import ConversationRepository
@@ -64,6 +65,19 @@ async def create(
     dossier = await ConversationRepository(session).get_dossier(conversation.id)
     messages = await MessageRepository(session).list_for_conversation(conversation.id)
     tenant = await session.get(Tenant, conversation.tenant_id)
+    # Who wrote each human message (ADR 0085), named as the panel names them.
+    author_ids = {m.operator_id for m in messages if m.operator_id is not None}
+    authors = (
+        dict(
+            (
+                await session.execute(
+                    select(Operator.id, Operator.display_name).where(Operator.id.in_(author_ids))
+                )
+            ).all()
+        )
+        if author_ids
+        else {}
+    )
     request = dossier.request if dossier is not None else None
     snapshot = {
         "tenant_name": tenant.name if tenant is not None else None,
@@ -84,6 +98,7 @@ async def create(
             {
                 "direction": m.direction,
                 "source": m.source,
+                "author": authors.get(m.operator_id) if m.operator_id else None,
                 "type": m.type,
                 "content": m.content,
                 "created_at": m.created_at.isoformat(),
@@ -197,7 +212,7 @@ def _transcript_line(message: dict) -> str:
     if message.get("direction") == "in":
         who = "🧑 Paciente"
     elif message.get("source") == "human":
-        who = "👤 Operador"
+        who = f"👤 {message.get('author') or 'Operador'}"
     else:
         who = "🤖 Agente"
     kind = message.get("type") or "text"
