@@ -140,7 +140,6 @@ export type ConversationDetailOut = {
   labwin_error: string | null;
   labwin_write_status: LabwinWriteStatus | null;
   labwin_backend: LabwinBackend;
-  llm_turns?: LlmTurnOut[];
   resolution?: ResolutionOut | null;
   controlled_by?: OperatorRef | null;
   /** Lines of a handed-off request that still need a Nomen practice (ADR 0073). */
@@ -220,48 +219,6 @@ export type ResolveOut = {
   state: string;
   /** now: the bot already answered · next_message: past the 24 h window. */
   resumes: "now" | "next_message";
-};
-
-export type LlmCallOut = {
-  status: string;
-  call?: string | null;
-  prompt?: string | null;
-  response?: string | null;
-  reason?: string | null;
-  error?: string | null;
-  choice?: string | null;
-  confidence?: number | null;
-  probabilities?: Record<string, number> | null;
-};
-
-export type DeskToolCallOut = {
-  name: string;
-  input: Record<string, unknown>;
-  result: Record<string, unknown>;
-  error: boolean;
-};
-
-export type DeskStepOut = {
-  text: string;
-  tools: DeskToolCallOut[];
-};
-
-export type DeskRunOut = {
-  status: string;
-  reason?: string | null;
-  reply?: string | null;
-  steps: DeskStepOut[];
-};
-
-export type LlmTurnOut = {
-  id: string;
-  inbound_message_id: string;
-  created_at: string;
-  patient_text: string | null;
-  haiku: LlmCallOut;
-  haiku_render?: LlmCallOut | null;
-  jev: LlmCallOut;
-  desk?: DeskRunOut[] | null;
 };
 
 export type ReportOut = {

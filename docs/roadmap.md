@@ -22,7 +22,7 @@ Vision extraction, insurer matching, staged post-order flow (coverage → sede �
 
 ## ☑ Operator panel (closed 2026-09-17 — ADR 0027/0028; polish on main 2026-09-20)
 
-In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/agent/operator identities, dossier (extraction, LabWin write status, per-turn agent record — since ADR 0061 the tool transcript). Per-tenant cookie login (`operators` table); bearer `ADMIN_API_TOKEN` is break-glass. Recent polish (#30–#31): Conversaciones view, Lab Demo tenant, sede filter, dossier prefers the open `requests` row.
+In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/agent/operator identities, dossier (extraction, LabWin write status; the per-turn agent record «Agente» was removed 2026-10-19 — since ADR 0061 the tool transcript). Per-tenant cookie login (`operators` table); bearer `ADMIN_API_TOKEN` is break-glass. Recent polish (#30–#31): Conversaciones view, Lab Demo tenant, sede filter, dossier prefers the open `requests` row.
 
 - **Operator accounts and per-operator control (ADR 0085):**
   - ☑ 1. «Mi perfil» (name, password), display name, forced change of a temporary password, deactivation honored by login and cookie.
