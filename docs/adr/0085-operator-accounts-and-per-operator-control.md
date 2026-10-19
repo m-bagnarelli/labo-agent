@@ -84,6 +84,21 @@ one created by mistake. Now:
   active admins and re-checks the caller is still one, so two admins demoting
   or deactivating each other at once resolve to one success and one 403.
 
+### Amendment 2026-10-19 — nobody answering a taken conversation
+
+While a conversation is taken the agent is silent, so a patient who writes
+depends on its holder. Decided with Mariano: no timer moves it anywhere.
+
+- The queue marks taken conversations whose latest message is the
+  patient's: «Sin responder · N min» (`awaiting_reply_since` on the queue
+  row, from the latest message's direction), in «Tomadas por vos» and
+  «Tomadas por otros».
+- The holder's browser notifies «Te escribió un paciente» when the patient
+  writes again in one of theirs, like a new «Necesita persona».
+- Deactivating an account sends the conversations it had taken to
+  `DERIVADO_HUMANO` («Necesita persona»), each under its lock, with no message
+  to the patient (they already talk to a person).
+
 ## Consequences
 
 - A locked-out admin gets a new temporary password from another admin of

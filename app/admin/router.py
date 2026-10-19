@@ -316,6 +316,10 @@ class ConversationOut(BaseModel):
     # Who has it while CONTROLADO_POR_HUMANO; null otherwise or when taken
     # before ADR 0085. The queue splits «Mías» / «De otros» on it.
     controlled_by: OperatorRefOut | None = None
+    # When the patient's unanswered message arrived, while the latest message
+    # is theirs; null once anyone (agent or operator) answered. The panel
+    # marks taken conversations «Sin responder» on it (ADR 0085).
+    awaiting_reply_since: datetime | None = None
 
 
 class MessageOut(BaseModel):
@@ -594,6 +598,7 @@ async def list_conversations(
             patient_name=_patient_name(row.extraction),
             labwin_failed=row.labwin_failed,
             controlled_by=_holder_out(row.conversation, row.holder_name),
+            awaiting_reply_since=row.last_message_at if row.last_direction == "in" else None,
         )
         for row in rows
     ]

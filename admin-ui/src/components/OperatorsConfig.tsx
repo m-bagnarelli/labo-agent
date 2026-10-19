@@ -267,8 +267,8 @@ export function OperatorsConfig({ onSessionLost }: Props) {
               ¿Desactivar a {pending?.kind === "disable" ? pending.account.display_name : ""}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              No va a poder entrar y su sesión abierta se cierra. Lo que hizo queda registrado a su nombre. Se puede
-              reactivar.
+              No va a poder entrar y su sesión abierta se cierra. Las conversaciones que tenía tomadas pasan a «Necesita
+              persona». Lo que hizo queda registrado a su nombre. Se puede reactivar.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
