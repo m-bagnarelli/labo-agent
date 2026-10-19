@@ -67,7 +67,11 @@ Costs credits — ask first. Never commit patient order images (`sample_order*.p
 For before/after screenshots of `admin-ui/` changes at identical fixtures:
 
 1. `cd admin-ui && npx vite --port 5173`
-2. In Playwright, intercept the API — `page.context().route(/\/admin\/(?!-ui)/, …)` — and fulfil `/admin/portal` (login name), `/admin/session`, `/admin/sedes`, `/admin/conversations`, `/admin/conversations/{id}` and `…/messages` with fixtures; for configuration also `/admin/config/summary`, `/admin/config/coverage`, `/admin/config/practices`, `/admin/config/practice-aliases` and its nomenclator search `…/practice-aliases/nomen` (shapes in `admin-ui/src/lib/coverage.ts` and `practices.ts`). A 403 on `/admin/session` shows the login.
+2. In Playwright, intercept the API — `page.context().route(/\/admin\/(?!-ui)/, …)` — and fulfil `/admin/portal` (login name), `/admin/session`, `/admin/sedes`, `/admin/conversations`, `/admin/conversations/{id}` and `…/messages` with fixtures; for configuration also `/admin/config/summary`, `/admin/config/coverage`, `/admin/config/practices`, `/admin/config/practice-aliases` and its nomenclator search `…/practice-aliases/nomen` (shapes in `admin-ui/src/lib/coverage.ts` and `practices.ts`); for «Mi perfil» `/admin/profile` (`admin-ui/src/lib/profile.ts`). A 403 on `/admin/session` shows the login; `must_change_password: true` in it shows «Elegí tu contraseña».
+
+## Locked-out admin
+
+The env-seeded demo admin (`ADMIN_UI_USERNAME`) gets back in through the seed: set a new `ADMIN_UI_PASSWORD` and run `python -m scripts.seed_tenants` (every deploy runs it). It rehashes the password, re-enables the row and clears any forced change (ADR 0085). Do not point `ADMIN_UI_USERNAME` at another laboratory's admin: the seed re-homes that row onto `labdemo`. Other admins are reset with `hash_password` on their row until the panel can do it.
 3. The Playwright sandbox has no global `URL`: parse paths with a regex. It writes only under the repo, in `.playwright-mcp/` (gitignored); delete it when done.
 
 Mariano reviews UI work from these screenshots, one increment at a time. React edits still go through React Doctor (`.cursor/rules/admin-ui.mdc`).

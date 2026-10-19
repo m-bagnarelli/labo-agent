@@ -90,10 +90,20 @@ class Operator(Base):
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    # The login. Never changes: the session cookie carries it (ADR 0028).
     username: Mapped[str] = mapped_column(String(64))
+    # What the panel shows for this person («Tomada por Ana», ADR 0085).
+    display_name: Mapped[str] = mapped_column(String(128))
     password_hash: Mapped[str] = mapped_column(String(255))
     # operator | admin. Only an admin edits the laboratory's configuration.
     role: Mapped[str] = mapped_column(String(16), server_default="operator", nullable=False)
+    # Set by an admin-issued temporary password: the console stays closed
+    # until the operator picks their own (ADR 0085).
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, server_default="false", nullable=False
+    )
+    # Deactivated accounts cannot log in; the row stays for what points at it.
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
 
 

@@ -22,10 +22,23 @@ class OperatorRepository:
         )
         return result.scalar_one_or_none()
 
+    async def get_by_id(self, operator_id: uuid.UUID) -> Operator | None:
+        return await self._session.get(Operator, operator_id)
+
+    async def set_password(self, operator: Operator, password: str, *, temporary: bool) -> None:
+        """Store a new hash. A temporary one (issued by an admin) forces a
+        change on the next session; the new fingerprint drops every cookie
+        minted over the old hash (ADR 0028/0085)."""
+        operator.password_hash = hash_password(password)
+        operator.must_change_password = temporary
+        await self._session.flush()
+
     async def upsert_demo(self, tenant: Tenant, username: str, password: str) -> Operator:
         """Idempotent demo operator from env. Re-homes to ``tenant``, refreshes
         the hash so a password rotation on the next seed sticks, and makes it
-        an admin (it is the laboratory's first user, ADR 0067)."""
+        an admin (it is the laboratory's first user, ADR 0067). Also the way
+        back in for a locked-out admin: the seed re-enables the row and drops
+        any forced change (ADR 0085). A display name edited in the panel stays."""
         name = username.strip()
         row = await self.get_by_username(name)
         digest = hash_password(password)
@@ -34,6 +47,7 @@ class OperatorRepository:
                 id=uuid.uuid4(),
                 tenant_id=tenant.id,
                 username=name,
+                display_name=name,
                 password_hash=digest,
                 role="admin",
             )
@@ -43,5 +57,7 @@ class OperatorRepository:
             row.username = name
             row.password_hash = digest
             row.role = "admin"
+            row.must_change_password = False
+            row.disabled_at = None
         await self._session.flush()
         return row

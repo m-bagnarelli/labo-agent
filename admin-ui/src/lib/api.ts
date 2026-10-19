@@ -51,8 +51,9 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export async function login(username: string, password: string): Promise<void> {
-  await request<{ ok: boolean }>("/admin/login", {
+/** `must_change_password`: the account has a temporary password to replace first (ADR 0085). */
+export async function login(username: string, password: string): Promise<{ must_change_password: boolean }> {
+  return request<{ ok: boolean; must_change_password: boolean }>("/admin/login", {
     method: "POST",
     body: JSON.stringify({ username, password }),
   });
@@ -76,8 +77,8 @@ export async function getPortal(): Promise<{ name: string | null }> {
   return request<{ name: string | null }>("/admin/portal");
 }
 
-export async function probeSession(): Promise<void> {
-  await request<SessionOut>("/admin/session");
+export async function probeSession(): Promise<SessionOut> {
+  return request<SessionOut>("/admin/session");
 }
 
 export function createClient(): AdminClient {
