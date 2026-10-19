@@ -43,3 +43,8 @@ class Tenant(BaseModel):
 
     def get_sede(self, sede_id: str) -> Sede | None:
         return next((s for s in self.sedes if s.id == sede_id), None)
+
+    @property
+    def sole_sede(self) -> Sede | None:
+        """The sede, when the lab has only one: a request takes it unasked."""
+        return self.sedes[0] if len(self.sedes) == 1 else None

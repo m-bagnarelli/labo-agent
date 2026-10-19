@@ -5,7 +5,7 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | Term (as said) | Meaning | In the code |
 |---|---|---|
 | **laboratorio**, tenant | One client laboratory (first: LAB DEMO, slug `labdemo`) | `Tenant` (`app/domain/tenant.py`), `tenants` table, `tenants*.json` |
-| **sede** | A branch of the laboratory; each has its own LabWin base | `Sede` (`app/domain/tenant.py`), `sedes` table, form slot `sede_id` |
+| **sede** | A branch of the laboratory; each has its own LabWin base | `Sede` (`app/domain/tenant.py`), `sedes` table, form slot `sede_id` (filled without asking when the lab has only one: `Tenant.sole_sede`) |
 | **mostrador** | The front desk the bot plays; the current engine | `app/services/desk/` (`DeskEngine`, `app/prompts/desk.py`). The older «mostrador pipeline» (ADR 0029–0060) is gone |
 | **orden** (médica) | The doctor's order, sent as a photo or PDF | `orders` table, `OrderExtraction` (`app/domain/order.py`), outbox `order_extract`, `app/services/extraction.py` |
 | **pedido**, solicitud | One intake in flight (with or without an order) | `requests` table = `IntakeForm` (`app/domain/form.py`); `kind` `order_photo` or `estudio_sin_orden` (walk-in) |

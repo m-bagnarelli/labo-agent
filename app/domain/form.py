@@ -20,7 +20,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 
 class FactSource(StrEnum):
@@ -116,6 +116,9 @@ class IntakeForm(BaseModel):
     # What the laboratory resolved while the request was handed off, told to
     # the model on the next turn, then cleared (ADR 0073).
     resume_note: str | None = None
+    # The tenant's only sede, when it has one; set on load, not stored. An
+    # open request takes it without asking.
+    _sole_sede: str | None = PrivateAttr(default=None)
 
     # -- reading ---------------------------------------------------------------
 
@@ -230,11 +233,22 @@ class IntakeForm(BaseModel):
             self.particular = None
         if self.status is FormStatus.NONE:
             self.status = FormStatus.COLLECTING
+        self._settle_sole_sede()
         if self.status is FormStatus.READY and self.fingerprint() != self.confirmation_hash:
             self.status = FormStatus.COLLECTING
             self.confirmation_hash = None
             self.summary_sent_at = None
         return True
+
+    def assume_sole_sede(self, sede_id: str | None) -> None:
+        """The lab has only this sede: an open request gets it, and one opened
+        later gets it as soon as it opens, so `sede_id` is never missing."""
+        self._sole_sede = sede_id
+        self._settle_sole_sede()
+
+    def _settle_sole_sede(self) -> None:
+        if self._sole_sede and self.sede_id is None and self.is_open:
+            self.sede_id = Fact(value=self._sole_sede, source=FactSource.STATED)
 
     def _coverage_rival(self, field: str, value: Any) -> Fact | None:
         """The coverage fact that recording `field=value` would clear."""
