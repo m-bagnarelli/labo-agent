@@ -45,13 +45,31 @@ The dry run lists every problem (an abbreviation not in the catalog, two texts w
 
 ## Slack: operator reports (ADR 0086)
 
-One Slack app for the workspace; one channel per environment keeps staging noise apart (every summary also starts with `[staging]` / `[production]`).
+Slack setup:
+- Workspace «LabAgent».
+- App `labo-agent`, whose bot user is **`@laboagent`** (scope `chat:write`).
+- One channel per environment, so staging noise stays out of production. Every summary also starts with `[staging]` or `[production]`.
 
-1. <https://api.slack.com/apps> → **Create New App** → *From scratch* → name it (e.g. «labo-agent») in the team's workspace.
-2. **OAuth & Permissions** → *Bot Token Scopes* → add `chat:write`. **Install to Workspace** and copy the *Bot User OAuth Token* (`xoxb-…`).
-3. Create the channel (e.g. `#labo-reportes`, and `#labo-reportes-staging` if you want them apart). In the channel: `/invite @labo-agent`. The channel id is at the bottom of *channel details* (`C…`).
-4. In Railway (service `api`, each environment), set `SLACK_BOT_TOKEN`, `SLACK_REPORTS_CHANNEL` (the id, not `#name`) and `ADMIN_UI_PUBLIC_URL` (e.g. `https://<host>/admin-ui/`). The boot log shows `slack_configured: true`.
-5. Check: report a conversation from the console. The summary appears in the channel with the transcript in its thread. A wrong channel id or a bot that was not invited shows up as a `failed` `slack_report` item with `slack refused: channel_not_found` / `not_in_channel` in `last_error`. Re-invite and re-report, because a failed item is not retried.
+**Where it stands (2026-10-19):**
+
+| Environment | Channel | Variables | State |
+|---|---|---|---|
+| Staging | `#labo-reportes-staging` (`C0C9SE44P9D`) | all three set | `slack_configured=true` |
+| Production | none yet | none | reports are saved but not posted |
+
+**New environment or new workspace:**
+
+1. **Create the app.** At <https://api.slack.com/apps>, **Create New App** → *From scratch*. Slack may then show a «… is ready!» screen with Slack CLI steps (`slack login`, `slack create`, `slack run`). Ignore them: they are for apps with their own server. Go to **Go to App Settings**.
+2. **Get the token.** In **OAuth & Permissions** → *Bot Token Scopes*, `chat:write` is enough. Add it if it is missing, then **Reinstall to Workspace**. Copy the *Bot User OAuth Token* (`xoxb-…`) from *OAuth Tokens*. The *App Credentials* (client and signing secrets) are not used.
+3. **Invite the bot to the channel.** In the channel, run `/invite @laboagent`. The channel id is at the bottom of *channel details* (`C…`).
+4. **Set the variables in Railway** (service `api`, the environment).
+   - The token: copy it, then run `pbpaste | railway variable set SLACK_BOT_TOKEN --stdin --service api --environment <env> --skip-deploys >/dev/null && echo ok`. It never reaches a chat or the shell history.
+   - The others the same way, or with `railway variable set KEY=value`: `SLACK_REPORTS_CHANNEL` (the id, not `#name`) and `ADMIN_UI_PUBLIC_URL` (staging: `https://api-staging-abb9.up.railway.app/admin-ui/`).
+   - `--skip-deploys` leaves them for the next deploy. The boot log line `startup` then shows `slack_configured=true`.
+5. **Check without printing the token.**
+   - Token: `railway run --service api --environment <env> -- sh -c 'curl -s -X POST https://slack.com/api/auth.test -H "Authorization: Bearer $SLACK_BOT_TOKEN"'` must answer `"ok":true` with the team and the bot.
+   - The whole flow: report a conversation from the console. The summary appears in the channel, with the transcript in its thread.
+   - If it fails: `last_error` of the `failed` `slack_report` item says why, e.g. `slack refused: invalid_auth` / `channel_not_found` / `not_in_channel` / `invalid_blocks`. A failed item is not retried, so fix the cause and report again.
 
 Errors and deploys need no code: connect Sentry's Slack integration (alert rules → Slack) and Railway's (project settings → Webhooks / Slack) to an alerts channel.
 
