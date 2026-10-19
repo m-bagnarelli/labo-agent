@@ -116,6 +116,26 @@ def can_transition(current: ConversationState, target: ConversationState) -> boo
     return target in VALID_TRANSITIONS.get(current, frozenset())
 
 
+class QueueGroup(StrEnum):
+    """The operator queue's «Estado» filter: what a person does with the
+    conversation, not the FSM step it is on. EXTRACTING / WRITING last seconds
+    (ADR 0047), so filtering by exact state mostly showed an empty queue."""
+
+    HUMAN = "human"
+    TAKEN = "taken"
+    OPEN = "open"
+    DONE = "done"
+
+
+# OPEN is the complement of these, so a new state (e.g. F4 payments) lands there.
+QUEUE_GROUP_STATES: dict[QueueGroup, frozenset[ConversationState]] = {
+    QueueGroup.HUMAN: frozenset({ConversationState.DERIVADO_HUMANO}),
+    QueueGroup.TAKEN: frozenset({ConversationState.CONTROLADO_POR_HUMANO}),
+    QueueGroup.DONE: frozenset({ConversationState.DONE}),
+}
+NOT_OPEN_STATES: frozenset[ConversationState] = frozenset().union(*QUEUE_GROUP_STATES.values())
+
+
 def state_for_form(form: IntakeForm | None, current: ConversationState) -> ConversationState:
     """Conversation state that mirrors the request (ADR 0034/0061).
 

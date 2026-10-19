@@ -10,7 +10,12 @@ from sqlalchemy import select, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.conversation import ConversationState
+from app.domain.conversation import (
+    NOT_OPEN_STATES,
+    QUEUE_GROUP_STATES,
+    ConversationState,
+    QueueGroup,
+)
 from app.models import (
     Conversation,
     LabwinWrite,
@@ -99,7 +104,7 @@ class ConversationRepository:
 
     async def list_with_last_message(
         self,
-        state: str | None,
+        group: QueueGroup | None,
         limit: int,
         offset: int,
         tenant_id: uuid.UUID | None = None,
@@ -110,9 +115,10 @@ class ConversationRepository:
         and whether that order's last LabWin write failed.
 
         All of it in one query via LATERAL joins: the panel lists hundreds of
-        conversations, so an N+1 here would be felt. `state` filters by exact
-        FSM state. `tenant_id` scopes the queue to one laboratory (SPA cookie);
-        omit it for the bearer superuser.
+        conversations, so an N+1 here would be felt. `group` filters by the
+        queue's group (`QUEUE_GROUP_STATES`; OPEN is everything else).
+        `tenant_id` scopes the queue to one laboratory (SPA cookie); omit it
+        for the bearer superuser.
         """
         last_message = (
             select(Message.content, Message.created_at, Message.direction)
@@ -156,8 +162,10 @@ class ConversationRepository:
             .limit(limit)
             .offset(offset)
         )
-        if state:
-            stmt = stmt.where(Conversation.state == state)
+        if group is QueueGroup.OPEN:
+            stmt = stmt.where(Conversation.state.not_in([s.value for s in NOT_OPEN_STATES]))
+        elif group is not None:
+            stmt = stmt.where(Conversation.state.in_([s.value for s in QUEUE_GROUP_STATES[group]]))
         if tenant_id is not None:
             stmt = stmt.where(Conversation.tenant_id == tenant_id)
         result = await self._session.execute(stmt)

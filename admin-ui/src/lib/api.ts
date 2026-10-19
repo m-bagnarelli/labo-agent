@@ -92,7 +92,7 @@ export function createClient(): AdminClient {
     },
     listConversations(params) {
       const query = new URLSearchParams();
-      if (params?.state) query.set("state", params.state);
+      if (params?.group) query.set("group", params.group);
       query.set("limit", String(params?.limit ?? 50));
       query.set("offset", String(params?.offset ?? 0));
       return request<ConversationOut[]>(`/admin/conversations?${query}`, {

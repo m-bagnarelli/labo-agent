@@ -1,9 +1,9 @@
 import { InboxIcon, SearchIcon } from "lucide-react";
 
-import type { ConversationOut, SedeOut } from "../lib/types";
+import type { ConversationOut, QueueFilter, SedeOut } from "../lib/types";
 import { cn } from "@/lib/utils";
-import { groupQueue, matchesQuery, type QueueGroupId } from "../lib/queue";
-import { STATE_FILTER_OPTIONS, stateLabel } from "../lib/states";
+import { QUEUE_FILTER_OPTIONS, groupQueue, matchesQuery, type QueueGroupId } from "../lib/queue";
+import { stateLabel } from "../lib/states";
 import { formatPhone, formatWait } from "../lib/time";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -25,11 +25,11 @@ type Props = {
   rows: ConversationOut[];
   selectedId: string | null;
   query: string;
-  stateFilter: string;
+  groupFilter: QueueFilter | null;
   sedeFilter: string;
   sedes: SedeOut[];
   onQuery: (value: string) => void;
-  onStateFilter: (value: string) => void;
+  onGroupFilter: (value: QueueFilter | null) => void;
   onSedeFilter: (value: string) => void;
   onSelect: (id: string) => void;
   /** The logged-in operator: splits «Tomadas por vos» from «Tomadas por otros». */
@@ -69,11 +69,11 @@ export function QueuePane({
   rows,
   selectedId,
   query,
-  stateFilter,
+  groupFilter,
   sedeFilter,
   sedes,
   onQuery,
-  onStateFilter,
+  onGroupFilter,
   onSedeFilter,
   onSelect,
   myId,
@@ -141,17 +141,18 @@ export function QueuePane({
                 Estado
               </FieldLabel>
               <Select
-                value={stateFilter || ALL}
-                onValueChange={(value) => onStateFilter(value === ALL ? "" : value)}
+                value={groupFilter ?? ALL}
+                onValueChange={(value) => onGroupFilter(value === ALL ? null : (value as QueueFilter))}
               >
                 <SelectTrigger id="queue-state" size="sm" className="w-full">
                   <SelectValue placeholder="Estado: todos" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    {STATE_FILTER_OPTIONS.map((option) => (
-                      <SelectItem key={option.value || ALL} value={option.value || ALL}>
-                        {option.value ? option.label : "Estado: todos"}
+                    <SelectItem value={ALL}>Estado: todos</SelectItem>
+                    {QUEUE_FILTER_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
                       </SelectItem>
                     ))}
                   </SelectGroup>

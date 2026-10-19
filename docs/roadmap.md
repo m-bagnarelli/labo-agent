@@ -34,6 +34,7 @@ In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/a
   - ☑ 7. «Sin responder» on taken conversations, notification to the holder, deactivation releases taken conversations.
   - ☑ 8. Permission tests (ADR 0088): `tests/`, local and blocking in CI.
   - ☑ 9. Delete an account nothing points at yet; any other is only deactivated.
+- ☑ **Queue «Estado» filter by group (2026-10-19):** Necesitan persona · Tomadas · En curso · Confirmadas instead of every FSM state; `group` on `GET /admin/conversations`; notifications ignore the filter.
 - ☑ **Dossier by topic (ADR 0080, 2026-10-06):** Paciente · Cobertura · Estudios (line → practices, «Ya incluida») · Alta en LabWin, composed by the API.
 
 ## ☑ Deploy pipeline (closed — ADR 0015)
@@ -158,6 +159,7 @@ Operators flag what the agent got wrong from the console; the team receives and 
 - ☑ **T6 / D3 — Finalise (ADR 0065):** «Finalizar» in the panel closes a derived or taken case with an outcome (loaded by hand + protocol, resolved without alta, discarded), recorded in `case_resolutions`. No patient message; the operator writes their own.
 - ☐ **T7 — Watchdog:** nothing notices conversations stranded in non-terminal states (`state_changed_at` idle).
 - ☐ **Mostrador 0.5** — out-of-hours / deferred resume after derive.
+- ☐ **Queue window:** the unfiltered queue is the 50 conversations with the latest activity (`updated_at`); an old «Necesitan persona» falls off it after 50 newer ones (the «Necesitan persona» filter still finds it).
 - ☑ **Practice spelling (ADR 0068):** spelling-key match (accepted silently, chat and photo), typo `did_you_mean` (chat only, patient confirms), `lookup_coverage` with `insurer: null`, summary lists Nomen names. Golden scenarios for it ☐ (to agree with Mariano).
 - ☑ **Coverage from the order (2026-10-02):** an order written «PARTICULAR» records `particular` from the order (no sheet lookup; what the patient types still wins); while the photo is pending `missing()` leaves out insurer and DNI, so the model asks only for the photo. Golden `order_says_particular_*`.
 - ☑ **Tool markup never reaches a patient (2026-10-02):** a model reply that writes a tool call as text (`<invoke …>`) is dropped; without a real tool call the step is asked again, and running out of steps derives. Seen once in golden `hours_saturday`.

@@ -1,23 +1,29 @@
 import { useCallback, useEffect, useRef } from "react";
 
 import { waitingOnMe, wroteAgain } from "../lib/queue";
-import type { ConversationOut } from "../lib/types";
+import type { ConversationOut, QueueFilter } from "../lib/types";
 
 /**
  * Browser notifications from the queue: a conversation newly in «Necesita persona», or a patient writing again in
- * one taken by me (ADR 0085). Returns `observe`, fed every refreshed list; the first list only sets the baseline.
+ * one taken by me (ADR 0085). Returns `observe`, fed every refreshed list with the «Estado» filter it was fetched
+ * with. A list only feeds the baselines it holds entirely, and the first list after a filter change only sets them,
+ * so switching filters never rings for what was already there. While filtered away, nothing new rings.
  * Permission is asked on the first click or key, as browsers require a gesture.
  */
-export function useQueueNotices(myId: string | null): (list: ConversationOut[]) => void {
-  const knownHuman = useRef<Set<string>>(new Set());
+export function useQueueNotices(
+  myId: string | null,
+): (list: ConversationOut[], filter: QueueFilter | null) => void {
+  // null: no baseline yet.
+  const knownHuman = useRef<Set<string> | null>(null);
   // Taken by me and waiting on the patient: id → when their message arrived.
-  const knownWaiting = useRef<Map<string, string>>(new Map());
-  const ready = useRef(false);
+  const knownWaiting = useRef<Map<string, string> | null>(null);
+  const lastFilter = useRef<QueueFilter | null>(null);
   const pending = useRef<ConversationOut | null>(null);
 
   // Until the session says who I am, mine look like nobody's: re-baseline when it does, so they do not all ring.
   useEffect(() => {
-    ready.current = false;
+    knownHuman.current = null;
+    knownWaiting.current = null;
   }, [myId]);
 
   useEffect(() => {
@@ -33,17 +39,25 @@ export function useQueueNotices(myId: string | null): (list: ConversationOut[]) 
   }, []);
 
   return useCallback(
-    (list: ConversationOut[]) => {
-      const humanIds = list.filter((row) => row.state === "DERIVADO_HUMANO").map((row) => row.id);
-      const waiting = waitingOnMe(list, myId);
-      if (ready.current) {
-        const fresh = humanIds.filter((id) => !knownHuman.current.has(id));
-        const notifyId = fresh[0] ?? wroteAgain(waiting, knownWaiting.current)[0];
-        if (notifyId) maybeNotify(list.find((row) => row.id === notifyId), pending);
+    (list: ConversationOut[], filter: QueueFilter | null) => {
+      if (filter !== lastFilter.current) {
+        knownHuman.current = null;
+        knownWaiting.current = null;
+        lastFilter.current = filter;
       }
-      knownHuman.current = new Set(humanIds);
-      knownWaiting.current = waiting;
-      ready.current = true;
+      let notifyId: string | undefined;
+      if (filter === null || filter === "human") {
+        const humanIds = list.filter((row) => row.state === "DERIVADO_HUMANO").map((row) => row.id);
+        const known = knownHuman.current;
+        if (known) notifyId = humanIds.find((id) => !known.has(id));
+        knownHuman.current = new Set(humanIds);
+      }
+      if (filter === null || filter === "taken") {
+        const waiting = waitingOnMe(list, myId);
+        if (knownWaiting.current) notifyId ??= wroteAgain(waiting, knownWaiting.current)[0];
+        knownWaiting.current = waiting;
+      }
+      if (notifyId) maybeNotify(list.find((row) => row.id === notifyId), pending);
     },
     [myId],
   );

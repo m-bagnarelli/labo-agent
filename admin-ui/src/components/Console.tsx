@@ -7,6 +7,7 @@ import {
   type ConversationDetailOut,
   type ConversationOut,
   type MessageOut,
+  type QueueFilter,
   type ResolveOut,
   type SedeOut,
 } from "../lib/types";
@@ -93,7 +94,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [rows, setRows] = useState<ConversationOut[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(() => conversationFromHash());
   const [query, setQuery] = useState("");
-  const [stateFilter, setStateFilter] = useState("");
+  const [groupFilter, setGroupFilter] = useState<QueueFilter | null>(null);
   const [sedeFilter, setSedeFilter] = useState("");
   const [sedes, setSedes] = useState<SedeOut[]>([]);
   const [labDisplayName, setLabDisplayName] = useState("Labo");
@@ -162,15 +163,15 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const refreshList = useCallback(
     async (signal?: AbortSignal) => {
       const list = await client.listConversations({
-        state: stateFilter || undefined,
+        group: groupFilter ?? undefined,
         limit: 50,
         signal,
       });
       if (signal?.aborted) return;
       setRows(list);
-      observeQueue(list);
+      observeQueue(list, groupFilter);
     },
-    [client, stateFilter, observeQueue],
+    [client, groupFilter, observeQueue],
   );
 
   const refreshThread = useCallback(
@@ -332,11 +333,11 @@ export function Console({ onLeave, onSessionLost }: Props) {
             rows={rows}
             selectedId={selectedId}
             query={query}
-            stateFilter={stateFilter}
+            groupFilter={groupFilter}
             sedeFilter={sedeFilter}
             sedes={sedes}
             onQuery={setQuery}
-            onStateFilter={setStateFilter}
+            onGroupFilter={setGroupFilter}
             onSedeFilter={setSedeFilter}
             myId={myId}
             onSelect={(id) => {
