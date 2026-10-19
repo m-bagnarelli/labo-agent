@@ -35,6 +35,7 @@ from app.observability import configure_observability, get_langfuse
 from app.providers.knowledge import KnowledgeProvider
 from app.providers.labwin import LabWinProvider
 from app.providers.llm import LLMProvider
+from app.providers.slack import SlackNotifier
 from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
 from app.repositories.practice_aliases import PracticeAliasRepository
@@ -68,7 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         boot. ``app.state`` is how ``/admin`` reaches the same objects.
         """
         engine, sessionmaker = create_engine_and_sessionmaker(settings.database_url)
-        # One pooled client for Meta, Sheets and LabWin: reuses connections
+        # One pooled client for Meta, Sheets, LabWin and Slack: reuses connections
         # (and TLS) across turns. Each provider passes its own timeout per call.
         http = httpx.AsyncClient()
         labwin_factory = partial(LabWinProvider, client=http)
@@ -131,6 +132,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             langfuse_configured=get_langfuse() is not None,
             google_sheets_configured=google_info is not None,
             media_storage_configured=storage is not None,
+            slack_configured=settings.slack_configured(),
             llm_effort=settings.llm_effort,
         )
         app.state.settings = settings
@@ -189,7 +191,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             debounce_seconds=settings.turn_debounce_seconds,
             max_wait_seconds=settings.turn_max_wait_seconds,
         )
-        worker = OutboxWorker(sessionmaker, settings, whatsapp, desk=desk)
+        slack = SlackNotifier(settings, client=http)
+        worker = OutboxWorker(sessionmaker, settings, whatsapp, desk=desk, slack=slack)
         worker_task = asyncio.create_task(worker.run_forever())
         try:
             yield

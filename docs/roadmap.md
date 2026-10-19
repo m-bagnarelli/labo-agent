@@ -127,6 +127,16 @@ The laboratory sent how doctors write 110 studies: `NOMENCLADOR NBU.numbers` (th
 | 5 | `scripts.seed_practice_aliases`: load what the laboratory validated, every `Abrev` checked against the catalog, nothing written if any row fails, `--dry-run` (checked end to end on a throwaway database with the 1,305-form draft) | ☑ code · ☑ draft CSV in `data/` (not validated) · ☑ loaded in staging (2026-10-18: 1,303 new, 2 unchanged) · ☐ laboratory validation |
 | 6 | After #5 is loaded: a bare acronym read as a LabWin code (matcher step 4) becomes a candidate, not a match — HCG, FTA, HBV, ACE… go to an operator (ADR 0071 amendment). Needs the synonyms loaded wherever it runs | ☑ code |
 
+## ☐ Agent reports & team notifications (ADR 0086, 2026-10-18)
+
+Operators flag what the agent got wrong from the console; the team receives and follows it in Slack, which later carries other notices for developers and partners.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | Reports: flag icon + dialog in the thread header, `agent_reports` with a snapshot (survives `/reset`), `slack_report` outbox item → summary + masked transcript in its thread, `#/conversaciones/<id>` deep link. Setup per environment in `docs/runbook.md` | ☑ code; Slack app + Railway variables pending |
+| 2 | Alerts channel (`SlackChannel.ALERTS`): dead letters, `give_up`, failed LabWin writes, through the outbox. Sentry → Slack and Railway → Slack configured in those tools | ☐ |
+| 3 | If Slack falls short: report one message from its bubble; a «Reportes» list with a status in the panel | ☐ later |
+
 ---
 
 ## Open gaps (still true on main, 2026-10-06)

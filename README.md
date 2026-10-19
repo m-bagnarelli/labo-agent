@@ -20,6 +20,7 @@ Fill in `.env`:
 - `DATABASE_URL` — the local Postgres from `docker-compose.yml` (the value in `.env.example`). A plain `postgresql://` URL is rewritten onto the asyncpg driver by `Settings`. **Never point this at production.**
 - `WA_*` — the Meta credentials (see below).
 - `ADMIN_API_TOKEN` — shared bearer still accepted on `/admin/*` (scripts; sees every tenant). Also the HMAC key for the SPA session cookie.
+- `SLACK_BOT_TOKEN` / `SLACK_REPORTS_CHANNEL` / `ADMIN_UI_PUBLIC_URL` — operator reports to Slack (ADR 0086; setup in `docs/runbook.md`). Leave the token empty locally unless you are testing reports: empty means reports are saved but not posted.
 - `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` — seed the demo operator for LAB DEMO (`labdemo`) during `python -m scripts.seed_tenants`. Empty skips that seed. Login is the `operators` table, not these vars. Never commit real values.
 
 Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped. If `ADMIN_UI_*` are set, the same command also upserts the LAB DEMO operator (hashed) into `operators`.

@@ -12,6 +12,7 @@ import type {
 import { stateLabel } from "../lib/states";
 import { dayKey, formatClock, formatDay, formatPhone, formatWait } from "../lib/time";
 import { FinalizeDialog } from "./FinalizeDialog";
+import { ReportDialog } from "./ReportDialog";
 import { WhatsAppText } from "./WhatsAppText";
 import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -168,6 +169,7 @@ type Props = {
   onTake: (expectedHolder: string | null) => void;
   onReturn: () => void;
   onFinalize: (outcome: CaseOutcome, protocol?: string) => Promise<boolean>;
+  onReport: (note: string) => Promise<void>;
   onSend: (body: string) => Promise<boolean>;
 };
 
@@ -182,6 +184,7 @@ export function ThreadPane({
   onTake,
   onReturn,
   onFinalize,
+  onReport,
   onSend,
 }: Props) {
   // Who the operator was warned about; the dialog closes if that changes under it.
@@ -230,6 +233,7 @@ export function ThreadPane({
         onTake={requestTake}
         onReturn={onReturn}
         onFinalize={onFinalize}
+        onReport={onReport}
       />
       <Separator />
 
@@ -337,6 +341,7 @@ type HeaderProps = {
   onTake: () => void;
   onReturn: () => void;
   onFinalize: (outcome: CaseOutcome, protocol?: string) => Promise<boolean>;
+  onReport: (note: string) => Promise<void>;
 };
 
 /** Who, in which state since when, and the thread's actions. */
@@ -352,6 +357,7 @@ function ThreadHeader({
   onTake,
   onReturn,
   onFinalize,
+  onReport,
 }: HeaderProps) {
   const phone = formatPhone(conversation.wa_phone);
   const patientName = conversation.patient_name?.trim() || null;
@@ -378,7 +384,8 @@ function ThreadHeader({
           {meta}
         </p>
       </div>
-      <div className="flex shrink-0 gap-2">
+      <div className="flex shrink-0 items-center gap-2">
+        <ReportDialog onReport={onReport} />
         {canFinalize ? <FinalizeDialog busy={busy} onFinalize={onFinalize} /> : null}
         <ControlButton canReturn={canReturn} heldByOther={heldByOther} busy={busy} onTake={onTake} onReturn={onReturn} />
       </div>

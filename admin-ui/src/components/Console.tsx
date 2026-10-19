@@ -39,6 +39,30 @@ function viewFromHash(): View {
   return hash.startsWith("#/config") ? "coverage" : "inbox";
 }
 
+// A Slack report links here (ADR 0086): `#/conversaciones/<id>` opens that conversation.
+const CONVERSATION_LINK = /^#\/conversaciones\/([0-9a-f-]{36})$/i;
+
+function conversationFromHash(): string | null {
+  return CONVERSATION_LINK.exec(window.location.hash)?.[1] ?? null;
+}
+
+/** The thread header from the dossier, for a linked conversation outside the queue's page. */
+function fromDetail(detail: ConversationDetailOut): ConversationOut {
+  return {
+    id: detail.id,
+    wa_phone: detail.wa_phone,
+    state: detail.state,
+    updated_at: detail.updated_at,
+    last_message: null,
+    last_message_at: null,
+    sede_name: detail.sede_name,
+    created_at: detail.created_at,
+    state_changed_at: detail.state_changed_at,
+    patient_name: null,
+    labwin_failed: detail.labwin_error !== null,
+  };
+}
+
 function subscribeHash(onChange: () => void): () => void {
   window.addEventListener("hashchange", onChange);
   return () => window.removeEventListener("hashchange", onChange);
@@ -65,7 +89,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const view = useSyncExternalStore(subscribeHash, viewFromHash);
   const [theme, setTheme] = useState<Theme>(() => readTheme());
   const [rows, setRows] = useState<ConversationOut[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => conversationFromHash());
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState("");
   const [sedeFilter, setSedeFilter] = useState("");
@@ -87,11 +111,28 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const notifiedReady = useRef(false);
   const selectedIdRef = useRef<string | null>(selectedId);
   const pendingNotify = useRef<ConversationOut | null>(null);
-  const selected = rows.find((row) => row.id === selectedId);
+  const selected =
+    rows.find((row) => row.id === selectedId) ??
+    (detail !== null && detail.id === selectedId ? fromDetail(detail) : undefined);
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
+
+  useEffect(() => {
+    const openLinked = () => {
+      const id = conversationFromHash();
+      if (id === null) return;
+      setNotice(null);
+      setResolvedNotice(null);
+      setSelectedId(id);
+      // The link did its job: a reload must not pin this conversation.
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    };
+    openLinked();
+    window.addEventListener("hashchange", openLinked);
+    return () => window.removeEventListener("hashchange", openLinked);
+  }, []);
 
 
   useEffect(() => {
@@ -337,6 +378,14 @@ export function Console({ onLeave, onSessionLost }: Props) {
             onFinalize={(outcome, protocol) =>
               runAction(() => client.finalize(selectedId!, outcome, protocol))
             }
+            onReport={async (note) => {
+              try {
+                await client.reportConversation(selectedId!, note);
+              } catch (err) {
+                if (lostSession(err)) onSessionLost();
+                throw err;
+              }
+            }}
             onSend={(body) => runAction(() => client.sendMessage(selectedId!, body))}
           />
           <DossierPane

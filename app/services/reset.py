@@ -19,6 +19,10 @@ messages → conversation update.
 
 The `conversations` row itself is updated in place, not deleted: the outbox
 worker still has FKs onto it, and keeping the id keeps the panel URL valid.
+`agent_reports` survive the reset on purpose (ADR 0086): each holds its own
+snapshot and points only at the conversation row, which stays; a pending
+Slack delivery is keyed by report, not conversation, so the outbox purge
+leaves it.
 Ack is a WhatsApp reaction on the `/reset` message (ADR 0046), not an outbound
 text, so this function does not enqueue a reply.
 """

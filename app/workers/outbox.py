@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
 from app.models import OutboxItem
+from app.providers.slack import SlackError, SlackNotifier
 from app.providers.whatsapp import WhatsAppError, WhatsAppProvider
 from app.repositories.messages import MessageRepository
 from app.repositories.outbox import (
@@ -31,15 +32,18 @@ from app.repositories.outbox import (
     OUTBOX_TYPE_LABWIN_CREATE,
     OUTBOX_TYPE_ORDER_EXTRACT,
     OUTBOX_TYPE_SEND_TEXT,
+    OUTBOX_TYPE_SLACK_REPORT,
     STATUS_DONE,
     STATUS_PROCESSING,
     OutboxRepository,
 )
+from app.services import agent_reports
 from app.services.desk import choices as options
 
 log = structlog.get_logger(__name__)
 
 # Effects whose permanent failure would otherwise leave the patient waiting.
+# Team notifications (Slack) are never here: a dead post derives no one.
 _GIVE_UP_TYPES = frozenset(
     {OUTBOX_TYPE_CONVERSATION_TURN, OUTBOX_TYPE_ORDER_EXTRACT, OUTBOX_TYPE_LABWIN_CREATE}
 )
@@ -52,11 +56,13 @@ class OutboxWorker:
         settings: Settings,
         whatsapp: WhatsAppProvider,
         desk=None,
+        slack: SlackNotifier | None = None,
     ):
         self._sessionmaker = sessionmaker
         self._settings = settings
         self._whatsapp = whatsapp
         self._desk = desk
+        self._slack = slack or SlackNotifier(settings)
         self._stopping = asyncio.Event()
         self._running: set[asyncio.Task] = set()
 
@@ -116,7 +122,7 @@ class OutboxWorker:
         logger = log.bind(outbox_id=item_id, type=item_type)
         try:
             await self._execute(item_id, item_type, payload, attempts)
-        except WhatsAppError as exc:
+        except (WhatsAppError, SlackError) as exc:
             logger.warning("outbox.item_failed", error=str(exc), retryable=exc.retryable)
             await self._fail(
                 item_id, str(exc), self._settings.outbox_max_attempts if exc.retryable else 1
@@ -130,6 +136,12 @@ class OutboxWorker:
     async def _execute(self, item_id: int, item_type: str, payload: dict, attempts: int) -> None:
         if item_type == OUTBOX_TYPE_SEND_TEXT:
             await self._send_text(item_id, payload)
+            return
+        if item_type == OUTBOX_TYPE_SLACK_REPORT:
+            await agent_reports.deliver(
+                self._sessionmaker, self._slack, self._settings, uuid.UUID(payload["report_id"])
+            )
+            await self._finish(item_id)
             return
         if self._desk is None:
             raise RuntimeError(f"desk engine not configured for {item_type}")

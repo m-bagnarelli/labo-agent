@@ -34,6 +34,9 @@ OUTBOX_TYPE_CONVERSATION_TURN = "conversation_turn"
 OUTBOX_TYPE_ORDER_EXTRACT = "order_extract"
 # The confirmed order intake → POST /Pacientes → outcome.
 OUTBOX_TYPE_LABWIN_CREATE = "labwin_create_order"
+# An operator's report of the agent → Slack (ADR 0086). Keyed by report_id,
+# never conversation_id, so `/reset` does not purge a pending report.
+OUTBOX_TYPE_SLACK_REPORT = "slack_report"
 
 STATUS_PENDING = "pending"
 STATUS_PROCESSING = "processing"
