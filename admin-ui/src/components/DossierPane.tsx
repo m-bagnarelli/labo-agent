@@ -1,12 +1,14 @@
-import { CircleCheckIcon, FolderOpenIcon, HourglassIcon } from "lucide-react";
+import { CircleCheckIcon, FolderOpenIcon } from "lucide-react";
 
 import type { AdminClient, ConversationDetailOut, PracticeChoice } from "../lib/types";
+import { formatClock, formatDay } from "../lib/time";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { DossierAlta } from "./DossierAlta";
 import { DossierCoverage } from "./DossierCoverage";
-import { DossierSection, PendingFacts } from "./DossierFacts";
+import { DossierSection, Facts } from "./DossierFacts";
+import { DossierInquiries } from "./DossierInquiries";
 import { DossierFindings } from "./DossierFindings";
 import { CaseResolution, DossierHeader, LabwinError } from "./DossierHeader";
 import { DossierPatient } from "./DossierPatient";
@@ -22,10 +24,12 @@ type Props = {
   busy: boolean;
   /** After the operator resolved practices: whether the bot already resumed. */
   notice: string | null;
+  /** The thread's messages so far, for a conversation with no request. */
+  messageCount: number;
   onResolvePractices: (choices: PracticeChoice[], removed: string[], remember: string[]) => Promise<boolean>;
 };
 
-export function DossierPane({ detail, client, busy, notice, onResolvePractices }: Props) {
+export function DossierPane({ detail, client, busy, notice, messageCount, onResolvePractices }: Props) {
   if (!detail) {
     return (
       <aside className="flex h-full min-h-0 items-center justify-center border-l bg-background">
@@ -44,7 +48,7 @@ export function DossierPane({ detail, client, busy, notice, onResolvePractices }
 
   const resolution = detail.resolution && !HANDED_OFF.has(detail.state) ? detail.resolution : null;
   const dossier = detail.dossier;
-  const walkIn = dossier?.kind === "estudio_sin_orden";
+  const inquiries = detail.inquiries ?? [];
 
   return (
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l bg-background">
@@ -76,74 +80,91 @@ export function DossierPane({ detail, client, busy, notice, onResolvePractices }
       ) : null}
       <Separator />
       {dossier?.kind ? (
-        <>
-          <DossierPatient patient={dossier.patient} missing={dossier.missing} illegible={dossier.alta.illegible} />
-          <Separator />
-          <DossierCoverage coverage={dossier.coverage} missing={dossier.missing} />
-          <Separator />
-          <DossierStudies
-            studies={dossier.studies}
-            unreadLines={dossier.alta.unread_lines}
-            fromOrder={!walkIn}
-            live={dossier.live}
-            missing={dossier.missing}
-          />
-          <Separator />
-          <DossierAlta
-            alta={dossier.alta}
-            pastFindings={dossier.live ? null : dossier.findings}
-            walkIn={walkIn}
-            missing={dossier.missing}
-          />
-        </>
+        <DossierCase dossier={dossier} inquiries={inquiries} />
       ) : (
-        <DossierWaiting sede={detail.sede_name} />
+        <DossierGeneral
+          createdAt={detail.created_at}
+          messageCount={messageCount}
+          inquiries={inquiries}
+          closed={resolution !== null || detail.state === "DONE"}
+        />
       )}
     </aside>
   );
 }
 
-/** No request yet: the dossier's sections with their places kept, so the operator knows what comes and the
- * pane does not jump when it does. Static on purpose: a pulsing skeleton would read as loading. */
-function DossierWaiting({ sede }: { sede: string | null }) {
+type GeneralProps = {
+  createdAt: string;
+  messageCount: number;
+  inquiries: NonNullable<ConversationDetailOut["inquiries"]>;
+  /** Finalized by an operator or done: the line says it ended without a request. */
+  closed: boolean;
+};
+
+/** No request: most conversations are a question (hours, an insurer, whether we do a study) and never reach
+ * LabWin. The dossier says what is known about the conversation and what was asked. */
+function DossierGeneral({ createdAt, messageCount, inquiries, closed }: GeneralProps) {
   return (
     <>
-      <div className="px-4 pt-4 pb-1">
-        <Alert>
-          <HourglassIcon />
-          <AlertTitle>Esperando el pedido</AlertTitle>
-          <AlertDescription>
-            El expediente se completa cuando el paciente manda la orden o pide un estudio.
-          </AlertDescription>
-        </Alert>
-      </div>
-      <DossierSection title="Paciente">
-        <PendingFacts
+      <DossierSection title="Conversación">
+        <Facts
+          empty=""
           facts={[
-            { label: "Nombre", value: null },
-            { label: "DNI", value: null },
-            { label: "Nacimiento", value: null },
-            { label: "Credencial", value: null },
+            { label: "Inicio", value: `${formatDay(createdAt)} ${formatClock(createdAt)}` },
+            { label: "Mensajes", value: messageCount > 0 ? <span className="tabular">{messageCount}</span> : null },
           ]}
         />
+        <p className="mt-3 text-sm text-pretty text-muted-foreground">
+          {closed
+            ? "Terminó sin pedido de estudios."
+            : "Sin pedido de estudios por ahora. Si manda una orden o pide un estudio, acá aparecen paciente, cobertura y estudios."}
+        </p>
       </DossierSection>
+      {inquiries.length > 0 ? (
+        <>
+          <Separator />
+          <DossierInquiries inquiries={inquiries} />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** A request: the case by topic (ADR 0080), and what else the patient asked. */
+function DossierCase({
+  dossier,
+  inquiries,
+}: {
+  dossier: NonNullable<ConversationDetailOut["dossier"]>;
+  inquiries: NonNullable<ConversationDetailOut["inquiries"]>;
+}) {
+  const walkIn = dossier.kind === "estudio_sin_orden";
+  return (
+    <>
+      <DossierPatient patient={dossier.patient} missing={dossier.missing} illegible={dossier.alta.illegible} />
       <Separator />
-      <DossierSection title="Cobertura">
-        <PendingFacts facts={[{ label: "Cobertura", value: null }]} />
-      </DossierSection>
+      <DossierCoverage coverage={dossier.coverage} missing={dossier.missing} />
       <Separator />
-      <DossierSection title="Estudios">
-        <PendingFacts facts={[{ label: "Prácticas", value: null }]} />
-      </DossierSection>
+      <DossierStudies
+        studies={dossier.studies}
+        unreadLines={dossier.alta.unread_lines}
+        fromOrder={!walkIn}
+        live={dossier.live}
+        missing={dossier.missing}
+      />
       <Separator />
-      <DossierSection title="Alta en LabWin">
-        <PendingFacts
-          facts={[
-            { label: "Protocolo", value: null },
-            { label: "Sede", value: sede },
-          ]}
-        />
-      </DossierSection>
+      <DossierAlta
+        alta={dossier.alta}
+        pastFindings={dossier.live ? null : dossier.findings}
+        walkIn={walkIn}
+        missing={dossier.missing}
+      />
+      {inquiries.length > 0 ? (
+        <>
+          <Separator />
+          <DossierInquiries inquiries={inquiries} />
+        </>
+      ) : null}
     </>
   );
 }

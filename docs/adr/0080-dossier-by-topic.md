@@ -50,3 +50,24 @@ nowhere.
   (`requests.order_id`) and a close after it count.
 - A coverage-sheet name and the order's wording both show only when they
   differ.
+
+## Amendment (2026-10-20): a conversation with no request, and «Consultó»
+
+Most conversations never become a request: the patient asks for hours, whether an insurer is taken, whether a study is
+done, and leaves. Showing the request topics empty (Paciente, Cobertura, Estudios, Alta en LabWin) for those read as a
+case waiting for an order — even after an operator closed it. So:
+
+- `GET /admin/conversations/{id}` also returns `inquiries`: what the patient asked, read from the agent's tool calls in
+  the latest `turn_debug` rows (`app/admin/inquiries.py`). `opening_hours` → the sedes, day or studies asked about;
+  `lookup_coverage` → an insurer (taken or not), a study (done or not), or a study with an insurer (covered,
+  conditioned, unknown); `hand_off` → the reason the bot wrote. Failed calls are left out; repeats are folded; at most
+  twelve. Structured, worded by the panel (`admin-ui/src/lib/inquiries.ts`).
+- Only what a tool answered is known. Prices have no tool (the bot sends them to the front desk), and results or
+  preparation only show as a hand-off reason. Recording topics with a tool of their own would change the prompt and
+  the engine; left out.
+- No case boundary: the latest turns (the repository's 30) are the window. Cutting at a close would drop everything
+  when the patient only says «gracias» after it.
+- With no request the dossier shows «Conversación» (start, message count, and «Sin pedido de estudios por ahora…» or,
+  closed, «Terminó sin pedido de estudios.») and «Consultó». With a request, «Consultó» follows «Alta en LabWin» when
+  there is anything to list.
+

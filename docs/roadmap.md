@@ -103,7 +103,8 @@ Laboratory admins see and edit their configuration in the operator panel. First 
 | 10 | Console redesign (Claude Design canvas «Consola — Configuración»): (a) configuration behind a gear with its own section nav, «Nombres recordados» its own page (ADR 0082) ☑; (b) neutral primary, lime as brand accent, smaller radii (ADR 0083) ☑; (c) Prácticas and Nombres recordados with page header, dialogs and row menus ☑; (d) Obras sociales on the same page template ☑ | ☑ |
 | 11 | Inbox redesign on the same canvas (page «Conversaciones»): flat queue with dot + count groups, state chip and «Tomar y escribir» in the thread, slim dossier with «Elegí la práctica» on top | ☑ |
 | 12 | Login as the laboratory's portal: name per tenant by host (`portal_name`, `portal_hosts`, public `GET /admin/portal`), canvas option A (ADR 0084) | ☑ |
-| 13 | Console polish (Mariano, 2026-10-20): (A) no sede filter or sede name with a single sede; «Sinónimos» without «Quién»; «Obras sociales» without the code columns (status chip under the name) and clearer «Acepta foto» / «Requiere autorización»; (B) empty dossier as the outline of its sections; (C) the laboratory's logo in the header and the login; (D) each practice with its synonyms | A ☑ · B ☑ · C ☑ · D ☑ |
+| 13 | Console polish (Mariano, 2026-10-20): (A) no sede filter or sede name with a single sede; «Sinónimos» without «Quién»; «Obras sociales» without the code columns (status chip under the name) and clearer «Acepta foto» / «Requiere autorización»; (B) empty dossier as the outline of its sections; (C) the laboratory's logo in the header and the login; (D) each practice with its synonyms | A ☑ · B ☑ (replaced by row 14) · C ☑ · D ☑ |
+| 14 | Dossier without a request: «Conversación» + «Consultó» from the agent's tool calls (`inquiries` on the detail; ADR 0080 amendment). Prices are not detectable (no tool) | ☑ |
 
 ## ☑ Practice catalog (ADR 0071/0073/0074; merged #84–#86, 2026-10-06)
 

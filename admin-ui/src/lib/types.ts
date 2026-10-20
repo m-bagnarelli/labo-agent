@@ -148,6 +148,8 @@ export type ConversationDetailOut = {
   practices_to_resolve?: PendingPractice[];
   /** The case folded by topic for Administración (ADR 0080). */
   dossier?: DossierOut | null;
+  /** What the patient asked about in the latest turns, from the agent's tool calls (ADR 0080 amendment). */
+  inquiries?: Inquiry[];
 };
 
 /** How one line of the order (or one study named in chat) ended up (ADR 0080). */
@@ -281,4 +283,21 @@ export type AdminClient = {
     removed: string[],
     remember: string[],
   ) => Promise<ResolveOut>;
+};
+
+/** One question the bot answered with a tool (ADR 0080 amendment); the panel words it (`lib/inquiries.ts`). */
+export type Inquiry = {
+  kind: "hours" | "coverage" | "study" | "hand_off";
+  /** hours: the sedes asked about; empty is all of them. */
+  sedes?: string[];
+  weekday?: string | null;
+  practices?: string[];
+  insurer?: string | null;
+  /** coverage: the sheet takes it; null when several fit. */
+  accepted?: boolean | null;
+  practice?: string | null;
+  practice_known?: boolean | null;
+  /** coverage with a study: covered | conditioned | unknown. */
+  verdict?: string | null;
+  reason?: string | null;
 };
