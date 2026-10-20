@@ -70,7 +70,7 @@ Options considered for how laboratories reach Meta:
 
 5. **A conversation belongs to a number, not to a tenant.**
    - A conversation is (number, patient phone); today it is (tenant, patient phone). It keeps `tenant_id`: the panel
-  scopes on it (ADR 0028).
+     scopes on it (ADR 0028).
    - Every reply leaves from the number the patient wrote to. Meta's 24-hour window is per number–patient pair, and a
      reply from another number would come from a stranger.
    - A number with a sede pre-fills the request's sede, as `sole_sede` does today. The patient can still change sede,
