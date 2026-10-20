@@ -15,12 +15,12 @@ export function DossierInquiries({ inquiries }: { inquiries: Inquiry[] }) {
   return (
     <DossierSection title="Consultó">
       <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 text-sm marker:text-muted-foreground">
-        {inquiries.map((item, index) => {
+        {inquiries.map((item) => {
           const line = inquiryLine(item);
           return (
-            // Items are distinct by construction (the server dedupes); the index keeps equal wordings apart.
+            // The server folds repeats, and the wording carries what tells two apart.
             // A list item (not flex) keeps its bullet; the chip flows after the text.
-            <li key={`${index}-${line.text}`} className="break-words">
+            <li key={`${line.text}|${line.answer ?? ""}`} className="break-words">
               {line.text}
               {line.answer ? (
                 <Badge variant={BADGE[line.tone]} className="ml-2 align-middle">
