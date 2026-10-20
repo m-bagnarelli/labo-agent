@@ -91,6 +91,8 @@ async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
     # set_state skips no-op transitions so the operator wait clock survives a
     # re-entry; a reset from INICIO still needs a fresh clock, so stamp it here.
     conversation.state_changed_at = datetime.now(UTC)
+    # First contact again: a new case from here (ADR 0090).
+    conversation.case_started_at = conversation.state_changed_at
     # `context` is empty since ADR 0061 (facts live in `requests`); cleared
     # anyway so a legacy row never answers a tester from a previous run.
     conversation.context = {}

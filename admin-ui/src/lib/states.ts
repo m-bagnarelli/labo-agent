@@ -39,7 +39,11 @@ export const OUTCOME_LABELS: Record<CaseOutcome, string> = {
   discarded: "Descartado",
 };
 
+/** The system's close of a request idle for a day (ADR 0090): never offered in «Finalizar». */
+const ABANDONED_LABEL = "Abandonado (24 h sin respuesta)";
+
 export function outcomeLabel(outcome: string): string {
+  if (outcome === "abandoned") return ABANDONED_LABEL;
   return OUTCOME_LABELS[outcome as CaseOutcome] ?? outcome;
 }
 

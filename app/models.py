@@ -281,6 +281,11 @@ class Conversation(Base):
     # Bumped by every applied turn; a turn whose snapshot is stale is retried
     # instead of overwriting a newer one (ADR 0061).
     version: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    # Where the current case begins (ADR 0090): the first patient message after
+    # `CASE_IDLE` without one. The agent reads, and the dossier shows, only from here.
+    case_started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
     # The operator who took the conversation (CONTROLADO_POR_HUMANO only):
     # only they write, give it back or finalize it. Null otherwise, and for
     # conversations taken before ADR 0085. Cleared by `set_state`.
@@ -393,7 +398,7 @@ class Request(Base):
             "ux_requests_one_open",
             "conversation_id",
             unique=True,
-            postgresql_where=text("status NOT IN ('DONE', 'NONE', 'HUMAN')"),
+            postgresql_where=text("status NOT IN ('DONE', 'NONE', 'HUMAN', 'ABANDONED')"),
         ),
     )
 

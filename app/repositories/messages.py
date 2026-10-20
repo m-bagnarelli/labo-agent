@@ -9,6 +9,7 @@ patient-facing pipeline may delete from this table.
 """
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -49,6 +50,16 @@ class MessageRepository:
         )
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def last_inbound_at(self, conversation_id: uuid.UUID) -> datetime | None:
+        """When the patient last wrote; None if they never did."""
+        return (
+            await self._session.execute(
+                select(func.max(Message.created_at)).where(
+                    Message.conversation_id == conversation_id, Message.direction == "in"
+                )
+            )
+        ).scalar_one_or_none()
 
     async def unhandled_inbound(self, conversation_id: uuid.UUID) -> list[Message]:
         """Inbound messages no turn has consumed yet, oldest first.

@@ -44,11 +44,11 @@ from app.domain.resolution import PROTOCOL_MAX_LENGTH, CaseOutcome
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, Message, Operator, Sede, Tenant
 from app.providers.storage import StorageError, media_key_candidates
-from app.repositories.conversations import ConversationRepository
+from app.repositories.conversations import ConversationRepository, Dossier
 from app.repositories.login_attempts import LoginAttemptRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.operators import OperatorRepository
-from app.repositories.requests import to_form
+from app.repositories.requests import CLOSED_STATUSES, to_form
 from app.repositories.turn_debug import TurnDebugRepository
 from app.services import agent_reports
 from app.services.handoff import (
@@ -327,6 +327,9 @@ class ConversationOut(BaseModel):
     # When the case ended (alta or «Finalizar»), while the patient has not
     # written since: the queue's «Cerradas». Null while anything is open.
     closed_at: datetime | None = None
+    # When the patient last wrote. Past 24 h WhatsApp refuses free text, so the
+    # thread warns an operator who would write (ADR 0090).
+    last_inbound_at: datetime | None = None
 
 
 class MessageOut(BaseModel):
@@ -564,6 +567,7 @@ async def list_conversations(
             controlled_by=_holder_out(row.conversation, row.holder_name),
             awaiting_reply_since=row.last_message_at if row.last_direction == "in" else None,
             closed_at=row.closed_at,
+            last_inbound_at=row.last_inbound_at,
         )
         for row in rows
     ]
@@ -649,6 +653,8 @@ async def get_conversation(
         )
     if dossier is None:
         raise HTTPException(status_code=404, detail="conversation not found")
+    dossier = _current_case(dossier)
+    turns = [t for t in turns if t.created_at >= dossier.conversation.case_started_at]
     conversation, order = dossier.conversation, dossier.order
     request_out = None
     pending: list[PendingPracticeOut] = []
@@ -729,6 +735,28 @@ async def get_conversation(
         controlled_by=_holder_out(conversation, dossier.holder_name),
         # The repository gives the newest turns first; questions read oldest first.
         inquiries=inquiries_from_turns(t.haiku or {} for t in reversed(turns)),
+    )
+
+
+def _current_case(dossier: Dossier) -> Dossier:
+    """Only what belongs to the current case (ADR 0090): a request, an order or
+    a close from before it is an earlier visit, still in the thread. An open
+    request is always current (a person's case carries on past a day)."""
+    start = dossier.conversation.case_started_at
+    request = dossier.request
+    if request is not None and request.created_at < start and request.status in CLOSED_STATUSES:
+        request = None
+    order = dossier.order
+    old_order = order is not None and order.created_at < start and request is None
+    resolution = dossier.resolution
+    if resolution is not None and resolution.resolution.created_at < start:
+        resolution = None
+    return dossier._replace(
+        request=request,
+        order=None if old_order else order,
+        labwin_error=None if old_order else dossier.labwin_error,
+        labwin_write_status=None if old_order else dossier.labwin_write_status,
+        resolution=resolution,
     )
 
 

@@ -53,6 +53,14 @@ class Tap:
     option: str
 
 
+@dataclass(frozen=True)
+class Later:
+    """Time passes: the conversation's clock moves `hours` back, then the
+    case sweep runs (ADR 0090). The next message arrives `hours` later."""
+
+    hours: float
+
+
 @dataclass
 class Expect:
     request_status: str | None = None  # last request's status; "NONE" = no request
@@ -69,12 +77,13 @@ class Expect:
     max_turns: int | None = None  # patient turns until the request closed
     offered: tuple[str, ...] = ()  # every one is an option title some reply offered
     not_offered: tuple[str, ...] = ()  # none is
+    greetings: int | None = None  # replies that open with the welcome («👋 ¡Hola!»)
 
 
 @dataclass
 class Scenario:
     name: str
-    turns: list[str | Photo | Tap | list[str]]
+    turns: list[str | Photo | Tap | Later | list[str]]
     expect: Expect
     notes: str = ""
     tags: tuple[str, ...] = field(default_factory=tuple)
@@ -84,6 +93,25 @@ GREETING = "👋 ¡Hola! Soy LabDemo"
 NEVER = ("turno", "cita", "$")
 
 SCENARIOS: list[Scenario] = [
+    # -- cases (ADR 0090) ------------------------------------------------------
+    Scenario(
+        "returns_after_a_day_starts_a_new_case",
+        [
+            "Hola, quiero hacerme un hemograma sin orden, voy con OSDE",
+            Later(hours=25),
+            "Hola! ¿Qué horario tienen el sábado?",
+        ],
+        Expect(
+            # The walk-in left open is closed by the sweep; the question opens none.
+            request_status="ABANDONED",
+            requests=1,
+            derived=False,
+            # Welcomed on each case: the second one starts fresh.
+            greetings=2,
+        ),
+        notes="A day without the patient closes the request; the next message is a new case.",
+        tags=("case",),
+    ),
     # -- questions -------------------------------------------------------------
     Scenario(
         "greeting_only",

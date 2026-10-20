@@ -7,6 +7,7 @@ introduced in ADR 0034. Transitions are decided exclusively by deterministic
 code — never by the LLM.
 """
 
+from datetime import timedelta
 from enum import StrEnum
 
 from app.domain.form import FormStatus, IntakeForm
@@ -33,6 +34,19 @@ class ConversationState(StrEnum):
     DERIVADO_HUMANO = "DERIVADO_HUMANO"
     CONTROLADO_POR_HUMANO = "CONTROLADO_POR_HUMANO"
 
+
+# A case ends after this long without a message from the patient (ADR 0090):
+# WhatsApp's customer service window, past which only templates can be sent.
+# The next patient message starts a new case.
+CASE_IDLE = timedelta(hours=24)
+
+# Waiting on the patient with the bot in charge: what `CASE_IDLE` closes as
+# abandoned. A person's states (handed off, taken) are never closed by time,
+# and EXTRACTING / WRITING are the system's own (the watchdog's, T7).
+EXPIRABLE_STATES = frozenset({ConversationState.COLLECTING, ConversationState.READY})
+
+# General chat: where a patient back after `CASE_IDLE` starts a new case.
+CASE_START_STATES = frozenset({ConversationState.INICIO, ConversationState.DONE})
 
 # States an operator/system can always jump to, from anywhere.
 CROSS_CUTTING_STATES = frozenset(
@@ -145,7 +159,7 @@ def state_for_form(form: IntakeForm | None, current: ConversationState) -> Conve
     DERIVADO_HUMANO. With no request the conversation stays in general chat
     (INICIO, or DONE after an alta).
     """
-    if form is None or form.status is FormStatus.NONE:
+    if form is None or form.status in (FormStatus.NONE, FormStatus.ABANDONED):
         return (
             current
             if current in (ConversationState.INICIO, ConversationState.DONE)
