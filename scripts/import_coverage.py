@@ -2,6 +2,7 @@
 
     python -m scripts.import_coverage labdemo                  # from COVERAGE_SHEET_ID
     python -m scripts.import_coverage labdemo --json rows.json # list of CoverageEntry dicts
+    python -m scripts.import_coverage dralorenzatti --from-tenant labdemo  # copy another tenant's list
     python -m scripts.import_coverage labdemo --dry-run        # show the diff, write nothing
 
 The sheet is parsed by the same parser the panel import uses, so the list is
@@ -45,20 +46,30 @@ async def _entries_from_sheet(settings) -> list[CoverageEntry]:
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("tenant", help="tenant slug, e.g. labdemo")
-    parser.add_argument("--json", type=Path, help="read entries from a JSON file instead")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--json", type=Path, help="read entries from a JSON file instead")
+    source.add_argument(
+        "--from-tenant",
+        metavar="SLUG",
+        help="copy another tenant's current list (same laboratory under two slugs, ADR 0089)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="print the diff, write nothing")
     args = parser.parse_args()
 
     settings = get_settings()
+    engine, sessionmaker = create_engine_and_sessionmaker(settings.database_url)
     if args.json:
         raw = json.loads(args.json.read_text(encoding="utf-8"))
         entries = [CoverageEntry(**row) for row in raw]
+    elif args.from_tenant:
+        async with sessionmaker() as session:
+            entries = await CoverageRepository(session).list_entries_by_slug(args.from_tenant)
     else:
         entries = await _entries_from_sheet(settings)
     if not entries:
+        await engine.dispose()
         sys.exit("no entries read; refusing to import an empty list")
 
-    engine, sessionmaker = create_engine_and_sessionmaker(settings.database_url)
     try:
         async with sessionmaker() as session, session.begin():
             tenant = await TenantRepository(session).get_by_slug(args.tenant)
