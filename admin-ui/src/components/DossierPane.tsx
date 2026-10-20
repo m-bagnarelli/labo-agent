@@ -1,4 +1,4 @@
-import { CircleCheckIcon, ClipboardListIcon, FolderOpenIcon } from "lucide-react";
+import { CircleCheckIcon, FolderOpenIcon, HourglassIcon } from "lucide-react";
 
 import type { AdminClient, ConversationDetailOut, PracticeChoice } from "../lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -6,6 +6,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Separator } from "@/components/ui/separator";
 import { DossierAlta } from "./DossierAlta";
 import { DossierCoverage } from "./DossierCoverage";
+import { DossierSection, PendingFacts } from "./DossierFacts";
 import { DossierFindings } from "./DossierFindings";
 import { CaseResolution, DossierHeader, LabwinError } from "./DossierHeader";
 import { DossierPatient } from "./DossierPatient";
@@ -96,16 +97,53 @@ export function DossierPane({ detail, client, busy, notice, onResolvePractices }
           />
         </>
       ) : (
-        <Empty className="border-0">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ClipboardListIcon />
-            </EmptyMedia>
-            <EmptyTitle>Sin pedido</EmptyTitle>
-            <EmptyDescription>Todavía no pidió un estudio ni mandó una orden.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <DossierWaiting sede={detail.sede_name} />
       )}
     </aside>
+  );
+}
+
+/** No request yet: the dossier's sections with their places kept, so the operator knows what comes and the
+ * pane does not jump when it does. Static on purpose: a pulsing skeleton would read as loading. */
+function DossierWaiting({ sede }: { sede: string | null }) {
+  return (
+    <>
+      <div className="px-4 pt-4 pb-1">
+        <Alert>
+          <HourglassIcon />
+          <AlertTitle>Esperando el pedido</AlertTitle>
+          <AlertDescription>
+            El expediente se completa cuando el paciente manda la orden o pide un estudio.
+          </AlertDescription>
+        </Alert>
+      </div>
+      <DossierSection title="Paciente">
+        <PendingFacts
+          facts={[
+            { label: "Nombre", value: null },
+            { label: "DNI", value: null },
+            { label: "Nacimiento", value: null },
+            { label: "Credencial", value: null },
+          ]}
+        />
+      </DossierSection>
+      <Separator />
+      <DossierSection title="Cobertura">
+        <PendingFacts facts={[{ label: "Cobertura", value: null }]} />
+      </DossierSection>
+      <Separator />
+      <DossierSection title="Estudios">
+        <PendingFacts facts={[{ label: "Prácticas", value: null }]} />
+      </DossierSection>
+      <Separator />
+      <DossierSection title="Alta en LabWin">
+        <PendingFacts
+          facts={[
+            { label: "Protocolo", value: null },
+            { label: "Sede", value: sede },
+          ]}
+        />
+      </DossierSection>
+    </>
   );
 }
