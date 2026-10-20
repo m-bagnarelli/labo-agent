@@ -75,7 +75,7 @@ Approved 2026-09-23. Replaces the mostrador pipeline (`decide()` / compose / scr
 | 10 | Observability: masked tool transcript in `turn_debug` (photo follow-ups appended); dossier «Agente» lists tool calls, results and the reply per turn; old Haiku rows still render | ☑ |
 | 11 | Cleanup: `conversations.state`/`sede_id` mirror the form, legacy `context` cleared (migration), architecture/database/AGENTS.md rewritten | ☑ |
 
-**Parallel, not part of this track but blocking production:** real LabWin (assumptions #1, #2, #7), T7 watchdog, per-tenant providers (WhatsApp, sheets) before a second lab, validated studies sheet (#3).
+**Parallel, not part of this track but blocking production:** real LabWin (assumptions #1, #2, #7), T7 watchdog, WhatsApp per laboratory (track «WhatsApp numbers per laboratory», ADR 0089; sheets were settled by ADR 0067), validated studies sheet (#3).
 
 ---
 
@@ -155,6 +155,21 @@ Operators flag what the agent got wrong from the console; the team receives and 
 | 2 | Alerts channel (`SlackChannel.ALERTS`, production only): dead letters, `give_up`, failed LabWin writes, WhatsApp refusing sends (expired token, blocked number), a stuck queue (overlaps T7, the watchdog). Through the outbox, deduplicated. Sentry → Slack, Railway → Slack and GitHub → Slack configured in those tools | ☐ |
 | 3 | If Slack falls short: report one message from its bubble; a «Reportes» list with a status in the panel | ☐ later |
 | 4 | Daily digest (`#labo-resumen`) for Mariano and his partners: conversations, altas, handoffs by reason, reports; what the agent could not resolve (studies missing from the catalog and synonyms, unmatched insurers); model cost from Langfuse; handed-off cases waiting too long during opening hours | ☐ later |
+
+---
+
+## ☐ WhatsApp numbers per laboratory (ADR 0089, 2026-10-19)
+
+Every laboratory owns its WhatsApp number and shares it with our app as a Meta Tech Provider; laboratories already on the WhatsApp Business app keep their number through coexistence. A conversation belongs to a number and every reply leaves from it. Staging only has our own numbers (Meta's test number, Mariano's prepaid chip); production only the laboratories'.
+
+| # | Item | Status |
+|---|------|--------|
+| 0 | ADR 0089 | ☑ |
+| 1 | Number entity (tenant, `phone_number_id`, `waba_id`, optional sede); conversations keyed by number; send, media, read and react from the conversation's number; the first laboratory (simulated) in `tenants.staging.json` with the chip, `labdemo` on the Meta test number; seed the first admin of a new tenant | ☐ |
+| — | Mariano: domain + website + email, Meta business verification, Tech Provider App Review on a new production app | ☐ |
+| 2 | Coexistence echoes (`smb_message_echoes`) → human control; gradual enablement per number (phones → hours → everyone) | ☐ |
+| 3 | Embedded Signup v4 (hosted or in the panel), per-laboratory token storage, `labwin_bearer_token` out of `tenants.json`; the chip re-onboarded through coexistence in staging | ☐ |
+| 4 | The first laboratory's real number onboarded to production | ☐ |
 
 ---
 

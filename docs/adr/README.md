@@ -66,6 +66,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0086 | Operators report the agent to the team, in Slack | Increment 1 (reports) shipped; alerts channel pending |
 | 0087 | Throttle panel logins | |
 | 0088 | Permission tests for the operator panel | |
+| 0089 | WhatsApp numbers per laboratory: Tech Provider, coexistence, one number per conversation | Design only; increments 1–4 in the roadmap |
 
 ## Superseded
 
