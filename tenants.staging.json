@@ -2,7 +2,7 @@
   {
     "id": "labdemo",
     "name": "LAB DEMO",
-    "assistant_name": "LabDemo", "portal_name": "LabDemo", "portal_hosts": [],
+    "assistant_name": "LabDemo", "portal_name": "LabDemo", "portal_hosts": ["labdemo-staging.up.railway.app"],
     "wa_numbers": [
       { "phone_number_id": "1040333952504598", "waba_id": "1646213480034328", "display_phone": "+1 555-630-0178" }
     ],
@@ -36,7 +36,7 @@
   {
     "id": "dralorenzatti",
     "name": "Laboratorio Dra. Laura Lorenzatti",
-    "assistant_name": "", "portal_name": "Dra. Laura Lorenzatti", "portal_hosts": [],
+    "assistant_name": "", "portal_name": "Dra. Laura Lorenzatti", "portal_hosts": ["dralorenzatti-staging.up.railway.app"],
     "wa_numbers": [
       { "phone_number_id": "1385697831284957", "waba_id": "1098489773032378", "display_phone": "+54 9 11 6572-3152" }
     ],
