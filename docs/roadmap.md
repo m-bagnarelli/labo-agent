@@ -173,6 +173,23 @@ Every laboratory owns its WhatsApp number and shares it with our app as a Meta T
 
 ---
 
+## ☐ Preingreso without LabWin's API (2026-10-20, pending Mariano)
+
+The first production laboratory (`dralorenzatti`) has LabWin without the API module, so production may start without reading or writing LabWin: the bot does the «preingreso» its welcome already promises and reception loads the order into LabWin by hand. `DRY_RUN` alone is not enough: in production every practice is validated against LabWin's Nomen read over the API (no API → every order hands off), and the closing says the order «quedó registrada». Needs its own ADR.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | A per-laboratory mode in `tenants*.json` (no LabWin API): the imported practice catalog is the Nomen in production too; coverage from Postgres as today; no pre-write gates and no write | ☐ |
+| 2 | A preingreso closing instead of «quedó registrada» (copy from Mariano) | ☐ |
+| 3 | Panel: confirmed orders in a «Para cargar en LabWin» group with the photo, studies resolved to practices, insurer and DNI; reception closes each with «Finalizar → cargada a mano + protocolo» (ADR 0065) | ☐ |
+| 4 | When the laboratory gets the API module: switch the mode, orders load themselves | ☐ later |
+
+**Open questions (Mariano):**
+- What the patient is told on confirming: do they just come to the sede, or does reception confirm something later over WhatsApp?
+- When reception loads the order into LabWin: as soon as it reaches the panel, or when the patient shows up?
+
+---
+
 ## Open gaps (still true on main, 2026-10-06)
 
 **Product / ops**
