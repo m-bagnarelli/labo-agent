@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { BookmarkIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
-import type { Practice, PracticeAlias } from "../lib/practices";
+import type { Practice, PracticeAlias, PracticeRef } from "../lib/practices";
 import { WeekdayLetters } from "./WeekdayLetters";
 import {
   AlertDialog,
@@ -106,99 +106,137 @@ export function PracticeDetail({
                     </Button>
                   ) : null}
                 </div>
-                {aliasesStatus === "failed" ? (
-                  <p className="text-sm text-destructive">No se pudieron cargar los sinónimos.</p>
-                ) : aliasesStatus === "loading" ? (
-                  <p className="text-sm text-muted-foreground">Cargando sinónimos…</p>
-                ) : sorted.length === 0 ? (
-                  <Empty className="rounded-lg border p-6">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <BookmarkIcon />
-                      </EmptyMedia>
-                      <EmptyTitle>Sin sinónimos</EmptyTitle>
-                      <EmptyDescription>
-                        Si una orden la escribe de otra forma y no coincide con una sola práctica, el bot la deriva
-                        para que una persona elija.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : (
-                  <ul className="divide-y rounded-lg border bg-card">
-                    {sorted.map((alias) => {
-                      const rest = others(alias);
-                      return (
-                        <li key={alias.id} className="flex items-center gap-3 px-3 py-2">
-                          <div className="grid min-w-0 flex-1 gap-0.5">
-                            <span className="text-sm font-medium break-words">{alias.written}</span>
-                            {rest.length > 0 ? (
-                              <span className="text-xs text-muted-foreground">
-                                Junto con{" "}
-                                {rest.map((p, i) => (
-                                  <span key={p.abrev}>
-                                    {i > 0 ? ", " : null}
-                                    <abbr title={p.nombre} className="font-mono no-underline">
-                                      {p.abrev}
-                                    </abbr>
-                                  </span>
-                                ))}
-                              </span>
-                            ) : null}
-                          </div>
-                          {canEditAliases ? (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Quitar «${alias.written}»`}
-                              onClick={() => setRemoving(alias)}
-                            >
-                              <Trash2Icon />
-                            </Button>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
+                <AliasRows
+                  aliases={sorted}
+                  status={aliasesStatus}
+                  others={others}
+                  canEdit={canEditAliases}
+                  onRemove={setRemoving}
+                />
               </section>
             </div>
           </>
         ) : null}
       </SheetContent>
 
-      <AlertDialog
-        open={removing !== null}
-        onOpenChange={(open) => {
-          if (!open) setRemoving(null);
+      <RemoveAliasDialog
+        alias={removing}
+        others={removingOthers}
+        onCancel={() => setRemoving(null)}
+        onConfirm={(alias) => {
+          setRemoving(null);
+          void onRemoveAlias(alias);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>¿Quitar «{removing?.written}»?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {removingOthers.length > 0
-                ? `El sinónimo también carga ${removingOthers.map((p) => p.abrev).join(", ")}: deja de valer para todas. `
-                : ""}
-              La próxima vez que aparezca, si no coincide con una sola práctica, el bot vuelve a derivarlo para que una
-              persona elija.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                const alias = removing;
-                setRemoving(null);
-                if (alias) void onRemoveAlias(alias);
-              }}
-            >
-              Quitar
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      />
     </Sheet>
+  );
+}
+
+type RowsProps = {
+  aliases: PracticeAlias[];
+  status: "loading" | "failed" | "ready";
+  others: (alias: PracticeAlias) => PracticeRef[];
+  canEdit: boolean;
+  onRemove: (alias: PracticeAlias) => void;
+};
+
+/** The practice's synonyms, each with the other practices it loads. */
+function AliasRows({ aliases, status, others, canEdit, onRemove }: RowsProps) {
+  if (status === "failed") return <p className="text-sm text-destructive">No se pudieron cargar los sinónimos.</p>;
+  if (status === "loading") return <p className="text-sm text-muted-foreground">Cargando sinónimos…</p>;
+  if (aliases.length === 0) {
+    return (
+      <Empty className="rounded-lg border p-6">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <BookmarkIcon />
+          </EmptyMedia>
+          <EmptyTitle>Sin sinónimos</EmptyTitle>
+          <EmptyDescription>
+            Si una orden la escribe de otra forma y no coincide con una sola práctica, el bot la deriva para que una
+            persona elija.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+  return (
+    <ul className="divide-y rounded-lg border bg-card">
+      {aliases.map((alias) => (
+        <li key={alias.id} className="flex items-center gap-3 px-3 py-2">
+          <div className="grid min-w-0 flex-1 gap-0.5">
+            <span className="text-sm font-medium break-words">{alias.written}</span>
+            <AlongWith practices={others(alias)} />
+          </div>
+          {canEdit ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Quitar «${alias.written}»`}
+              onClick={() => onRemove(alias)}
+            >
+              <Trash2Icon />
+            </Button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** «Junto con T4L, T3»: a synonym of several practices loads them all. */
+function AlongWith({ practices }: { practices: PracticeRef[] }) {
+  if (practices.length === 0) return null;
+  return (
+    <span className="text-xs text-muted-foreground">
+      Junto con{" "}
+      {practices.map((p, i) => (
+        <span key={p.abrev}>
+          {i > 0 ? ", " : null}
+          <abbr title={p.nombre} className="font-mono no-underline">
+            {p.abrev}
+          </abbr>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+type RemoveProps = {
+  alias: PracticeAlias | null;
+  /** The alias's other practices: removing it stops it for them too (it is one row). */
+  others: PracticeRef[];
+  onCancel: () => void;
+  onConfirm: (alias: PracticeAlias) => void;
+};
+
+function RemoveAliasDialog({ alias, others, onCancel, onConfirm }: RemoveProps) {
+  return (
+    <AlertDialog
+      open={alias !== null}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>¿Quitar «{alias?.written}»?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {others.length > 0
+              ? `El sinónimo también carga ${others.map((p) => p.abrev).join(", ")}: deja de valer para todas. `
+              : ""}
+            La próxima vez que aparezca, si no coincide con una sola práctica, el bot vuelve a derivarlo para que una
+            persona elija.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={() => alias && onConfirm(alias)}>
+            Quitar
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
