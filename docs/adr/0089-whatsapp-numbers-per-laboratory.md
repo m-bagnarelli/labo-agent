@@ -90,19 +90,28 @@ Options considered for how laboratories reach Meta:
    (principle 3).
 
 8. **Numbers per environment.**
-   - **Staging only has numbers we own**, and needs two, however many laboratories there are:
+   - **Staging only has numbers we own**, two of them however many laboratories there are. Each number has a role,
+     not an owner: what stays with a laboratory in staging is its data, and a number is lent to it.
 
-     | Staging tenant | Number |
+     | Staging number | Role |
      |---|---|
-     | `labdemo` (development sandbox) | Meta's free test number. It only messages 5 verified phones. Staging left it for the chip on 2026-09-17 and the reason was not recorded (the Argentine `9` had been fixed earlier, ADR 0004), so increment 1 starts by checking a send and a receive on it; if it fails, `labdemo` gets no number. |
-     | The first laboratory, simulated | Mariano's prepaid chip, on the Cloud API as LAB DEMO's number is today. In increment 3 it is deregistered, installed in the WhatsApp Business app on a spare phone and onboarded again through coexistence, so staging mirrors production. |
+     | A: Mariano's prepaid chip | **Laboratory under test.** Lent to the laboratory being onboarded, today the first one. Anyone can write to it. In increment 3 it is deregistered, installed in the WhatsApp Business app on a spare phone and onboarded again through coexistence; that phone plays reception, so staging mirrors production. |
+     | B: Meta's free test number | **Development sandbox**, always `labdemo`. It only messages 5 verified phones. Staging left it for the chip on 2026-09-17 and the reason was not recorded (the Argentine `9` had been fixed earlier, ADR 0004), so increment 1 starts by checking a send and a receive on it; if it fails, `labdemo` gets no number. |
 
+   - **Every laboratory keeps a staging tenant** with the same slug as in production: sedes pointing at `mock-labwin`,
+     catalog, coverage, synonyms, and its panel with its operators. Tenants without a number are still tested through
+     the panel, golden and `order_eval`.
+   - **Onboarding a further laboratory in staging:**
+     1. Create its tenant and load its data.
+     2. Move number A to it in `tenants.staging.json` and push.
+     3. Its staff and Mariano test it over WhatsApp.
+     4. Once it is in production on its own number, A is free for the next one.
+   - **Two laboratories under test at once** (rare): one more chip per laboratory, or a staging-only `/lab <slug>`
+     command so all share A. That command is only worth building if this happens often.
    - **Production only has the laboratories' own numbers.** Our chips never go to production, and a laboratory's real
      number never goes to staging, which runs `DRY_RUN=false` and would answer real patients.
-   - A laboratory keeps the same slug in both environments, so the data scripts (`seed_practices`, `import_coverage`,
-     `seed_practice_aliases`) run unchanged.
-   - Each further laboratory is checked without WhatsApp, with golden and `order_eval` on its tenant, and then with its
-     real number in production, the bot enabled for Mariano's phone only.
+   - The shared slug means the data scripts (`seed_practices`, `import_coverage`, `seed_practice_aliases`) run
+     unchanged in both environments. In production a new laboratory starts with the bot enabled for Mariano's phone only.
    - A prepaid chip stays topped up: a recycled chip hands someone else a number wired to staging.
 
 ## Order of work
