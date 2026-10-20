@@ -1,6 +1,6 @@
 import type { ConversationOut, QueueFilter } from "./types";
 
-export type QueueGroupId = "human" | "labwin" | "mine" | "others" | "open" | "done";
+export type QueueGroupId = "human" | "labwin" | "mine" | "others" | "open" | "closed";
 
 export type QueueGroup = {
   id: QueueGroupId;
@@ -11,14 +11,14 @@ export type QueueGroup = {
 
 const HUMAN_TITLE = "Necesitan persona";
 const OPEN_TITLE = "En curso";
-const DONE_TITLE = "Confirmadas";
+const CLOSED_TITLE = "Cerradas";
 
 /** «Estado» options: the queue's groups, by what a person does — not the FSM step (seconds-long steps filtered to nothing). */
 export const QUEUE_FILTER_OPTIONS: { value: QueueFilter; label: string }[] = [
   { value: "human", label: HUMAN_TITLE },
   { value: "taken", label: "Tomadas" },
   { value: "open", label: OPEN_TITLE },
-  { value: "done", label: DONE_TITLE },
+  { value: "closed", label: CLOSED_TITLE },
 ];
 
 function waitStamp(row: ConversationOut): number {
@@ -31,13 +31,18 @@ export function sortByWait(rows: ConversationOut[]): ConversationOut[] {
   return [...rows].sort((a, b) => waitStamp(a) - waitStamp(b));
 }
 
+/** The latest closes on top: an older one is history. */
+function newestClosedFirst(rows: ConversationOut[]): ConversationOut[] {
+  return [...rows].sort((a, b) => (b.closed_at ?? "").localeCompare(a.closed_at ?? ""));
+}
+
 /** `myId`: the logged-in operator, to split taken conversations into theirs and others' (ADR 0085). */
 export function groupQueue(rows: ConversationOut[], myId: string | null): QueueGroup[] {
   const human: ConversationOut[] = [];
   const labwin: ConversationOut[] = [];
   const mine: ConversationOut[] = [];
   const others: ConversationOut[] = [];
-  const done: ConversationOut[] = [];
+  const closed: ConversationOut[] = [];
   const open: ConversationOut[] = [];
 
   for (const row of rows) {
@@ -45,7 +50,8 @@ export function groupQueue(rows: ConversationOut[], myId: string | null): QueueG
     else if (row.state === "DERIVADO_HUMANO") human.push(row);
     else if (row.state === "CONTROLADO_POR_HUMANO" && myId && row.controlled_by?.id === myId) mine.push(row);
     else if (row.state === "CONTROLADO_POR_HUMANO") others.push(row);
-    else if (row.state === "DONE") done.push(row);
+    // An alta, or «Finalizar» back to general chat, until the patient writes again.
+    else if (row.closed_at) closed.push(row);
     else open.push(row);
   }
 
@@ -81,10 +87,10 @@ export function groupQueue(rows: ConversationOut[], myId: string | null): QueueG
       rows: sortByWait(open),
     },
     {
-      id: "done",
-      title: DONE_TITLE,
-      hint: "Alta hecha. Quedan en la cola por si vuelve a escribir.",
-      rows: sortByWait(done),
+      id: "closed",
+      title: CLOSED_TITLE,
+      hint: "Con alta o finalizadas. Si el paciente vuelve a escribir, pasan a «En curso».",
+      rows: newestClosedFirst(closed),
     },
   ];
   return groups.filter((group) => group.rows.length > 0);

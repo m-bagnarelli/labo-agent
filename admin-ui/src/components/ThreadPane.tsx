@@ -119,13 +119,15 @@ function takenLabel(holder: OperatorRef | null, myId: string | null): string {
   return holder.id === myId ? "Tomada por vos" : `Tomada por ${holder.display_name}`;
 }
 
-function stateChip(state: string | undefined, labwinFailed: boolean, taken: string): Chip | null {
+function stateChip(state: string | undefined, labwinFailed: boolean, taken: string, closed: boolean): Chip | null {
   if (!state) return null;
   if (state === "DERIVADO_HUMANO") {
     return labwinFailed ? { label: "Cargar el alta a mano", variant: "destructive" } : { label: "Necesita persona", variant: "human" };
   }
   if (state === "CONTROLADO_POR_HUMANO") return { label: taken, variant: "secondary" };
   if (state === "DONE") return { label: "Confirmada", variant: "ok" };
+  // «Finalizar» without an alta: general chat with nothing open, until the patient writes again.
+  if (closed) return { label: "Cerrada", variant: "secondary" };
   return { label: stateLabel(state), variant: "outline" };
 }
 
@@ -367,7 +369,7 @@ function ThreadHeader({
 }: HeaderProps) {
   const phone = formatPhone(conversation.wa_phone);
   const patientName = conversation.patient_name?.trim() || null;
-  const chip = stateChip(state, conversation.labwin_failed, takenLabel);
+  const chip = stateChip(state, conversation.labwin_failed, takenLabel, Boolean(conversation.closed_at));
   const since = formatWait(stateChangedAt);
   const ago = since === "sin reloj" ? null : since === "recién" ? since : `hace ${since}`;
   const meta = [showSede ? conversation.sede_name : null, ago].filter(Boolean).join(" · ");

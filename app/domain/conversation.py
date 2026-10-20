@@ -124,16 +124,18 @@ class QueueGroup(StrEnum):
     HUMAN = "human"
     TAKEN = "taken"
     OPEN = "open"
-    DONE = "done"
+    CLOSED = "closed"
 
 
-# OPEN is the complement of these, so a new state (e.g. F4 payments) lands there.
+# A person's groups are states. CLOSED is not: a case is closed when it ended —
+# an alta (DONE) or an operator's «Finalizar» back to general chat (INICIO with a
+# resolution) — and the patient has not written since (`ConversationRepository`).
+# OPEN is the rest, so a new state (e.g. F4 payments) lands there.
 QUEUE_GROUP_STATES: dict[QueueGroup, frozenset[ConversationState]] = {
     QueueGroup.HUMAN: frozenset({ConversationState.DERIVADO_HUMANO}),
     QueueGroup.TAKEN: frozenset({ConversationState.CONTROLADO_POR_HUMANO}),
-    QueueGroup.DONE: frozenset({ConversationState.DONE}),
 }
-NOT_OPEN_STATES: frozenset[ConversationState] = frozenset().union(*QUEUE_GROUP_STATES.values())
+HELD_STATES: frozenset[ConversationState] = frozenset().union(*QUEUE_GROUP_STATES.values())
 
 
 def state_for_form(form: IntakeForm | None, current: ConversationState) -> ConversationState:

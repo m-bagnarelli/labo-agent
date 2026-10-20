@@ -6,17 +6,18 @@ import uuid
 from datetime import UTC, datetime
 from typing import NamedTuple
 
-from sqlalchemy import select, true
+from sqlalchemy import and_, case, func, or_, select, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.conversation import (
-    NOT_OPEN_STATES,
+    HELD_STATES,
     QUEUE_GROUP_STATES,
     ConversationState,
     QueueGroup,
 )
 from app.models import (
+    CaseResolution,
     Conversation,
     LabwinWrite,
     Message,
@@ -45,6 +46,8 @@ class QueueRow(NamedTuple):
     holder_name: str | None = None
     # Direction of the latest message: "in" means the patient is waiting.
     last_direction: str | None = None
+    # When the case ended (alta or «Finalizar»), while the patient has not written since.
+    closed_at: datetime | None = None
 
 
 class Dossier(NamedTuple):
@@ -138,7 +141,8 @@ class ConversationRepository:
 
         All of it in one query via LATERAL joins: the panel lists hundreds of
         conversations, so an N+1 here would be felt. `group` filters by the
-        queue's group (`QUEUE_GROUP_STATES`; OPEN is everything else).
+        queue's group (`QUEUE_GROUP_STATES`; CLOSED by `closed_at`; OPEN is
+        everything else).
         `tenant_id` scopes the queue to one laboratory (SPA cookie); omit it
         for the bearer superuser.
         """
@@ -164,6 +168,21 @@ class ConversationRepository:
             .limit(1)
             .lateral("last_write")
         )
+        last_inbound = (
+            select(Message.created_at.label("at"))
+            .where(Message.conversation_id == Conversation.id, Message.direction == "in")
+            .order_by(Message.created_at.desc())
+            .limit(1)
+            .lateral("last_inbound")
+        )
+        last_resolution = (
+            select(CaseResolution.created_at.label("at"))
+            .where(CaseResolution.conversation_id == Conversation.id)
+            .order_by(CaseResolution.created_at.desc())
+            .limit(1)
+            .lateral("last_resolution")
+        )
+        closed_at = _closed_at(last_inbound.c.at, last_resolution.c.at)
         stmt = (
             select(
                 Conversation,
@@ -174,18 +193,25 @@ class ConversationRepository:
                 last_write.c.status,
                 Operator.display_name,
                 last_message.c.direction,
+                closed_at,
             )
             .outerjoin(Sede, Sede.id == Conversation.sede_id)
             .outerjoin(Operator, Operator.id == Conversation.controlled_by_operator_id)
             .outerjoin(last_message, true())
             .outerjoin(last_order, true())
             .outerjoin(last_write, true())
+            .outerjoin(last_inbound, true())
+            .outerjoin(last_resolution, true())
             .order_by(Conversation.updated_at.desc())
             .limit(limit)
             .offset(offset)
         )
         if group is QueueGroup.OPEN:
-            stmt = stmt.where(Conversation.state.not_in([s.value for s in NOT_OPEN_STATES]))
+            stmt = stmt.where(
+                Conversation.state.not_in([s.value for s in HELD_STATES]), closed_at.is_(None)
+            )
+        elif group is QueueGroup.CLOSED:
+            stmt = stmt.where(closed_at.is_not(None))
         elif group is not None:
             stmt = stmt.where(Conversation.state.in_([s.value for s in QUEUE_GROUP_STATES[group]]))
         if tenant_id is not None:
@@ -201,6 +227,7 @@ class ConversationRepository:
                 labwin_failed=row[5] == "failed",
                 holder_name=row[6],
                 last_direction=row[7],
+                closed_at=row[8],
             )
             for row in result.all()
         ]
@@ -304,3 +331,22 @@ class ConversationRepository:
         # Advisory locks take bigints; derive a stable 64-bit key from the UUID.
         key = int.from_bytes(conversation_id.bytes[:8], "big", signed=True)
         await self._session.execute(sa_select(func.pg_advisory_xact_lock(key)))
+
+
+def _closed_at(last_inbound, last_resolution):
+    """When the conversation's case ended, while the patient has not written
+    since; NULL otherwise. An alta leaves it DONE (since `state_changed_at`);
+    «Finalizar» without one leaves it INICIO with a resolution (ADR 0065). A
+    message from the patient after that opens it again."""
+    ended = case(
+        (
+            Conversation.state == ConversationState.DONE.value,
+            func.coalesce(Conversation.state_changed_at, Conversation.updated_at),
+        ),
+        (Conversation.state == ConversationState.INICIO.value, last_resolution),
+        else_=None,
+    )
+    return case(
+        (and_(ended.is_not(None), or_(last_inbound.is_(None), last_inbound <= ended)), ended),
+        else_=None,
+    ).label("closed_at")

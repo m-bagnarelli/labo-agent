@@ -52,3 +52,13 @@ who, or when (ADR 0020 — "whoever takes control finishes it").
 - The next message after a close starts a normal turn from general chat.
 - No watchdog: a derived case with nobody watching the panel stays silent
   (roadmap T7, not in scope).
+
+## Amendment (2026-10-20): a finalized case is «Cerrada» in the queue
+
+«Resuelto sin alta» and «Descartado» still land in INICIO (general chat, nothing open), but the queue no longer counts
+them as «En curso». `GET /admin/conversations` returns `closed_at`: when the case ended — an alta (DONE, since
+`state_changed_at`) or the latest resolution while in INICIO — as long as the patient has not written since. The group
+«Confirmadas» becomes «Cerradas» (`group=closed`, was `done`) and holds both; a message from the patient moves the
+conversation back to «En curso». The thread badge reads «Cerrada» for a finalized case without an alta. Follows the
+help-desk norm (solved / closed until the customer replies). Case expiry by inactivity is a separate step.
+

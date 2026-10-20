@@ -43,7 +43,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0062 | Local Postgres for development | |
 | 0063 | An insurer written with its plan matches; a leading «Obra social» / «OS» is ignored when nothing else matched (amendment 2026-10-19) | |
 | 0064 | uv lockfile and Python 3.13 | |
-| 0065 | The operator finalizes a handed-off case | |
+| 0065 | The operator finalizes a handed-off case | Amended 2026-10-20: «Cerradas» in the queue |
 | 0066 | Operator console theme | Point 1 (lime primary) amended by 0083 |
 | 0067 | Coverage lives in Postgres; spreadsheets are imports | |
 | 0068 | Practice names tolerate patient spelling | Amended by 0070, 0071 |

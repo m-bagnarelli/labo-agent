@@ -44,7 +44,7 @@ const GROUP_TONE: Record<QueueGroupId, string> = {
   mine: "text-muted-foreground",
   others: "text-muted-foreground",
   open: "text-muted-foreground",
-  done: "text-muted-foreground",
+  closed: "text-muted-foreground",
 };
 
 const GROUP_DOT: Record<QueueGroupId, string> = {
@@ -53,7 +53,7 @@ const GROUP_DOT: Record<QueueGroupId, string> = {
   mine: "bg-foreground",
   others: "bg-muted-foreground",
   open: "bg-border",
-  done: "bg-ok",
+  closed: "bg-ok",
 };
 
 const WAIT_TONE: Record<QueueGroupId, string> = {
@@ -62,7 +62,7 @@ const WAIT_TONE: Record<QueueGroupId, string> = {
   mine: "text-muted-foreground",
   others: "text-muted-foreground",
   open: "text-muted-foreground",
-  done: "text-muted-foreground",
+  closed: "text-muted-foreground",
 };
 
 export function QueuePane({
