@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { BookmarkIcon, EllipsisIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
 
 import { isAbortError } from "../lib/api";
 import { aliasesApi, type AliasList, type PracticeAlias } from "../lib/practices";
 import { announceConfigChange } from "../lib/settings";
-import { ApiError, type NomenRow } from "../lib/types";
-import { NomenPicker } from "./NomenPicker";
+import { ApiError } from "../lib/types";
+import { AliasDialog } from "./AliasDialog";
 import { SettingsPage } from "./SettingsLayout";
 import { TablePager } from "./TablePager";
 import {
@@ -20,23 +20,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -61,10 +51,6 @@ export function PracticeAliases({ onSessionLost }: Props) {
   const [deleting, setDeleting] = useState<PracticeAlias | null>(null);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [written, setWritten] = useState("");
-  const [picked, setPicked] = useState<NomenRow[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
 
@@ -105,32 +91,9 @@ export function PracticeAliases({ onSessionLost }: Props) {
     await load();
   };
 
-  const openAdd = () => {
-    setWritten("");
-    setPicked([]);
-    setAddError(null);
-    setAdding(true);
-  };
-
-  const add = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!written.trim() || picked.length === 0) return;
-    setSaving(true);
-    setAddError(null);
-    try {
-      await aliasesApi.add(
-        written.trim(),
-        picked.map((row) => row.abbreviation),
-      );
-      setAdding(false);
-      announceConfigChange();
-      await load();
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) onSessionLost();
-      else setAddError("No se pudo guardar. Revisá las prácticas e intentá de nuevo.");
-    } finally {
-      setSaving(false);
-    }
+  const saved = async () => {
+    announceConfigChange();
+    await load();
   };
 
   const canEdit = Boolean(data?.can_edit);
@@ -158,7 +121,7 @@ export function PracticeAliases({ onSessionLost }: Props) {
       description="Cómo escriben un estudio los médicos y los pacientes, y qué prácticas de LabWin son. Cuando aparece uno de estos textos, el bot usa esas prácticas sin preguntar. Se suman desde el expediente con «Guardar como sinónimo» o desde acá."
       actions={
         canEdit ? (
-          <Button type="button" size="sm" onClick={openAdd}>
+          <Button type="button" size="sm" onClick={() => setAdding(true)}>
             <PlusIcon data-icon="inline-start" />
             Agregar sinónimo
           </Button>
@@ -290,57 +253,7 @@ export function PracticeAliases({ onSessionLost }: Props) {
         </section>
       ) : null}
 
-      <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="sm:max-w-lg">
-          <form onSubmit={(event) => void add(event)} className="grid gap-5">
-            <DialogHeader>
-              <DialogTitle>Agregar sinónimo</DialogTitle>
-              <DialogDescription>
-                Un estudio puede ser varias prácticas: «Urocultivo» es recuento de colonias, tipificación y
-                antibiograma.
-              </DialogDescription>
-            </DialogHeader>
-            <FieldGroup className="gap-4">
-              <Field>
-                <FieldLabel htmlFor="alias-written">Como lo escribe el médico</FieldLabel>
-                <Input
-                  id="alias-written"
-                  value={written}
-                  onChange={(event) => setWritten(event.target.value)}
-                  placeholder="Por ejemplo «Urocultivo»"
-                  autoComplete="off"
-                  maxLength={255}
-                  required
-                />
-              </Field>
-              <FieldSet>
-                <FieldLegend variant="label">Prácticas de LabWin</FieldLegend>
-                <NomenPicker
-                  idPrefix="alias-practice"
-                  search={(q) => aliasesApi.searchNomen(q)}
-                  selected={picked}
-                  onChange={setPicked}
-                />
-              </FieldSet>
-            </FieldGroup>
-            {addError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {addError}
-              </p>
-            ) : null}
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button" variant="outline" disabled={saving}>
-                  Cancelar
-                </Button>
-              </DialogClose>
-              <Button type="submit" disabled={saving || !written.trim() || picked.length === 0}>
-                Guardar
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <AliasDialog open={adding} onOpenChange={setAdding} onSaved={saved} onSessionLost={onSessionLost} />
 
       <AlertDialog
         open={deleting !== null}
