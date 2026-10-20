@@ -49,7 +49,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0068 | Practice names tolerate patient spelling | Amended by 0070, 0071 |
 | 0070 | Order studies checked against Nomen on read; an order whose studies are all unreadable hands off at once (amendment 2026-10-19) | Amended by 0071, 0073 |
 | 0071 | Practice catalog; a matcher that never picks among several | Amended by 0073, 0079 |
-| 0072 | Code-owned welcome; the assistant says it is an AI | |
+| 0072 | Code-owned welcome; the assistant says it is an AI | Unnamed assistant amendment 2026-10-20 |
 | 0073 | An operator picks the practice; the bot resumes | Amended by 0079 |
 | 0074 | Days each study is done; results turnaround | |
 | 0075 | Orders sent as a PDF are read like a photo | |
@@ -66,7 +66,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0086 | Operators report the agent to the team, in Slack | Increment 1 (reports) shipped; alerts channel pending |
 | 0087 | Throttle panel logins | |
 | 0088 | Permission tests for the operator panel | |
-| 0089 | WhatsApp numbers per laboratory: Tech Provider, coexistence, one number per conversation | Design only; increments 1–4 in the roadmap |
+| 0089 | WhatsApp numbers per laboratory: Tech Provider, coexistence, one number per conversation | Increment 1 (numbers, conversations by number) built; 2–4 in the roadmap |
 
 ## Superseded
 

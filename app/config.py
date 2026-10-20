@@ -27,7 +27,6 @@ class Settings(BaseSettings):
     wa_verify_token: str = ""  # token echoed back on webhook verification (GET)
     wa_app_secret: str = ""  # used to validate X-Hub-Signature-256
     wa_access_token: str = ""
-    wa_phone_number_id: str = ""
     wa_api_version: str = "v21.0"
 
     # Anthropic: the desk model converses with tools, one step per call

@@ -25,6 +25,7 @@ from app.models import (
     Request,
     Sede,
     TurnDebug,
+    WhatsAppNumber,
 )
 from app.repositories.requests import RequestRepository
 from app.repositories.resolutions import ResolutionRepository, ResolutionView
@@ -87,20 +88,41 @@ class ConversationRepository:
     def __init__(self, session: AsyncSession):
         self._session = session
 
-    async def get_or_create(self, tenant_id: uuid.UUID, wa_phone: str) -> Conversation:
-        """Concurrency-safe upsert on (tenant_id, wa_phone)."""
+    async def get_or_create(
+        self, tenant_id: uuid.UUID, whatsapp_number_id: uuid.UUID, wa_phone: str
+    ) -> Conversation:
+        """Concurrency-safe upsert on (tenant, number, patient) (ADR 0089)."""
         stmt = (
             insert(Conversation)
-            .values(id=uuid.uuid4(), tenant_id=tenant_id, wa_phone=wa_phone, context={})
-            .on_conflict_do_nothing(index_elements=["tenant_id", "wa_phone"])
+            .values(
+                id=uuid.uuid4(),
+                tenant_id=tenant_id,
+                whatsapp_number_id=whatsapp_number_id,
+                wa_phone=wa_phone,
+                context={},
+            )
+            .on_conflict_do_nothing(index_elements=["tenant_id", "whatsapp_number_id", "wa_phone"])
         )
         await self._session.execute(stmt)
         result = await self._session.execute(
             select(Conversation).where(
-                Conversation.tenant_id == tenant_id, Conversation.wa_phone == wa_phone
+                Conversation.tenant_id == tenant_id,
+                Conversation.whatsapp_number_id == whatsapp_number_id,
+                Conversation.wa_phone == wa_phone,
             )
         )
         return result.scalar_one()
+
+    async def sender_number(self, conversation_id: uuid.UUID) -> str | None:
+        """The ``phone_number_id`` a conversation's replies leave from: the
+        number the patient wrote to (ADR 0089). None for a conversation with
+        no number (tests, rows from before numbers)."""
+        result = await self._session.execute(
+            select(WhatsAppNumber.phone_number_id)
+            .join(Conversation, Conversation.whatsapp_number_id == WhatsAppNumber.id)
+            .where(Conversation.id == conversation_id)
+        )
+        return result.scalar_one_or_none()
 
     async def list_with_last_message(
         self,

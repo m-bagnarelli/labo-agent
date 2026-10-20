@@ -152,19 +152,31 @@ def verify_signature(app_secret: str, raw_body: bytes, header_value: str | None)
 
 
 class WhatsAppProvider:
-    """Outbound calls to the Cloud API for a single phone number id."""
+    """Outbound calls to the Cloud API. Media downloads need only the token;
+    sends need the number they leave from: ``sender(phone_number_id)`` binds
+    one, the number of the conversation being answered (ADR 0089)."""
 
     def __init__(
         self,
         access_token: str,
-        phone_number_id: str,
+        phone_number_id: str = "",
         api_version: str = "v21.0",
         client: httpx.AsyncClient | None = None,
     ):
         self._access_token = access_token
         self._phone_number_id = phone_number_id
+        self._api_version = api_version
         self._base_url = f"https://graph.facebook.com/{api_version}"
         self._client = client
+
+    def sender(self, phone_number_id: str) -> "WhatsAppProvider":
+        """The same token and HTTP client, sending from ``phone_number_id``."""
+        return WhatsAppProvider(
+            access_token=self._access_token,
+            phone_number_id=phone_number_id,
+            api_version=self._api_version,
+            client=self._client,
+        )
 
     async def _request(
         self,
@@ -200,6 +212,11 @@ class WhatsAppProvider:
                 status_code=response.status_code,
             )
         return response
+
+    def _messages_path(self) -> str:
+        if not self._phone_number_id:
+            raise WhatsAppError("no number to send from: the conversation has no WhatsApp number")
+        return f"{self._phone_number_id}/messages"
 
     async def _post(self, path: str, payload: dict) -> dict:
         url = f"{self._base_url}/{path}"
@@ -238,7 +255,7 @@ class WhatsAppProvider:
         it is normalized for Meta. Returns the WhatsApp message id."""
         recipient = to_sendable_phone(to)
         data = await self._post(
-            f"{self._phone_number_id}/messages",
+            self._messages_path(),
             {
                 "messaging_product": "whatsapp",
                 "recipient_type": "individual",
@@ -290,7 +307,7 @@ class WhatsAppProvider:
                 "action": {"button": button, "sections": [{"rows": rows}]},
             }
         data = await self._post(
-            f"{self._phone_number_id}/messages",
+            self._messages_path(),
             {
                 "messaging_product": "whatsapp",
                 "recipient_type": "individual",
@@ -318,7 +335,7 @@ class WhatsAppProvider:
         """
         recipient = to_sendable_phone(to)
         await self._post(
-            f"{self._phone_number_id}/messages",
+            self._messages_path(),
             {
                 "messaging_product": "whatsapp",
                 "recipient_type": "individual",
@@ -331,6 +348,6 @@ class WhatsAppProvider:
 
     async def mark_read(self, wa_message_id: str) -> None:
         await self._post(
-            f"{self._phone_number_id}/messages",
+            self._messages_path(),
             {"messaging_product": "whatsapp", "status": "read", "message_id": wa_message_id},
         )

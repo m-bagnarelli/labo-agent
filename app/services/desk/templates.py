@@ -48,12 +48,18 @@ CONFIRM_QUESTION = "¿Confirmás el alta?"  # ADR 0058
 WELCOME_QUESTION = "¿En qué puedo ayudarte? 😊"
 
 
-def welcome_intro(assistant_name: str) -> str:
+def welcome_intro(lab_name: str, assistant_name: str = "") -> str:
     """First-touch welcome without its closing question (ADR 0072). Code
-    sends it as its own bubble before the first reply."""
+    sends it as its own bubble before the first reply. A laboratory without
+    an assistant name gets its unnamed assistant, with the lab's name."""
+    name = assistant_name.strip()
+    opening = (
+        f"👋 ¡Hola! Soy {name}, el asistente virtual con Inteligencia Artificial del Laboratorio."
+        if name
+        else f"👋 ¡Hola! Soy el asistente virtual con Inteligencia Artificial del {lab_name}."
+    )
     return (
-        f"👋 ¡Hola! Soy {assistant_name}, el asistente virtual con Inteligencia Artificial "
-        "del Laboratorio.\n\n"
+        f"{opening}\n\n"
         "Estoy acá para responder tus consultas de forma rápida y en tiempo real.\n\n"
         "También puedo realizar el *preingreso de tu orden*, para que cuando vengas al "
         "Laboratorio tu atención sea mucho más ágil.\n\n"
@@ -62,9 +68,9 @@ def welcome_intro(assistant_name: str) -> str:
     )
 
 
-def welcome(assistant_name: str) -> str:
+def welcome(lab_name: str, assistant_name: str = "") -> str:
     """The whole welcome, for a first message that only greets."""
-    return f"{welcome_intro(assistant_name)}\n\n{WELCOME_QUESTION}"
+    return f"{welcome_intro(lab_name, assistant_name)}\n\n{WELCOME_QUESTION}"
 
 
 def handoff_practices_to_review(names: list[str], *, from_order: bool) -> str:

@@ -1,6 +1,6 @@
 # ADR 0089 — WhatsApp numbers per laboratory: Tech Provider, coexistence, one number per conversation
 
-**Date:** 2026-10-19 · **Status:** accepted (design; nothing implemented yet)
+**Date:** 2026-10-19 · **Status:** accepted (increment 1 built 2026-10-20; 2–4 pending)
 **Does not change:** webhook signature check and inbound routing by `phone_number_id` (F0), Argentine id normalization
 (ADR 0004), `/reset` (ADR 0016/0046), `DRY_RUN` (ADR 0018), the operator panel's tenant scoping (ADR 0028)
 
@@ -69,8 +69,9 @@ Options considered for how laboratories reach Meta:
    - `labwin_bearer_token` leaves `tenants.json` for the same reason before a real laboratory is configured.
 
 5. **A conversation belongs to a number, not to a tenant.**
-   - A conversation is (number, patient phone); today it is (tenant, patient phone). It keeps `tenant_id`: the panel
-     scopes on it (ADR 0028).
+   - A conversation is (laboratory, number, patient phone); it was (laboratory, patient phone). The laboratory stays
+     in the key so a staging number lent to another laboratory starts fresh conversations there, and the panel keeps
+     scoping on `tenant_id` (ADR 0028).
    - Every reply leaves from the number the patient wrote to. Meta's 24-hour window is per number–patient pair, and a
      reply from another number would come from a stranger.
    - A number with a sede pre-fills the request's sede, as `sole_sede` does today. The patient can still change sede,
@@ -119,7 +120,7 @@ Options considered for how laboratories reach Meta:
 | # | What | Kind |
 |---|---|---|
 | 0 | This ADR | Doc |
-| 1 | Number entity; conversations keyed by number; replies from the conversation's number; the first laboratory added to `tenants.staging.json` (one sede pointing at `mock-labwin`) with the chip; `labdemo` on the Meta test number; the first admin of a new tenant can be seeded | Code, migration |
+| 1 | Number entity; conversations keyed by (laboratory, number, patient); replies from the conversation's number; the first laboratory (`dralorenzatti`) added to `tenants.staging.json` with the chip; `labdemo` on the Meta test number; `scripts.create_admin` for a new tenant's first admin. Built 2026-10-20 | Code, migration |
 | — | Business verification and Tech Provider App Review on the production app | Mariano, in parallel |
 | 2 | `smb_message_echoes` → human control; gradual enablement per number | Code + ADR |
 | 3 | Embedded Signup v4 (hosted or in the panel) and per-laboratory token storage; the chip re-onboarded through coexistence in staging | Code + ops |

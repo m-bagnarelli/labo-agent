@@ -3,7 +3,9 @@
     "id": "labdemo",
     "name": "LAB DEMO",
     "assistant_name": "LabDemo", "portal_name": "LabDemo", "portal_hosts": [],
-    "wa_phone_number_id": "1385697831284957",
+    "wa_numbers": [
+      { "phone_number_id": "1040333952504598", "waba_id": "", "display_phone": "+1 555-630-0178" }
+    ],
     "sedes": [
       {
         "id": "sede-centro",
@@ -28,6 +30,24 @@
         "labwin_bearer_token": null,
         "address": "Pasaje de Muestra 890, Zona Sur",
         "opening_hours": "Lunes a viernes de 7:00 a 10:30"
+      }
+    ]
+  },
+  {
+    "id": "dralorenzatti",
+    "name": "Laboratorio Dra. Laura Lorenzatti",
+    "assistant_name": "", "portal_name": "Dra. Laura Lorenzatti", "portal_hosts": [],
+    "wa_numbers": [
+      { "phone_number_id": "1385697831284957", "waba_id": "1098489773032378", "display_phone": "+54 9 11 6572-3152" }
+    ],
+    "sedes": [
+      {
+        "id": "quilmes-oeste",
+        "name": "Sede Quilmes Oeste",
+        "labwin_base_url": "http://mock-labwin.railway.internal:8080",
+        "labwin_bearer_token": null,
+        "address": "Av. Calchaquí 4666, Quilmes Oeste",
+        "opening_hours": "Lunes a viernes de 8:30 a 10:30, sábados de 9:00 a 10:30"
       }
     ]
   }

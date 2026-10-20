@@ -30,7 +30,16 @@ from sqlalchemy import select, text
 
 from app.config import get_settings
 from app.db import create_engine_and_sessionmaker
-from app.models import Conversation, LabwinWrite, Order, OutboxItem, Request, Sede, Tenant
+from app.models import (
+    Conversation,
+    LabwinWrite,
+    Order,
+    OutboxItem,
+    Request,
+    Sede,
+    Tenant,
+    WhatsAppNumber,
+)
 from app.providers.knowledge import CoverageEntry
 from app.providers.llm import LLMProvider
 from app.providers.whatsapp import InboundMessage, parse_webhook
@@ -306,7 +315,9 @@ async def evaluate(sm, scenario: Scenario, run: Run, conversation_id) -> list[st
         check(derived == e.derived, f"derived={derived} != {e.derived}")
     # The welcome intro is its own bubble on nearly every run; keep it out of
     # the text checks so its words neither satisfy nor trip a needle.
-    intros = {templates.welcome_intro(t.assistant) for t in get_settings().load_tenants()}
+    intros = {
+        templates.welcome_intro(t.name, t.assistant_name) for t in get_settings().load_tenants()
+    }
     joined = "\n".join(r for r in run.replies if r not in intros).lower()
     for needle in e.reply_contains:
         check(needle.lower() in joined, f"no reply contains {needle!r}")
@@ -346,6 +357,17 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
         tenant_row = (
             await session.execute(select(Tenant).where(Tenant.slug == TENANT_SLUG))
         ).scalar_one()
+        # Golden writes to the tenant's first number (ADR 0089); seed it first.
+        wa_number = (
+            await session.execute(
+                select(WhatsAppNumber.phone_number_id)
+                .where(WhatsAppNumber.tenant_id == tenant_row.id)
+                .order_by(WhatsAppNumber.created_at)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+    if wa_number is None:
+        sys.exit(f"golden: {TENANT_SLUG} has no WhatsApp number; run scripts.seed_tenants")
     tenants = {t.id: t for t in settings.load_tenants()}
     tenant = tenants[TENANT_SLUG]
     for sede in tenant.sedes:
@@ -370,7 +392,7 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
         gates_report_only=False,
     )
     ingest = IngestService(sm, debounce_seconds=0, max_wait_seconds=0)
-    ctx = (sm, desk, ingest, vision, tenant_row.wa_phone_number_id)
+    ctx = (sm, desk, ingest, vision, wa_number)
 
     scenarios = [s for s in SCENARIOS if not only or s.name in only]
     passed = 0

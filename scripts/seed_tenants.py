@@ -1,7 +1,8 @@
-"""Sync the tenant/sede JSON config into the database.
+"""Sync the tenant/sede/WhatsApp-number JSON config into the database.
 
 Idempotent: run it after editing tenants.json or after provisioning a new
-environment. When ``ADMIN_UI_USERNAME`` and ``ADMIN_UI_PASSWORD`` are set,
+environment. Each WhatsApp number goes to the laboratory that lists it
+(ADR 0089); a number listed twice stops the seed. When ``ADMIN_UI_USERNAME`` and ``ADMIN_UI_PASSWORD`` are set,
 also upserts the demo operator onto LAB DEMO (``labdemo``) or the first
 tenant — passwords are hashed, never written to the JSON file.
 
@@ -24,12 +25,17 @@ async def main() -> None:
             repo = TenantRepository(session)
             demo_tenant = None
             last = None
-            for tenant_config in settings.load_tenants():
+            configs = settings.load_tenants()
+            for tenant_config in configs:
                 tenant = await repo.sync_from_config(tenant_config)
                 last = tenant
                 if tenant.slug == "labdemo":
                     demo_tenant = tenant
-                print(f"synced tenant {tenant.slug} ({len(tenant_config.sedes)} sedes)")
+                print(
+                    f"synced tenant {tenant.slug} ({len(tenant_config.sedes)} sedes, "
+                    f"{len(tenant_config.wa_numbers)} WhatsApp numbers)"
+                )
+            await repo.sync_numbers(configs)
             target = demo_tenant or last
             user = settings.admin_ui_username.strip()
             password = settings.admin_ui_password

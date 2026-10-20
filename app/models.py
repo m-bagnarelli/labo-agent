@@ -51,7 +51,6 @@ class Tenant(Base):
     id: Mapped[uuid.UUID] = _uuid_pk()
     slug: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str] = mapped_column(String(255))
-    wa_phone_number_id: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = _created_at()
 
     sedes: Mapped[list["Sede"]] = relationship(back_populates="tenant", lazy="raise")
@@ -72,6 +71,28 @@ class Sede(Base):
     created_at: Mapped[datetime] = _created_at()
 
     tenant: Mapped[Tenant] = relationship(back_populates="sedes", lazy="raise")
+
+
+class WhatsAppNumber(Base):
+    """A WhatsApp number we serve (ADR 0089). It belongs to one laboratory at
+    a time, optionally to one of its sedes; a staging number is lent from one
+    laboratory to another by moving it in the tenants config. Synced from that
+    config by ``seed_tenants``: a number the config no longer lists keeps its
+    row (conversations point at it) with ``tenant_id`` null, and inbound
+    messages on it are ignored."""
+
+    __tablename__ = "whatsapp_numbers"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    # Meta's id for the number: what webhooks carry and what we send from.
+    phone_number_id: Mapped[str] = mapped_column(String(64), unique=True)
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tenants.id"))
+    # A sede line; null is the laboratory's central line.
+    sede_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sedes.id"))
+    # The WhatsApp Business account holding the number (templates live there).
+    waba_id: Mapped[str | None] = mapped_column(String(64))
+    display_phone: Mapped[str | None] = mapped_column(String(32))
+    created_at: Mapped[datetime] = _created_at()
 
 
 class Operator(Base):
@@ -223,10 +244,25 @@ class PracticeAlias(Base):
 
 class Conversation(Base):
     __tablename__ = "conversations"
-    __table_args__ = (UniqueConstraint("tenant_id", "wa_phone"),)
+    # One conversation per laboratory, number and patient (ADR 0089). The
+    # laboratory is part of the key so a staging number lent to another
+    # laboratory starts fresh conversations there; null numbers (rows from
+    # before numbers, tests) are not distinct.
+    __table_args__ = (
+        Index(
+            "uq_conversations_tenant_number_phone",
+            "tenant_id",
+            "whatsapp_number_id",
+            "wa_phone",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    # The number the patient wrote to; every reply leaves from it.
+    whatsapp_number_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("whatsapp_numbers.id"))
     # Nullable until the patient picks a branch.
     sede_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sedes.id"))
     wa_phone: Mapped[str] = mapped_column(String(32))

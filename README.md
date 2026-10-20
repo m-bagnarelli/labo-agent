@@ -208,9 +208,18 @@ Endpoints:
 
 ### Current Meta setup
 
-App **LAC** (App ID `1688280395677086`), in development mode (Meta documents that some webhooks are not sent in Dev mode; it has worked so far). Staging LAB DEMO sends from the **business** Cloud API number (phone number id `1385697831284957`, WABA Lab Demo `1098489773032378`; UI display often `+54 11 15-6572-3152` / E.164 `+54 9 11 6572-3152`), not the Meta test number (`+1 555-630-0178`, id `1040333952504598`). Webhooks stay on the LAC app, point at the staging URL above, and are subscribed to the `messages` field. Argentine `9` is stripped on send ([ADR 0004](docs/adr/0004-argentine-phone-normalization.md)).
+App **LAC** (App ID `1688280395677086`), in development mode (Meta documents that some webhooks are not sent in Dev mode; it has worked so far), is staging's app. Webhooks point at the staging URL above and are subscribed to the `messages` field. Production gets its own app once Meta approves us as a Tech Provider ([ADR 0089](docs/adr/0089-whatsapp-numbers-per-laboratory.md)).
 
-Four values go into the environment — `WA_VERIFY_TOKEN` (any random string you choose, which must match what you type in the Meta panel), `WA_APP_SECRET`, `WA_ACCESS_TOKEN` and `WA_PHONE_NUMBER_ID`.
+Each laboratory lists its numbers under `wa_numbers` in `tenants*.json`; a conversation belongs to the number the patient wrote to and every reply leaves from it. Staging only holds our own numbers, each with a role (ADR 0089):
+
+| Number | `phone_number_id` | WABA | Role, tenant |
+|---|---|---|---|
+| Prepaid chip, `+54 9 11 6572-3152` (UI often `+54 11 15-6572-3152`) | `1385697831284957` | Lab Demo `1098489773032378` | Laboratory under test, lent to it: `dralorenzatti` |
+| Meta test number, `+1 555-630-0178` | `1040333952504598` | test WABA (id to fill in `tenants.staging.json`) | Development sandbox: `labdemo`. Messages only verified recipients |
+
+Lending the chip to another laboratory is moving its entry in `tenants.staging.json` and pushing (`docs/runbook.md` «Add a laboratory to staging»). The old laboratory keeps its conversations; new ones start under the new one. Argentine `9` is stripped on send ([ADR 0004](docs/adr/0004-argentine-phone-normalization.md)).
+
+Three values go into the environment — `WA_VERIFY_TOKEN` (any random string you choose, which must match what you type in the Meta panel), `WA_APP_SECRET` and `WA_ACCESS_TOKEN`. The token must reach every number's WABA: with a system-user token, assign each WABA to that system user. `WA_PHONE_NUMBER_ID` is gone: the numbers live in the tenants config.
 
 To inspect or change the webhook without clicking through the dashboard:
 

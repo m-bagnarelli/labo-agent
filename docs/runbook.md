@@ -150,3 +150,13 @@ The env-seeded demo admin (`ADMIN_UI_USERNAME`) gets back in through the seed: s
 3. The Playwright sandbox has no global `URL`: parse paths with a regex. It writes only under the repo, in `.playwright-mcp/` (gitignored); delete it when done.
 
 Mariano reviews UI work from these screenshots, one increment at a time. React edits still go through React Doctor (`.cursor/rules/admin-ui.mdc`).
+
+## Add a laboratory to staging
+
+Every laboratory keeps a staging tenant with the slug it will have in production; the WhatsApp number is lent (ADR 0089).
+
+1. **Tenant.** Add it to `tenants.staging.json`: `id` (the slug, never changed), `name`, `portal_name`, `assistant_name` (empty: the welcome says «Soy el asistente virtual con Inteligencia Artificial del <name>»), its sedes with `labwin_base_url` at `http://mock-labwin.railway.internal:8080` (never the laboratory's real LabWin: staging writes for real) and `wa_numbers: []`. Push; the pre-deploy seed creates it.
+2. **First admin.** Nobody can create it from the panel, so: `railway ssh --service api --environment staging -- python -m scripts.create_admin --tenant <slug> --username <usuario> --display-name "<nombre>"`. It prints a temporary password once; the console asks for a new one on the first login.
+3. **Data.** Catalog (`scripts.seed_practices --tenant <slug>`), coverage («Configuración → Obras sociales» import, or `scripts.import_coverage <slug> --json`), synonyms (`scripts.seed_practice_aliases --tenant <slug>`). It can now be checked through the panel, golden and `scripts.order_eval`.
+4. **Lend the chip.** Move the chip's entry (`phone_number_id` `1385697831284957`) from the laboratory that has it to the new one's `wa_numbers` and push. A number listed by two laboratories stops the seed. The previous laboratory keeps its conversations; whoever writes to the chip now starts one under the new laboratory.
+5. **Check.** Write to the chip from a phone; the welcome must name the new laboratory. Its people test from their own phones.

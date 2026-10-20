@@ -59,3 +59,11 @@ model's answer. Now, on the first touch:
   detector misses («qué tal») gets the intro, then the model's «¿En qué puedo
   ayudarte?» as a second bubble.
 - Photos are unchanged (that path is code, already fast).
+
+### Amendment 2026-10-20 — a laboratory without an assistant name
+
+The first real laboratory has not chosen a name for its assistant (Mariano). Without `assistant_name` the welcome no
+longer falls back to «Soy <laboratory name>, el asistente…»; it opens «👋 ¡Hola! Soy el asistente virtual con
+Inteligencia Artificial del <laboratory name>.», with `name` written as the patient should read it («Laboratorio
+Dra. Laura Lorenzatti»). The rest of the welcome is unchanged, and a laboratory with a name (`labdemo`) keeps
+«Soy LabDemo, el asistente virtual con Inteligencia Artificial del Laboratorio.».

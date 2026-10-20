@@ -39,14 +39,13 @@ class IngestService:
         """
         logger = log.bind(wa_message_id=message.wa_message_id)
         async with self._sessionmaker() as session, session.begin():
-            tenant = await TenantRepository(session).get_by_wa_phone_number_id(
-                message.phone_number_id
-            )
-            if tenant is None:
+            served = await TenantRepository(session).get_number(message.phone_number_id)
+            if served is None:
                 logger.warning("ingest.unknown_tenant", phone_number_id=message.phone_number_id)
                 return False
+            number, tenant = served
             conversation = await ConversationRepository(session).get_or_create(
-                tenant.id, message.from_phone
+                tenant.id, number.id, message.from_phone
             )
             inserted = await MessageRepository(session).insert_inbound_deduped(
                 conversation_id=conversation.id,
