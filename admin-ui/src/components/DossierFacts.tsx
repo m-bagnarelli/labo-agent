@@ -33,25 +33,3 @@ export function Facts({ facts, empty }: { facts: Fact[]; empty: string }) {
   );
 }
 
-/** Labels with their place kept: what a section will hold once the patient sends the request. */
-export function PendingFacts({ facts }: { facts: Fact[] }) {
-  return (
-    <dl className="mt-3 flex flex-col gap-2">
-      {facts.map((fact) => (
-        <div key={fact.label} className="grid grid-cols-[104px_1fr] gap-3 text-sm">
-          <dt className="text-muted-foreground">{fact.label}</dt>
-          <dd className="min-w-0 break-words">
-            {fact.value ?? (
-              <>
-                <span aria-hidden className="text-muted-foreground/60">
-                  —
-                </span>
-                <span className="sr-only">Pendiente</span>
-              </>
-            )}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}

@@ -381,6 +381,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
             client={client}
             busy={busy}
             notice={resolvedNotice}
+            messageCount={messages.length}
             onResolvePractices={async (choices, removed, remember) => {
               let resumes: ResolveOut["resumes"] | null = null;
               const done = await runAction(async () => {

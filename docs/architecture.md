@@ -51,6 +51,7 @@ labo-agent/
 │   └── admin/                   # /admin/* API + SPA static mount (ADR 0027/0028)
 │       ├── router.py            # Queue, thread, dossier, take/return, Finalizar, send, report
 │       ├── dossier.py           # The dossier by topic: patient, coverage, studies, alta (ADR 0080)
+│       ├── inquiries.py         # «Consultó»: what the patient asked, from the agent's tool calls (ADR 0080)
 │       ├── config.py            # /admin/config: coverage list, import, history, «Probar» (ADR 0067)
 │       ├── practices.py         # /admin/config practices: catalog, import, remembered names (ADR 0071/0079)
 │       ├── practice_choice.py   # Operator picks or removes a pending line's practices (ADR 0073)

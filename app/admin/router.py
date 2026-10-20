@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.admin.dossier import DossierOut, build_dossier
+from app.admin.inquiries import InquiryOut, inquiries_from_turns
 from app.admin.passwords import hash_password, verify_password
 from app.admin.session import (
     COOKIE_NAME,
@@ -48,6 +49,7 @@ from app.repositories.login_attempts import LoginAttemptRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.operators import OperatorRepository
 from app.repositories.requests import to_form
+from app.repositories.turn_debug import TurnDebugRepository
 from app.services import agent_reports
 from app.services.handoff import (
     InvalidResolution,
@@ -418,6 +420,9 @@ class ConversationDetailOut(BaseModel):
     # The same case folded by topic for the operator (ADR 0080): patient,
     # coverage, studies line by line, alta. The panel paints this one.
     dossier: DossierOut | None = None
+    # What the patient asked about in the latest turns, from the agent's tool
+    # calls: hours, insurers, studies, why it was handed off (ADR 0080 amendment).
+    inquiries: list[InquiryOut] = []
     # Who has it while CONTROLADO_POR_HUMANO (ADR 0085).
     controlled_by: OperatorRefOut | None = None
 
@@ -619,8 +624,9 @@ async def get_conversation(
 ) -> ConversationDetailOut:
     """The dossier panel: conversation, sede, the latest request form
     (status, kind, slots with sources, needed) and the latest order. The
-    agent's per-turn record (`turn_debug`) is no longer shown here; it travels
-    in agent reports to Slack (ADR 0086).
+    agent's per-turn record (`turn_debug`) is not shown whole (it travels in
+    agent reports to Slack, ADR 0086); only `inquiries`, what the patient asked,
+    is read from it (ADR 0080 amendment).
 
     Gate findings travel as `order.validated_data` once the gates have run; until
     then the field is null and the panel must not invent a pass. Patient
@@ -630,6 +636,12 @@ async def get_conversation(
     async with sessionmaker() as session:
         dossier = await ConversationRepository(session).get_dossier(
             conversation_id, tenant_id=principal.tenant_id
+        )
+        # Newest first and capped: the current case is at the top.
+        turns = (
+            await TurnDebugRepository(session).list_for_conversation(conversation_id)
+            if dossier is not None
+            else []
         )
     if dossier is None:
         raise HTTPException(status_code=404, detail="conversation not found")
@@ -711,6 +723,8 @@ async def get_conversation(
             needed=list(dossier.request.needed or []) if dossier.request is not None else None,
         ),
         controlled_by=_holder_out(conversation, dossier.holder_name),
+        # The repository gives the newest turns first; questions read oldest first.
+        inquiries=inquiries_from_turns(t.haiku or {} for t in reversed(turns)),
     )
 
 
