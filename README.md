@@ -216,7 +216,7 @@ Each laboratory lists its numbers under `wa_numbers` in `tenants*.json`; a conve
 | Number | `phone_number_id` | WABA | Role, tenant |
 |---|---|---|---|
 | Prepaid chip, `+54 9 11 6572-3152` (UI often `+54 11 15-6572-3152`) | `1385697831284957` | Lab Demo `1098489773032378` | Laboratory under test, lent to it: `dralorenzatti` |
-| Meta test number, `+1 555-630-0178` | `1040333952504598` | test WABA (id to fill in `tenants.staging.json`) | Development sandbox: `labdemo`. Messages only verified recipients |
+| Meta test number, `+1 555-630-0178` | `1040333952504598` | Test WhatsApp Business Account `1646213480034328` | Development sandbox: `labdemo`. Messages only verified recipients |
 
 Lending the chip to another laboratory is moving its entry in `tenants.staging.json` and pushing (`docs/runbook.md` «Add a laboratory to staging»). The old laboratory keeps its conversations; new ones start under the new one. Argentine `9` is stripped on send ([ADR 0004](docs/adr/0004-argentine-phone-normalization.md)).
 

@@ -165,7 +165,7 @@ Every laboratory owns its WhatsApp number and shares it with our app as a Meta T
 | # | Item | Status |
 |---|------|--------|
 | 0 | ADR 0089 | ☑ |
-| 1 | Number entity (`whatsapp_numbers`: `phone_number_id`, `waba_id`, optional sede); conversations keyed by (laboratory, number, patient); sends and the `/reset` reaction from the conversation's number; `dralorenzatti` in `tenants.staging.json` with the chip, `labdemo` on the Meta test number; `scripts.create_admin`; welcome without an assistant name (ADR 0072 amendment). Pending in staging: send and receive on both numbers, the test number's WABA id. A number's sede is stored but does not pre-fill the form yet | ◐ |
+| 1 | Number entity (`whatsapp_numbers`: `phone_number_id`, `waba_id`, optional sede); conversations keyed by (laboratory, number, patient); sends and the `/reset` reaction from the conversation's number; `dralorenzatti` in `tenants.staging.json` with the chip, `labdemo` on the Meta test number; `scripts.create_admin`; welcome without an assistant name (ADR 0072 amendment). Pending in staging: send and receive on both numbers (checked 2026-10-20: the staging token reads the test WABA, LAC is subscribed to it, the recipient is verified). A number's sede is stored but does not pre-fill the form yet | ◐ |
 | — | Mariano: domain + website + email, Meta business verification, Tech Provider App Review on a new production app | ☐ |
 | 2 | Coexistence echoes (`smb_message_echoes`) → human control; gradual enablement per number (phones → hours → everyone) | ☐ |
 | 3 | Embedded Signup v4 (hosted or in the panel), per-laboratory token storage, `labwin_bearer_token` out of `tenants.json`; the chip re-onboarded through coexistence in staging | ☐ |
