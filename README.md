@@ -129,7 +129,7 @@ Two variables on the `api` service wire it up:
 
 | variable | staging value | why |
 |---|---|---|
-| `TENANTS_CONFIG_PATH` | `tenants.staging.json` | same as `tenants.json` with the same sede slugs, but `labwin_base_url` points at the mock. Never change the slugs: `conversations.sede_id` and `labwin_writes.sede_id` reference them. |
+| `TENANTS_CONFIG_PATH` | `tenants.staging.json` | every laboratory with the slug and sede slugs it has (or will have) in production, plus `labdemo` (staging only); `labwin_base_url` points at the mock and the numbers are ours (ADR 0089). Never change a slug: `conversations.sede_id` and `labwin_writes.sede_id` reference them. |
 | `DRY_RUN` | `false` | writes for real against the mock **and** makes the gates block. The two go together on purpose (ADR 0018). |
 
 A deploy already syncs tenant rows from that file. To sync by hand (local `.env`, or a one-off against staging without waiting for a deploy):
