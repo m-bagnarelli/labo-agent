@@ -21,6 +21,8 @@ export type ConversationOut = {
   controlled_by?: OperatorRef | null;
   /** When the patient's unanswered message arrived, while the latest message is theirs (ADR 0085). */
   awaiting_reply_since?: string | null;
+  /** When the case ended (alta or «Finalizar») while the patient has not written since: «Cerradas». */
+  closed_at?: string | null;
 };
 
 export type MessageOut = {
@@ -254,7 +256,7 @@ export class ApiError extends Error {
 }
 
 /** The queue's «Estado» filter; `open` is everything not handed off, taken or confirmed. */
-export type QueueFilter = "human" | "taken" | "open" | "done";
+export type QueueFilter = "human" | "taken" | "open" | "closed";
 
 export type AdminClient = {
   getSession: () => Promise<SessionOut>;

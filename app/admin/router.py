@@ -324,6 +324,9 @@ class ConversationOut(BaseModel):
     # is theirs; null once anyone (agent or operator) answered. The panel
     # marks taken conversations «Sin responder» on it (ADR 0085).
     awaiting_reply_since: datetime | None = None
+    # When the case ended (alta or «Finalizar»), while the patient has not
+    # written since: the queue's «Cerradas». Null while anything is open.
+    closed_at: datetime | None = None
 
 
 class MessageOut(BaseModel):
@@ -560,6 +563,7 @@ async def list_conversations(
             labwin_failed=row.labwin_failed,
             controlled_by=_holder_out(row.conversation, row.holder_name),
             awaiting_reply_since=row.last_message_at if row.last_direction == "in" else None,
+            closed_at=row.closed_at,
         )
         for row in rows
     ]
