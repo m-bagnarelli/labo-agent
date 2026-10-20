@@ -24,7 +24,9 @@ export function LabwinError({ message }: { message: string }) {
 
 /** The latest operator close (ADR 0065). The LabWin error above it, if any, is history. */
 export function CaseResolution({ resolution }: { resolution: ResolutionOut }) {
-  const who = resolution.operator ?? "token de administración";
+  // An abandoned request was closed by the system after a day (ADR 0090), not by anyone.
+  const who =
+    resolution.outcome === "abandoned" ? "Cierre automático" : (resolution.operator ?? "token de administración");
   return (
     <Alert className="rounded-none border-x-0 border-t-0">
       <AlertTitle>Caso finalizado: {outcomeLabel(resolution.outcome)}</AlertTitle>

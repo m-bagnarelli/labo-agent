@@ -23,6 +23,8 @@ export type ConversationOut = {
   awaiting_reply_since?: string | null;
   /** When the case ended (alta or «Finalizar») while the patient has not written since: «Cerradas». */
   closed_at?: string | null;
+  /** When the patient last wrote; past 24 h WhatsApp only takes templates (ADR 0090). */
+  last_inbound_at?: string | null;
 };
 
 export type MessageOut = {
@@ -124,7 +126,8 @@ export type RequestOut = {
 export type CaseOutcome = "loaded_by_hand" | "resolved_without_alta" | "discarded";
 
 export type ResolutionOut = {
-  outcome: CaseOutcome;
+  /** An operator's close, or `abandoned`: the system's after a day without the patient (ADR 0090). */
+  outcome: CaseOutcome | "abandoned";
   protocol: string | null;
   operator: string | null;
   from_state: string;

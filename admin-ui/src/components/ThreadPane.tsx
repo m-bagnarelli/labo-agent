@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { LockIcon, MessageSquareIcon } from "lucide-react";
+import { ClockAlertIcon, LockIcon, MessageSquareIcon } from "lucide-react";
 
 import type {
   AdminClient,
@@ -311,6 +311,7 @@ export function ThreadPane({
         canWrite={canWrite}
         mine={mine}
         lockedBy={heldByOther ? (holder?.display_name ?? null) : null}
+        windowClosed={windowClosed(conversation, state)}
         busy={busy}
         notice={notice}
         onTake={requestTake}
@@ -429,10 +430,20 @@ function ControlButton({
   );
 }
 
+const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** A person's case whose patient last wrote over a day ago (ADR 0090): free text would bounce. */
+function windowClosed(conversation: ConversationOut, state: string | undefined): boolean {
+  if (state !== "DERIVADO_HUMANO" && state !== "CONTROLADO_POR_HUMANO") return false;
+  const last = conversation.last_inbound_at ? Date.parse(conversation.last_inbound_at) : Number.NaN;
+  return !Number.isNaN(last) && Date.now() - last > WHATSAPP_WINDOW_MS;
+}
+
 function ThreadComposer({
   canWrite,
   mine,
   lockedBy,
+  windowClosed,
   busy,
   notice,
   onTake,
@@ -443,6 +454,8 @@ function ThreadComposer({
   mine: boolean;
   /** Who has it when it is not the caller. */
   lockedBy: string | null;
+  /** Over a day since the patient wrote: WhatsApp refuses free text until they write again. */
+  windowClosed: boolean;
   busy: boolean;
   notice: string | null;
   onTake: () => void;
@@ -468,12 +481,25 @@ function ThreadComposer({
     void submit();
   };
 
-  const alert = notice ? (
-    <Alert variant="destructive" className="mb-2">
-      <AlertTitle>No se pudo</AlertTitle>
-      <AlertDescription>{notice}</AlertDescription>
-    </Alert>
-  ) : null;
+  const alert = (
+    <>
+      {notice ? (
+        <Alert variant="destructive" className="mb-2">
+          <AlertTitle>No se pudo</AlertTitle>
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
+      ) : null}
+      {windowClosed ? (
+        <Alert className="mb-2">
+          <ClockAlertIcon />
+          <AlertTitle>Fuera de las 24 h de WhatsApp</AlertTitle>
+          <AlertDescription>
+            El paciente escribió hace más de un día: WhatsApp no deja mandarle un mensaje hasta que vuelva a escribir.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </>
+  );
 
   if (!mine) {
     return (

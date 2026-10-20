@@ -11,6 +11,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.conversation import (
+    CASE_IDLE,
     HELD_STATES,
     QUEUE_GROUP_STATES,
     ConversationState,
@@ -48,6 +49,8 @@ class QueueRow(NamedTuple):
     last_direction: str | None = None
     # When the case ended (alta or «Finalizar»), while the patient has not written since.
     closed_at: datetime | None = None
+    # When the patient last wrote: past `CASE_IDLE`, WhatsApp takes only templates (ADR 0090).
+    last_inbound_at: datetime | None = None
 
 
 class Dossier(NamedTuple):
@@ -194,6 +197,7 @@ class ConversationRepository:
                 Operator.display_name,
                 last_message.c.direction,
                 closed_at,
+                last_inbound.c.at,
             )
             .outerjoin(Sede, Sede.id == Conversation.sede_id)
             .outerjoin(Operator, Operator.id == Conversation.controlled_by_operator_id)
@@ -228,6 +232,7 @@ class ConversationRepository:
                 holder_name=row[6],
                 last_direction=row[7],
                 closed_at=row[8],
+                last_inbound_at=row[9],
             )
             for row in result.all()
         ]
@@ -336,8 +341,12 @@ class ConversationRepository:
 def _closed_at(last_inbound, last_resolution):
     """When the conversation's case ended, while the patient has not written
     since; NULL otherwise. An alta leaves it DONE (since `state_changed_at`);
-    «Finalizar» without one leaves it INICIO with a resolution (ADR 0065). A
-    message from the patient after that opens it again."""
+    «Finalizar», or a request abandoned for a day, leaves it INICIO with a
+    resolution (ADR 0065/0090). General chat also ends `CASE_IDLE` after the
+    patient's last message (ADR 0090): a question answered a day ago is over."""
+    general_chat = Conversation.state.in_(
+        [ConversationState.DONE.value, ConversationState.INICIO.value]
+    )
     ended = case(
         (
             Conversation.state == ConversationState.DONE.value,
@@ -346,7 +355,14 @@ def _closed_at(last_inbound, last_resolution):
         (Conversation.state == ConversationState.INICIO.value, last_resolution),
         else_=None,
     )
-    return case(
-        (and_(ended.is_not(None), or_(last_inbound.is_(None), last_inbound <= ended)), ended),
+    # Strictly before: a patient back after a day writes in the same
+    # transaction that closes the abandoned request (ADR 0090).
+    closed = case(
+        (and_(ended.is_not(None), or_(last_inbound.is_(None), last_inbound < ended)), ended),
         else_=None,
-    ).label("closed_at")
+    )
+    idle = case(
+        (and_(general_chat, last_inbound < func.now() - CASE_IDLE), last_inbound + CASE_IDLE),
+        else_=None,
+    )
+    return func.coalesce(closed, idle).label("closed_at")

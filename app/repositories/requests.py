@@ -31,7 +31,12 @@ _UNREAD_KEY = "unread_practice_count"
 _AWAITING_PHOTO_KEY = "_awaiting_photo"
 _RESUME_NOTE_KEY = "_resume_note"
 
-_CLOSED = (FormStatus.DONE.value, FormStatus.NONE.value, FormStatus.HUMAN.value)
+CLOSED_STATUSES = (
+    FormStatus.DONE.value,
+    FormStatus.NONE.value,
+    FormStatus.HUMAN.value,
+    FormStatus.ABANDONED.value,
+)
 
 
 class RequestRepository:
@@ -42,7 +47,9 @@ class RequestRepository:
         """The in-flight request, if any. DONE/HUMAN/NONE do not count."""
         stmt = (
             select(Request)
-            .where(Request.conversation_id == conversation_id, Request.status.notin_(_CLOSED))
+            .where(
+                Request.conversation_id == conversation_id, Request.status.notin_(CLOSED_STATUSES)
+            )
             .order_by(Request.created_at.desc(), Request.id.desc())
             .limit(1)
         )

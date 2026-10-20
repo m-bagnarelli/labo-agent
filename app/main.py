@@ -40,6 +40,7 @@ from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
 from app.repositories.practice_aliases import PracticeAliasRepository
 from app.repositories.practices import PracticeRepository
+from app.services.case_expiry import CaseSweeper
 from app.services.desk.engine import DeskEngine
 from app.services.extraction import ExtractionService
 from app.services.ingest import IngestService
@@ -194,12 +195,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         slack = SlackNotifier(settings, client=http)
         worker = OutboxWorker(sessionmaker, settings, whatsapp, desk=desk, slack=slack)
         worker_task = asyncio.create_task(worker.run_forever())
+        sweeper = CaseSweeper(sessionmaker, settings.case_sweep_interval_seconds)
+        sweeper_task = asyncio.create_task(sweeper.run_forever())
         try:
             yield
         finally:
             worker.stop()
+            sweeper.stop()
             worker_task.cancel()
-            await asyncio.gather(worker_task, return_exceptions=True)
+            sweeper_task.cancel()
+            await asyncio.gather(worker_task, sweeper_task, return_exceptions=True)
             langfuse = get_langfuse()
             if langfuse is not None:
                 # Spans batch on a background thread; skip this and a deploy

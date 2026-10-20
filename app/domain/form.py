@@ -63,6 +63,8 @@ class FormStatus(StrEnum):
     WRITING = "WRITING"
     DONE = "DONE"
     HUMAN = "HUMAN"
+    # The patient stopped answering for `CASE_IDLE` while the bot had it open (ADR 0090).
+    ABANDONED = "ABANDONED"
 
 
 class RequestKind(StrEnum):

@@ -672,14 +672,16 @@ class DeskEngine:
                 return None
             messages = MessageRepository(session)
             pending = await messages.unhandled_inbound(conversation_id)
-            history = await self._history(session, conversation_id)
+            # Only the current case (ADR 0090): a patient back after a day starts
+            # fresh — welcomed again, with no old order or question in the way.
+            history = await self._history(session, conversation_id, conversation.case_started_at)
             requests = RequestRepository(session)
             form = await requests.load_open_form(conversation_id, conversation.tenant_id)
             form.assume_sole_sede(tenant.sole_sede.id if tenant.sole_sede else None)
             previous = None
             if form.id is None:
                 latest = await requests.latest_for_conversation(conversation_id)
-                if latest is not None:
+                if latest is not None and latest.created_at >= conversation.case_started_at:
                     try:
                         previous = to_form(latest).state_for_model()
                     except Exception as exc:  # noqa: BLE001 — context only, never a crash
@@ -729,10 +731,12 @@ class DeskEngine:
                 queued_reply=queued_reply,
             )
 
-    async def _history(self, session: AsyncSession, conversation_id: uuid.UUID) -> list[Message]:
+    async def _history(
+        self, session: AsyncSession, conversation_id: uuid.UUID, since: datetime
+    ) -> list[Message]:
         stmt = (
             select(Message)
-            .where(Message.conversation_id == conversation_id)
+            .where(Message.conversation_id == conversation_id, Message.created_at >= since)
             .order_by(Message.created_at.desc(), Message.id.desc())
             .limit(self._history_limit)
         )

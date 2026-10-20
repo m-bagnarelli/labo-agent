@@ -67,6 +67,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0087 | Throttle panel logins | |
 | 0088 | Permission tests for the operator panel | |
 | 0089 | WhatsApp numbers per laboratory: Tech Provider, coexistence, one number per conversation | Increment 1 (numbers, conversations by number) built; 2–4 in the roadmap |
+| 0090 | A case ends after a day without the patient | |
 
 ## Superseded
 

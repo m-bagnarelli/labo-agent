@@ -170,6 +170,9 @@ async def finalize_case(
     the operator writes their own. Pending inbound is marked handled and
     `version` bumps, so a turn already queued or in flight replies to nothing.
     """
+    if outcome is CaseOutcome.ABANDONED:
+        # The system's close of an idle request (ADR 0090), not an operator's.
+        raise InvalidResolution("abandoned is not an operator outcome")
     current = ConversationState(conversation.state)
     target = state_after(outcome)
     if current not in CROSS_CUTTING_STATES or not can_transition(current, target):

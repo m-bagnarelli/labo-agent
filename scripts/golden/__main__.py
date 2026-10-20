@@ -50,6 +50,7 @@ from app.repositories.outbox import (
     OUTBOX_TYPE_SEND_TEXT,
     OutboxRepository,
 )
+from app.services.case_expiry import expire_idle_cases
 from app.services.desk import choices as options
 from app.services.desk import templates
 from app.services.desk.engine import DeskEngine
@@ -57,7 +58,7 @@ from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
 from app.services.reset import reset_conversation
 
-from .scenarios import SCENARIOS, Photo, Scenario, Tap
+from .scenarios import SCENARIOS, Later, Photo, Scenario, Tap
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TENANT_SLUG = "labdemo"
@@ -173,6 +174,9 @@ async def drive(ctx, scenario: Scenario, phone: str) -> tuple[Run, object]:
     counter = 0
     conversation_id = None
     for index, turn in enumerate(scenario.turns, start=1):
+        if isinstance(turn, Later):
+            await _later(sm, conversation_id, turn.hours)
+            continue
         for item in turn if isinstance(turn, list) else [turn]:
             counter += 1
             wa_id = f"wamid.golden.{phone}.{counter}"
@@ -215,6 +219,34 @@ async def drive(ctx, scenario: Scenario, phone: str) -> tuple[Run, object]:
             if status in ("DONE", "HUMAN"):
                 run.closed_at_turn = index
     return run, conversation_id
+
+
+async def _later(sm, conversation_id, hours: float) -> None:
+    """Move everything the conversation holds `hours` into the past, then run
+    the case sweep as the API would (ADR 0090)."""
+    shift = f"interval '{float(hours)} hours'"
+    async with sm() as session, session.begin():
+        for table, columns in (
+            ("messages", ("created_at",)),
+            ("requests", ("created_at", "updated_at")),
+            ("orders", ("created_at",)),
+            ("case_resolutions", ("created_at",)),
+            ("turn_debug", ("created_at", "updated_at")),
+        ):
+            sets = ", ".join(f"{c} = {c} - {shift}" for c in columns)
+            await session.execute(
+                text(f"UPDATE {table} SET {sets} WHERE conversation_id = :id"),
+                {"id": conversation_id},
+            )
+        await session.execute(
+            text(
+                f"UPDATE conversations SET created_at = created_at - {shift}, "
+                f"case_started_at = case_started_at - {shift}, "
+                f"state_changed_at = state_changed_at - {shift} WHERE id = :id"
+            ),
+            {"id": conversation_id},
+        )
+    await expire_idle_cases(sm)
 
 
 async def drain(sm, desk, conversation_id, run: Run) -> None:
@@ -337,6 +369,9 @@ async def evaluate(sm, scenario: Scenario, run: Run, conversation_id) -> list[st
     if e.first_reply_starts is not None:
         first = run.replies[0] if run.replies else ""
         check(first.startswith(e.first_reply_starts), "first reply does not start with greeting")
+    if e.greetings is not None:
+        greeted = sum(1 for r in run.replies if r.startswith("👋"))
+        check(greeted == e.greetings, f"{greeted} greetings != {e.greetings}")
     if e.replies is not None:
         check(len(run.replies) == e.replies, f"{len(run.replies)} replies != {e.replies}")
     if e.max_turns is not None:

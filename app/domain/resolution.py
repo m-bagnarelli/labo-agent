@@ -19,6 +19,9 @@ class CaseOutcome(StrEnum):
     RESOLVED_WITHOUT_ALTA = "resolved_without_alta"
     # Nothing to do: spam, a test, a patient who never came back.
     DISCARDED = "discarded"
+    # Not an operator's: the system closed a request the patient left open for
+    # `CASE_IDLE` (ADR 0090). Never offered in «Finalizar».
+    ABANDONED = "abandoned"
 
 
 def state_after(outcome: CaseOutcome) -> ConversationState:

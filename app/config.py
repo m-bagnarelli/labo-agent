@@ -110,6 +110,8 @@ class Settings(BaseSettings):
     # than the slowest effect (vision timeout) so a live run is never reclaimed.
     outbox_concurrency: int = 8
     outbox_lease_seconds: float = 300.0
+    # How often requests idle past CASE_IDLE are closed as abandoned (ADR 0090).
+    case_sweep_interval_seconds: float = 300.0
     # A burst is one turn: each message pushes the turn by the debounce, never
     # past max_wait after the first message.
     turn_debounce_seconds: float = 2.0
