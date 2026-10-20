@@ -179,7 +179,8 @@ class OutboxWorker:
             sender = await ConversationRepository(session).sender_number(
                 uuid.UUID(payload["conversation_id"])
             )
-        whatsapp = self._whatsapp.sender(sender or "")
+        # No number (rows from before numbers): the unbound provider refuses to send.
+        whatsapp = self._whatsapp.sender(sender) if sender else self._whatsapp
         if offered is None:
             wa_message_id = await whatsapp.send_text(payload["to"], body)
         else:

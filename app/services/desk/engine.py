@@ -1065,9 +1065,8 @@ class DeskEngine:
             await reset_conversation(session, conversation_id)
         if self._whatsapp is not None and command.wa_message_id:
             try:
-                await self._whatsapp.sender(sender or "").react(
-                    conversation.wa_phone, command.wa_message_id, RESET_ACK_EMOJI
-                )
+                whatsapp = self._whatsapp.sender(sender) if sender else self._whatsapp
+                await whatsapp.react(conversation.wa_phone, command.wa_message_id, RESET_ACK_EMOJI)
             except Exception as exc:  # noqa: BLE001 — the wipe already committed
                 log.warning("desk.reset_react_failed", error=repr(exc))
         return True

@@ -97,6 +97,7 @@ on wording (ADR 0061 §8). Scenarios live in `scripts/golden/scenarios.py`.
 ```bash
 docker compose up -d
 uvicorn mock_labwin.main:app --port 8078 &
+TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.seed_tenants   # labdemo's number (ADR 0089)
 ANTHROPIC_API_KEY=... TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.golden
 python -m scripts.golden --only photo_happy_path --show   # one scenario, every reply
 ```

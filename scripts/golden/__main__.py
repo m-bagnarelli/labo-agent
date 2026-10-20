@@ -152,13 +152,21 @@ def _tap(run: Run, tap: Tap, *, wa_id: str, phone: str, wa_number: str) -> Inbou
     return parse_webhook(payload)[0]
 
 
+def _conversation_on(wa_number: str, phone: str):
+    """The scenario's conversation on the number golden writes to: the same
+    phone may have older ones on a number labdemo held before (ADR 0089)."""
+    return (
+        select(Conversation.id)
+        .join(WhatsAppNumber, WhatsAppNumber.id == Conversation.whatsapp_number_id)
+        .where(WhatsAppNumber.phone_number_id == wa_number, Conversation.wa_phone == phone)
+    )
+
+
 async def drive(ctx, scenario: Scenario, phone: str) -> tuple[Run, object]:
     sm, desk, ingest, vision, wa_number = ctx
     run = Run()
     async with sm() as session, session.begin():
-        existing = (
-            await session.execute(select(Conversation.id).where(Conversation.wa_phone == phone))
-        ).scalar_one_or_none()
+        existing = (await session.execute(_conversation_on(wa_number, phone))).scalar_one_or_none()
         if existing is not None:
             await reset_conversation(session, existing)
 
@@ -191,9 +199,7 @@ async def drive(ctx, scenario: Scenario, phone: str) -> tuple[Run, object]:
         if conversation_id is None:
             async with sm() as session:
                 conversation_id = (
-                    await session.execute(
-                        select(Conversation.id).where(Conversation.wa_phone == phone)
-                    )
+                    await session.execute(_conversation_on(wa_number, phone))
                 ).scalar_one()
         await drain(sm, desk, conversation_id, run)
         if run.closed_at_turn is None:
@@ -367,7 +373,10 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
             )
         ).scalar_one_or_none()
     if wa_number is None:
-        sys.exit(f"golden: {TENANT_SLUG} has no WhatsApp number; run scripts.seed_tenants")
+        sys.exit(
+            f"golden: {TENANT_SLUG} has no WhatsApp number; run "
+            "TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.seed_tenants"
+        )
     tenants = {t.id: t for t in settings.load_tenants()}
     tenant = tenants[TENANT_SLUG]
     for sede in tenant.sedes:
