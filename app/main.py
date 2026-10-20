@@ -73,9 +73,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # (and TLS) across turns. Each provider passes its own timeout per call.
         http = httpx.AsyncClient()
         labwin_factory = partial(LabWinProvider, client=http)
+        # One token per environment; each send binds the conversation's own
+        # number (ADR 0089).
         whatsapp = WhatsAppProvider(
             access_token=settings.wa_access_token,
-            phone_number_id=settings.wa_phone_number_id,
             api_version=settings.wa_api_version,
             client=http,
         )
@@ -123,7 +124,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             environment=settings.environment,
             dry_run=settings.dry_run,
             whatsapp_token_configured=bool(settings.wa_access_token),
-            whatsapp_phone_number_id=settings.wa_phone_number_id or None,
             app_secret_configured=bool(settings.wa_app_secret),
             anthropic_key_configured=bool(settings.anthropic_api_key),
             llm_model=settings.llm_model,

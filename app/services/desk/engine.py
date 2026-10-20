@@ -228,7 +228,9 @@ class DeskEngine:
             outcome = _Outcome(reply=templates.UNSUPPORTED_MEDIA)
         elif _first_touch(snap) and _only_greets(texts):
             # Nothing for the model to answer: the whole welcome, at once.
-            outcome = _Outcome(reply=templates.welcome(snap.tenant.assistant))
+            outcome = _Outcome(
+                reply=templates.welcome(snap.tenant.name, snap.tenant.assistant_name)
+            )
             snap.welcomed = True
         else:
             if _first_touch(snap):
@@ -256,7 +258,9 @@ class DeskEngine:
             if ConversationState(conversation.state) in HUMAN_STATES:
                 return
             await enqueue_reply(
-                session, conversation, templates.welcome_intro(snap.tenant.assistant)
+                session,
+                conversation,
+                templates.welcome_intro(snap.tenant.name, snap.tenant.assistant_name),
             )
         snap.welcomed = True
 
@@ -1046,6 +1050,7 @@ class DeskEngine:
         async with self._sessionmaker() as session:
             pending = await MessageRepository(session).unhandled_inbound(conversation_id)
             conversation = await session.get(Conversation, conversation_id)
+            sender = await ConversationRepository(session).sender_number(conversation_id)
         command = next(
             (
                 m
@@ -1060,9 +1065,8 @@ class DeskEngine:
             await reset_conversation(session, conversation_id)
         if self._whatsapp is not None and command.wa_message_id:
             try:
-                await self._whatsapp.react(
-                    conversation.wa_phone, command.wa_message_id, RESET_ACK_EMOJI
-                )
+                whatsapp = self._whatsapp.sender(sender) if sender else self._whatsapp
+                await whatsapp.react(conversation.wa_phone, command.wa_message_id, RESET_ACK_EMOJI)
             except Exception as exc:  # noqa: BLE001 — the wipe already committed
                 log.warning("desk.reset_react_failed", error=repr(exc))
         return True
@@ -1147,11 +1151,11 @@ def _welcome(snap: _Snapshot, outcome: _Outcome) -> None:
     """Welcome the first turn (ADR 0072). A message that only greeted gets
     the whole welcome as one bubble (the model answered just the question);
     anything else gets the intro on its own, then the reply."""
-    name = snap.tenant.assistant
+    lab, name = snap.tenant.name, snap.tenant.assistant_name
     if _bare(outcome.reply or "") == _bare(templates.WELCOME_QUESTION):
-        outcome.reply = templates.welcome(name)
+        outcome.reply = templates.welcome(lab, name)
     else:
-        outcome.welcome = templates.welcome_intro(name)
+        outcome.welcome = templates.welcome_intro(lab, name)
 
 
 # Words a message that only greets is made of. Anything else is a request

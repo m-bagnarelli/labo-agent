@@ -26,6 +26,7 @@ from app.config import Settings
 from app.models import OutboxItem
 from app.providers.slack import SlackError, SlackNotifier
 from app.providers.whatsapp import WhatsAppError, WhatsAppProvider
+from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.outbox import (
     OUTBOX_TYPE_CONVERSATION_TURN,
@@ -172,11 +173,19 @@ class OutboxWorker:
         body = payload["body"]
         offered = options.Choices.from_payload(payload.get("choices"))
         content = options.as_text(body, offered)
+        # From the number the patient wrote to (ADR 0089), read at send time
+        # so items queued before a number moved still leave from the right one.
+        async with self._sessionmaker() as session:
+            sender = await ConversationRepository(session).sender_number(
+                uuid.UUID(payload["conversation_id"])
+            )
+        # No number (rows from before numbers): the unbound provider refuses to send.
+        whatsapp = self._whatsapp.sender(sender) if sender else self._whatsapp
         if offered is None:
-            wa_message_id = await self._whatsapp.send_text(payload["to"], body)
+            wa_message_id = await whatsapp.send_text(payload["to"], body)
         else:
             try:
-                wa_message_id = await self._whatsapp.send_options(
+                wa_message_id = await whatsapp.send_options(
                     payload["to"],
                     body,
                     offered.to_payload()["options"],
@@ -187,7 +196,7 @@ class OutboxWorker:
                     raise
                 log.warning("outbox.options_refused", outbox_id=item_id, error=str(exc))
                 content = options.fallback_text(body, offered)
-                wa_message_id = await self._whatsapp.send_text(payload["to"], content)
+                wa_message_id = await whatsapp.send_text(payload["to"], content)
         async with self._sessionmaker() as session, session.begin():
             await MessageRepository(session).append_outbound(
                 conversation_id=uuid.UUID(payload["conversation_id"]),

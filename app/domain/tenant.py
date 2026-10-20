@@ -18,23 +18,30 @@ class Sede(BaseModel):
     opening_hours: str = ""
 
 
+class WhatsAppNumber(BaseModel):
+    """A number the laboratory is reached on (ADR 0089). ``sede`` names one of
+    the laboratory's sede ids for a sede line; empty is the central line."""
+
+    phone_number_id: str
+    waba_id: str = ""
+    display_phone: str = ""
+    sede: str | None = None
+
+
 class Tenant(BaseModel):
-    """A laboratory using the agent. Owns WhatsApp identity and sedes."""
+    """A laboratory using the agent. Owns its WhatsApp numbers and sedes."""
 
     id: str
     name: str
-    # How the assistant introduces itself in the welcome; the lab name if empty.
+    # A name the assistant introduces itself by in the welcome; without one it
+    # is the laboratory's assistant, unnamed (ADR 0072).
     assistant_name: str = ""
     # The operator panel's name for this lab (login and header, ADR 0084); the title-cased name if empty.
     portal_name: str = ""
     # Hostnames the panel is served on for this lab; the login resolves the lab by Host (ADR 0084).
     portal_hosts: list[str] = []
-    wa_phone_number_id: str | None = None
+    wa_numbers: list[WhatsAppNumber] = []
     sedes: list[Sede] = []
-
-    @property
-    def assistant(self) -> str:
-        return self.assistant_name.strip() or self.name
 
     @property
     def portal(self) -> str:

@@ -9,19 +9,27 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.tenant import Tenant as TenantConfig
-from app.models import Sede, Tenant
+from app.models import Sede, Tenant, WhatsAppNumber
+
+
+class TenantConfigError(ValueError):
+    """The tenants config cannot be synced as written."""
 
 
 class TenantRepository:
     def __init__(self, session: AsyncSession):
         self._session = session
 
-    async def get_by_wa_phone_number_id(self, wa_phone_number_id: str) -> Tenant | None:
-        """Which laboratory owns the number that received a message."""
+    async def get_number(self, phone_number_id: str) -> tuple[WhatsAppNumber, Tenant] | None:
+        """The number that received a message and the laboratory it belongs
+        to now; None for a number we do not serve or one no laboratory holds."""
         result = await self._session.execute(
-            select(Tenant).where(Tenant.wa_phone_number_id == wa_phone_number_id)
+            select(WhatsAppNumber, Tenant)
+            .join(Tenant, Tenant.id == WhatsAppNumber.tenant_id)
+            .where(WhatsAppNumber.phone_number_id == phone_number_id)
         )
-        return result.scalar_one_or_none()
+        row = result.one_or_none()
+        return None if row is None else (row[0], row[1])
 
     async def get_by_slug(self, slug: str) -> Tenant | None:
         result = await self._session.execute(select(Tenant).where(Tenant.slug == slug))
@@ -42,7 +50,6 @@ class TenantRepository:
             tenant = Tenant(slug=config.id, name=config.name)
             self._session.add(tenant)
         tenant.name = config.name
-        tenant.wa_phone_number_id = config.wa_phone_number_id or None
         await self._session.flush()
 
         existing = {
@@ -63,3 +70,52 @@ class TenantRepository:
             sede.opening_hours = sede_config.opening_hours
         await self._session.flush()
         return tenant
+
+    async def sync_numbers(self, configs: list[TenantConfig]) -> None:
+        """Give every configured WhatsApp number to its laboratory (ADR 0089).
+
+        Run after every tenant is synced. A number listed twice is an error.
+        A number moved to another laboratory keeps its row; its old
+        conversations stay with the old laboratory. A number the config no
+        longer lists is detached (``tenant_id`` null), never deleted."""
+        owners: dict[str, str] = {}
+        for config in configs:
+            for number in config.wa_numbers:
+                pid = number.phone_number_id.strip()
+                if not pid:
+                    raise TenantConfigError(
+                        f"{config.id}: a WhatsApp number without phone_number_id"
+                    )
+                if pid in owners:
+                    raise TenantConfigError(
+                        f"WhatsApp number {pid} is listed by {owners[pid]} and {config.id}"
+                    )
+                owners[pid] = config.id
+        rows = {
+            n.phone_number_id: n
+            for n in (await self._session.execute(select(WhatsAppNumber))).scalars()
+        }
+        for config in configs:
+            tenant = await self.get_by_slug(config.id)
+            for number in config.wa_numbers:
+                pid = number.phone_number_id.strip()
+                row = rows.get(pid)
+                if row is None:
+                    row = WhatsAppNumber(phone_number_id=pid)
+                    self._session.add(row)
+                row.tenant_id = tenant.id
+                row.waba_id = number.waba_id.strip() or None
+                row.display_phone = number.display_phone.strip() or None
+                row.sede_id = None
+                if number.sede:
+                    sede = await self.get_sede(config.id, number.sede)
+                    if sede is None:
+                        raise TenantConfigError(
+                            f"{config.id}: WhatsApp number {pid} names unknown sede {number.sede!r}"
+                        )
+                    row.sede_id = sede.id
+        for pid, row in rows.items():
+            if pid not in owners:
+                row.tenant_id = None
+                row.sede_id = None
+        await self._session.flush()

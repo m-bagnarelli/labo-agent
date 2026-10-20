@@ -75,7 +75,7 @@ Approved 2026-09-23. Replaces the mostrador pipeline (`decide()` / compose / scr
 | 10 | Observability: masked tool transcript in `turn_debug` (photo follow-ups appended); dossier «Agente» lists tool calls, results and the reply per turn; old Haiku rows still render | ☑ |
 | 11 | Cleanup: `conversations.state`/`sede_id` mirror the form, legacy `context` cleared (migration), architecture/database/AGENTS.md rewritten | ☑ |
 
-**Parallel, not part of this track but blocking production:** real LabWin (assumptions #1, #2, #7), T7 watchdog, per-tenant providers (WhatsApp, sheets) before a second lab, validated studies sheet (#3).
+**Parallel, not part of this track but blocking production:** real LabWin (assumptions #1, #2, #7), T7 watchdog, WhatsApp per laboratory (track «WhatsApp numbers per laboratory», ADR 0089; coverage is per tenant in Postgres since ADR 0067, imported through the panel or `import_coverage --json`), validated studies sheet (#3).
 
 ---
 
@@ -155,6 +155,38 @@ Operators flag what the agent got wrong from the console; the team receives and 
 | 2 | Alerts channel (`SlackChannel.ALERTS`, production only): dead letters, `give_up`, failed LabWin writes, WhatsApp refusing sends (expired token, blocked number), a stuck queue (overlaps T7, the watchdog). Through the outbox, deduplicated. Sentry → Slack, Railway → Slack and GitHub → Slack configured in those tools | ☐ |
 | 3 | If Slack falls short: report one message from its bubble; a «Reportes» list with a status in the panel | ☐ later |
 | 4 | Daily digest (`#labo-resumen`) for Mariano and his partners: conversations, altas, handoffs by reason, reports; what the agent could not resolve (studies missing from the catalog and synonyms, unmatched insurers); model cost from Langfuse; handed-off cases waiting too long during opening hours | ☐ later |
+
+---
+
+## ☐ WhatsApp numbers per laboratory (ADR 0089, 2026-10-19)
+
+Every laboratory owns its WhatsApp number and shares it with our app as a Meta Tech Provider; laboratories already on the WhatsApp Business app keep their number through coexistence. A conversation belongs to a number and every reply leaves from it. Staging only has our own numbers (Meta's test number, Mariano's prepaid chip); production only the laboratories'.
+
+| # | Item | Status |
+|---|------|--------|
+| 0 | ADR 0089 | ☑ |
+| 1 | Number entity (`whatsapp_numbers`: `phone_number_id`, `waba_id`, optional sede); conversations keyed by (laboratory, number, patient); sends and the `/reset` reaction from the conversation's number; `dralorenzatti` in `tenants.staging.json` with the chip, `labdemo` on the Meta test number; `scripts.create_admin`; welcome without an assistant name (ADR 0072 amendment). Pending in staging: send and receive on both numbers (checked 2026-10-20: the staging token reads the test WABA, LAC is subscribed to it, the recipient is verified). A number's sede is stored but does not pre-fill the form yet | ◐ |
+| — | Mariano: domain + website + email, Meta business verification, Tech Provider App Review on a new production app | ☐ |
+| 2 | Coexistence echoes (`smb_message_echoes`) → human control; gradual enablement per number (phones → hours → everyone) | ☐ |
+| 3 | Embedded Signup v4 (hosted or in the panel), per-laboratory token storage, `labwin_bearer_token` out of `tenants.json`; the chip re-onboarded through coexistence in staging | ☐ |
+| 4 | The first laboratory's real number onboarded to production | ☐ |
+
+---
+
+## ☐ Preingreso without LabWin's API (2026-10-20, pending Mariano)
+
+The first production laboratory (`dralorenzatti`) has LabWin without the API module, so production may start without reading or writing LabWin: the bot does the «preingreso» its welcome already promises and reception loads the order into LabWin by hand. `DRY_RUN` alone is not enough: in production every practice is validated against LabWin's Nomen read over the API (no API → every order hands off), and the closing says the order «quedó registrada». Needs its own ADR.
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | A per-laboratory mode in `tenants*.json` (no LabWin API): the imported practice catalog is the Nomen in production too; coverage from Postgres as today; no pre-write gates and no write | ☐ |
+| 2 | A preingreso closing instead of «quedó registrada» (copy from Mariano) | ☐ |
+| 3 | Panel: confirmed orders in a «Para cargar en LabWin» group with the photo, studies resolved to practices, insurer and DNI; reception closes each with «Finalizar → cargada a mano + protocolo» (ADR 0065) | ☐ |
+| 4 | When the laboratory gets the API module: switch the mode, orders load themselves | ☐ later |
+
+**Open questions (Mariano):**
+- What the patient is told on confirming: do they just come to the sede, or does reception confirm something later over WhatsApp?
+- When reception loads the order into LabWin: as soon as it reaches the panel, or when the patient shows up?
 
 ---
 
