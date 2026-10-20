@@ -31,3 +31,14 @@ not written into the SPA.
   name; until then a multi-tenant deployment shows none.
 - Restricting a host's login to that lab's operators is a later step on the same resolution.
 - `LoginPreview.tsx` is gone.
+
+## Amendment (2026-10-20): the laboratory's logo
+
+A tenant may set `portal_logo`, a relative path to an image the panel bundle ships under `admin-ui/public/` (e.g.
+`logos/dralorenzatti.png`, served at `/admin-ui/logos/…`). The config validates it as a relative image path — no
+scheme, no leading `/`, no `..` — so it can never point outside the bundle. `GET /admin/portal` answers `{name, logo}`
+and `/admin/session` adds `tenant_logo`; the login and the header show it round (shadcn `Avatar`, white fill so it
+reads in dark mode) to the left of the name. Without one, the name stands alone (no initials). A logo is changed by a
+PR, like `portal_name`; uploading it from the panel was left out (it would need storage and an upload endpoint).
+`dralorenzatti` has one (cleaned from a WhatsApp photo: squared back to a circle, background made transparent);
+`labdemo` has none.
