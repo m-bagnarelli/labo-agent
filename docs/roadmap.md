@@ -75,7 +75,7 @@ Approved 2026-09-23. Replaces the mostrador pipeline (`decide()` / compose / scr
 | 10 | Observability: masked tool transcript in `turn_debug` (photo follow-ups appended); dossier «Agente» lists tool calls, results and the reply per turn; old Haiku rows still render | ☑ |
 | 11 | Cleanup: `conversations.state`/`sede_id` mirror the form, legacy `context` cleared (migration), architecture/database/AGENTS.md rewritten | ☑ |
 
-**Parallel, not part of this track but blocking production:** real LabWin (assumptions #1, #2, #7), T7 watchdog, WhatsApp per laboratory (track «WhatsApp numbers per laboratory», ADR 0089; sheets were settled by ADR 0067), validated studies sheet (#3).
+**Parallel, not part of this track but blocking production:** real LabWin (assumptions #1, #2, #7), T7 watchdog, WhatsApp per laboratory (track «WhatsApp numbers per laboratory», ADR 0089; coverage is per tenant in Postgres since ADR 0067, imported through the panel or `import_coverage --json`), validated studies sheet (#3).
 
 ---
 

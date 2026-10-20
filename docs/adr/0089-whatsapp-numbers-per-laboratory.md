@@ -69,7 +69,8 @@ Options considered for how laboratories reach Meta:
    - `labwin_bearer_token` leaves `tenants.json` for the same reason before a real laboratory is configured.
 
 5. **A conversation belongs to a number, not to a tenant.**
-   - A conversation is (number, patient phone); today it is (tenant, patient phone).
+   - A conversation is (number, patient phone); today it is (tenant, patient phone). It keeps `tenant_id`: the panel
+  scopes on it (ADR 0028).
    - Every reply leaves from the number the patient wrote to. Meta's 24-hour window is per number–patient pair, and a
      reply from another number would come from a stranger.
    - A number with a sede pre-fills the request's sede, as `sole_sede` does today. The patient can still change sede,
@@ -93,7 +94,7 @@ Options considered for how laboratories reach Meta:
 
      | Staging tenant | Number |
      |---|---|
-     | `labdemo` (development sandbox) | Meta's free test number. It only messages 5 verified phones; the Argentine `9` that once made it look broken is handled by ADR 0004. |
+     | `labdemo` (development sandbox) | Meta's free test number. It only messages 5 verified phones. Staging left it for the chip on 2026-09-17 and the reason was not recorded (the Argentine `9` had been fixed earlier, ADR 0004), so increment 1 starts by checking a send and a receive on it; if it fails, `labdemo` gets no number. |
      | The first laboratory, simulated | Mariano's prepaid chip, on the Cloud API as LAB DEMO's number is today. In increment 3 it is deregistered, installed in the WhatsApp Business app on a spare phone and onboarded again through coexistence, so staging mirrors production. |
 
    - **Production only has the laboratories' own numbers.** Our chips never go to production, and a laboratory's real
@@ -121,8 +122,10 @@ Options considered for how laboratories reach Meta:
   If it cannot, the coexistence test waits for the review, or runs on the production app with a test tenant and
   `DRY_RUN=true`.
 - Whether a number deregistered from the Cloud API can go back to the WhatsApp Business app at once.
-- Whether coexistence is available in Argentina. Meta has been opening the countries it excluded at launch (EU, UK,
-  Japan and others), and Argentina was not among them. The Embedded Signup flow tells.
+- Whether coexistence is available in Argentina. Meta's pages do not list countries. Third-party providers list the
+  countries excluded at the May 2025 launch (EU/EEA, UK, Australia, Japan, South Korea, Nigeria, the Philippines,
+  South Africa, Turkey, Russia), and Argentina is not among them. Meta's changelog later added most of those
+  (2025-10-23). The Embedded Signup flow is the confirmation.
 - Whether Hosted Embedded Signup supports coexistence.
 
 ## Consequences
@@ -132,6 +135,8 @@ Options considered for how laboratories reach Meta:
 - Sending, media download, read receipts and reactions take the conversation's number and token instead of the global
   provider's.
 - The README's WhatsApp setup section is rewritten with increment 1, when the staging numbers change.
+- The production shell still holds Meta's test number (ADR 0015). Its WhatsApp variables are replaced when the
+  production app is wired.
 
 Sources: Meta for Developers — [Become a Tech Provider](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/get-started-for-tech-providers),
 [Embedded Signup](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/overview/),
