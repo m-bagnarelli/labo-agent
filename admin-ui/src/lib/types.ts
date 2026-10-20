@@ -49,6 +49,8 @@ export type SedeOut = {
 export type SessionOut = {
   username: string | null;
   tenant_display_name: string | null;
+  /** The lab's logo, a path under the panel bundle (ADR 0084); null without one. */
+  tenant_logo?: string | null;
   /** operator | admin; only an admin edits configuration (ADR 0067). */
   role: string | null;
   /** null for the bearer. */

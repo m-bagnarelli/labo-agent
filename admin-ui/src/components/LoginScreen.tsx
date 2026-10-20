@@ -11,6 +11,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
+import { LabLogo } from "./LabLogo";
 import { ThemeToggle } from "./ThemeToggle";
 
 type Props = {
@@ -28,6 +29,7 @@ export function LoginScreen({ onLogin }: Props) {
   const [busy, setBusy] = useState(false);
   // The lab's name for this host (ADR 0084); none until it answers, so no other name flashes first.
   const [portalName, setPortalName] = useState<string | null>(null);
+  const [portalLogo, setPortalLogo] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,6 +37,7 @@ export function LoginScreen({ onLogin }: Props) {
       (portal) => {
         if (cancelled) return;
         setPortalName(portal.name);
+        setPortalLogo(portal.logo ?? null);
         setPortalTitle(portal.name);
       },
       () => {},
@@ -87,6 +90,7 @@ export function LoginScreen({ onLogin }: Props) {
         <div className="flex min-w-0 items-center gap-3">
           {portalName ? (
             <>
+              <LabLogo path={portalLogo} className="size-8" />
               <span className="truncate font-heading text-base font-semibold tracking-tight">{portalName}</span>
               <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
             </>

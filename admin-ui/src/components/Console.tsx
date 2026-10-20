@@ -20,6 +20,7 @@ import { AccountMenu } from "./AccountMenu";
 import { useQueueNotices } from "./useQueueNotices";
 import { CoverageConfig } from "./CoverageConfig";
 import { DossierPane } from "./DossierPane";
+import { LabLogo } from "./LabLogo";
 import { OperatorsConfig } from "./OperatorsConfig";
 import { PracticeAliases } from "./PracticeAliases";
 import { PracticesConfig } from "./PracticesConfig";
@@ -98,6 +99,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
   const [sedeFilter, setSedeFilter] = useState("");
   const [sedes, setSedes] = useState<SedeOut[]>([]);
   const [labDisplayName, setLabDisplayName] = useState("Labo");
+  const [labLogo, setLabLogo] = useState<string | null>(null);
   // The operator's own name for the account menu (ADR 0085); empty for the bearer.
   const [displayName, setDisplayName] = useState("");
   // Only an admin sees «Usuarios» (ADR 0085); the server enforces it too.
@@ -144,6 +146,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
         const [session, sedeList] = await Promise.all([client.getSession(), client.listSedes()]);
         if (cancelled) return;
         if (session.tenant_display_name) setLabDisplayName(session.tenant_display_name);
+        setLabLogo(session.tenant_logo ?? null);
         setDisplayName(session.display_name ?? session.username ?? "");
         setIsAdmin(session.role === "admin");
         // «Usuarios» is an admin's page: anyone else who lands on it goes to the conversations.
@@ -293,7 +296,10 @@ export function Console({ onLeave, onSessionLost }: Props) {
         ) : null}
         <header className="flex h-12 shrink-0 items-center justify-between gap-4 px-4">
           <h1 className="font-heading text-[15px] font-semibold leading-none tracking-tight">
-            <a href="#/">{labDisplayName}</a>
+            <a href="#/" className="flex items-center gap-2.5">
+              <LabLogo path={labLogo} />
+              {labDisplayName}
+            </a>
           </h1>
           <div className="flex items-center gap-1">
             <ThemeToggle theme={theme} onToggle={toggleTheme} />

@@ -74,8 +74,8 @@ export function setPortalTitle(name: string | null | undefined): void {
 }
 
 /** The lab this panel host belongs to, before login (ADR 0084); null when the host names none. */
-export async function getPortal(): Promise<{ name: string | null }> {
-  return request<{ name: string | null }>("/admin/portal");
+export async function getPortal(): Promise<{ name: string | null; logo?: string | null }> {
+  return request<{ name: string | null; logo?: string | null }>("/admin/portal");
 }
 
 export async function probeSession(): Promise<SessionOut> {

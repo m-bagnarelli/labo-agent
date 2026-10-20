@@ -61,7 +61,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0081 | Study names as the patient reads them | |
 | 0082 | Operator console: configuration behind a gear | |
 | 0083 | Operator console: neutral primary, lime as the brand accent | |
-| 0084 | The panel names its laboratory by host | |
+| 0084 | The panel names its laboratory by host | Amended 2026-10-20: `portal_logo` |
 | 0085 | Operator accounts, «Mi perfil», per-operator control | Admins grant admin: amendment 2026-10-18; «Sin responder» and release on deactivation, deleting unused accounts: 2026-10-19 |
 | 0086 | Operators report the agent to the team, in Slack | Increment 1 (reports) shipped; alerts channel pending |
 | 0087 | Throttle panel logins | |

@@ -4,7 +4,12 @@ Pure domain models, no I/O. Multi-tenant from day one even though a single
 tenant operates today (AGENTS.md principle 6).
 """
 
-from pydantic import BaseModel
+import re
+
+from pydantic import BaseModel, field_validator
+
+# A file the panel bundle ships (`admin-ui/public/`): a relative path, never a URL or a way out of the bundle.
+_PORTAL_LOGO = re.compile(r"^(?!.*\.\.)[A-Za-z0-9_-][A-Za-z0-9_./-]*\.(png|svg|webp|jpg|jpeg)$")
 
 
 class Sede(BaseModel):
@@ -40,8 +45,19 @@ class Tenant(BaseModel):
     portal_name: str = ""
     # Hostnames the panel is served on for this lab; the login resolves the lab by Host (ADR 0084).
     portal_hosts: list[str] = []
+    # The lab's logo beside its name on the panel's header and login (ADR 0084): a path under
+    # `admin-ui/public/`, e.g. ``logos/dralorenzatti.png``; empty shows the name alone.
+    portal_logo: str = ""
     wa_numbers: list[WhatsAppNumber] = []
     sedes: list[Sede] = []
+
+    @field_validator("portal_logo")
+    @classmethod
+    def _bundled_logo(cls, value: str) -> str:
+        value = value.strip()
+        if value and not _PORTAL_LOGO.fullmatch(value):
+            raise ValueError("portal_logo must be a relative image path inside admin-ui/public/")
+        return value
 
     @property
     def portal(self) -> str:

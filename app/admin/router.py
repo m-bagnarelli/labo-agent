@@ -213,6 +213,8 @@ class LoginIn(BaseModel):
 class PortalOut(BaseModel):
     # None: the host names no lab and several are configured; the login shows no name.
     name: str | None = None
+    # The logo's path under the panel bundle (`/admin-ui/<logo>`); None without one.
+    logo: str | None = None
 
 
 def portal_tenant(tenants: dict[str, TenantConfig], host: str | None) -> TenantConfig | None:
@@ -230,7 +232,9 @@ async def get_portal(request: Request) -> PortalOut:
     tenants = getattr(request.app.state, "tenants", None) or {}
     host = request.headers.get("x-forwarded-host") or request.headers.get("host")
     tenant = portal_tenant(tenants, host)
-    return PortalOut(name=tenant.portal if tenant else None)
+    if tenant is None:
+        return PortalOut()
+    return PortalOut(name=tenant.portal, logo=tenant.portal_logo or None)
 
 
 def client_ip(request: Request) -> str:
@@ -452,6 +456,8 @@ class ConversationStateOut(BaseModel):
 class SessionOut(BaseModel):
     username: str | None = None
     tenant_display_name: str | None = None
+    # The lab's logo beside its name in the header (ADR 0084); a path under `/admin-ui/`.
+    tenant_logo: str | None = None
     # operator | admin; None for the bearer. Only an admin edits configuration.
     role: str | None = None
     # None for the bearer.
@@ -467,6 +473,11 @@ def _tenant_display_name(request: Request, slug: str, name: str) -> str:
     if config is not None:
         return config.portal
     return " ".join(part.capitalize() for part in name.split())
+
+
+def _tenant_logo(request: Request, slug: str) -> str | None:
+    config = (getattr(request.app.state, "tenants", None) or {}).get(slug)
+    return (config.portal_logo or None) if config is not None else None
 
 
 def _holder_out(conversation: Conversation, name: str | None) -> OperatorRefOut | None:
@@ -552,15 +563,18 @@ async def list_conversations(
 @auth_router.get("/session", response_model=SessionOut)
 async def get_session(request: Request, principal: SessionUser) -> SessionOut:
     tenant_display_name = None
+    tenant_logo = None
     if principal.tenant_id is not None:
         sessionmaker = request.app.state.sessionmaker
         async with sessionmaker() as session:
             tenant = await session.get(Tenant, principal.tenant_id)
             if tenant is not None:
                 tenant_display_name = _tenant_display_name(request, tenant.slug, tenant.name)
+                tenant_logo = _tenant_logo(request, tenant.slug)
     return SessionOut(
         username=principal.username,
         tenant_display_name=tenant_display_name,
+        tenant_logo=tenant_logo,
         role=principal.role,
         operator_id=principal.operator_id,
         display_name=principal.display_name,

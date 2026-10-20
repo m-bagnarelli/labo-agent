@@ -36,7 +36,7 @@
   {
     "id": "dralorenzatti",
     "name": "Laboratorio Dra. Laura Lorenzatti",
-    "assistant_name": "", "portal_name": "Dra. Laura Lorenzatti", "portal_hosts": ["dralorenzatti-staging.up.railway.app"],
+    "assistant_name": "", "portal_name": "Dra. Laura Lorenzatti", "portal_logo": "logos/dralorenzatti.png", "portal_hosts": ["dralorenzatti-staging.up.railway.app"],
     "wa_numbers": [
       { "phone_number_id": "1385697831284957", "waba_id": "1098489773032378", "display_phone": "+54 9 11 6572-3152" }
     ],
