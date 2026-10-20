@@ -165,6 +165,8 @@ type Props = {
   notice: string | null;
   /** The logged-in operator (`/admin/session`); null for the bearer. */
   myId: string | null;
+  /** Whether the lab has several sedes; with one, naming it on every thread says nothing. */
+  showSede: boolean;
   /** `expectedHolder`: who the panel showed holding it; the server refuses if that changed. */
   onTake: (expectedHolder: string | null) => void;
   onReturn: () => void;
@@ -181,6 +183,7 @@ export function ThreadPane({
   busy,
   notice,
   myId,
+  showSede,
   onTake,
   onReturn,
   onFinalize,
@@ -223,6 +226,7 @@ export function ThreadPane({
     <main id="hilo" tabIndex={-1} className="flex h-full min-h-0 min-w-0 flex-col bg-card outline-none">
       <ThreadHeader
         conversation={conversation}
+        showSede={showSede}
         stateChangedAt={detail?.state_changed_at ?? conversation.state_changed_at}
         state={state}
         takenLabel={takenLabel(holder, myId)}
@@ -331,6 +335,7 @@ export function ThreadPane({
 
 type HeaderProps = {
   conversation: ConversationOut;
+  showSede: boolean;
   stateChangedAt: string | null;
   state: string | undefined;
   takenLabel: string;
@@ -347,6 +352,7 @@ type HeaderProps = {
 /** Who, in which state since when, and the thread's actions. */
 function ThreadHeader({
   conversation,
+  showSede,
   stateChangedAt,
   state,
   takenLabel,
@@ -364,7 +370,7 @@ function ThreadHeader({
   const chip = stateChip(state, conversation.labwin_failed, takenLabel);
   const since = formatWait(stateChangedAt);
   const ago = since === "sin reloj" ? null : since === "recién" ? since : `hace ${since}`;
-  const meta = [conversation.sede_name, ago].filter(Boolean).join(" · ");
+  const meta = [showSede ? conversation.sede_name : null, ago].filter(Boolean).join(" · ");
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-5 py-3">
       {/* Below ~12rem for the name, the actions wrap to their own line (phones). */}

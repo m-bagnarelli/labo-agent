@@ -221,7 +221,6 @@ export function PracticeAliases({ onSessionLost }: Props) {
                 <TableRow>
                   <TableHead className="px-3.5 text-xs text-muted-foreground">Cómo lo escriben</TableHead>
                   <TableHead className="px-3.5 text-xs text-muted-foreground">Prácticas de LabWin</TableHead>
-                  <TableHead className="w-36 px-3.5 text-xs text-muted-foreground">Quién</TableHead>
                   {canEdit ? (
                     <TableHead className="w-12">
                       <span className="sr-only">Acciones</span>
@@ -232,7 +231,7 @@ export function PracticeAliases({ onSessionLost }: Props) {
               <TableBody>
                 {shown.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={canEdit ? 4 : 3} className="h-16 text-center text-muted-foreground">
+                    <TableCell colSpan={canEdit ? 3 : 2} className="h-16 text-center text-muted-foreground">
                       Ningún sinónimo coincide con «{query.trim()}».
                     </TableCell>
                   </TableRow>
@@ -253,7 +252,6 @@ export function PracticeAliases({ onSessionLost }: Props) {
                         ))}
                       </ul>
                     </TableCell>
-                    <TableCell className="px-3.5 align-top text-muted-foreground">{alias.operator ?? "—"}</TableCell>
                     {canEdit ? (
                       <TableCell className="py-1 align-top">
                         <DropdownMenu>

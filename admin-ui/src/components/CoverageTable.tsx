@@ -14,6 +14,8 @@ import {
   ArrowDownIcon,
   ArrowUpDownIcon,
   ArrowUpIcon,
+  CameraOffIcon,
+  CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ChevronsLeftIcon,
@@ -38,7 +40,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { WhatsAppText } from "./WhatsAppText";
 
 const NAME_COLLATOR = new Intl.Collator("es", { sensitivity: "base" });
-const CODE_COLLATOR = new Intl.Collator("es", { numeric: true });
 
 function Muted() {
   return <span className="text-muted-foreground">—</span>;
@@ -109,48 +110,59 @@ function ClampedName({ entry, onOpen }: { entry: CoverageEntryOut; onOpen: (entr
   );
 }
 
-/** Whether `id` holds the code the bot uses (LabWin, else Mutual; LabWin when neither). */
-function isEffective(entry: CoverageEntryOut, id: "mutual_code" | "labwin_code"): boolean {
-  if (entry.labwin_code) return id === "labwin_code";
-  return entry.mutual_code ? id === "mutual_code" : id === "labwin_code";
+/** Why the bot cannot load this insurer in LabWin; the codes themselves are in the editor. */
+function CodeStatus({ entry }: { entry: CoverageEntryOut }) {
+  if (entry.labwin_status === "missing") return <Badge variant="destructive">Sin código LabWin</Badge>;
+  if (entry.labwin_status === "unknown_code") return <Badge variant="destructive">No está en LabWin</Badge>;
+  return null;
 }
 
-function codeColumn(id: "mutual_code" | "labwin_code", label: string): ColumnDef<CoverageEntryOut> {
-  return {
-    id,
-    // Empty codes sort last in either direction.
-    accessorFn: (entry) => entry[id] || undefined,
-    sortUndefined: "last",
-    sortingFn: (a, b) => CODE_COLLATOR.compare(a.original[id], b.original[id]),
-    header: ({ column }) => <SortHeader column={column} label={label} />,
-    cell: ({ row }) => {
-      const entry = row.original;
-      const withStatus = isEffective(entry, id);
-      return (
-        <span className="flex flex-wrap items-center gap-1.5">
-          {entry[id] ? <span className="font-mono">{entry[id]}</span> : <Muted />}
-          {withStatus && entry.labwin_status === "missing" ? <Badge variant="destructive">Sin código</Badge> : null}
-          {withStatus && entry.labwin_status === "unknown_code" ? (
-            <Badge variant="destructive">No está en LabWin</Badge>
-          ) : null}
-        </span>
-      );
-    },
-  };
+/** «Acepta foto»: the exception (no) is what stands out; yes is a quiet check. */
+function PhotoCell({ accepts }: { accepts: boolean }) {
+  if (!accepts) {
+    return (
+      <Badge variant="human">
+        <CameraOffIcon data-icon="inline-start" />
+        No
+      </Badge>
+    );
+  }
+  return (
+    <>
+      <CheckIcon aria-hidden className="inline-block size-4 align-middle text-muted-foreground" />
+      <span className="sr-only">Sí</span>
+    </>
+  );
 }
 
-/** The lab's sheet columns, in the sheet's order. */
+/** «Requiere autorización»: the exception (yes) is what stands out; no is a dash. */
+function AuthorizationCell({ required }: { required: boolean }) {
+  if (required) return <Badge variant="outline">Sí</Badge>;
+  return (
+    <>
+      <span aria-hidden className="text-muted-foreground">
+        —
+      </span>
+      <span className="sr-only">No</span>
+    </>
+  );
+}
+
+/** The lab's sheet columns, in the sheet's order; the Mutual and LabWin codes live in the editor. */
 function columns(onOpen: (entry: CoverageEntryOut) => void): ColumnDef<CoverageEntryOut>[] {
   return [
-    // The status badge sits next to the code the bot uses.
-    codeColumn("mutual_code", "Código Mutual"),
-    codeColumn("labwin_code", "Código LabWin"),
     {
       id: "name",
       accessorFn: (entry) => entry.name,
       sortingFn: (a, b) => NAME_COLLATOR.compare(a.original.name, b.original.name),
       header: ({ column }) => <SortHeader column={column} label="Nombre" />,
-      cell: ({ row }) => <ClampedName entry={row.original} onOpen={onOpen} />,
+      // The code status stays in sight: the «Sin código LabWin» filters list rows by it.
+      cell: ({ row }) => (
+        <div className="flex flex-col items-start gap-1">
+          <ClampedName entry={row.original} onOpen={onOpen} />
+          <CodeStatus entry={row.original} />
+        </div>
+      ),
     },
     {
       id: "acronym",
@@ -181,7 +193,8 @@ function columns(onOpen: (entry: CoverageEntryOut) => void): ColumnDef<CoverageE
       id: "requires_authorization",
       enableSorting: false,
       header: "Requiere autorización",
-      cell: ({ row }) => (row.original.requires_authorization ? "Sí" : <Muted />),
+      meta: { align: "center" },
+      cell: ({ row }) => <AuthorizationCell required={row.original.requires_authorization} />,
     },
     {
       id: "order_validity_days",
@@ -195,12 +208,17 @@ function columns(onOpen: (entry: CoverageEntryOut) => void): ColumnDef<CoverageE
       id: "accepts_photo_order",
       enableSorting: false,
       header: "Acepta foto",
-      cell: ({ row }) => (row.original.accepts_photo_order ? "Sí" : <Badge variant="secondary">No</Badge>),
+      meta: { align: "center" },
+      cell: ({ row }) => <PhotoCell accepts={row.original.accepts_photo_order} />,
     },
   ];
 }
 
 const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
+
+function alignOf(column: Column<CoverageEntryOut>): string | undefined {
+  return (column.columnDef.meta as { align?: "end" | "center" } | undefined)?.align;
+}
 
 type Props = {
   /** Already searched and filtered. */
@@ -253,12 +271,16 @@ export function CoverageTable({ entries, pagination, onPaginationChange, onOpen 
             <TableRow key={group.id}>
               {group.headers.map((header) => {
                 const sorted = header.column.getIsSorted();
-                const end = (header.column.columnDef.meta as { align?: string } | undefined)?.align === "end";
+                const align = alignOf(header.column);
                 return (
                   <TableHead
                     key={header.id}
                     aria-sort={sorted ? ARIA_SORT[sorted] : header.column.getCanSort() ? "none" : undefined}
-                    className={cn("px-3.5 text-xs text-muted-foreground", end && "text-right")}
+                    className={cn(
+                      "px-3.5 text-xs text-muted-foreground",
+                      align === "end" && "text-right",
+                      align === "center" && "text-center",
+                    )}
                   >
                     {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
                   </TableHead>
@@ -278,9 +300,16 @@ export function CoverageTable({ entries, pagination, onPaginationChange, onOpen 
             table.getRowModel().rows.map((row) => (
               <TableRow key={row.id} className="cursor-pointer" onClick={() => onOpen(row.original)}>
                 {row.getVisibleCells().map((cell) => {
-                  const end = (cell.column.columnDef.meta as { align?: string } | undefined)?.align === "end";
+                  const align = alignOf(cell.column);
                   return (
-                    <TableCell key={cell.id} className={cn("px-3.5", end && "tabular text-right")}>
+                    <TableCell
+                      key={cell.id}
+                      className={cn(
+                        "px-3.5",
+                        align === "end" && "tabular text-right",
+                        align === "center" && "text-center",
+                      )}
+                    >
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   );
