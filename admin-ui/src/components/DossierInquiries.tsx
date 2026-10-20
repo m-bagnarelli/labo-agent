@@ -14,14 +14,19 @@ const BADGE: Record<InquiryTone, "ok" | "secondary" | "outline"> = {
 export function DossierInquiries({ inquiries }: { inquiries: Inquiry[] }) {
   return (
     <DossierSection title="Consultó">
-      <ul className="mt-3 flex flex-col gap-2 text-sm">
+      <ul className="mt-3 flex list-disc flex-col gap-2 pl-5 text-sm marker:text-muted-foreground">
         {inquiries.map((item, index) => {
           const line = inquiryLine(item);
           return (
             // Items are distinct by construction (the server dedupes); the index keeps equal wordings apart.
-            <li key={`${index}-${line.text}`} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="min-w-0 break-words">{line.text}</span>
-              {line.answer ? <Badge variant={BADGE[line.tone]}>{line.answer}</Badge> : null}
+            // A list item (not flex) keeps its bullet; the chip flows after the text.
+            <li key={`${index}-${line.text}`} className="break-words">
+              {line.text}
+              {line.answer ? (
+                <Badge variant={BADGE[line.tone]} className="ml-2 align-middle">
+                  {line.answer}
+                </Badge>
+              ) : null}
             </li>
           );
         })}
