@@ -232,6 +232,7 @@ async def _later(sm, conversation_id, hours: float) -> None:
             ("orders", ("created_at",)),
             ("case_resolutions", ("created_at",)),
             ("turn_debug", ("created_at", "updated_at")),
+            ("outbox", ("created_at",)),
         ):
             sets = ", ".join(f"{c} = {c} - {shift}" for c in columns)
             await session.execute(

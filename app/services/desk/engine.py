@@ -692,6 +692,9 @@ class DeskEngine:
                     .where(
                         OutboxItem.conversation_id == conversation_id,
                         OutboxItem.type == OUTBOX_TYPE_SEND_TEXT,
+                        # Only this case's: a reply sent in an earlier one must
+                        # not stop the new case's welcome (ADR 0090).
+                        OutboxItem.created_at >= conversation.case_started_at,
                     )
                     .limit(1)
                 )

@@ -34,7 +34,7 @@ Mariano asked for the standard practice of products of this kind. Help desks agr
    existing ones were backfilled to it. `/reset` starts a fresh case.
 3. **The agent reads only the current case**: history since `case_started_at` (still capped at 60), and the previous
    request only if it belongs to the case. A new case has no history, so it is welcomed again (ADR 0072's first
-   touch).
+   touch); the «reply already queued» guard against a double welcome counts only the case's outbox rows.
 4. **A request the bot holds closes after `CASE_IDLE` without the patient**: `COLLECTING` or `READY`
    (`EXPIRABLE_STATES`), and only when the bot spoke last: a patient message left unanswered is the lab's debt (the
    watchdog's, T7), not an abandonment. `CaseSweeper` runs `expire_idle_cases` every 5 minutes in the API process, next
