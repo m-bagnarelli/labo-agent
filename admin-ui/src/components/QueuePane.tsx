@@ -78,6 +78,8 @@ export function QueuePane({
   onSelect,
   myId,
 }: Props) {
+  // One sede (or the list still loading): nothing to filter by, and every row would name the same sede.
+  const multiSede = sedes.length > 1;
   const selectedSede = sedes.find((sede) => sede.id === sedeFilter);
   const visible = rows.filter((row) => {
     if (!matchesQuery(row, query)) return false;
@@ -112,30 +114,32 @@ export function QueuePane({
               </InputGroupAddon>
             </InputGroup>
           </Field>
-          <div className="grid grid-cols-2 gap-2">
-            <Field>
-              <FieldLabel htmlFor="queue-sede" className="sr-only">
-                Sede
-              </FieldLabel>
-              <Select
-                value={sedeFilter || ALL}
-                onValueChange={(value) => onSedeFilter(value === ALL ? "" : value)}
-              >
-                <SelectTrigger id="queue-sede" size="sm" className="w-full">
-                  <SelectValue placeholder="Sede: todas" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={ALL}>Sede: todas</SelectItem>
-                    {sedes.map((sede) => (
-                      <SelectItem key={sede.id} value={sede.id}>
-                        {sede.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </Field>
+          <div className={cn("grid gap-2", multiSede && "grid-cols-2")}>
+            {multiSede ? (
+              <Field>
+                <FieldLabel htmlFor="queue-sede" className="sr-only">
+                  Sede
+                </FieldLabel>
+                <Select
+                  value={sedeFilter || ALL}
+                  onValueChange={(value) => onSedeFilter(value === ALL ? "" : value)}
+                >
+                  <SelectTrigger id="queue-sede" size="sm" className="w-full">
+                    <SelectValue placeholder="Sede: todas" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={ALL}>Sede: todas</SelectItem>
+                      {sedes.map((sede) => (
+                        <SelectItem key={sede.id} value={sede.id}>
+                          {sede.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : null}
             <Field>
               <FieldLabel htmlFor="queue-state" className="sr-only">
                 Estado
@@ -203,6 +207,7 @@ export function QueuePane({
                     key={row.id}
                     row={row}
                     group={group.id}
+                    showSede={multiSede}
                     selected={row.id === selectedId}
                     onSelect={onSelect}
                   />
@@ -219,11 +224,13 @@ export function QueuePane({
 function QueueRow({
   row,
   group,
+  showSede,
   selected,
   onSelect,
 }: {
   row: ConversationOut;
   group: QueueGroupId;
+  showSede: boolean;
   selected: boolean;
   onSelect: (id: string) => void;
 }) {
@@ -248,7 +255,7 @@ function QueueRow({
           <ItemDescription className="line-clamp-1">
             {row.last_message || "Sin mensajes"}
           </ItemDescription>
-          <RowMeta row={row} group={group} />
+          <RowMeta row={row} group={group} showSede={showSede} />
         </ItemContent>
       </button>
     </Item>
@@ -256,7 +263,7 @@ function QueueRow({
 }
 
 /** The row's last line: «Sin responder», «Cargar a mano», who has it, sede, state. */
-function RowMeta({ row, group }: { row: ConversationOut; group: QueueGroupId }) {
+function RowMeta({ row, group, showSede }: { row: ConversationOut; group: QueueGroupId; showSede: boolean }) {
   // The group already names the state; only "En curso" mixes several.
   const showState = group === "open";
   const taken = group === "mine" || group === "others";
@@ -265,7 +272,9 @@ function RowMeta({ row, group }: { row: ConversationOut; group: QueueGroupId }) 
   // A taken conversation whose patient is waiting: the bot stays silent, so only a person answers.
   const unanswered = taken ? (row.awaiting_reply_since ?? null) : null;
   const loadByHand = row.labwin_failed && group !== "labwin";
-  const text = [holder, row.sede_name, showState ? stateLabel(row.state) : null].filter(Boolean).join(" · ");
+  const text = [holder, showSede ? row.sede_name : null, showState ? stateLabel(row.state) : null]
+    .filter(Boolean)
+    .join(" · ");
   if (!unanswered && !loadByHand && !text) return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">

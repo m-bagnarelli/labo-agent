@@ -354,6 +354,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
             busy={busy}
             notice={notice}
             myId={myId}
+            showSede={sedes.length > 1}
             onTake={(expectedHolder) => void runAction(() => client.takeControl(selectedId!, expectedHolder))}
             onReturn={() => void runAction(() => client.returnControl(selectedId!))}
             onFinalize={(outcome, protocol) =>
