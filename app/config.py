@@ -106,10 +106,17 @@ class Settings(BaseSettings):
     # Outbox worker tuning
     outbox_poll_interval_seconds: float = 1.0
     outbox_max_attempts: int = 5
-    # Items running at once; each holds a lease this long (ADR 0061). Longer
-    # than the slowest effect (vision timeout) so a live run is never reclaimed.
+    # Items running at once; each holds a lease this long (ADR 0061). It must
+    # outlast the slowest live run, or a second worker claims the item and runs
+    # it again. The SDK retries each model call once (`LLMProvider`), so:
+    # - a turn: DESK_MAX_STEPS x LLM_TIMEOUT x 2 = 4 x 45 x 2 = 360 s;
+    # - a photo: 2 parse attempts x VISION_TIMEOUT x 2 = 2 x 120 x 2 = 480 s,
+    #   plus the download (15 + 30 s), the bucket upload and SDK backoff.
+    # The photo is the worst case; 600 s covers it. The cost: an item whose
+    # worker died (a deploy) waits this long before another worker runs it.
+    # Raising a timeout or the step count means raising this too.
     outbox_concurrency: int = 8
-    outbox_lease_seconds: float = 300.0
+    outbox_lease_seconds: float = 600.0
     # How often requests idle past CASE_IDLE are closed as abandoned (ADR 0090).
     case_sweep_interval_seconds: float = 300.0
     # A burst is one turn: each message pushes the turn by the debounce, never

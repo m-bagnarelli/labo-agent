@@ -5,14 +5,17 @@ the loop, ADR 0061) and ``extract_order`` (vision → ``OrderExtraction``).
 Never touches conversation state, LabWin or the outbox.
 
 SDK exceptions become ``LLMError`` with ``retryable`` for transport and 5xx
-failures; the turn runtime retries those before deriving. Langfuse traces
-generations when configured: conversation UUID as ``session_id``, tenant as
-a tag, never a ``user_id`` (the phone must not leave the process). The
-client's ``mask`` hook (``app.redact.redact``, ADR 0092) redacts every
-input, output and metadata payload: phones and digit runs (a DNI typed in
-the chat) masked, and the vision output's identity fields
-(``patient_full_name``, ``document_number``, ...) replaced, parsed or raw.
-Vision traces media type and byte size, never the image.
+failures; the turn runtime retries those before deriving. The SDK itself
+retries once (``max_retries``): the outbox already retries with backoff, and
+every SDK retry lengthens the worst case the outbox lease has to cover.
+
+Langfuse traces generations when configured: conversation UUID as
+``session_id``, tenant as a tag, never a ``user_id`` (the phone must not
+leave the process). The client's ``mask`` hook (``app.redact.redact``,
+ADR 0092) redacts every input, output and metadata payload: phones and digit
+runs (a DNI typed in the chat) masked, and the vision output's identity
+fields (``patient_full_name``, ``document_number``, ...) replaced, parsed or
+raw. Vision traces media type and byte size, never the image.
 """
 
 import base64
@@ -228,7 +231,9 @@ class LLMProvider:
     """Anthropic client: the desk model with tools, Sonnet vision for photos.
 
     ``max_attempts`` retries unparsable vision JSON only. Transport failures
-    use the SDK retry, then become ``LLMError``.
+    use the SDK retry (``max_retries``, one by default), then become
+    ``LLMError``. `OUTBOX_LEASE_SECONDS` is sized from these numbers
+    (`app/config.py`).
     """
 
     def __init__(
@@ -243,13 +248,16 @@ class LLMProvider:
         vision_effort: str | None = None,
         vision_max_tokens: int = 2048,
         vision_timeout_seconds: float = 60.0,
+        max_retries: int = 1,
         client: anthropic.AsyncAnthropic | None = None,
         langfuse=None,
     ):
         """``vision_model`` None uses the same model as text. ``vision_effort``
         None sends no effort (required for models without it, like Sonnet
         4.5). Pass ``client`` to inject a stub."""
-        self._client = client or anthropic.AsyncAnthropic(api_key=api_key, timeout=timeout_seconds)
+        self._client = client or anthropic.AsyncAnthropic(
+            api_key=api_key, timeout=timeout_seconds, max_retries=max_retries
+        )
         self._model = model
         self._max_tokens = max_tokens
         self._effort = effort
