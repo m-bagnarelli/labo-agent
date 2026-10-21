@@ -34,6 +34,11 @@ bioquímica confirmó (2026-10-20, página de validación consolidada de los lot
 1–3): las formas de órdenes reales de los lotes 1 y 2 y los nombres sueltos que
 contestó (TSH, T3, T4, PSA, toxoplasmosis…). El resto sigue siendo borrador.
 
+La columna opcional `si_pide` hace condicional un sinónimo (ADR 0091): solo vale
+cuando la misma orden pide alguna de esas prácticas, unidas por `+`. «TG» → TGL
+si la orden pide COL, HDR, HDL o LDL (respuesta de la bioquímica, 2026-10-20);
+sin eso, TG sigue yendo a una persona.
+
 Formato `escrito;abrevs` (UTF-8, `;`, abreviaturas exactas unidas por `+`,
 «UROCULTIVO;RDC+TIP+ATB»); las columnas `estudio` y `estado` son informativas.
 `python -m scripts.seed_practice_aliases` lo carga como nombres recordados en

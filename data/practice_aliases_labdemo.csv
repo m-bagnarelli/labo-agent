@@ -1,4 +1,4 @@
-escrito;abrevs;estudio;estado
+escrito;abrevs;estudio;estado;si_pide
 TSH;TSH;nombre en la lista;validada por el laboratorio
 TSH ultrasensible;TSH;nombre en la lista;propuesta
 TSHus;TSH;nombre en la lista;propuesta
@@ -1375,3 +1375,4 @@ CREATININA - SERICA O URINARIA;ECRE;CREATININA;validada por el laboratorio
 HEPATOGRAMA O HEPATOGRAMA COMPLETO;HEP;HEPATOGRAMA;validada por el laboratorio
 ESD;ERI;ERITROSEDIMENTACION.;validada por el laboratorio
 Sedimento;ORI;ORINA COMPLETA;validada por el laboratorio
+TG;TGL;TRIGLICERIDOS;validada por el laboratorio;COL+HDR+HDL+LDL

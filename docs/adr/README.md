@@ -48,7 +48,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0067 | Coverage lives in Postgres; spreadsheets are imports | |
 | 0068 | Practice names tolerate patient spelling | Amended by 0070, 0071 |
 | 0070 | Order studies checked against Nomen on read; an order whose studies are all unreadable hands off at once (amendment 2026-10-19) | Amended by 0071, 0073 |
-| 0071 | Practice catalog; a matcher that never picks among several | Amended by 0073, 0079 |
+| 0071 | Practice catalog; a matcher that never picks among several | Amended by 0073, 0079, 0091 |
 | 0072 | Code-owned welcome; the assistant says it is an AI | Unnamed assistant amendment 2026-10-20 |
 | 0073 | An operator picks the practice; the bot resumes | Amended by 0079 |
 | 0074 | Days each study is done; results turnaround | |
@@ -56,7 +56,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0076 | Order reading on Sonnet 5 at low effort | |
 | 0077 | No study preparation until a real source | |
 | 0078 | Options the patient answers with a tap | |
-| 0079 | A study can be several practices | Amended 2026-10-21: synonyms loaded into every laboratory |
+| 0079 | A study can be several practices | Amended 2026-10-21: synonyms loaded into every laboratory; amended by 0091 |
 | 0080 | The dossier is composed by the API, by topic | Amended 2026-10-20: no-request view, `inquiries` |
 | 0081 | Study names as the patient reads them | |
 | 0082 | Operator console: configuration behind a gear | |
@@ -68,6 +68,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0088 | Permission tests for the operator panel | |
 | 0089 | WhatsApp numbers per laboratory: Tech Provider, coexistence, one number per conversation | Increment 1 (numbers, conversations by number) built; 2–4 in the roadmap |
 | 0090 | A case ends after a day without the patient | |
+| 0091 | Synonyms that depend on the rest of the order | Increment 1 (data, matcher, gates, seed) built; panel in the roadmap |
 
 ## Superseded
 

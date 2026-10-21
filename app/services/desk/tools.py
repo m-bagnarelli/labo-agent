@@ -761,6 +761,7 @@ class DeskTools:
             particular=particular,
             skip_photo_order=particular,
             aliases={k: v for k, v in tables.aliases.items() if k not in chosen},
+            context_aliases={k: v for k, v in tables.context_aliases.items() if k not in chosen},
         )
         self.turn.validated_data = report.validated_data
         if report.critical and not report_only:

@@ -27,7 +27,7 @@ import structlog
 
 from app.domain.tenant import Tenant as TenantConfig
 from app.providers.labwin import LabWinError, LabWinProvider
-from app.services.gates import GateTables
+from app.services.gates import ContextAliases, GateTables
 
 log = structlog.get_logger(__name__)
 
@@ -48,6 +48,8 @@ class LabwinTables:
         catalog_nomen: Callable[[str], Awaitable[list[dict]]] | None = None,
         # tenant slug → names an operator resolved for good (ADR 0073).
         practice_aliases: Callable[[str], Awaitable[dict[str, tuple[str, ...]]]] | None = None,
+        # tenant slug → names that only hold next to others in the order (ADR 0091).
+        context_aliases: Callable[[str], Awaitable[ContextAliases]] | None = None,
         # tenant slug → its catalog's days and turnaround per abbreviation (ADR 0074).
         practice_timing: Callable[[str], Awaitable[dict[str, tuple[tuple[int, ...], int]]]]
         | None = None,
@@ -60,6 +62,7 @@ class LabwinTables:
         self._locks: dict[str, asyncio.Lock] = {}
         self._catalog_nomen = catalog_nomen
         self._practice_aliases = practice_aliases
+        self._context_aliases = context_aliases
         self._practice_timing = practice_timing
 
     def invalidate(self, tenant_slug: str) -> None:
@@ -107,9 +110,15 @@ class LabwinTables:
             if catalog:
                 nomen = catalog
         aliases = await self._practice_aliases(tenant_slug) if self._practice_aliases else {}
+        context = await self._context_aliases(tenant_slug) if self._context_aliases else {}
         timing = await self._practice_timing(tenant_slug) if self._practice_timing else {}
         tables = GateTables(
-            nomen=nomen, obrasoc=obrasoc, medicos=medicos, aliases=aliases, timing=timing
+            nomen=nomen,
+            obrasoc=obrasoc,
+            medicos=medicos,
+            aliases=aliases,
+            context_aliases=context,
+            timing=timing,
         )
         if not tables.usable():
             raise TablesUnavailable(f"tenant {tenant_slug}: Nomen or ObraSoc came back empty")

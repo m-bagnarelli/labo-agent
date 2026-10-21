@@ -43,6 +43,7 @@ from app.repositories.practices import PracticeRepository
 from app.services.case_expiry import CaseSweeper
 from app.services.desk.engine import DeskEngine
 from app.services.extraction import ExtractionService
+from app.services.gates import ContextAliases
 from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
 from app.services.practice_catalog import as_nomen_row
@@ -151,6 +152,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             async with sessionmaker() as session:
                 return await PracticeAliasRepository(session).keys_by_slug(tenant_slug)
 
+        async def context_aliases(tenant_slug: str) -> ContextAliases:
+            async with sessionmaker() as session:
+                return await PracticeAliasRepository(session).context_by_slug(tenant_slug)
+
         async def practice_timing(tenant_slug: str) -> dict[str, tuple[tuple[int, ...], int]]:
             async with sessionmaker() as session:
                 entries = await PracticeRepository(session).list_by_slug(tenant_slug)
@@ -167,6 +172,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # The practice catalog as the mock's Nomen, never a real LabWin's (ADR 0071).
             catalog_nomen=catalog_nomen if settings.environment != "production" else None,
             practice_aliases=practice_aliases,
+            context_aliases=context_aliases,
             practice_timing=practice_timing,
         )
         desk = DeskEngine(
