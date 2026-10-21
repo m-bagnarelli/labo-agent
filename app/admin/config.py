@@ -11,6 +11,7 @@ from an import, never from a one-row manual edit.
 Rules live in `app.services.coverage_admin`; this router adapts HTTP to them.
 """
 
+import asyncio
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
@@ -692,7 +693,8 @@ async def preview_upload(
         raise _file_error("El archivo supera los 5 MB.", status=413)
     try:
         if format == "xlsx":
-            rows, sheet_name = read_xlsx(data)
+            # openpyxl is CPU-bound: off the event loop.
+            rows, sheet_name = await asyncio.to_thread(read_xlsx, data)
         else:
             rows, sheet_name = read_csv(data), None
     except ImportFileError as exc:

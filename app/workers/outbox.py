@@ -6,6 +6,8 @@ Every item then runs as its own task, outside any transaction — no effect
 holds a lock or a pooled connection while it waits on Meta, the model or
 LabWin (ADR 0005). The outcome is recorded in a fresh transaction: done, or
 back to pending with backoff, or dead-lettered after `outbox_max_attempts`.
+A turn that found its conversation moved (`StaleTurn`) is not a failure: it
+goes back to pending at once and its attempts stay as they were.
 
 Delivery is at-least-once. A worker that dies mid-item leaves the lease to
 expire and the next claim runs the item again, so handlers must be safe to
@@ -40,6 +42,7 @@ from app.repositories.outbox import (
 )
 from app.services import agent_reports
 from app.services.desk import choices as options
+from app.services.desk.engine import StaleTurn
 
 log = structlog.get_logger(__name__)
 
@@ -123,6 +126,9 @@ class OutboxWorker:
         logger = log.bind(outbox_id=item_id, type=item_type)
         try:
             await self._execute(item_id, item_type, payload, attempts)
+        except StaleTurn as exc:
+            logger.info("outbox.item_stale", error=str(exc))
+            await self._requeue(item_id, str(exc))
         except (WhatsAppError, SlackError) as exc:
             logger.warning("outbox.item_failed", error=str(exc), retryable=exc.retryable)
             await self._fail(
@@ -223,6 +229,16 @@ class OutboxWorker:
         item = await session.get(OutboxItem, item_id)
         if item is not None and item.status != STATUS_DONE:
             await OutboxRepository(session).mark_done(item)
+
+    async def _requeue(self, item_id: int, reason: str) -> None:
+        """Run it again now, without spending an attempt."""
+        try:
+            async with self._sessionmaker() as session, session.begin():
+                item = await session.get(OutboxItem, item_id)
+                if item is not None and item.status == STATUS_PROCESSING:
+                    await OutboxRepository(session).requeue(item, reason)
+        except Exception:  # the lease expires and the item is retried
+            log.exception("outbox.requeue_failed", outbox_id=item_id)
 
     async def _fail(self, item_id: int, error: str, max_attempts: int) -> None:
         """Record the failure; a dead-lettered conversation effect hands the

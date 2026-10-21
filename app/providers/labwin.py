@@ -77,7 +77,7 @@ class LabWinProvider:
             raise LabWinError(f"labwin {response.status_code}: {response.text}", retryable=True)
         if response.status_code >= 400:
             raise LabWinError(f"labwin rejected {response.status_code}: {response.text}")
-        return response.json()
+        return _json_object(response)
 
     async def find_patient(self, tipo_doc: str, hclin: str) -> bool:
         """Whether a patient with that document already exists (identity =
@@ -134,7 +134,7 @@ class LabWinProvider:
             raise LabWinError(f"labwin {response.status_code}: {response.text}", retryable=True)
         if response.status_code >= 400:
             raise LabWinError(f"labwin rejected {response.status_code}: {response.text}")
-        return response.json()
+        return _json_object(response)
 
     async def create_order(self, payload: dict) -> dict:
         """POST /Pacientes — create a protocol. **Non-idempotent** per the
@@ -192,7 +192,30 @@ class LabWinProvider:
             }
         )
         rows = data.get("RecordSet") or []
-        numeros = [int(r["Numero"]) for r in rows if r.get("Numero")]
+        try:
+            numeros = [int(r["Numero"]) for r in rows if r.get("Numero")]
+        except (AttributeError, TypeError, ValueError) as exc:
+            # Retrying reads the same rows: no number to reuse, so no write.
+            raise LabWinError(f"labwin returned a non-numeric Numero: {exc}") from exc
         if not numeros:
             return None
         return str(max(numeros))
+
+
+def _json_object(response: httpx.Response) -> dict:
+    """The body of a 2xx as a JSON object. Anything else (an HTML error page
+    from a proxy, a truncated body) is retryable, like a 5xx: the next try may
+    reach LabWin. On `POST /Pacientes` that retry verifies before creating."""
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise LabWinError(
+            f"labwin {response.status_code} without a JSON body: {response.text[:200]}",
+            retryable=True,
+        ) from exc
+    if not isinstance(data, dict):
+        raise LabWinError(
+            f"labwin {response.status_code} returned {type(data).__name__}, not an object",
+            retryable=True,
+        )
+    return data
