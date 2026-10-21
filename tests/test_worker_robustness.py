@@ -122,11 +122,18 @@ async def test_a_real_failure_still_counts(sessionmaker, conversation):
 # -- Photos: what cannot succeed on a retry asks for another ----------------------
 
 
-def test_preprocess_refuses_an_image_over_the_pixel_cap():
+@pytest.mark.parametrize(
+    "size",
+    [
+        (10_000, 8_000),  # over the cap: our own check
+        (15_000, 10_000),  # over twice the cap: Pillow's DecompressionBombError
+    ],
+)
+def test_preprocess_refuses_an_image_over_the_pixel_cap(size):
     buffer = io.BytesIO()
-    # 1-bit: ~10 MB in memory, a few KB as PNG, 80 MP declared.
-    Image.new("1", (10_000, 8_000)).save(buffer, format="PNG")
-    assert 10_000 * 8_000 > MAX_IMAGE_PIXELS
+    # 1-bit: a few MB in memory, a few KB as PNG.
+    Image.new("1", size).save(buffer, format="PNG")
+    assert size[0] * size[1] > MAX_IMAGE_PIXELS
     with pytest.raises(ImageTooLarge):
         preprocess_image(buffer.getvalue(), "image/png")
 
