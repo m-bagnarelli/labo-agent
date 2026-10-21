@@ -30,7 +30,10 @@ jobs:
       - run: ruff format --check .
 
   # Who may do what in the operator panel: accounts, sessions, taking a
-  # conversation (ADR 0088). Blocking, like lint.
+  # conversation (ADR 0088). Blocking, like lint. Before the tests, the
+  # migrations run on an empty database and `alembic check` fails the job when
+  # app/models.py and the migrations disagree (an index or column declared in
+  # one and not the other).
   tests:
     runs-on: ubuntu-latest
     services:
@@ -38,6 +41,7 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: labo_agent_test
         ports:
           - 5432:5432
         options: >-
@@ -47,13 +51,42 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
 
+      - run: uv run --frozen alembic upgrade head
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/labo_agent_test
+
+      - run: uv run --frozen alembic check
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/labo_agent_test
+
       - run: uv run --frozen --group test pytest -q
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/labo_agent_test
 
+  # The operator SPA's TypeScript. Railway's build runs `tsc --noEmit` too
+  # (admin-ui `npm run build`), so without this job a type error passes CI and
+  # only fails the deploy. Blocking. Node 22, as railpack.json.
+  admin-ui-typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-ui
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: admin-ui/package-lock.json
+
+      - run: npm ci
+
+      - run: npx tsc --noEmit
+
   # Advisory only (blocking: none). Does not fail this workflow, so Wait for CI
-  # still turns on ruff. Scope is the operator SPA; Python-only PRs should be a
-  # fast no-op. Not the deleted pytest suite.
+  # still turns on the blocking jobs. Scope is the operator SPA; Python-only
+  # PRs should be a fast no-op. Not the deleted pytest suite.
   react-doctor:
     runs-on: ubuntu-latest
     continue-on-error: true

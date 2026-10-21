@@ -40,7 +40,7 @@ In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/a
 
 ## ☑ Deploy pipeline (closed — ADR 0015)
 
-`railway.json` pre-deploy (Alembic + `seed_tenants`), push-to-`main` → staging with commit SHA. Ruff CI plus the operator panel's permission tests against a Postgres service (ADR 0088; the old suite was deleted 2026-08-22). Production stays disconnected (`DRY_RUN=true`, F0-era shell).
+`railway.json` pre-deploy (Alembic + `seed_tenants`), push-to-`main` → staging with commit SHA. Ruff CI plus the operator panel's permission tests against a Postgres service (ADR 0088; the old suite was deleted 2026-08-22), preceded by `alembic upgrade head` + `alembic check`; the operator SPA's `tsc --noEmit` is its own blocking job (2026-10-21). Production stays disconnected (`DRY_RUN=true`, F0-era shell).
 
 ## ☑ `/reset` (closed — ADR 0016; ack amended ADR 0046)
 
@@ -228,6 +228,10 @@ The first production laboratory (`dralorenzatti`) has LabWin without the API mod
 - ☑ B7 — stale state read before the advisory lock: `DeskEngine._apply` takes the lock, re-reads the conversation and raises `StaleTurn` on a `version` mismatch.
 - ☑ B9 — slow-item claim not durable at >1 worker: every claim is a lease (`processing` + `locked_until`, `OutboxRepository.claim_due`); an expired lease is claimable again.
 - ☑ B12 — prompt-injection refusal eating closed-question answers: the pre-routing refusal went away with the mostrador pipeline; only the model's own `refusal` stop reason remains, and it derives.
+
+**Engineering (2026-10-21 audit)**
+
+- ☑ H6 — foreign keys read on every queue poll without an index: `ix_orders_conversation_created`, `ix_labwin_writes_order_created` (migration); CI runs `alembic check` and the SPA typecheck.
 
 ---
 

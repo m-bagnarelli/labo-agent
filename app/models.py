@@ -366,6 +366,8 @@ class TurnDebug(Base):
 
 class Order(Base):
     __tablename__ = "orders"
+    # The queue's and the dossier's latest order per conversation.
+    __table_args__ = (Index("ix_orders_conversation_created", "conversation_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"))
@@ -433,6 +435,8 @@ class LabwinWrite(Base):
     """Audit of every write request sent (or dry-run logged) to LabWin."""
 
     __tablename__ = "labwin_writes"
+    # The queue's and the dossier's latest write per order.
+    __table_args__ = (Index("ix_labwin_writes_order_created", "order_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id"))
