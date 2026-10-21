@@ -133,3 +133,37 @@ async def test_throttle_per_ip_across_usernames(client_factory, sessionmaker, te
     response = await client.post("/admin/login", json={"username": "ana.op", "password": PASSWORD})
     assert response.status_code == 429
     assert response.json()["detail"] == "too_many_attempts"
+
+
+async def test_throttle_per_username_across_ips(client_factory, sessionmaker, tenant):
+    await make_operator(sessionmaker, tenant, "ana.op")
+    await make_operator(sessionmaker, tenant, "beto.op")
+    for i in range(10):  # one failure per IP: no username+IP or IP cap trips
+        spread = client_factory(**{"X-Real-IP": f"10.1.0.{i}"})
+        response = await spread.post("/admin/login", json={"username": "ana.op", "password": "mal"})
+        assert response.status_code == 403
+    fresh = client_factory(**{"X-Real-IP": "10.1.1.1"})
+    response = await fresh.post("/admin/login", json={"username": "ana.op", "password": PASSWORD})
+    assert response.status_code == 429  # even the right password, from a new IP
+    other = await client_factory(**{"X-Real-IP": "10.1.1.2"}).post(
+        "/admin/login", json={"username": "beto.op", "password": PASSWORD}
+    )
+    assert other.status_code == 200  # another account is untouched
+
+
+async def test_logout_clears_the_session(client_factory, sessionmaker, tenant):
+    await make_operator(sessionmaker, tenant, "ana.op")
+    client = client_factory()
+    await login(client, "ana.op")
+    assert (await client.post("/admin/logout")).status_code == 200
+    assert (await client.get("/admin/conversations")).status_code in (401, 403)
+
+
+async def test_queue_page_size_is_bounded(client_factory, sessionmaker, tenant):
+    await make_operator(sessionmaker, tenant, "ana.op")
+    client = client_factory()
+    await login(client, "ana.op")
+    assert (await client.get("/admin/conversations?limit=200")).status_code == 200
+    assert (await client.get("/admin/conversations?limit=201")).status_code == 422
+    assert (await client.get("/admin/conversations?limit=0")).status_code == 422
+    assert (await client.get("/admin/conversations?offset=-1")).status_code == 422

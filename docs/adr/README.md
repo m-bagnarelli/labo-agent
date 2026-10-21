@@ -64,11 +64,12 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0084 | The panel names its laboratory by host | Amended 2026-10-20: `portal_logo` |
 | 0085 | Operator accounts, «Mi perfil», per-operator control | Admins grant admin: amendment 2026-10-18; «Sin responder» and release on deactivation, deleting unused accounts: 2026-10-19 |
 | 0086 | Operators report the agent to the team, in Slack | Increment 1 (reports) shipped; alerts channel pending |
-| 0087 | Throttle panel logins | |
+| 0087 | Throttle panel logins | Amended 2026-10-21: a cap per username across IPs |
 | 0088 | Permission tests for the operator panel | Amended 2026-10-21: laboratory isolation over every panel route, the WhatsApp webhook |
 | 0089 | WhatsApp numbers per laboratory: Tech Provider, coexistence, one number per conversation | Increment 1 (numbers, conversations by number) built; 2–4 in the roadmap |
 | 0090 | A case ends after a day without the patient | |
 | 0091 | Synonyms that depend on the rest of the order | Built: data, matcher, gates, seed, panel |
+| 0094 | The LabWin token comes from the environment | Amends 0089 §4 |
 
 ## Superseded
 

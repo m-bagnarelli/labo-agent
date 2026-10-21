@@ -65,6 +65,8 @@ class Sede(Base):
     slug: Mapped[str] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(255))
     labwin_base_url: Mapped[str] = mapped_column(String(512))
+    # No longer written (ADR 0094): the seed sets NULL; the token comes from the
+    # environment variable the tenants file names. Kept to avoid a migration.
     labwin_bearer_token: Mapped[str | None] = mapped_column(String(255))
     address: Mapped[str] = mapped_column(String(512), default="")
     opening_hours: Mapped[str] = mapped_column(Text, default="")
