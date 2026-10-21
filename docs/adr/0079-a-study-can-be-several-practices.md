@@ -72,6 +72,25 @@ the last.
 - Measured on the draft: 1,305 forms, 1,305 distinct keys (five collisions
   with `spelling_key`), each resolving to its mapping.
 
+## Amendment (2026-10-21): the synonyms file is loaded into every laboratory
+
+How doctors write a study does not depend on the laboratory, so Mariano asked
+for the synonyms to be global. `practice_aliases` stays per tenant (the panel
+adds a laboratory's own); what becomes global is the load:
+`scripts.seed_practice_aliases` without `--tenant` checks the file against
+every laboratory's catalog and writes all of them or none. A laboratory with
+no catalog (production, which reads Nomen from its LabWin) is skipped.
+
+- A synonym points at LabWin abbreviations, and those are each laboratory's
+  own («HCG» is hepatitis C genome in this one). Today every laboratory with
+  a catalog shares the same one (`dralorenzatti` and `labdemo` are the same
+  laboratory), so loading the same rows everywhere is exact.
+- The check only proves an abbreviation exists in a catalog, not that it
+  means the same practice there. Before a laboratory with a different
+  catalog joins, the synonyms need a laboratory-independent target (the
+  study's name or its NBU code) that each laboratory maps to its own
+  abbreviation; that change gets its own ADR.
+
 ## Consequences
 
 - With «UROCULTIVO» remembered as RDC + TIP + ATB, both that order and an

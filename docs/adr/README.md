@@ -56,7 +56,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0076 | Order reading on Sonnet 5 at low effort | |
 | 0077 | No study preparation until a real source | |
 | 0078 | Options the patient answers with a tap | |
-| 0079 | A study can be several practices | |
+| 0079 | A study can be several practices | Amended 2026-10-21: synonyms loaded into every laboratory |
 | 0080 | The dossier is composed by the API, by topic | Amended 2026-10-20: no-request view, `inquiries` |
 | 0081 | Study names as the patient reads them | |
 | 0082 | Operator console: configuration behind a gear | |
