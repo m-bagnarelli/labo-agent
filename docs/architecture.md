@@ -9,7 +9,8 @@ labo-agent/
 │   ├── config.py                # Pydantic Settings: env, DRY_RUN, model, tenants/sedes
 │   ├── db.py                    # Async engine + session factory
 │   ├── models.py                # SQLAlchemy ORM models (schema per docs/database.md)
-│   ├── observability.py         # structlog JSON + Sentry + Langfuse (masking) + digit masking
+│   ├── observability.py         # structlog JSON; Sentry (no bodies/locals, scrubbed, error logs forwarded); Langfuse (masked)
+│   ├── redact.py                # One redactor for telemetry: phones, digit runs, order identity fields (ADR 0092)
 │   ├── domain/                  # Pure models, no I/O
 │   │   ├── conversation.py      # Conversation states, valid transitions, state_for_form
 │   │   ├── form.py              # IntakeForm: the one store of request facts, missing(), fingerprint
@@ -20,7 +21,7 @@ labo-agent/
 │   ├── providers/               # One class per external service. All external I/O lives here.
 │   │   ├── llm.py               # desk_turn (one tool-loop step) + extract_order (vision)
 │   │   ├── whatsapp.py          # Cloud API: send text, react, download media
-│   │   ├── labwin.py            # REST client per sede: tables, find, create order
+│   │   ├── labwin.py            # REST client per sede: tables, create order (+ verify)
 │   │   ├── storage.py           # S3-compatible media bucket
 │   │   ├── slack.py             # Slack Web API (chat.postMessage): operator reports (ADR 0086)
 │   │   └── knowledge.py         # Coverage spreadsheet reader/parser for imports (coverage itself is in Postgres)
