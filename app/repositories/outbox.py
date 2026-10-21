@@ -192,6 +192,28 @@ class OutboxRepository:
         await self._session.flush()
         return dead
 
+    async def requeue(self, item: OutboxItem, reason: str) -> None:
+        """Back to pending, due now, without counting an attempt: the run was
+        not a failure (a turn that found its conversation moved, `StaleTurn`).
+
+        Like a failed turn, it folds into a newer pending turn of the same
+        conversation when there is one: that turn reads every unhandled
+        message anyway, and keeps the higher attempt count.
+        """
+        item.last_error = reason
+        item.locked_until = None
+        if item.type == OUTBOX_TYPE_CONVERSATION_TURN:
+            newer = await self._pending_turn(item.conversation_id, exclude_id=item.id)
+            if newer is not None:
+                newer.attempts = max(newer.attempts, item.attempts)
+                item.status = STATUS_DONE
+                item.last_error = f"folded into {newer.id}: {reason}"
+                await self._session.flush()
+                return
+        item.status = STATUS_PENDING
+        item.next_retry_at = datetime.now(UTC)
+        await self._session.flush()
+
     async def _pending_turn(
         self, conversation_id: uuid.UUID | None, *, exclude_id: int
     ) -> OutboxItem | None:

@@ -3,7 +3,8 @@
 Single gateway to WhatsApp: nothing else in the app talks to Meta directly.
 Outbound sends (text, reply buttons and lists, reactions) and inbound media
 downloads (F2) funnel through one request helper so error semantics stay
-consistent.
+consistent. Logs carry the wa_message_id, never the recipient's phone (ADR
+0092); the outbox worker binds the conversation_id around each send.
 """
 
 import hashlib
@@ -29,6 +30,8 @@ MAX_BUTTON_TITLE = 20
 MAX_BUTTON_BODY = 1024
 MAX_LIST_ROWS = 10
 MAX_LIST_BODY = 4096
+# A text message's body (Cloud API docs): Meta refuses a longer one for good.
+MAX_TEXT_LENGTH = 4096
 
 
 @dataclass(frozen=True)
@@ -119,12 +122,39 @@ def _message_type(msg_type: str, media: dict) -> str:
 
 class WhatsAppError(RuntimeError):
     """Raised when the Cloud API rejects a request. Retryable errors carry
-    retryable=True so the outbox worker can back off instead of dead-lettering."""
+    retryable=True so the outbox worker can back off instead of dead-lettering.
+    A refusal from Meta carries its error code and its own explanation
+    (`meta_code`, `meta_detail`), read off the response body when present."""
 
-    def __init__(self, message: str, *, status_code: int | None = None, retryable: bool = False):
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        retryable: bool = False,
+        meta_code: int | None = None,
+        meta_detail: str | None = None,
+    ):
         super().__init__(message)
         self.status_code = status_code
         self.retryable = retryable
+        self.meta_code = meta_code
+        self.meta_detail = meta_detail
+
+
+def _meta_error(response: httpx.Response) -> tuple[int | None, str | None]:
+    """Meta's `{"error": {"code", "message", "error_data": {"details"}}}`,
+    as (code, the most specific explanation). Anything else: (None, None)."""
+    try:
+        error = response.json().get("error")
+    except (ValueError, AttributeError):
+        return None, None
+    if not isinstance(error, dict):
+        return None, None
+    code = error.get("code")
+    data = error.get("error_data") if isinstance(error.get("error_data"), dict) else {}
+    detail = data.get("details") or error.get("message")
+    return (code if isinstance(code, int) else None), (str(detail) if detail else None)
 
 
 def to_sendable_phone(wa_id: str) -> str:
@@ -207,9 +237,12 @@ class WhatsAppProvider:
                 retryable=True,
             )
         if response.status_code >= 400:
+            meta_code, meta_detail = _meta_error(response)
             raise WhatsAppError(
                 f"rejected {response.status_code}: {response.text}",
                 status_code=response.status_code,
+                meta_code=meta_code,
+                meta_detail=meta_detail,
             )
         return response
 
@@ -265,7 +298,7 @@ class WhatsAppProvider:
             },
         )
         wa_message_id = data.get("messages", [{}])[0].get("id", "")
-        log.info("whatsapp.sent", to=recipient, wa_message_id=wa_message_id)
+        log.info("whatsapp.sent", wa_message_id=wa_message_id)
         return wa_message_id
 
     async def send_options(
@@ -319,7 +352,6 @@ class WhatsAppProvider:
         wa_message_id = data.get("messages", [{}])[0].get("id", "")
         log.info(
             "whatsapp.sent_options",
-            to=recipient,
             wa_message_id=wa_message_id,
             kind=interactive["type"],
             options=len(options),
@@ -344,7 +376,7 @@ class WhatsAppProvider:
                 "reaction": {"message_id": wa_message_id, "emoji": emoji},
             },
         )
-        log.info("whatsapp.reacted", to=recipient, wa_message_id=wa_message_id, emoji=emoji)
+        log.info("whatsapp.reacted", wa_message_id=wa_message_id, emoji=emoji)
 
     async def mark_read(self, wa_message_id: str) -> None:
         await self._post(

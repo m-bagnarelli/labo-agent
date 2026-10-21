@@ -12,11 +12,15 @@ The bucket key is derived from the message (`media_key`), never stored:
 `messages` is append-only, and re-running the pipeline overwrites the same
 object (idempotent by construction).
 
-Failures raise `ExtractionError`; the caller (inbound outcome) derives to a
-human — no patient is left without an answer, and the photo remains
-re-processable from its Meta media id.
+Failures raise `ExtractionError`. A `rejected` one is about this photo (Meta
+will not hand it over, it is too large, or vision refuses it): the caller
+stores it as unreadable and the patient is asked for another. Anything else
+is retried by the outbox and, once spent, derives to a human — no patient is
+left without an answer, and the photo remains re-processable from its Meta
+media id.
 """
 
+import asyncio
 import io
 import uuid
 
@@ -35,18 +39,42 @@ log = structlog.get_logger(__name__)
 # is plenty for a legible order and keeps inference fast.
 MAX_IMAGE_DIMENSION = 1600
 VISION_JPEG_QUALITY = 85
+# Decompression-bomb cap. A 20 MB PNG can declare gigapixels, and decoding
+# takes ~3 bytes per pixel, times `OUTBOX_CONCURRENCY` photos at once. Photos
+# sent as photos arrive already downscaled by WhatsApp; a full-resolution
+# phone shot sent as a document is at most ~64 MP, so 70 MP admits it (~210 MB
+# decoded). Pillow raises above twice this on open; above it, so does
+# `preprocess_image`. Tunable if a real order is ever refused.
+MAX_IMAGE_PIXELS = 70_000_000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+# Meta answers these when the token is wrong, not when the photo is: retrying
+# (and then a person) is the right path, not asking the patient for another.
+_AUTH_STATUSES = frozenset({401, 403})
 
 
 class ExtractionError(RuntimeError):
     """Any step of the pipeline failed (download, upload or vision). The
-    original error is chained; the caller turns it into a human handoff."""
+    original error is chained. ``rejected``: retrying this photo cannot
+    succeed, so the patient is asked for another instead of a handoff."""
+
+    def __init__(self, message: str, *, rejected: bool = False):
+        super().__init__(message)
+        self.rejected = rejected
+
+
+class ImageTooLarge(ValueError):
+    """The image declares more than `MAX_IMAGE_PIXELS` (a decompression bomb
+    or an absurd resolution); it is never decoded."""
 
 
 def preprocess_image(data: bytes, media_type: str) -> tuple[bytes, str]:
     """Normalize a photo for vision: downscale very large images and re-encode
     to JPEG. Small images are returned untouched (no quality loss from a
     re-encode). Corrupt or exotic inputs fall through unchanged — the vision
-    model reports them as not-an-order rather than the pipeline failing.
+    model reports them as not-an-order rather than the pipeline failing. An
+    image over `MAX_IMAGE_PIXELS` raises `ImageTooLarge` before decoding.
+
+    CPU-bound: async callers run it in a thread (`asyncio.to_thread`).
 
     The *stored* photo is always the original; only what vision sees is
     normalized. A PDF goes to vision as sent: the API renders its pages."""
@@ -54,6 +82,9 @@ def preprocess_image(data: bytes, media_type: str) -> tuple[bytes, str]:
         return data, media_type
     try:
         with Image.open(io.BytesIO(data)) as img:
+            # `open` reads only the header: nothing is decoded yet.
+            if img.width * img.height > MAX_IMAGE_PIXELS:
+                raise ImageTooLarge(f"image is {img.width}x{img.height} pixels")
             if img.width <= MAX_IMAGE_DIMENSION and img.height <= MAX_IMAGE_DIMENSION:
                 return data, media_type
             if img.mode in ("RGBA", "LA"):
@@ -67,6 +98,10 @@ def preprocess_image(data: bytes, media_type: str) -> tuple[bytes, str]:
             buffer = io.BytesIO()
             img.save(buffer, format="JPEG", quality=VISION_JPEG_QUALITY)
             return buffer.getvalue(), "image/jpeg"
+    except ImageTooLarge:
+        raise
+    except Image.DecompressionBombError as exc:
+        raise ImageTooLarge(str(exc)) from exc
     except Exception:  # noqa: BLE001 — never fail the pipeline on an unreadable image
         return data, media_type
 
@@ -104,15 +139,20 @@ class ExtractionService:
             key = media_key(tenant_slug, wa_message_id, media.mime_type)
             await self._storage.put(key, media.content, media.mime_type)
             # Vision sees the normalized photo; the bucket keeps the original.
-            vision_bytes, vision_type = preprocess_image(media.content, media.mime_type)
+            # Off the event loop: decoding a 12 MP photo takes up to a second.
+            vision_bytes, vision_type = await asyncio.to_thread(
+                preprocess_image, media.content, media.mime_type
+            )
             extraction = await self._llm.extract_order(
                 vision_bytes,
                 vision_type,
                 conversation_id=str(conversation_id),
                 tenant_id=tenant_slug,
             )
+        except ImageTooLarge as exc:
+            raise ExtractionError(str(exc), rejected=True) from exc
         except (WhatsAppError, StorageError, LLMError) as exc:
-            raise ExtractionError(str(exc)) from exc
+            raise ExtractionError(str(exc), rejected=_rejects_photo(exc)) from exc
 
         logger.info(
             "extraction.done",
@@ -122,3 +162,14 @@ class ExtractionService:
             illegible=extraction.illegible_fields,
         )
         return extraction
+
+
+def _rejects_photo(exc: Exception) -> bool:
+    """A failure that retrying the same photo cannot fix: vision refuses it
+    (a 4xx), or Meta will not hand it over (expired media, over the size
+    cap) — except an auth error, which is ours, not the photo's."""
+    if isinstance(exc, LLMError):
+        return not exc.retryable
+    if isinstance(exc, WhatsAppError):
+        return not exc.retryable and exc.status_code not in _AUTH_STATUSES
+    return False

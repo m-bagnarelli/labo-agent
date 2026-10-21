@@ -8,6 +8,7 @@ wipes a whole conversation at once — never a single message. Nothing in the
 patient-facing pipeline may delete from this table.
 """
 
+import json
 import uuid
 from datetime import datetime
 
@@ -16,6 +17,22 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Message
+
+# An outbound text WhatsApp never took (ADR 0093). Its `content` is JSON
+# `{"text", "reason"}`: what was meant to go and why it did not, in the
+# operator's words. Only `undelivered_parts` reads it.
+UNDELIVERED_TYPE = "undelivered"
+
+
+def undelivered_parts(content: str | None) -> tuple[str | None, str | None]:
+    """(text, reason) of an `undelivered` row's content."""
+    try:
+        data = json.loads(content or "")
+    except ValueError:
+        return content, None
+    if not isinstance(data, dict):
+        return content, None
+    return data.get("text"), data.get("reason")
 
 
 class MessageRepository:
@@ -149,6 +166,24 @@ class MessageRepository:
         self._session.add(message)
         await self._session.flush()
         return message
+
+    async def append_undelivered(
+        self,
+        conversation_id: uuid.UUID,
+        text: str,
+        reason: str,
+        source: str = "agent",
+        operator_id: uuid.UUID | None = None,
+    ) -> Message:
+        """Log an outbound text that died in the queue (ADR 0093), so the
+        operator sees in the thread what did not reach the patient and why."""
+        return await self.append_outbound(
+            conversation_id=conversation_id,
+            type=UNDELIVERED_TYPE,
+            content=json.dumps({"text": text, "reason": reason}, ensure_ascii=False),
+            source=source,
+            operator_id=operator_id,
+        )
 
     async def delete_for_conversation(self, conversation_id: uuid.UUID) -> int:
         """Wipe the message log of one conversation (ADR 0016, dev reset only —

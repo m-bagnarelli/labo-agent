@@ -7,10 +7,10 @@ posts a summary to the reports channel and the transcript in its thread.
 
 The snapshot keeps the text as stored (same trust boundary as `messages`);
 what goes to Slack is masked: phone numbers become `[tel]` and every digit
-run (DNI, credential numbers) `[num]`. Media never leaves: a photo is `[foto]`.
+run (DNI, credential numbers) `[num]` (`app.redact`, ADR 0092). Media never
+leaves: a photo is `[foto]`.
 """
 
-import re
 import uuid
 from datetime import UTC, datetime, timedelta, timezone
 
@@ -20,10 +20,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
 from app.models import AgentReport, Conversation, Operator, Tenant
-from app.observability import mask_digit_runs, mask_sensitive
 from app.providers.slack import SlackChannel, SlackNotifier
+from app.redact import redact_text
 from app.repositories.conversations import ConversationRepository
-from app.repositories.messages import MessageRepository
+from app.repositories.messages import UNDELIVERED_TYPE, MessageRepository, undelivered_parts
 from app.repositories.outbox import OUTBOX_TYPE_SLACK_REPORT, OutboxRepository
 
 log = structlog.get_logger(__name__)
@@ -38,9 +38,6 @@ _REPLY_MAX_CHARS = 3500
 
 # Slack refuses a section over 3000 chars; room for the quote marks.
 _NOTE_BLOCK_MAX = 2800
-
-# A long phone is masked in two passes ("[tel][num]"): show it as one.
-_PHONE_TAIL = re.compile(r"\[tel\](?:[\s\-]*\[num\])+")
 
 _MEDIA_LABELS = {
     "image": "[foto]",
@@ -174,7 +171,7 @@ def _summary(
         f"*Reportó:* {_escape(snapshot.get('reported_by') or 'token de administración')}",
         f"*Mensajes:* {len(snapshot.get('messages') or [])}",
     ]
-    note_text = _escape(_mask(note)) if note else "_sin nota_"
+    note_text = _escape(redact_text(note)) if note else "_sin nota_"
     # Masking and escaping grow the text; a section over 3000 chars is `invalid_blocks`.
     if len(note_text) > _NOTE_BLOCK_MAX:
         note_text = note_text[: _NOTE_BLOCK_MAX - 1].rsplit(" ", 1)[0] + "…"
@@ -217,18 +214,19 @@ def _transcript_line(message: dict) -> str:
         who = "🤖 Agente"
     kind = message.get("type") or "text"
     content = (message.get("content") or "").strip()
-    body = _mask(content) if content else ""
+    reason = None
+    if kind == UNDELIVERED_TYPE:  # JSON {text, reason} (ADR 0093)
+        text, reason = undelivered_parts(content)
+        content = (text or "").strip()
+    body = redact_text(content) if content else ""
     label = _MEDIA_LABELS.get(kind)
-    if label:
+    if kind == UNDELIVERED_TYPE:
+        body = f"[no le llegó: {redact_text(reason or 'sin motivo')}] {body}".strip()
+    elif label:
         body = f"{label} {body}".strip()
     elif kind == "tap":
         body = f"[tocó] {body}"
     return f"`{_clock(message.get('created_at'))}` *{who}:* {_escape(body) or '—'}"
-
-
-def _mask(text: str) -> str:
-    """Phones as `[tel]`, every other digit run as `[num]`."""
-    return _PHONE_TAIL.sub("[tel]", mask_digit_runs(mask_sensitive(text)))
 
 
 def _clock(value: str | None) -> str:

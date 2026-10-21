@@ -9,18 +9,21 @@ labo-agent/
 │   ├── config.py                # Pydantic Settings: env, DRY_RUN, model, tenants/sedes
 │   ├── db.py                    # Async engine + session factory
 │   ├── models.py                # SQLAlchemy ORM models (schema per docs/database.md)
-│   ├── observability.py         # structlog JSON + Sentry + Langfuse (masking) + digit masking
+│   ├── observability.py         # structlog JSON; Sentry (no bodies/locals, scrubbed, error logs forwarded); Langfuse (masked)
+│   ├── redact.py                # One redactor for telemetry: phones, digit runs, order identity fields (ADR 0092)
 │   ├── domain/                  # Pure models, no I/O
 │   │   ├── conversation.py      # Conversation states, valid transitions, state_for_form
 │   │   ├── form.py              # IntakeForm: the one store of request facts, missing(), fingerprint
 │   │   ├── order.py             # OrderExtraction (raw vision output), OrderStatus
+│   │   ├── resolution.py        # CaseOutcome: how an operator closed a case and what each does (ADR 0065)
 │   │   └── tenant.py            # Tenant, Sede
 │   ├── prompts/                 # desk.py (system prompt + state block), extraction.py (vision)
 │   ├── providers/               # One class per external service. All external I/O lives here.
 │   │   ├── llm.py               # desk_turn (one tool-loop step) + extract_order (vision)
 │   │   ├── whatsapp.py          # Cloud API: send text, react, download media
-│   │   ├── labwin.py            # REST client per sede: tables, find, create order
+│   │   ├── labwin.py            # REST client per sede: tables, create order (+ verify)
 │   │   ├── storage.py           # S3-compatible media bucket
+│   │   ├── slack.py             # Slack Web API (chat.postMessage): operator reports (ADR 0086)
 │   │   └── knowledge.py         # Coverage spreadsheet reader/parser for imports (coverage itself is in Postgres)
 │   ├── services/
 │   │   ├── ingest.py            # Webhook: store message + schedule the conversation's turn (one tx)
@@ -36,6 +39,7 @@ labo-agent/
 │   │   ├── practice_catalog.py  # LabWin nomenclator export → catalog rows, days, diff (ADR 0071)
 │   │   ├── practice_resolution.py # Operator picks a handed-off line's practice; the bot resumes (ADR 0073)
 │   │   ├── practice_schedule.py # Days a study is done × sede hours; results turnaround (ADR 0074)
+│   │   ├── study_names.py       # Nomenclator index names → reading order for the patient (ADR 0081)
 │   │   ├── validators.py        # DNI, sede, insurer, practices → facts or nothing
 │   │   ├── coverage.py          # Insurer match: exact, prefix, name + plan (ADR 0049/0063)
 │   │   ├── coverage_practice.py # Sheet verdict for one practice
@@ -43,7 +47,8 @@ labo-agent/
 │   │   ├── intake.py            # Validated order → POST /Pacientes payload
 │   │   ├── extraction.py        # Photo: download → bucket → vision
 │   │   ├── opening_hours.py     # Inherited copy, never regenerated
-│   │   ├── handoff.py           # DERIVADO_HUMANO / take / return control
+│   │   ├── handoff.py           # DERIVADO_HUMANO, give_up / take / return control
+│   │   ├── case_expiry.py       # CaseSweeper: closes a request the patient left open for a day (ADR 0090)
 │   │   ├── agent_reports.py     # Operator report → snapshot → Slack summary + masked thread (ADR 0086)
 │   │   └── reset.py             # /reset wipe (non-prod)
 │   ├── repositories/            # Postgres access, one class per aggregate (conversations, messages, requests, orders, outbox, coverage, practices, practice_aliases, …)
@@ -62,7 +67,10 @@ labo-agent/
 ├── admin-ui/                    # Operator console (Vite/React). Built into app/admin/static.
 ├── mock_labwin/                 # FastAPI server mimicking the Biodata API (invented data)
 ├── migrations/                  # Alembic
-├── scripts/golden/              # Outcome-graded golden conversations (python -m scripts.golden)
+├── scripts/                     # seed_tenants, seed_practices, seed_practice_aliases, import_coverage, order_eval…
+│   └── golden/                  # Outcome-graded golden conversations (python -m scripts.golden)
+├── data/                        # Nomenclator and study-synonym CSVs the seeds load (data/README.md)
+├── tests/                       # Console permission tests, pytest against Postgres (ADR 0088)
 └── docs/
 ```
 
@@ -77,7 +85,7 @@ Layering rule: `domain` imports nothing from the app; `providers` talk to one ex
 5. **Reply.** A terminal tool (`complete_request`, `confirm_order`, `hand_off`) or a spent attempt budget makes the reply a template; otherwise it is the model's text, with inherited text (hours, study days, a coverage excerpt) appended verbatim by code — before the model's closing question, if it ends in one.
 6. **Apply.** One transaction with an optimistic `conversations.version` check: form → `requests`, messages marked handled, reply → outbox, conversation state mirrored from the form, any extraction or LabWin write enqueued, masked transcript → `turn_debug`.
 7. **Outcomes.** Vision stores only the `orders` row and schedules a turn; that turn puts the read on the form and checks its studies against Nomen (a study LabWin does not know, or one that fits several practices, hands off there — ADR 0070/0071). The LabWin write commits a `started` audit before the POST and closes (template with protocol) or hands off.
-8. **Failures.** A transient model error retries the job with backoff; a dead-lettered turn, photo or write calls `give_up` (handoff notice, derive, form closed). The patient always gets a reply.
+8. **Failures.** A transient model error retries the job with backoff; a dead-lettered turn, photo or write calls `give_up` (`app/services/handoff.py`: handoff notice, derive, form closed). A model step cut off by `max_tokens` hands off at once; its text is never sent. A turn whose apply finds the conversation moved (`StaleTurn`) runs again at once and does not count as a failed attempt. A photo that cannot succeed on a retry (vision refuses it, Meta no longer has it or it is over the size or pixel cap) is stored as unreadable, and the patient is asked for another. The patient always gets a reply, unless the reply itself is what WhatsApp refuses: a dead `wa_send_text` is logged in the thread as `undelivered` with the reason, and the agent's derives with no notice (ADR 0093).
 
 ## How it works today (the ADR chains, folded)
 
@@ -99,7 +107,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 - **Categories are not studies** («análisis de sangre», «chequeo»: `claimed_practice_names`). Administrative lines (Acto Bioquímico) are `skipped`.
 - **Chat:** an unknown name one typo from a single row → `did_you_mean`, and the patient confirms; it is not a failed attempt. Ambiguous → the request goes on the form with `candidates` and the turn hands off naming the studies. Once an order is read, the order is authoritative: changing studies by chat hands off.
 - **How the vision splits studies** (`app/prompts/extraction.py`, verbatim otherwise): «TGO/TGP», «FSH-LH» are two entries, but a slash or dash inside a name is not a split («TP/RIN», «CA 19-9»); a shared head is repeated («Toxo IgG e IgM» → «Toxo IgG», «Toxo IgM»); «x 3» / «seriado» is one entry without the multiplier; a profile written by name («Hepatograma») stays one entry; look-alike letters that change the study (Ag/Ac, HBs/HBe, T4L/T41) are unread, not guessed.
-- **Order photo:** the practices are checked as soon as the read lands (`DeskEngine._unknown_practices`); any ambiguous/unknown line hands off with «Leí la orden. Algunos estudios los tiene que revisar una persona…», without naming them. Production (report-only) logs and goes on. Lines the model could not read are `unread_practice_count`, shown in the summary. An order with study lines but none read hands off at once («Recibí tu orden. Los estudios los tiene que leer una persona…», ADR 0070 amendment 2026-10-19); not an order, or no study line in sight, asks for another photo and hands off at the second.
+- **Order photo:** the practices are checked as soon as the read lands (`DeskEngine._unknown_practices`); any ambiguous/unknown line hands off with «Leí la orden. Algunos estudios los tiene que revisar una persona…», without naming them. Production (report-only) logs and goes on. Lines the model could not read are `unread_practice_count`, shown in the summary. An order with study lines but none read hands off at once («Recibí tu orden. Los estudios los tiene que leer una persona…», ADR 0070 amendment 2026-10-19); not an order, or no study line in sight, asks for another photo and hands off at the second. A photo that cannot be read at all counts the same: vision refused it, Meta would not hand it over (expired, over 20 MB; not an auth error, which retries and then derives), or it declares more than 70 MP (`MAX_IMAGE_PIXELS`, a decompression bomb). Pillow normalizes the photo in a thread, off the event loop.
 - **Operator:** «Elegí la práctica» (`app/services/practice_resolution.py`; was «Resolver prácticas») picks one or several practices per pending line, or «Quitar» a heading line. «Guardar como sinónimo para próximas órdenes» writes `practice_aliases` (the panel's «Sinónimos»; «Prácticas» also shows each practice's synonyms in its detail, where an admin adds or removes them). Synonyms are global: saving, adding or removing one applies to every laboratory whose catalog has its practices (ADR 0079 amendment). The request reopens and the bot resumes on its own inside WhatsApp's 24 h window, else on the patient's next message.
 - **To LabWin:** only `Abrev`, each practice once (`app/services/intake.py`). The summary lists Nomen names. The dossier shows each order line with its practices, and a line whose practices came with an earlier one as «Ya incluida» (`app/admin/dossier.py`, ADR 0080).
 
@@ -149,7 +157,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 
 The request facts live in one place: the `IntakeForm` stored as the `requests` row. A tenant with one sede gets it on every open request (`assume_sole_sede`, on load), so `sede_id` is never `missing` there; only a lab with several sedes is asked. `conversations.context` is empty since ADR 0061.
 
-**`DERIVADO_HUMANO` is a one-way door.** Everything the patient writes afterwards is silenced until an operator acts: take and return the thread, or **Finalizar** the case with an outcome (ADR 0065) — loaded by hand in LabWin (order → `loaded` with the protocol, conversation → `DONE`), resolved without an alta, or discarded (→ `INICIO`). Finalizar closes any open request, marks pending inbound handled, bumps `version` and sends the patient nothing. With nobody watching the panel the patient stays unanswered (roadmap T7).
+**`DERIVADO_HUMANO` is a one-way door.** Everything the patient writes afterwards is silenced until an operator acts: take and return the thread, or **Finalizar** the case with an outcome (ADR 0065) — loaded by hand in LabWin (order → `loaded` with the protocol, conversation → `DONE`), resolved without an alta, or discarded (→ `INICIO`). Finalizar closes any open request, marks pending inbound handled, bumps `version` and sends the patient nothing. With nobody watching the panel the patient stays unanswered (roadmap T7). The agent's own text that WhatsApp refuses for good also derives, without a notice to the patient: `give_up(notify=False)`, the dead text shown in the thread with its reason (ADR 0093). `derive_to_human` checks the FSM with an explicit `InvalidTransition`, not an `assert`.
 
 **Cases (ADR 0090).** A conversation lasts forever; a *case* is the stretch since `case_started_at`. A patient message after 24 h without one starts a new case when the conversation is in general chat (`INICIO`/`DONE`): the agent reads only the case's messages and welcomes again, and the dossier and «Consultó» show only the case. A request the bot holds (`COLLECTING`/`READY`) with no patient message for 24 h is closed as `ABANDONED` by `CaseSweeper` (every 5 min, `app/services/case_expiry.py`) or at ingest when the patient comes back first; it records a `case_resolutions` row `abandoned` and lands in «Cerradas». A person's case (`DERIVADO_HUMANO`/`CONTROLADO_POR_HUMANO`) never closes by time; past 24 h the thread warns that WhatsApp refuses free text.
 
@@ -164,7 +172,10 @@ The request facts live in one place: the `IntakeForm` stored as the `requests` r
 - **Inbound is durable (ADR 0061).** The webhook stores the message (dedupe: `messages.wa_message_id` UNIQUE) and upserts the conversation's pending `conversation_turn` in one transaction, then answers 200. A database failure answers 500 so Meta retries. Status callbacks with no messages still get 200. No `BackgroundTasks`.
 - **Bursts are one turn.** One pending `conversation_turn` per conversation (partial unique index); each new message pushes its due time by `TURN_DEBOUNCE_SECONDS`, never past `TURN_MAX_WAIT_SECONDS` after the first. The turn consumes every inbound row with `handled_at IS NULL`.
 - **Lease.** `claim_due` picks due rows with `FOR UPDATE SKIP LOCKED`, moves them to `processing` with `locked_until`, and commits. Items run concurrently (`OUTBOX_CONCURRENCY`) outside any transaction; the outcome (`done`, pending with backoff, or `failed`) commits in a fresh transaction. An expired lease makes the row claimable again, so N workers are safe.
+- **Lease length.** `OUTBOX_LEASE_SECONDS` (600) outlasts the slowest live run, so a running item is never claimed twice. The Anthropic SDK retries each call once (`LLMProvider(max_retries=1)`; the outbox retries the rest): a turn is at most `DESK_MAX_STEPS` × `LLM_TIMEOUT_SECONDS` × 2 = 360 s, a photo 2 parse attempts × `VISION_TIMEOUT_SECONDS` × 2 = 480 s plus the download. Raising a timeout or the step count means raising the lease. The cost: an item whose worker died (a deploy) waits out its lease before another runs it.
+- **A stale turn is not a failure.** `StaleTurn` (the optimistic `version` check failed) puts the turn back to pending, due now, with `attempts` unchanged; if the conversation already has a newer pending turn it folds into it, as a failed turn does.
 - **Per-conversation order.** Sends and turns are claimed head-of-line per conversation and type: bubbles never race, and a conversation never runs two turns at once.
+- **Texts WhatsApp does not take (ADR 0093).** Meta refuses a text over 4096 characters (`MAX_TEXT_LENGTH`): the operator's message is trimmed and refused with 422 `empty_message` / `message_too_long`, and `enqueue_reply` splits a longer agent text at paragraph, line, sentence or word breaks into one `wa_send_text` per piece (options on the last), so a retry never resends a piece. A `wa_send_text` that dead-letters (a non-retryable 4xx on its first attempt — e.g. past the 24 h window, ADR 0090 — or retries exhausted) writes, in the same transaction, an outbound `messages` row of type `undelivered` with the text and a readable reason from Meta's error code. The thread shows it dimmed with «No le llegó. …». If it was the agent's, a second transaction runs `give_up(notify=False)`: derive, form closed, nothing sent to the patient. A person's dead text derives nothing. Undelivered rows are out of the model's transcript and are not the last message for the queue or the case sweeper.
 - **Replies leave from the conversation's number (ADR 0089).** `WhatsAppProvider` holds the environment's token; each send binds the number the patient wrote to (`WhatsAppProvider.sender`, looked up at send time by `ConversationRepository.sender_number`). A conversation with no number fails the send.
 - Delivery is **at-least-once**: handlers must be safe to re-run. Turns only consume unhandled messages; extraction is keyed by `wa_message_id`; a LabWin retry verifies before creating.
 - The consumer runs as an asyncio task inside the API process (ADR 0003); splitting it out is a deployment change.

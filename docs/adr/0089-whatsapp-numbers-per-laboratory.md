@@ -66,7 +66,8 @@ Options considered for how laboratories reach Meta:
    - `tenants.wa_phone_number_id` moves into it.
    - The token is the environment's system-user token by default. A per-laboratory business token from Embedded Signup
      is a secret and never goes in git. Where it is stored is decided with increment 3.
-   - `labwin_bearer_token` leaves `tenants.json` for the same reason before a real laboratory is configured.
+   - `labwin_bearer_token` leaves `tenants.json` for the same reason before a real laboratory is configured. Done
+     2026-10-21 (ADR 0094): the file names an environment variable.
 
 5. **A conversation belongs to a number, not to a tenant.**
    - A conversation is (laboratory, number, patient phone); it was (laboratory, patient phone). The laboratory stays

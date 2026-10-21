@@ -14,6 +14,7 @@ Every write drops the tenant's cached LabWin tables: outside production, with
 the mock LabWin, the catalog is the Nomen the bot reads (`LabwinTables`).
 """
 
+import asyncio
 import uuid
 from datetime import datetime
 
@@ -236,7 +237,9 @@ async def preview_import(
         raise _file_error("El archivo supera los 5 MB.", status=413)
     try:
         if format == "xlsx":
-            rows, _sheet = read_xlsx(
+            # openpyxl is CPU-bound: off the event loop.
+            rows, _sheet = await asyncio.to_thread(
+                read_xlsx,
                 data,
                 PRACTICE_HEADER_ALIASES,
                 "abrev",

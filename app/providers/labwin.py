@@ -61,8 +61,8 @@ class LabWinProvider:
             # `client.get(json=...)` raises TypeError: httpx's convenience
             # helpers refuse a body on GET. LabWin's read contract is "GET
             # optionally with a JSON body" (docs/labwin-api.md), so the request
-            # has to be built explicitly. Every read — find_patient, the gate
-            # tables, the write's verify — comes through here, and none of them
+            # has to be built explicitly. Every read — the gate tables, the
+            # write's verify — comes through here, and none of them
             # had ever run against a real client until 2026-08-22.
             response = await client.request(
                 "GET", url, json=payload, headers=headers, timeout=self._timeout
@@ -77,24 +77,7 @@ class LabWinProvider:
             raise LabWinError(f"labwin {response.status_code}: {response.text}", retryable=True)
         if response.status_code >= 400:
             raise LabWinError(f"labwin rejected {response.status_code}: {response.text}")
-        return response.json()
-
-    async def find_patient(self, tipo_doc: str, hclin: str) -> bool:
-        """Whether a patient with that document already exists (identity =
-        TipoDoc+HClin per docs/labwin-api.md). A generous date window bounds
-        nothing relevant for existence; the real API requires the fields."""
-        data = await self._get(
-            {
-                "Table": "Pacientes",
-                "TipoDoc": tipo_doc,
-                "HClin": hclin,
-                "FechaBegin": "20000101",
-                "FechaEnd": "20991231",
-            }
-        )
-        exists = data.get("State") == "Ok" and int(data.get("RecordSetCount", 0) or 0) > 0
-        log.info("labwin.patient_lookup", tipo_doc=tipo_doc, hclin=hclin, exists=exists)
-        return exists
+        return _json_object(response)
 
     async def fetch_table(self, table: str) -> list[dict]:
         """All rows of one table via the documented path form `GET /Table`
@@ -134,7 +117,7 @@ class LabWinProvider:
             raise LabWinError(f"labwin {response.status_code}: {response.text}", retryable=True)
         if response.status_code >= 400:
             raise LabWinError(f"labwin rejected {response.status_code}: {response.text}")
-        return response.json()
+        return _json_object(response)
 
     async def create_order(self, payload: dict) -> dict:
         """POST /Pacientes — create a protocol. **Non-idempotent** per the
@@ -192,7 +175,30 @@ class LabWinProvider:
             }
         )
         rows = data.get("RecordSet") or []
-        numeros = [int(r["Numero"]) for r in rows if r.get("Numero")]
+        try:
+            numeros = [int(r["Numero"]) for r in rows if r.get("Numero")]
+        except (AttributeError, TypeError, ValueError) as exc:
+            # Retrying reads the same rows: no number to reuse, so no write.
+            raise LabWinError(f"labwin returned a non-numeric Numero: {exc}") from exc
         if not numeros:
             return None
         return str(max(numeros))
+
+
+def _json_object(response: httpx.Response) -> dict:
+    """The body of a 2xx as a JSON object. Anything else (an HTML error page
+    from a proxy, a truncated body) is retryable, like a 5xx: the next try may
+    reach LabWin. On `POST /Pacientes` that retry verifies before creating."""
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise LabWinError(
+            f"labwin {response.status_code} without a JSON body: {response.text[:200]}",
+            retryable=True,
+        ) from exc
+    if not isinstance(data, dict):
+        raise LabWinError(
+            f"labwin {response.status_code} returned {type(data).__name__}, not an object",
+            retryable=True,
+        )
+    return data

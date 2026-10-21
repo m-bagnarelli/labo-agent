@@ -37,6 +37,8 @@ export type MessageOut = {
   created_at: string;
   /** Who wrote a human message (ADR 0085); null before it was recorded. */
   author?: OperatorRef | null;
+  /** Type `undelivered` (ADR 0093): why WhatsApp did not take it; `content` is the text that did not go. */
+  undelivered_reason?: string | null;
 };
 
 export type MediaOut = {

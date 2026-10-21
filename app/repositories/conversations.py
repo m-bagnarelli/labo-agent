@@ -29,6 +29,7 @@ from app.models import (
     TurnDebug,
     WhatsAppNumber,
 )
+from app.repositories.messages import UNDELIVERED_TYPE
 from app.repositories.requests import RequestRepository
 from app.repositories.resolutions import ResolutionRepository, ResolutionView
 from app.repositories.turn_debug import TurnDebugRepository
@@ -151,7 +152,9 @@ class ConversationRepository:
         """
         last_message = (
             select(Message.content, Message.created_at, Message.direction)
-            .where(Message.conversation_id == Conversation.id)
+            # A text that never reached the patient (ADR 0093) is no answer:
+            # the patient still has the last word.
+            .where(Message.conversation_id == Conversation.id, Message.type != UNDELIVERED_TYPE)
             .order_by(Message.created_at.desc())
             .limit(1)
             .lateral("last_message")

@@ -16,15 +16,13 @@ the advisory lock, the outbox contract) is enforced by the existing
 HTTP to them, no logic is duplicated here.
 """
 
-import hashlib
-import hmac
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -37,6 +35,7 @@ from app.admin.session import (
     SESSION_TTL_SECONDS,
     mint_session,
     read_claims,
+    secrets_match,
     verify_session,
 )
 from app.domain.conversation import CROSS_CUTTING_STATES, ConversationState, QueueGroup
@@ -44,9 +43,10 @@ from app.domain.resolution import PROTOCOL_MAX_LENGTH, CaseOutcome
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, Message, Operator, Sede, Tenant
 from app.providers.storage import StorageError, media_key_candidates
+from app.providers.whatsapp import MAX_TEXT_LENGTH
 from app.repositories.conversations import ConversationRepository, Dossier
 from app.repositories.login_attempts import LoginAttemptRepository
-from app.repositories.messages import MessageRepository
+from app.repositories.messages import UNDELIVERED_TYPE, MessageRepository, undelivered_parts
 from app.repositories.operators import OperatorRepository
 from app.repositories.requests import CLOSED_STATUSES, to_form
 from app.repositories.turn_debug import TurnDebugRepository
@@ -107,20 +107,11 @@ def _patient_name(extraction: dict | None) -> str | None:
     return name.strip() if isinstance(name, str) and name.strip() else None
 
 
-def _secrets_match(provided: str, expected: str) -> bool:
-    """Length-independent compare. Empty expected is never a match."""
-    if not expected:
-        return False
-    left = hashlib.sha256(provided.encode("utf-8")).digest()
-    right = hashlib.sha256(expected.encode("utf-8")).digest()
-    return hmac.compare_digest(left, right)
-
-
 def _bearer_ok(request: Request, token: str) -> bool:
     scheme, _, provided = request.headers.get("Authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not provided:
         return False
-    return _secrets_match(provided, token)
+    return secrets_match(provided, token)
 
 
 async def _cookie_principal(request: Request, *, secret: str) -> AdminPrincipal | None:
@@ -180,6 +171,12 @@ SessionUser = Annotated[AdminPrincipal, Depends(require_session)]
 AdminUser = Annotated[AdminPrincipal, Depends(require_admin_token)]
 
 
+def _secure_cookie(settings) -> bool:
+    """``Secure`` everywhere but a laptop: staging serves real patients over
+    HTTPS too; ``local`` runs on plain http://localhost."""
+    return settings.environment != "local"
+
+
 def _set_session_cookie(response: Response, value: str, *, secure: bool) -> None:
     response.set_cookie(
         key=COOKIE_NAME,
@@ -200,7 +197,7 @@ def issue_session(response: Response, settings, operator: Operator) -> None:
         secret=settings.admin_api_token,
         password_hash=operator.password_hash,
     )
-    _set_session_cookie(response, cookie, secure=settings.environment == "production")
+    _set_session_cookie(response, cookie, secure=_secure_cookie(settings))
 
 
 auth_router = APIRouter(prefix="/admin", tags=["admin"])
@@ -241,7 +238,12 @@ async def get_portal(request: Request) -> PortalOut:
 
 def client_ip(request: Request) -> str:
     """The caller's IP. Railway's edge sets ``X-Real-IP`` (the socket peer is
-    the proxy, the same for everyone); locally it is the peer itself."""
+    the proxy, the same for everyone); locally it is the peer itself.
+
+    Assumed, not verified: that the edge overwrites an ``X-Real-IP`` the
+    client sent. If it did not, a caller could pick its IP and dodge the
+    per-IP caps of the login throttle; the per-username cap across IPs still
+    holds (ADR 0087)."""
     real = request.headers.get("x-real-ip", "").strip()
     if real:
         return real
@@ -286,8 +288,15 @@ async def login(payload: LoginIn, request: Request, response: Response) -> dict[
 
 
 @auth_router.post("/logout")
-async def logout(response: Response) -> dict[str, bool]:
-    response.delete_cookie(COOKIE_NAME, path=COOKIE_PATH)
+async def logout(request: Request, response: Response) -> dict[str, bool]:
+    # The same attributes as the set, so the browser matches and drops it.
+    response.delete_cookie(
+        COOKIE_NAME,
+        path=COOKIE_PATH,
+        secure=_secure_cookie(request.app.state.settings),
+        httponly=True,
+        samesite="lax",
+    )
     return {"ok": True}
 
 
@@ -342,6 +351,9 @@ class MessageOut(BaseModel):
     created_at: datetime
     # Who wrote a human message (ADR 0085); null before it was recorded.
     author: OperatorRefOut | None = None
+    # Set on a text WhatsApp never took (type `undelivered`, ADR 0093): why,
+    # for the operator. `content` is then the text that did not reach them.
+    undelivered_reason: str | None = None
 
 
 class MediaOut(BaseModel):
@@ -542,8 +554,8 @@ async def list_conversations(
     request: Request,
     principal: AdminUser,
     group: QueueGroup | None = None,
-    limit: int = 50,
-    offset: int = 0,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[ConversationOut]:
     """The operator queue, newest activity first; `group` is the «Estado» filter."""
     sessionmaker = request.app.state.sessionmaker
@@ -608,20 +620,16 @@ async def list_sedes(request: Request, principal: AdminUser) -> list[SedeOut]:
     return [SedeOut(id=s.id, slug=s.slug, name=s.name) for s in sedes]
 
 
-def _labwin_backend(settings, sede_url: str | None) -> str:
+def _labwin_backend(tenants: dict[str, TenantConfig], sede_url: str | None) -> str:
     """Whether writes in this environment hit mock_labwin.
 
     Prefer the sede that actually received the last write. Before any write,
-    fall back to the tenant file: staging points every sede at the mock;
-    production does not.
+    fall back to the tenant config loaded at startup (``app.state.tenants``):
+    staging points every sede at the mock; production does not.
     """
     if sede_url and "mock-labwin" in sede_url:
         return "mock"
-    try:
-        tenants = settings.load_tenants()
-    except Exception:  # noqa: BLE001 — dossier still renders without this flag
-        return "lab"
-    if any("mock-labwin" in (s.labwin_base_url or "") for t in tenants for s in t.sedes):
+    if any("mock-labwin" in (s.labwin_base_url or "") for t in tenants.values() for s in t.sedes):
         return "mock"
     return "lab"
 
@@ -708,7 +716,9 @@ async def get_conversation(
         request=request_out,
         labwin_error=dossier.labwin_error,
         labwin_write_status=dossier.labwin_write_status,
-        labwin_backend=_labwin_backend(request.app.state.settings, dossier.labwin_base_url),
+        labwin_backend=_labwin_backend(
+            getattr(request.app.state, "tenants", None) or {}, dossier.labwin_base_url
+        ),
         resolution=(
             ResolutionOut(
                 outcome=dossier.resolution.resolution.outcome,
@@ -832,23 +842,29 @@ async def get_conversation_messages(
             if author_ids
             else {}
         )
-    return [
-        MessageOut(
-            id=m.id,
-            direction=m.direction,
-            type=m.type,
-            content=m.content,
-            source=m.source,
-            has_media=bool(m.media_ref),
-            created_at=m.created_at,
-            author=(
-                OperatorRefOut(id=m.operator_id, display_name=names.get(m.operator_id, ""))
-                if m.operator_id is not None
-                else None
-            ),
+    out = []
+    for m in messages:
+        content, reason = m.content, None
+        if m.type == UNDELIVERED_TYPE:
+            content, reason = undelivered_parts(m.content)
+        out.append(
+            MessageOut(
+                id=m.id,
+                direction=m.direction,
+                type=m.type,
+                content=content,
+                source=m.source,
+                has_media=bool(m.media_ref),
+                created_at=m.created_at,
+                author=(
+                    OperatorRefOut(id=m.operator_id, display_name=names.get(m.operator_id, ""))
+                    if m.operator_id is not None
+                    else None
+                ),
+                undelivered_reason=reason,
+            )
         )
-        for m in messages
-    ]
+    return out
 
 
 @router.post("/conversations/{conversation_id}/take-control", response_model=ConversationStateOut)
@@ -952,10 +968,28 @@ async def write_as_human(
 ) -> ConversationStateOut:
     """Enqueue a human-authored reply. Only the operator holding the
     conversation writes (ADR 0085): 409 `not_taken` when nobody took it,
-    `not_holder` when someone else did. The sent message is logged as
-    outbound once the worker delivers it."""
+    `not_holder` when someone else did. The text is trimmed; 422
+    `empty_message` when nothing is left, `message_too_long` past what
+    WhatsApp takes (ADR 0093). The sent message is logged as outbound once
+    the worker delivers it, or as `undelivered` with Meta's reason."""
     if principal.operator_id is None:
         raise HTTPException(status_code=403, detail="writing needs an operator session")
+    text = body.body.strip()
+    if not text:
+        raise HTTPException(
+            status_code=422, detail={"code": "empty_message", "message": "Escribí un mensaje."}
+        )
+    if len(text) > MAX_TEXT_LENGTH:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "message_too_long",
+                "message": (
+                    f"WhatsApp acepta hasta {MAX_TEXT_LENGTH} caracteres por mensaje; "
+                    f"este tiene {len(text)}. Partilo en dos."
+                ),
+            },
+        )
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
         await ConversationRepository(session).acquire_lock(conversation_id)
@@ -968,7 +1002,7 @@ async def write_as_human(
                 raise _holder_conflict("not_taken", "Tomá la conversación para escribir.", None)
             raise _holder_conflict("not_holder", f"La tiene {name}. Tomala primero.", name)
         await enqueue_reply(
-            session, conversation, body.body, source="human", operator_id=principal.operator_id
+            session, conversation, text, source="human", operator_id=principal.operator_id
         )
         state = conversation.state
     log.info("admin.message_written", conversation_id=str(conversation_id))

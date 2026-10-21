@@ -6,13 +6,15 @@ runs the model with the desk tools for at most `max_steps` steps, and
 applies the result in one transaction: form, handled messages, the reply,
 the conversation state, any LabWin write to enqueue, and the turn
 transcript for the operator. Nothing is applied if the conversation moved
-underneath (optimistic `version`); the worker retries the job.
+underneath (optimistic `version`): `StaleTurn`, which the worker requeues
+at once without counting it as a failed attempt.
 
 What the model never decides: which messages are consumed, the text of
 messages with consequences (templates), whether a write happens (the
 confirmation guard), and when a person takes over after repeated failures.
 A transient model failure raises so the worker retries with backoff; the
-last attempt derives. The patient is never left without a reply.
+last attempt derives. A step cut off by `max_tokens` derives at once (its
+text is never sent). The patient is never left without a reply.
 """
 
 from __future__ import annotations
@@ -37,14 +39,14 @@ from app.domain.order import (
 )
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, LabwinWrite, Message, Order, OutboxItem, Request, Tenant
-from app.observability import mask_digit_runs
 from app.prompts.desk import build_desk_system, state_block
 from app.providers.knowledge import normalize
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.llm import LLMError
 from app.providers.whatsapp import TAP_TYPE
+from app.redact import mask_digit_runs
 from app.repositories.conversations import ConversationRepository
-from app.repositories.messages import MessageRepository
+from app.repositories.messages import UNDELIVERED_TYPE, MessageRepository
 from app.repositories.orders import OrderRepository
 from app.repositories.outbox import (
     OUTBOX_TYPE_LABWIN_CREATE,
@@ -55,6 +57,7 @@ from app.repositories.outbox import (
 from app.repositories.requests import RequestRepository, to_form
 from app.repositories.tenants import TenantRepository
 from app.repositories.turn_debug import TurnDebugRepository
+from app.services import handoff
 from app.services.coverage import match_insurer
 from app.services.desk import choices as options
 from app.services.desk import templates
@@ -71,7 +74,7 @@ from app.services.desk.tools import (
 )
 from app.services.extraction import ExtractionError
 from app.services.gates import check_practices
-from app.services.handoff import derive_to_human, enqueue_reply
+from app.services.handoff import WRITING_NOTICE, derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
 from app.services.labwin_tables import TablesUnavailable
 from app.services.reset import RESET_ACK_EMOJI, reset_conversation
@@ -80,9 +83,8 @@ from app.services.validators import validate_dni
 log = structlog.get_logger(__name__)
 
 RESET_COMMAND = "/reset"
-# «Estoy registrando la orden» goes out only if the alta is still running this
-# long after the patient confirmed; a fast alta sends just the closing.
-WRITING_NOTICE = "writing"
+# «Estoy registrando la orden» (`WRITING_NOTICE`) goes out only if the alta
+# is still running this long after the patient confirmed.
 WRITING_NOTICE_DELAY_SECONDS = 8
 # What a doctor writes on the coverage line of a private-pay order. «Consumidor
 # final» is the tax category, which laboratories treat as particular.
@@ -98,7 +100,8 @@ TOOL_MARKUP = re.compile(r"<\s*/?\s*(?:[a-z_]+:)?(?:invoke|function_calls|parame
 
 
 class StaleTurn(RuntimeError):
-    """The conversation changed while the turn ran. The worker retries."""
+    """The conversation changed while the turn ran. The worker requeues the
+    turn without counting an attempt: the next run reads the new state."""
 
 
 @dataclass
@@ -445,23 +448,7 @@ class DeskEngine:
         """A conversation effect failed for good: tell the patient a person
         takes over, derive, close the form and consume what they wrote."""
         async with self._sessionmaker() as session, session.begin():
-            await ConversationRepository(session).acquire_lock(conversation_id)
-            conversation = await session.get(Conversation, conversation_id)
-            if conversation is None:
-                return
-            pending = await MessageRepository(session).unhandled_inbound(conversation_id)
-            await MessageRepository(session).mark_handled([m.id for m in pending])
-            conversation.version += 1
-            if ConversationState(conversation.state) in HUMAN_STATES:
-                return
-            requests = RequestRepository(session)
-            form = await requests.load_open_form(conversation_id, conversation.tenant_id)
-            if form.status is not FormStatus.NONE:
-                form.status = FormStatus.HUMAN
-                await requests.save_form(form)
-            await OutboxRepository(session).cancel_pending_notice(conversation_id, WRITING_NOTICE)
-            await enqueue_reply(session, conversation, templates.HANDOFF)
-            await derive_to_human(session, conversation, reason=reason, notify=False)
+            await handoff.give_up(session, conversation_id, reason=reason)
 
     async def process_extraction(self, payload: dict, *, outbox_item_id: int) -> None:
         """Read one order photo, store the `orders` row, and ask for a turn.
@@ -469,7 +456,8 @@ class DeskEngine:
         The form is not touched here: the turn reads the row under
         per-conversation serialization, so a running turn cannot overwrite
         what vision found. Transient failures raise (the worker retries,
-        then `give_up`); a photo vision rejects outright is stored as
+        then `give_up`); a photo that cannot succeed on a retry — vision
+        rejects it, Meta no longer has it or it is too large — is stored as
         unreadable so the patient is asked for another.
         """
         conversation_id = uuid.UUID(payload["conversation_id"])
@@ -484,8 +472,7 @@ class DeskEngine:
                 media_id=payload["media_id"],
             )
         except ExtractionError as exc:
-            cause = exc.__cause__
-            if not (isinstance(cause, LLMError) and not cause.retryable):
+            if not exc.rejected:
                 raise
             log.warning("desk.photo_rejected", error=str(exc))
             extraction = OrderExtraction(is_medical_order=False, illegible_fields=["image"])
@@ -582,7 +569,7 @@ class DeskEngine:
                 await session.flush()
                 audit_id = started.id
             try:
-                provider = self._labwin_factory(sede.labwin_base_url, sede.labwin_bearer_token)
+                provider = self._labwin_factory(sede.labwin_base_url, sede.labwin_token())
                 response = await provider.create_order_if_missing(
                     body,
                     "0",
@@ -822,6 +809,17 @@ class DeskEngine:
                 "tools": [],
             }
             transcript.append(entry)
+            if response.stop_reason == "max_tokens":
+                # Cut off mid-sentence or mid tool call: neither this step's
+                # text nor its tools are used.
+                entry["dropped"] = "max_tokens"
+                log.warning("desk.max_tokens", conversation_id=str(snap.conversation_id))
+                return _Outcome(
+                    reply=templates.HANDOFF,
+                    derive=True,
+                    reason="model output hit max_tokens",
+                    transcript=transcript,
+                )
             if TOOL_MARKUP.search(text_out):
                 # Never sent. Without a real tool call, ask for the step
                 # again; running out of steps derives below.
@@ -1139,7 +1137,11 @@ def _last_summary_wa_id(history: list[Message]) -> str | None:
     on that one if it is the latest. A summary still queued is not in the
     history yet; until it sends, the previous one counts as the latest."""
     for message in reversed(history):
-        if message.direction == "out" and templates.CONFIRM_QUESTION in (message.content or ""):
+        if (
+            message.direction == "out"
+            and message.type != UNDELIVERED_TYPE
+            and templates.CONFIRM_QUESTION in (message.content or "")
+        ):
             return message.wa_message_id
     return None
 
@@ -1186,7 +1188,12 @@ def _first_touch(snap: _Snapshot) -> bool:
     if snap.queued_reply:
         return False
     pending_ids = {m.id for m in snap.pending}
-    return not any(m.direction == "out" or m.id not in pending_ids for m in snap.history)
+    # A reply that never reached the patient (ADR 0093) is not one sent.
+    return not any(
+        m.direction == "out" or m.id not in pending_ids
+        for m in snap.history
+        if m.type != UNDELIVERED_TYPE
+    )
 
 
 def _welcome(snap: _Snapshot, outcome: _Outcome) -> None:
@@ -1235,6 +1242,8 @@ def _render(message: Message) -> str:
         if message.type == "pdf":
             return "[Sistema] El paciente mandó la orden en PDF."
         return f"[Sistema] El paciente mandó un mensaje de tipo {message.type}."
+    if message.type == UNDELIVERED_TYPE:  # never reached the patient (ADR 0093)
+        return ""
     text = (message.content or "").strip()
     if message.source == "human":
         return f"[Operador] {text}"
