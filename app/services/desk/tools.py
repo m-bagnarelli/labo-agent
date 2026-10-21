@@ -104,6 +104,9 @@ class DeskTurn:
     # was tapped on, and the id of the latest summary sent (ADR 0078).
     confirm_taps: tuple[str | None, ...] = ()
     summary_wa_id: str | None = None
+    # «Quiero cambiar algo» taps in this burst, the same way: one on the
+    # latest summary (or on one we cannot tell) blocks `confirm_order`.
+    change_taps: tuple[str | None, ...] = ()
 
     def cite(self, text: str | None) -> None:
         """Inherited text (hours, a coverage excerpt) the engine
@@ -802,6 +805,16 @@ class DeskTools:
                 "error": "form_changed",
                 "hint": "Cambió algo desde el resumen. Llamá complete_request para mostrarle "
                 "el resumen nuevo.",
+            }, True
+        latest = self.turn.summary_wa_id
+        if any(
+            wa_id is None or latest is None or wa_id == latest for wa_id in self.turn.change_taps
+        ):
+            return {
+                "ok": False,
+                "error": "change_requested",
+                "hint": "Tocó «Quiero cambiar algo» en el resumen: no confirmes el alta. "
+                "Preguntale qué quiere cambiar.",
             }, True
         form.status = FormStatus.WRITING
         self.turn.enqueue_write = True

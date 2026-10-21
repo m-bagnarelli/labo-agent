@@ -19,6 +19,7 @@ from app.providers.knowledge import CoverageEntry
 
 NONE_OF_THESE = "Ninguna de estas"
 CONFIRM = "Sí, confirmo"
+CHANGE = "Quiero cambiar algo"
 
 _ROW_TITLE = 24
 _ROW_DESCRIPTION = 72
@@ -79,7 +80,7 @@ def confirmation() -> Choices:
     return Choices(
         (
             Option(reply=CONFIRM, title=CONFIRM),
-            Option(reply="Quiero cambiar algo", title="Quiero cambiar algo"),
+            Option(reply=CHANGE, title=CHANGE),
         )
     )
 

@@ -81,7 +81,7 @@ Layering rule: `domain` imports nothing from the app; `providers` talk to one ex
 1. **Ingest.** The number that received the message (`whatsapp_numbers.phone_number_id`) names the laboratory; the conversation is that laboratory's, number's and patient's (ADR 0089). The webhook stores the message (dedupe on `wa_message_id`) and upserts the conversation's pending `conversation_turn`, in one transaction. A burst pushes the turn's due time, so several messages become one turn.
 2. **Turn job.** The worker leases it (never two turns of one conversation at once) and `DeskEngine.process_turn` loads the open form, the full history and the unhandled messages.
 3. **Branches decided by code, no model:** `/reset`; a human owns the thread (silence); a photo or write in flight (text waits; a second photo is acknowledged); a new photo (ack template + `order_extract`); media that is not a photo.
-4. **Model.** Otherwise one conversation with the desk model: stable cached system prompt, the whole conversation, and a state block (form + `missing()` + events) in the last user message. The model calls tools; each validates with code and changes only the in-memory form. At most `DESK_MAX_STEPS` steps.
+4. **Model.** Otherwise one conversation with the desk model: stable cached system prompt, the whole conversation, and a state block (today's weekday, date and time in Argentina, fixed UTC−3; form + `missing()` + events) in the last user message. Patient text reaches the model with its square brackets as parentheses (`neutralize_markers`), so it never passes for a «[Sistema]» or «[Operador]» line; `messages` and the panel keep it as written. The model calls tools; each validates with code and changes only the in-memory form. At most `DESK_MAX_STEPS` steps.
 5. **Reply.** A terminal tool (`complete_request`, `confirm_order`, `hand_off`) or a spent attempt budget makes the reply a template; otherwise it is the model's text, with inherited text (hours, study days, a coverage excerpt) appended verbatim by code — before the model's closing question, if it ends in one.
 6. **Apply.** One transaction with an optimistic `conversations.version` check: form → `requests`, messages marked handled, reply → outbox, conversation state mirrored from the form, any extraction or LabWin write enqueued, masked transcript → `turn_debug`.
 7. **Outcomes.** Vision stores only the `orders` row and schedules a turn; that turn puts the read on the form and checks its studies against Nomen (a study LabWin does not know, or one that fits several practices, hands off there — ADR 0070/0071). The LabWin write commits a `started` audit before the POST and closes (template with protocol) or hands off.
@@ -142,7 +142,8 @@ The rules below are spread over chains of ADRs that amend each other. This is th
   - the request was READY when the turn started;
   - the patient answered after the summary (`summary_sent_at`);
   - a «Sí, confirmo» tap must reply to the latest summary (`messages.reply_to_wa_id`);
-  - the form still has the summary's fingerprint (`confirmation_hash`), else a new summary.
+  - the form still has the summary's fingerprint (`confirmation_hash`), else a new summary;
+  - no «Quiero cambiar algo» tap on the latest summary (or on one it cannot tell) in the same burst — `change_requested`; a typed «sí» is still the model's call.
 - **Writing:** the alta is queued. «Perfecto, estoy registrando la orden…» is a notice deferred 8 s, cancelled if the outcome arrives first.
 - **Closings:**
   - «Listo, tu orden quedó registrada.» with Protocolo in bold;

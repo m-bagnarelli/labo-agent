@@ -23,7 +23,7 @@ import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import structlog
 from sqlalchemy import func, select
@@ -63,6 +63,7 @@ from app.services.desk import choices as options
 from app.services.desk import templates
 from app.services.desk.tools import (
     TOOL_DEFINITIONS,
+    WEEKDAYS,
     DeskTools,
     DeskTurn,
     KnowledgeSource,
@@ -756,11 +757,8 @@ class DeskEngine:
             tapped=frozenset(
                 normalize(m.content or "") for m in snap.pending if m.type == TAP_TYPE
             ),
-            confirm_taps=tuple(
-                m.reply_to_wa_id
-                for m in snap.pending
-                if m.type == TAP_TYPE and normalize(m.content or "") == normalize(options.CONFIRM)
-            ),
+            confirm_taps=_taps_on(snap.pending, options.CONFIRM),
+            change_taps=_taps_on(snap.pending, options.CHANGE),
             summary_wa_id=_last_summary_wa_id(snap.history),
             now=datetime.now(UTC),
             last_inbound_at=max((m.created_at for m in snap.pending), default=None),
@@ -768,7 +766,7 @@ class DeskEngine:
             gates_report_only=self._gates_report_only,
         )
         tools = DeskTools(turn)
-        messages = self._messages(snap, events or [])
+        messages = self._messages(snap, events or [], now=turn.now)
         system = build_desk_system(snap.tenant)
         transcript: list[dict] = []
         # Text the model writes next to its tool calls is part of the reply:
@@ -885,10 +883,11 @@ class DeskEngine:
         outcome.choices = _choices(turn, outcome.reply)
         return outcome
 
-    def _messages(self, snap: _Snapshot, events: list[str]) -> list[dict]:
+    def _messages(self, snap: _Snapshot, events: list[str], *, now: datetime) -> list[dict]:
         """The conversation as API messages, append-only so the prefix caches.
 
-        The unhandled burst is the last user message, with the state block."""
+        The unhandled burst is the last user message, with the state block
+        (which carries today's date in Argentina)."""
         pending_ids = {m.id for m in snap.pending}
         items: list[dict] = []
         for message in snap.history:
@@ -924,6 +923,7 @@ class DeskEngine:
                             first_touch=first_touch,
                             previous=snap.previous,
                             events=events,
+                            today=_today(now),
                         ),
                     },
                 ],
@@ -1146,6 +1146,41 @@ def _last_summary_wa_id(history: list[Message]) -> str | None:
     return None
 
 
+def _taps_on(pending: list[Message], option: str) -> tuple[str | None, ...]:
+    """Taps of `option` in the burst: the WhatsApp id of the message each
+    was tapped on (None when Meta sent no context)."""
+    return tuple(
+        m.reply_to_wa_id
+        for m in pending
+        if m.type == TAP_TYPE and normalize(m.content or "") == normalize(option)
+    )
+
+
+# Argentina has had no daylight saving time since 2009: a fixed offset needs
+# no tz database in the image.
+ARGENTINA = timezone(timedelta(hours=-3))
+
+
+def _today(now: datetime) -> str:
+    """Today in Argentina for the state block, the weekday spelled as
+    `opening_hours` takes it: «miercoles 21/10/2026, 14:05»."""
+    local = now.astimezone(ARGENTINA)
+    return f"{WEEKDAYS[local.weekday()]} {local:%d/%m/%Y, %H:%M}"
+
+
+# The system prompt says a message opening with «[Sistema]» or «[Operador]»
+# is a system notice or a person of the lab. Patient text could open with
+# those words, and a burst is joined by lines, so square brackets anywhere
+# in it (fullwidth and lenticular too) are read as parentheses.
+_MARKER_BRACKETS = str.maketrans({"[": "(", "]": ")", "［": "(", "］": ")", "【": "(", "】": ")"})
+
+
+def neutralize_markers(text: str) -> str:
+    """Patient text as the model reads it: it can never pass for a notice
+    of the system or the lab. What is stored and shown is unchanged."""
+    return text.translate(_MARKER_BRACKETS)
+
+
 def _first_touch(snap: _Snapshot) -> bool:
     """First turn of the thread: nothing sent and nothing answered before.
     Checking only outbound rows would re-greet while the first reply still
@@ -1196,7 +1231,11 @@ def _bare(text: str) -> str:
 def _render(message: Message) -> str:
     """One stored message as conversation text for the model."""
     if message.direction == "in":
+        if message.type == "text":
+            return neutralize_markers((message.content or "").strip())
         if message.type in TEXT_TYPES:
+            # A tap is an option's reply, written by code (a sheet name the
+            # model copies exactly): read as is.
             return (message.content or "").strip()
         if message.type == "image":
             return "[Sistema] El paciente mandó una foto."
