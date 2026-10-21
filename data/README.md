@@ -32,7 +32,9 @@ y microbiología quedan afuera).
 La columna `estado` dice `validada por el laboratorio` en las filas que la
 bioquímica confirmó (2026-10-20, página de validación consolidada de los lotes
 1–3): las formas de órdenes reales de los lotes 1 y 2 y los nombres sueltos que
-contestó (TSH, T3, T4, PSA, toxoplasmosis…). El resto sigue siendo borrador.
+contestó (TSH, T3, T4, PSA, toxoplasmosis…). `elegida en el panel` marca los
+que un operador cargó desde la consola y pasaron al archivo para que todos los
+laboratorios los tengan (2026-10-21). El resto sigue siendo borrador.
 
 La columna opcional `si_pide` hace condicional un sinónimo (ADR 0091): solo vale
 cuando la misma orden pide alguna de esas prácticas, unidas por `+`. «TG» → TGL

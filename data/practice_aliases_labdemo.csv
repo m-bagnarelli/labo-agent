@@ -471,6 +471,7 @@ IgA sérica;IGA;INMONOGLOBULINA A (IGA);propuesta
 inmunoglobulina A;IGA;INMONOGLOBULINA A (IGA);propuesta
 dosaje de IgA;IGA;INMONOGLOBULINA A (IGA);propuesta
 INMONOGLOBULINA A (IGA);IGA;INMONOGLOBULINA A (IGA);propuesta
+Dosaje IGA Serica;IGA;INMONOGLOBULINA A (IGA);elegida en el panel
 IgD;IGD;INMONOGLOBULINA D (IGD);propuesta
 IgD sérica;IGD;INMONOGLOBULINA D (IGD);propuesta
 inmunoglobulina D;IGD;INMONOGLOBULINA D (IGD);propuesta
@@ -1347,6 +1348,7 @@ Ionograma en sangre;ION;IONOGRAMA PLASMATICO;validada por el laboratorio
 TSH - Tirotrofina;TSH;TIROTROFINA PLASMATICA - RIA;validada por el laboratorio
 Urea Serica;URE;UREMIA;validada por el laboratorio
 Glucosa Serica;GLU;GLUCEMIA;validada por el laboratorio
+Glicemia basal;GLU;Glucemia;elegida en el panel
 Chagas HAI;CHH;CHAGAS POR HEMAGLUTINACION;validada por el laboratorio
 ACIDO URICO SERICO;AUR;ACIDO URICO;validada por el laboratorio
 RAZON INTERNACIONAL NORMATIZADA;RIN;RIN;validada por el laboratorio
@@ -1359,10 +1361,12 @@ VITAMINA D25;VD25;VITAMINA D 25;validada por el laboratorio
 VitD3;VD25;VITAMINA D 25;validada por el laboratorio
 HEMOGLOBINA GLICOSILADA (HBA1C);A1C;HEMOGLOBINA GLICOSILADA;validada por el laboratorio
 COLESTEROLEMIA TOTAL;COL;COLESTEROL TOTAL;validada por el laboratorio
+CT;COL;Colesterol total;elegida en el panel
 TIROTROFINA SERICA;TSH;TIROTROFINA PLASMATICA - RIA;validada por el laboratorio
 TIROXINA LIBRE-T4L;T4L;T4 LIBRE;validada por el laboratorio
 Ac. Anti transglutaminasa;ATGLUTA;ANT TRANSGLUTAMINASA IgA;validada por el laboratorio
 IFA Antitransglutaminasa;ATGLUTA;ANT TRANSGLUTAMINASA IgA;variante elegida por nosotros
+Anticuerpos Ant Transglutaminasa;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);elegida en el panel
 Vit B 12;B12;VITAMINA B 12;validada por el laboratorio
 VitB12;B12;VITAMINA B 12;validada por el laboratorio
 PCR cuantitativo;PCC;PROTEINA C REACTIVA CUANTITATIVA;validada por el laboratorio
@@ -1372,6 +1376,7 @@ Mg;MGS;MAGNESIO EN SANGRE;validada por el laboratorio
 FOSFORO EN SANGRE;FOS;FOSFATEMIA;validada por el laboratorio
 CREATININA ORINA O SANGRE;ECRE;CREATININA;validada por el laboratorio
 CREATININA - SERICA O URINARIA;ECRE;CREATININA;validada por el laboratorio
+CREATININA EN ORINA (PARA CLEARENCE);ECRE;Creatinina;elegida en el panel
 HEPATOGRAMA O HEPATOGRAMA COMPLETO;HEP;HEPATOGRAMA;validada por el laboratorio
 ESD;ERI;ERITROSEDIMENTACION.;validada por el laboratorio
 Sedimento;ORI;ORINA COMPLETA;validada por el laboratorio
