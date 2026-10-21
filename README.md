@@ -153,7 +153,7 @@ Do not flip production `DRY_RUN`.
 
 The trigger branch is not set explicitly: Railway falls back to the repo's default branch, which is `main`. Changing the default branch on GitHub would silently move what staging deploys.
 
-A GitHub Actions ruff check gates the deploy: with *Wait for CI* on (enabled by hand in the service's dashboard settings — Railway exposes no API for it), a deployment sits in `WAITING` while the workflow runs and turns `SKIPPED` if it fails.
+GitHub Actions gates the deploy (`.github/workflows/ci.yml`: ruff; the permission tests after `alembic upgrade head` + `alembic check`; the operator SPA's `tsc --noEmit`): with *Wait for CI* on (enabled by hand in the service's dashboard settings — Railway exposes no API for it), a deployment sits in `WAITING` while the workflow runs and turns `SKIPPED` if it fails.
 
 Production deploys from a **`production` branch**, moved deliberately, never by merging day-to-day work. It is not connected yet: production is still a shell and gets wired as part of F3 (runbook in ADR 0015). Useful meanwhile:
 
