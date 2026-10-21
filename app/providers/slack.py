@@ -30,6 +30,7 @@ class SlackChannel(StrEnum):
     """Where a notification goes. Each one maps to a channel id in config."""
 
     REPORTS = "reports"
+    ALERTS = "alerts"
 
 
 class SlackError(RuntimeError):
@@ -46,7 +47,10 @@ class SlackNotifier:
 
     def __init__(self, settings: Settings, client: httpx.AsyncClient | None = None):
         self._token = settings.slack_bot_token
-        self._channels = {SlackChannel.REPORTS: settings.slack_reports_channel}
+        self._channels = {
+            SlackChannel.REPORTS: settings.slack_reports_channel,
+            SlackChannel.ALERTS: settings.slack_alerts_channel,
+        }
         self._client = client
 
     def enabled(self, channel: SlackChannel) -> bool:

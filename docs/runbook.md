@@ -71,7 +71,24 @@ Slack setup:
    - The whole flow: report a conversation from the console. The summary appears in the channel, with the transcript in its thread.
    - If it fails: `last_error` of the `failed` `slack_report` item says why, e.g. `slack refused: invalid_auth` / `channel_not_found` / `not_in_channel` / `invalid_blocks`. A failed item is not retried, so fix the cause and report again.
 
-Errors and deploys need no code: connect Sentry's Slack integration (alert rules → Slack) and Railway's (project settings → Webhooks / Slack) to an alerts channel.
+## Slack: failure alerts (ADR 0095)
+
+Slack is the developers' channel: failures only, never notices for the laboratory. Same bot (`@laboagent`), one alerts channel per environment.
+
+| Environment | Channel | Variable | State |
+|---|---|---|---|
+| Staging | `#labo-alertas-staging` | `SLACK_ALERTS_CHANNEL` | to create |
+| Production | `#labo-alertas` | `SLACK_ALERTS_CHANNEL` (+ `SLACK_BOT_TOKEN`, `ADMIN_UI_PUBLIC_URL`) | to create |
+
+1. Create the channel and `/invite @laboagent`; copy its id (`C…`) from *channel details*.
+2. `railway variable set SLACK_ALERTS_CHANNEL=<id> --service api --environment <env> --skip-deploys`. On the next deploy the `startup` line shows `slack_alerts_configured=true`.
+3. What arrives: «Una tarea de la cola se dio por perdida», «Falló el alta en LabWin», «WhatsApp rechazó un mensaje» (an expired token says so), «La cola está trabada» / «La cola volvió a andar». Each with `[staging]` / `[production]`, the laboratory and a console link; never the patient's data. One per kind every 15 minutes, then «+N iguales».
+4. If one does not arrive: the `slack_alert` item's `last_error` (e.g. `not_in_channel`), or `alert.held` in the logs (grouped on purpose). The stuck-queue watch posts directly: `queue_watch.post_failed` in the logs.
+
+Without code, in each tool:
+- **Railway → Slack** (deploy failed or crashed): in the project's *Settings → Webhooks*, paste an *Incoming Webhook* URL of the alerts channel (Slack app «Incoming Webhooks»); Railway formats its deploy events for Slack.
+- **GitHub → Slack** (CI failed on `main`): install the GitHub app in Slack, then in the channel `/github subscribe m-bagnarelli/labo-agent workflows:{branch:"main"}`.
+- **Sentry → Slack** (errors with stack traces): not set up (Mariano, 2026-10-21). The code already forwards errors to Sentry once `SENTRY_DSN` exists (ADR 0092).
 
 Sentry receives every `error` / `exception` log line, the worker's and the sweeper's included, tagged `log_event` with the line's name (`outbox.dead_letter`, `outbox.give_up_failed`, `desk.tool_failed`, `case_expiry.failed` …), so an alert rule can filter on that tag. What reaches Sentry and Langfuse is redacted (ADR 0092): numbers show as `[num]` / `[tel]` and the order's patient fields as `[redacted]`; look a case up by its conversation id in the panel for the real values.
 
