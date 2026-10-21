@@ -77,8 +77,8 @@ Slack is the developers' channel: failures only, never notices for the laborator
 
 | Environment | Channel | Variable | State |
 |---|---|---|---|
-| Staging | `#labo-alertas-staging` | `SLACK_ALERTS_CHANNEL` | to create |
-| Production | `#labo-alertas` | `SLACK_ALERTS_CHANNEL` (+ `SLACK_BOT_TOKEN`, `ADMIN_UI_PUBLIC_URL`) | to create |
+| Staging | `#labo-alertas-staging` (`C0CAZL75D29`) | `SLACK_ALERTS_CHANNEL` set (2026-10-21) | live on the next deploy; a test post from the bot went through |
+| Production | `#labo-alertas` (`C0CB30KDULE`) | `SLACK_ALERTS_CHANNEL` set (2026-10-21); `SLACK_BOT_TOKEN` and `ADMIN_UI_PUBLIC_URL` still missing | off until the token is loaded |
 
 1. Create the channel and `/invite @laboagent`; copy its id (`C…`) from *channel details*.
 2. `railway variable set SLACK_ALERTS_CHANNEL=<id> --service api --environment <env> --skip-deploys`. On the next deploy the `startup` line shows `slack_alerts_configured=true`.
