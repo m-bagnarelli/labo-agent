@@ -1,5 +1,7 @@
 # Deploy gate. Railway's "Wait for CI" holds a deployment until this workflow
-# passes, so keep it fast and self-contained: no secrets.
+# passes, so keep it fast and self-contained: the gating jobs use no secrets.
+# Only `notify-failure` reads one (the Slack bot token), and only after a
+# blocking job failed on a push to main (ADR 0095).
 #
 # The only test suite is the operator panel's permission tests (ADR 0088), with
 # laboratory isolation and the WhatsApp webhook, against a throwaway Postgres
@@ -105,3 +107,30 @@ jobs:
           comment: false
           review-comments: false
           commit-status: false
+
+  # A red main in the developers' alerts channel (ADR 0095). Runs only when a
+  # blocking job failed on a push to main; it gates nothing. Without the
+  # SLACK_BOT_TOKEN secret it does nothing.
+  notify-failure:
+    needs: [lint, tests, admin-ui-typecheck]
+    if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          CHANNEL: ${{ vars.SLACK_ALERTS_CHANNEL }}
+          TITLE: ${{ github.event.head_commit.message }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$SLACK_BOT_TOKEN" ] || [ -z "$CHANNEL" ]; then
+            echo "Slack not configured; nothing to post"
+            exit 0
+          fi
+          text="🔴 *[CI] Falló el CI en main* — \`${SHA:0:7}\` $(printf '%s' "$TITLE" | head -n 1)
+          <$RUN_URL|Ver la corrida> · Railway no despliega este commit."
+          body=$(jq -n --arg ch "$CHANNEL" --arg t "$text" '{channel: $ch, text: $t, unfurl_links: false}')
+          curl -sS -X POST https://slack.com/api/chat.postMessage \
+            -H "Authorization: Bearer $SLACK_BOT_TOKEN" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            -d "$body" | jq -r 'if .ok then "posted" else "slack refused: \(.error)" end'
