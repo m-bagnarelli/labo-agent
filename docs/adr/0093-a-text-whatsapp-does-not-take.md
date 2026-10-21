@@ -53,7 +53,8 @@ operator's message dies, and the operator thinks it went out.
    send the text again on the next lease.
 5. **An undelivered row is not a message the patient saw.** The model's transcript skips it (as before this ADR, when
    there was no row at all). It does not count as the latest summary or as a first reply sent. In the queue it is not
-   the last message, so a patient whose answer did not go stays «Sin responder». The Slack report shows it as «[no le
+   the last message, so a patient whose answer did not go stays «Sin responder»; nor is it for the case sweeper
+   (ADR 0090), which closes a request only when the bot spoke last. The Slack report shows it as «[no le
    llegó: <reason>]».
 
 `give_up` moves from `DeskEngine` to `app/services/handoff.py`, so the worker runs it without the desk. `DeskEngine.give_up`
