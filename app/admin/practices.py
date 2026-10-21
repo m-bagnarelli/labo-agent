@@ -65,9 +65,9 @@ class AliasOut(BaseModel):
     written: str
     # One practice, or several for a study LabWin loads as several (ADR 0079).
     practices: list[AliasPracticeOut]
-    # Abbreviations the order must also ask for, any of them; null: always
-    # (ADR 0091). Shown, not edited, in the panel yet.
-    requires_any: list[str] | None = None
+    # The practices the order must also ask for, any of them, named from the
+    # catalog when it has them; null: always (ADR 0091).
+    requires_any: list[AliasPracticeOut] | None = None
     operator: str | None
     created_at: datetime
 
@@ -75,6 +75,9 @@ class AliasOut(BaseModel):
 class AliasIn(BaseModel):
     written: str = Field(min_length=1, max_length=255)
     abrevs: list[str] = Field(min_length=1, max_length=20)
+    # Only when the same order also asks for one of these (ADR 0091); empty or
+    # absent: always.
+    requires_any: list[str] | None = Field(default=None, max_length=20)
 
 
 class AliasListOut(BaseModel):
@@ -312,6 +315,12 @@ async def list_aliases(request: Request, principal: TenantUser) -> AliasListOut:
     async with request.app.state.sessionmaker() as session:
         aliases = await PracticeAliasRepository(session).list_aliases(principal.tenant_id)
         operator_ids = {a.operator_id for a in aliases if a.operator_id}
+        catalog: dict[str, str] = {}
+        if any(a.requires_any for a in aliases):
+            slug = await _tenant_slug(request, principal.tenant_id)
+            catalog = {
+                e.abrev: e.nombre for e in await PracticeRepository(session).list_by_slug(slug)
+            }
         names = {}
         if operator_ids:
             rows = await session.execute(
@@ -330,7 +339,12 @@ async def list_aliases(request: Request, principal: TenantUser) -> AliasListOut:
                     )
                     for p in a.practices or []
                 ],
-                requires_any=[str(x) for x in a.requires_any] if a.requires_any else None,
+                requires_any=[
+                    AliasPracticeOut(abrev=str(x), nombre=catalog.get(str(x), ""))
+                    for x in a.requires_any
+                ]
+                if a.requires_any
+                else None,
                 operator=names.get(a.operator_id),
                 created_at=a.created_at,
             )
@@ -351,15 +365,20 @@ async def search_alias_nomen(
 @aliases_router.post("", status_code=204)
 async def add_alias(body: AliasIn, request: Request, principal: ConfigAdmin) -> Response:
     """Remember a study without waiting for a case (ADR 0079): «UROCULTIVO» →
-    RDC + TIP + ATB. Replaces what the same study was remembered as. 409 when
-    an abbreviation is not in Nomen."""
+    RDC + TIP + ATB, optionally only next to other practices of the same order
+    («TG» → TGL when it asks for COL, HDR, HDL or LDL: ADR 0091). Replaces what
+    the same study was remembered as, condition included. 409 when an
+    abbreviation is not in Nomen."""
     slug = await _tenant_slug(request, principal.tenant_id)
     written = body.written.strip()
     if not alias_key(written):
         raise HTTPException(status_code=422, detail="study name is empty")
     # LabWin is read before the transaction: never hold a lock on HTTP.
+    nomen = await nomen_for(request, slug)
     try:
-        rows = practices_in_nomen(body.abrevs, await nomen_for(request, slug))
+        rows = practices_in_nomen(body.abrevs, nomen)
+        wanted = [a for a in body.requires_any or [] if a.strip()]
+        required = practices_in_nomen(wanted, nomen) if wanted else []
     except CannotResolve as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     async with request.app.state.sessionmaker() as session, session.begin():
@@ -368,12 +387,14 @@ async def add_alias(body: AliasIn, request: Request, principal: ConfigAdmin) -> 
             written,
             [(str(r["Abrev"]).strip(), str(r.get("Nombre") or "")) for r in rows],
             principal.operator_id,
+            [str(r["Abrev"]).strip() for r in required] or None,
         )
     await _invalidate(request, slug)
     log.info(
         "admin.config.practice_alias_added",
         tenant=slug,
         practices=len(rows),
+        conditional=bool(required),
         operator=principal.username,
     )
     return Response(status_code=204)

@@ -40,6 +40,8 @@ export type PracticeAlias = {
   written: string;
   /** One practice, or several for a study LabWin loads as several (ADR 0079). */
   practices: PracticeRef[];
+  /** Only when the same order also asks for one of these (ADR 0091); null: always. */
+  requires_any: PracticeRef[] | null;
   operator: string | null;
   created_at: string;
 };
@@ -97,8 +99,10 @@ export const aliasesApi = {
   searchNomen(q: string) {
     return request<NomenRow[]>(`${ALIASES}/nomen?${new URLSearchParams({ q })}`);
   },
-  add(written: string, abrevs: string[]) {
-    return request<void>(ALIASES, { method: "POST", body: JSON.stringify({ written, abrevs }) });
+  /** Adds the study, or replaces what it was remembered as (condition included). */
+  add(written: string, abrevs: string[], requiresAny: string[] = []) {
+    const requires_any = requiresAny.length > 0 ? requiresAny : null;
+    return request<void>(ALIASES, { method: "POST", body: JSON.stringify({ written, abrevs, requires_any }) });
   },
   remove(id: string) {
     return request<void>(`${ALIASES}/${encodeURIComponent(id)}`, { method: "DELETE" });

@@ -44,5 +44,6 @@ the laboratory flagged (PCR, HCG, TP…) may get the same treatment.
   141872, 116340, 130375); 123317 and 132901 resolve «TG» but still need a person for other lines. No other line
   changes.
 - «TG» lists both HDR and HDL as conditions until the biochemist says which HDL is routine.
-- The panel lists a conditional synonym as if it always held until increment 2 shows and edits the condition
-  (roadmap «Study synonyms» #14).
+- The panel shows the condition («Solo si la orden también pide COL, HDR, HDL o LDL») under the synonym in
+  «Sinónimos» and in a practice's side sheet, and an admin sets or changes it in «Agregar sinónimo» / «Editar»
+  (increment 2, 2026-10-21). Saving replaces the synonym, condition included; an empty condition makes it plain.
