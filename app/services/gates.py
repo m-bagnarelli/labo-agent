@@ -31,6 +31,11 @@ from functools import lru_cache
 from app.domain.order import OrderExtraction
 from app.providers.knowledge import CoverageEntry, normalize
 
+# Studies that only mean their practices next to others in the same order
+# (ADR 0091): `alias_key` → (abbreviations, any of which the order must also
+# have). «TG» → TGL when the order asks for COL, HDR, HDL or LDL.
+ContextAliases = dict[str, tuple[tuple[str, ...], frozenset[str]]]
+
 
 class GatesUnavailable(RuntimeError):
     """The gate tables could not be read (no sede, LabWin unreachable). The
@@ -48,6 +53,8 @@ class GateTables:
     # Studies an operator resolved for good: `alias_key` → the abbreviations
     # of its practices, one or several (ADR 0073/0079).
     aliases: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Remembered studies that only hold next to others in the order (ADR 0091).
+    context_aliases: ContextAliases = field(default_factory=dict)
     # The laboratory's catalog: abbreviation → (weekdays, working days to the
     # result) (ADR 0074).
     timing: dict[str, tuple[tuple[int, ...], int]] = field(default_factory=dict)
@@ -538,7 +545,10 @@ def covered_by(candidates: list[dict], present: set[str]) -> dict | None:
 
 
 def check_practices(
-    practices, nomen_rows: list[dict], aliases: dict[str, tuple[str, ...]] | None = None
+    practices,
+    nomen_rows: list[dict],
+    aliases: dict[str, tuple[str, ...]] | None = None,
+    context_aliases: ContextAliases | None = None,
 ) -> PracticesCheck:
     """The practice half of the gates. Public because the desk runs it as soon
     as an order photo is read: a study the nomenclator does not know hands the
@@ -546,7 +556,10 @@ def check_practices(
 
     A study can be several practices (ADR 0079): one row each, under the
     same `as_written`. An ambiguous line whose candidates the request
-    already has once is that one (`covered_by`)."""
+    already has once is that one (`covered_by`). A line still open whose
+    remembered study only holds next to others (`context_aliases`, ADR 0091)
+    is resolved when the order already matched one of them: «TG» next to a
+    lipid profile is TGL."""
     practices_out: list[dict] = []
     open_candidates: dict[int, list[dict]] = {}
     for practice in practices:
@@ -605,6 +618,8 @@ def check_practices(
                 "name": row.get("Nombre"),
                 "status": "matched",
             }
+    if context_aliases:
+        practices_out = _with_context(practices_out, present, nomen_rows, context_aliases)
 
     findings: list[dict] = [
         {
@@ -630,6 +645,39 @@ def check_practices(
     return PracticesCheck(practices=practices_out, findings=findings)
 
 
+def _with_context(
+    lines: list[dict], present: set[str], nomen_rows: list[dict], context_aliases: ContextAliases
+) -> list[dict]:
+    """Open lines resolved by what the rest of the order asks for (ADR 0091).
+    `present` is what the order matched on its own, so one conditional study
+    never unlocks another; every practice must still be in Nomen, as for any
+    remembered study."""
+    out: list[dict] = []
+    for line in lines:
+        rule = None
+        if line["status"] in ("unknown", "ambiguous"):
+            rule = context_aliases.get(alias_key(line["as_written"]))
+        if rule is not None and rule[1] & present:
+            rows = [
+                next((r for r in nomen_rows if str(r.get("Abrev") or "").strip() == abrev), None)
+                for abrev in rule[0]
+            ]
+            if all(rows):
+                for row in rows:
+                    resolved = {
+                        "as_written": line["as_written"],
+                        "abbreviation": row.get("Abrev"),
+                        "codigo": row.get("Codigo"),
+                        "name": row.get("Nombre"),
+                        "status": "matched",
+                    }
+                    if resolved not in out:
+                        out.append(resolved)
+                continue
+        out.append(line)
+    return out
+
+
 def run_gates(
     extraction: OrderExtraction,
     coverage_entry: CoverageEntry | None,
@@ -641,6 +689,7 @@ def run_gates(
     skip_doctor: bool = False,
     skip_photo_order: bool = False,
     aliases: dict[str, tuple[str, ...]] | None = None,
+    context_aliases: ContextAliases | None = None,
 ) -> GatesReport:
     """Validate an interpreted order against the LabWin tables. `critical`
     means the flow must not write (or continue toward a write): the conversation
@@ -651,7 +700,7 @@ def run_gates(
     sin-orden path (ADR 0034): there is no stamp to match. `skip_photo_order`
     skips the sheet's "acepta foto" check (sin-orden and particular writes).
     """
-    checked = check_practices(extraction.practices, nomen_rows, aliases)
+    checked = check_practices(extraction.practices, nomen_rows, aliases, context_aliases)
     practices_out = checked.practices
     findings: list[dict] = list(checked.findings)
     critical = checked.critical

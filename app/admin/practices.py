@@ -65,6 +65,9 @@ class AliasOut(BaseModel):
     written: str
     # One practice, or several for a study LabWin loads as several (ADR 0079).
     practices: list[AliasPracticeOut]
+    # Abbreviations the order must also ask for, any of them; null: always
+    # (ADR 0091). Shown, not edited, in the panel yet.
+    requires_any: list[str] | None = None
     operator: str | None
     created_at: datetime
 
@@ -327,6 +330,7 @@ async def list_aliases(request: Request, principal: TenantUser) -> AliasListOut:
                     )
                     for p in a.practices or []
                 ],
+                requires_any=[str(x) for x in a.requires_any] if a.requires_any else None,
                 operator=names.get(a.operator_id),
                 created_at=a.created_at,
             )

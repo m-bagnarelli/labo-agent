@@ -48,7 +48,7 @@ from app.services.coverage import match_insurer
 from app.services.coverage_import import read_csv
 from app.services.desk.engine import PRIVATE_PAY_ON_ORDER
 from app.services.extraction import preprocess_image
-from app.services.gates import alias_key, check_practices, resolve_nomen
+from app.services.gates import ContextAliases, alias_key, check_practices, resolve_nomen
 from app.services.practice_catalog import as_nomen_row, parse_practice_rows
 from app.services.validators import validate_dni
 
@@ -78,14 +78,27 @@ def load_nomen(path: Path) -> list[dict]:
     return [as_nomen_row(entry) for entry in parsed.entries]
 
 
-def load_aliases(path: Path, nomen: list[dict]) -> dict[str, tuple[str, ...]]:
-    """The synonyms CSV as `practice_aliases` holds it once seeded: rows the
-    seed would reject are left out, as they would be missing in staging."""
+def load_aliases(
+    path: Path, nomen: list[dict]
+) -> tuple[dict[str, tuple[str, ...]], ContextAliases]:
+    """The synonyms CSV as `practice_aliases` holds it once seeded — the
+    plain studies and the conditional ones (ADR 0091) — with the rows the
+    seed would reject left out, as they would be missing in staging."""
     catalog = {row["Abrev"]: row["Nombre"] for row in nomen}
     plan = plan_aliases(read_csv(path.read_bytes()), catalog, {})
     for problem in plan.problems:
         print(f"aliases: {problem}", file=sys.stderr)
-    return {alias_key(written): tuple(a for a, _ in rows) for written, rows in plan.rows}
+    plain = {
+        alias_key(written): tuple(a for a, _ in rows)
+        for written, rows, requires in plan.rows
+        if not requires
+    }
+    context = {
+        alias_key(written): (tuple(a for a, _ in rows), frozenset(requires))
+        for written, rows, requires in plan.rows
+        if requires
+    }
+    return plain, context
 
 
 def load_coverage(path: Path | None) -> list[CoverageEntry] | None:
@@ -184,6 +197,7 @@ def score(
     nomen: list[dict],
     aliases: dict[str, tuple[str, ...]],
     coverage: list[CoverageEntry] | None,
+    context: ContextAliases | None = None,
 ) -> None:
     extraction = order.extraction
     if extraction is None:
@@ -197,12 +211,14 @@ def score(
     if not extraction.is_medical_order or not practices:
         order.retake = True
         return
-    checked = check_practices(practices, nomen, aliases)
+    checked = check_practices(practices, nomen, aliases, context)
     order.critical = checked.critical
     how = {p.name: resolve_nomen(p.name, p.abbreviation, nomen, aliases).how for p in practices}
     order.lines = [dict(line, how=how.get(line["as_written"], "")) for line in checked.practices]
     for line in order.lines:
-        if line["status"] == "matched" and line["how"] == "ambiguous":
+        if line["status"] == "matched" and alias_key(line["as_written"]) in (context or {}):
+            line["how"] = "context"  # a conditional synonym the order satisfied
+        elif line["status"] == "matched" and line["how"] == "ambiguous":
             line["how"] = "covered_by"  # the request already holds one candidate
     order.dni = validate_dni(candidate=extraction.document_number or "")
 
@@ -236,6 +252,7 @@ HOW_LABELS = {
     "word_order": "Mismas palabras en otro orden",
     "contained": "Solo difieren calificadores",
     "covered_by": "Por el resto de la orden",
+    "context": "Sinónimo según el resto de la orden",
 }
 RESULT_LABELS = {
     "confirm": "Operador confirma la única opción",
@@ -398,10 +415,10 @@ async def main(args: argparse.Namespace) -> int:
         return 1
 
     nomen = load_nomen(args.nomen)
-    aliases = load_aliases(args.aliases, nomen)
+    aliases, context = load_aliases(args.aliases, nomen)
     coverage = load_coverage(args.coverage)
     print(
-        f"{len(files)} archivos · Nomen {len(nomen)} · sinónimos {len(aliases)} · "
+        f"{len(files)} archivos · Nomen {len(nomen)} · sinónimos {len(aliases) + len(context)} · "
         f"coberturas {len(coverage) if coverage is not None else '—'}",
         file=sys.stderr,
     )
@@ -429,7 +446,7 @@ async def main(args: argparse.Namespace) -> int:
     sem = asyncio.Semaphore(args.concurrency)
     await asyncio.gather(*(read_order(o, provider, cache, args.refresh, sem) for o in orders))
     for o in orders:
-        score(o, nomen, aliases, coverage)
+        score(o, nomen, aliases, coverage, context)
 
     # Vision usage over every run into this folder: a --dry re-score keeps it.
     usage_file = out / "usage.json"
@@ -443,7 +460,7 @@ async def main(args: argparse.Namespace) -> int:
             usage,
             coverage_used=coverage is not None,
             nomen=len(nomen),
-            aliases=len(aliases),
+            aliases=len(aliases) + len(context),
         ),
         encoding="utf-8",
     )

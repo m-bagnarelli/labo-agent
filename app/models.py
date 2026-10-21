@@ -238,6 +238,10 @@ class PracticeAlias(Base):
     # [{"abrev", "nombre"}]: each abbreviation exactly as in Nomen (case tells
     # APB from APb), with its Nomen name when chosen, for the panel.
     practices: Mapped[list] = mapped_column(JSONB)
+    # [abrev]: the study only means these practices when the same order also
+    # asks for one of these (TG → TGL next to a lipid profile, ADR 0091).
+    # Null: always.
+    requires_any: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
     created_at: Mapped[datetime] = _created_at()
 

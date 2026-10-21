@@ -8,7 +8,10 @@ global (roadmap «Study synonyms», 2026-10-21). `--tenant` loads one only.
 
 The CSV has a header and two columns: `escrito` (the study as an order or a
 patient writes it) and `abrevs` (its LabWin abbreviations, exact case, joined
-by `+`: «UROCULTIVO;RDC+TIP+ATB»). Extra columns are ignored.
+by `+`: «UROCULTIVO;RDC+TIP+ATB»). An optional `si_pide` column, found by its
+header, makes a study conditional (ADR 0091): it only means its practices when
+the same order also asks for one of these, joined by `+` («TG;TGL» with
+`si_pide` «COL+HDR+HDL+LDL»). Other extra columns are ignored.
 
 Nothing is written unless every row checks out for every laboratory: each
 abbreviation is in that laboratory's practice catalog (the matcher silently
@@ -48,8 +51,9 @@ DEFAULT_FILE = Path(__file__).resolve().parent.parent / "data" / "practice_alias
 class Plan:
     """What a file would do: the rows to write, and why it cannot if not."""
 
-    # (written, [(abrev, nombre)]) in file order, one per key.
-    rows: list[tuple[str, list[tuple[str, str]]]] = field(default_factory=list)
+    # (written, [(abrev, nombre)], [abrev the order must also have, any] or
+    # None) in file order, one per key.
+    rows: list[tuple[str, list[tuple[str, str]], list[str] | None]] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     added: int = 0
     replaced: int = 0
@@ -64,9 +68,11 @@ def plan_aliases(
     """Check a parsed CSV against the catalog (abbreviation → name) and the
     tenant's remembered studies (key → abbreviations)."""
     plan = Plan()
-    if not lines or [c.strip().casefold() for c in lines[0][:2]] != ["escrito", "abrevs"]:
+    header = [c.strip().casefold() for c in lines[0]] if lines else []
+    if header[:2] != ["escrito", "abrevs"]:
         plan.problems.append("la primera fila tiene que ser «escrito;abrevs»")
         return plan
+    condition_at = header.index("si_pide") if "si_pide" in header else None
     seen: dict[str, tuple[int, str, tuple[str, ...]]] = {}
     for number, line in enumerate(lines[1:], start=2):
         written = (line[0] if line else "").strip()
@@ -79,7 +85,14 @@ def plan_aliases(
         if not key or not abrevs:
             plan.problems.append(f"fila {number}: «{written}» sin texto o sin abreviaturas")
             continue
-        missing = [a for a in abrevs if a not in catalog]
+        requires = [
+            a.strip()
+            for a in (
+                line[condition_at] if condition_at is not None and len(line) > condition_at else ""
+            ).split("+")
+            if a.strip()
+        ]
+        missing = [a for a in abrevs + tuple(requires) if a not in catalog]
         if missing:
             plan.problems.append(
                 f"fila {number}: «{written}» → {', '.join(missing)} no está en el catálogo"
@@ -94,7 +107,7 @@ def plan_aliases(
                 )
             continue
         seen[key] = (number, written, abrevs)
-        plan.rows.append((written, [(a, catalog[a]) for a in abrevs]))
+        plan.rows.append((written, [(a, catalog[a]) for a in abrevs], requires or None))
         if key not in existing:
             plan.added += 1
         elif existing[key] == abrevs:
@@ -142,7 +155,11 @@ async def main(tenant_slug: str | None, path: Path, dry_run: bool) -> None:
                     # catalog to check against, so nothing is loaded there yet.
                     print(f"{tenant.slug}: no practice catalog, skipped")
                     continue
-                plan = plan_aliases(lines, catalog, await aliases.keys_by_slug(tenant.slug))
+                existing = await aliases.keys_by_slug(tenant.slug)
+                existing |= {
+                    k: v[0] for k, v in (await aliases.context_by_slug(tenant.slug)).items()
+                }
+                plan = plan_aliases(lines, catalog, existing)
                 problems += [f"{tenant.slug}: {problem}" for problem in plan.problems]
                 plans.append((tenant, plan))
             if not plans:
@@ -160,8 +177,8 @@ async def main(tenant_slug: str | None, path: Path, dry_run: bool) -> None:
                 print("dry run, nothing written —\n  " + "\n  ".join(summaries))
                 return
             for tenant, plan in plans:
-                for written, practices in plan.rows:
-                    await aliases.remember(tenant.id, written, practices, None)
+                for written, practices, requires in plan.rows:
+                    await aliases.remember(tenant.id, written, practices, None, requires)
         print("remembered —\n  " + "\n  ".join(summaries))
     finally:
         await engine.dispose()
