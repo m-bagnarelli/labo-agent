@@ -1,5 +1,5 @@
 escrito;abrevs;estudio;estado
-TSH;TSH;nombre en la lista;propuesta
+TSH;TSH;nombre en la lista;validada por el laboratorio
 TSH ultrasensible;TSH;nombre en la lista;propuesta
 TSHus;TSH;nombre en la lista;propuesta
 uTSH;TSH;nombre en la lista;propuesta
@@ -19,7 +19,7 @@ tiroxina efectiva;T4L;TIROXINA EFECTIVA - LIBRE -T4L- T4 LIBRE;propuesta
 T4 efectiva;T4L;TIROXINA EFECTIVA - LIBRE -T4L- T4 LIBRE;propuesta
 T4 libre sérica;T4L;TIROXINA EFECTIVA - LIBRE -T4L- T4 LIBRE;propuesta
 TIROXINA EFECTIVA - LIBRE -T4L- T4 LIBRE;T4L;TIROXINA EFECTIVA - LIBRE -T4L- T4 LIBRE;propuesta
-T4;T4R;TIROXINA TOTAL- T4;propuesta
+T4;T4R;TIROXINA TOTAL- T4;validada por el laboratorio
 T4 total;T4R;TIROXINA TOTAL- T4;propuesta
 TT4;T4R;TIROXINA TOTAL- T4;propuesta
 T4T;T4R;TIROXINA TOTAL- T4;propuesta
@@ -34,7 +34,7 @@ FT3;T3L;T3 LIBRE- T3L;propuesta
 triiodotironina libre;T3L;T3 LIBRE- T3L;propuesta
 triyodotironina libre;T3L;T3 LIBRE- T3L;propuesta
 T3 LIBRE- T3L;T3L;T3 LIBRE- T3L;propuesta
-T3;T3R;TRIIODOTIRONINA (T3L);variante elegida por nosotros
+T3;T3R;TRIIODOTIRONINA (T3L);validada por el laboratorio
 T3 total;T3R;TRIIODOTIRONINA (T3L);variante elegida por nosotros
 TT3;T3R;TRIIODOTIRONINA (T3L);variante elegida por nosotros
 T3T;T3R;TRIIODOTIRONINA (T3L);variante elegida por nosotros
@@ -492,7 +492,7 @@ IgM total;IGM;INMONOGLOBULINA M (IGM);propuesta
 IgM sérica;IGM;INMONOGLOBULINA M (IGM);propuesta
 inmunoglobulina M Marcadores tumorales;IGM;INMONOGLOBULINA M (IGM);propuesta
 INMONOGLOBULINA M (IGM);IGM;INMONOGLOBULINA M (IGM);propuesta
-PSA;PSA;ANTIGENO PROSTATICO ESPECIFICO PSA TOTAL/ PSA;propuesta
+PSA;PSA;ANTIGENO PROSTATICO ESPECIFICO PSA TOTAL/ PSA;validada por el laboratorio
 PSA total;PSA;ANTIGENO PROSTATICO ESPECIFICO PSA TOTAL/ PSA;propuesta
 PSA T;PSA;ANTIGENO PROSTATICO ESPECIFICO PSA TOTAL/ PSA;propuesta
 tPSA;PSA;ANTIGENO PROSTATICO ESPECIFICO PSA TOTAL/ PSA;propuesta
@@ -695,7 +695,7 @@ IgM anti-VHA;HAM;HEPATITIS A, AC. IGM ANTI (HAV IGM);variante elegida por nosotr
 hepatitis A IgM;HAM;HEPATITIS A, AC. IGM ANTI (HAV IGM);variante elegida por nosotros
 Ac anti hepatitis A IgM;HAM;HEPATITIS A, AC. IGM ANTI (HAV IGM);variante elegida por nosotros
 HEPATITIS A, AC. IGM ANTI (HAV IGM);HAM;HEPATITIS A, AC. IGM ANTI (HAV IGM);variante elegida por nosotros
-HBsAg;HBS;HEPATITIS B, ANTIGENO DE SUPERFICIE (AG. HBS) -HBAG;propuesta
+HBsAg;HBS;HEPATITIS B, ANTIGENO DE SUPERFICIE (AG. HBS) -HBAG;validada por el laboratorio
 Ag HBs;HBS;HEPATITIS B, ANTIGENO DE SUPERFICIE (AG. HBS) -HBAG;propuesta
 AgsHB;HBS;HEPATITIS B, ANTIGENO DE SUPERFICIE (AG. HBS) -HBAG;propuesta
 Ag. de superficie;HBS;HEPATITIS B, ANTIGENO DE SUPERFICIE (AG. HBS) -HBAG;propuesta
@@ -838,7 +838,7 @@ toxoplasmosis por IFI;TXG;TOXOPLASMOSIS (IFI) TOXOPLASMOSIS IGG;propuesta
 Toxo IFI;TXG;TOXOPLASMOSIS (IFI) TOXOPLASMOSIS IGG;propuesta
 IFI toxoplasmosis;TXG;TOXOPLASMOSIS (IFI) TOXOPLASMOSIS IGG;propuesta
 Toxo;TXG;TOXOPLASMOSIS (IFI) TOXOPLASMOSIS IGG;propuesta
-toxoplasmosis;TXG;TOXOPLASMOSIS (IFI) TOXOPLASMOSIS IGG;propuesta
+toxoplasmosis;TXG;TOXOPLASMOSIS (IFI) TOXOPLASMOSIS IGG;validada por el laboratorio
 TOXOPLASMOSIS (IFI) TOXOPLASMOSIS IGG;TXG;TOXOPLASMOSIS (IFI) TOXOPLASMOSIS IGG;propuesta
 Sabin-Feldman;TXS;TOXOPLASMOSIS /REACCION DE SABIN FELDMAN);propuesta
 reacción de Sabin Feldman;TXS;TOXOPLASMOSIS /REACCION DE SABIN FELDMAN);propuesta
@@ -1059,7 +1059,7 @@ LD;LDH;LDH;propuesta
 láctico deshidrogenasa;LDH;LDH;propuesta
 lactato deshidrogenasa;LDH;LDH;propuesta
 deshidrogenasa láctica;LDH;LDH;propuesta
-amilasa;AMS;Amilasa;propuesta
+amilasa;AMS;Amilasa;validada por el laboratorio
 amilasemia;AMS;Amilasa;propuesta
 amilasa sérica;AMS;Amilasa;propuesta
 lipasa;LIS;Amilasuria o amilasa en orina es otro estudio. Lipasa;propuesta
@@ -1073,7 +1073,7 @@ albúmina;ALB;Albúmina;propuesta
 albuminemia;ALB;Albúmina;propuesta
 Alb;ALB;Albúmina;propuesta
 albúmina sérica;ALB;Albúmina;propuesta
-ionograma;ION;Ionograma;propuesta
+ionograma;ION;Ionograma;validada por el laboratorio
 ionograma plasmático;ION;Ionograma;propuesta
 ionograma sérico;ION;Ionograma;propuesta
 iono;ION;Ionograma;propuesta
@@ -1082,8 +1082,8 @@ Na-K-Cl;ION;Ionograma;propuesta
 sodio y potasio;ION;Ionograma;propuesta
 natremia y kalemia;ION;Ionograma;propuesta
 electrolitos;ION;Ionograma;propuesta
-calcio;CAS;Ionograma urinario o en orina es otro estudio. Calcio;propuesta
-calcemia;CAS;Ionograma urinario o en orina es otro estudio. Calcio;propuesta
+calcio;CAS;Ionograma urinario o en orina es otro estudio. Calcio;validada por el laboratorio
+calcemia;CAS;Ionograma urinario o en orina es otro estudio. Calcio;validada por el laboratorio
 calcio total;CAS;Ionograma urinario o en orina es otro estudio. Calcio;propuesta
 calcio sérico;CAS;Ionograma urinario o en orina es otro estudio. Calcio;propuesta
 calcio iónico;CAI;Calcio iónico;propuesta
@@ -1096,10 +1096,10 @@ fósforo sérico;FOS;Fósforo;propuesta
 fosfato;FOS;Fósforo;propuesta
 magnesio;MGS;Magnesio;propuesta
 magnesemia;MGS;Magnesio;propuesta
-ferremia;FER;Mg Hierro sérico (ferremia);propuesta
+ferremia;FER;Mg Hierro sérico (ferremia);validada por el laboratorio
 hierro sérico;FER;Mg Hierro sérico (ferremia);propuesta
 sideremia;FER;Mg Hierro sérico (ferremia);propuesta
-hierro;FER;Mg Hierro sérico (ferremia);propuesta
+hierro;FER;Mg Hierro sérico (ferremia);validada por el laboratorio
 Fe;FER;Mg Hierro sérico (ferremia);propuesta
 ferritina;FET;Fe sérico Ferritina;propuesta
 ferritinemia;FET;Fe sérico Ferritina;propuesta
@@ -1145,7 +1145,7 @@ orina completa;ORI;completa;propuesta
 OC;ORI;completa;propuesta
 examen de orina;ORI;completa;propuesta
 examen completo de orina;ORI;completa;propuesta
-sedimento urinario;ORI;completa;propuesta
+sedimento urinario;ORI;completa;validada por el laboratorio
 orina simple;ORI;completa;propuesta
 uroanálisis;ORI;completa;propuesta
 parcial de orina;ORI;completa;propuesta
@@ -1181,13 +1181,13 @@ Toxo M;TXM;Toxoplasmosis IgM;variante elegida por nosotros
 anti-Toxoplasma;TXM;Toxoplasmosis IgM;variante elegida por nosotros
 rubéola IgG;RUG;IgM Rubéola IgG / IgM;propuesta
 rubéola IgM;RUM;IgM Rubéola IgG / IgM;propuesta
-VDRL;VDC;Sin aclarar la clase →  IgG + IgM, a conﬁrmar. VDRL;variante elegida por nosotros
+VDRL;VDC;Sin aclarar la clase →  IgG + IgM, a conﬁrmar. VDRL;validada por el laboratorio
 RPR;VDC;Sin aclarar la clase →  IgG + IgM, a conﬁrmar. VDRL;variante elegida por nosotros
 USR;VDC;Sin aclarar la clase →  IgG + IgM, a conﬁrmar. VDRL;variante elegida por nosotros
 prueba no treponémica;VDC;Sin aclarar la clase →  IgG + IgM, a conﬁrmar. VDRL;variante elegida por nosotros
 lúes;VDC;Sin aclarar la clase →  IgG + IgM, a conﬁrmar. VDRL;variante elegida por nosotros
-HIV;HIV;FTA-ABS, TPHA y TPPA son pruebas treponémicas (otros estudios). HIV;propuesta
-VIH;HIV;FTA-ABS, TPHA y TPPA son pruebas treponémicas (otros estudios). HIV;propuesta
+HIV;HIV;FTA-ABS, TPHA y TPPA son pruebas treponémicas (otros estudios). HIV;validada por el laboratorio
+VIH;HIV;FTA-ABS, TPHA y TPPA son pruebas treponémicas (otros estudios). HIV;validada por el laboratorio
 HIV 1 y 2;HIV;FTA-ABS, TPHA y TPPA son pruebas treponémicas (otros estudios). HIV;propuesta
 HIV 1/2;HIV;FTA-ABS, TPHA y TPPA son pruebas treponémicas (otros estudios). HIV;propuesta
 Ac anti HIV;HIV;FTA-ABS, TPHA y TPPA son pruebas treponémicas (otros estudios). HIV;propuesta
@@ -1318,59 +1318,60 @@ HAV;HAG+HAM;pedido agrupado;propuesta
 VHA;HAG+HAM;pedido agrupado;propuesta
 HOMA;OMA;pedido agrupado;propuesta
 índice HOMA;OMA;pedido agrupado;propuesta
-medición de colesterol total;COL;COLESTEROL TOTAL;propuesta
-medición de creatinina;ECRE;CREATININA;propuesta
-medición de glucosa en sangre;GLU;GLUCEMIA;propuesta
-grupo de pruebas de la función hepática;HEP;HEPATOGRAMA;propuesta
-análisis de orina, de rutina y microscópico;ORI;ORINA COMPLETA;propuesta
-medición de triglicéridos;TGL;TRIGLICERIDOS;propuesta
-medición de antígeno prostático específico;PSA;ANTIGENO PROSTATICO ESPECIFICO;propuesta
-medición del colesterol de las lipoproteínas de alta densidad;HDR;COLESTEROL HDL;variante elegida por nosotros
-medición de lipoproteínas de baja densidad;LDL;COLESTEROL LDL;propuesta
-medición del nivel plasmático de tirotrofina;TSH;TIROTROFINA PLASMATICA - RIA;propuesta
-determinación de la velocidad de eritrosedimentación;ERI;ERITROSEDIMENTACION.;propuesta
-medición de uremia;URE;UREMIA;propuesta
-medición de inmunoglobulina E (procedimiento);IGE;INMUNOGLOBULINA E IGE CUANT. RIA;propuesta
-medición de T4 libre;T4L;T4 LIBRE;propuesta
-medición de 25 - hidroxi vitamina D;VD25;VITAMINA D 25;variante elegida por nosotros
-prueba de embarazo en suero (gonadotrofina coriónica humana - subunidad beta);GCS;GONADOTROFINA CORIONICA SERICA;variante elegida por nosotros
-Uremia y creatininemia;URE+ECRE;pedido agrupado;propuesta
-T3 - T4 libre - TSH;T3R+T4L+TSH;pedido agrupado;variante elegida por nosotros
-HDL-LDL;HDR+LDL;pedido agrupado;variante elegida por nosotros
-Triiodotironina total T3;T3R;TRIIODOTIRONINA - T3 RIA;variante elegida por nosotros
-hemoglobina glucosilada A1c;A1C;HEMOGLOBINA GLICOSILADA;propuesta
-VB12;B12;VITAMINA B 12;propuesta
-Clearance de Cr;CDC;CREATININA CLEARENCE O DEPURAC.;propuesta
-PCR Ultrasensible;PCC;PROTEINA C REACTIVA CUANTITATIVA;variante elegida por nosotros
-Prueba de coombs indirecta cualitativa y cuantitativa;CBI;COOMBS INDIRECTA;propuesta
-Ionograma en sangre;ION;IONOGRAMA PLASMATICO;propuesta
-TSH - Tirotrofina;TSH;TIROTROFINA PLASMATICA - RIA;propuesta
-Urea Serica;URE;UREMIA;propuesta
-Glucosa Serica;GLU;GLUCEMIA;propuesta
-Chagas HAI;CHH;CHAGAS POR HEMAGLUTINACION;propuesta
-ACIDO URICO SERICO;AUR;ACIDO URICO;variante elegida por nosotros
-RAZON INTERNACIONAL NORMATIZADA;RIN;RIN;propuesta
-ANTIGENO PROSTATICO ESPECIFICO LIBRE Y TOTAL;PSA+PSL;pedido agrupado;propuesta
-HVC x Elisa;HCV;HEPATITIS C;propuesta
-HepC;HCV;HEPATITIS C;variante elegida por nosotros
-VITAMINA D3 + D2 (25-HIDROXICALCIFEROL) - D TOTAL;VD25;VITAMINA D 25;variante elegida por nosotros
-VITAMINA D 25 OH;VD25;VITAMINA D 25;variante elegida por nosotros
-VITAMINA D25;VD25;VITAMINA D 25;variante elegida por nosotros
-VitD3;VD25;VITAMINA D 25;variante elegida por nosotros
-HEMOGLOBINA GLICOSILADA (HBA1C);A1C;HEMOGLOBINA GLICOSILADA;propuesta
-COLESTEROLEMIA TOTAL;COL;COLESTEROL TOTAL;propuesta
-TIROTROFINA SERICA;TSH;TIROTROFINA PLASMATICA - RIA;propuesta
-TIROXINA LIBRE-T4L;T4L;T4 LIBRE;propuesta
-Ac. Anti transglutaminasa;ATGLUTA;ANT TRANSGLUTAMINASA IgA;variante elegida por nosotros
+medición de colesterol total;COL;COLESTEROL TOTAL;validada por el laboratorio
+medición de creatinina;ECRE;CREATININA;validada por el laboratorio
+medición de glucosa en sangre;GLU;GLUCEMIA;validada por el laboratorio
+grupo de pruebas de la función hepática;HEP;HEPATOGRAMA;validada por el laboratorio
+análisis de orina, de rutina y microscópico;ORI;ORINA COMPLETA;validada por el laboratorio
+medición de triglicéridos;TGL;TRIGLICERIDOS;validada por el laboratorio
+medición de antígeno prostático específico;PSA;ANTIGENO PROSTATICO ESPECIFICO;validada por el laboratorio
+medición del colesterol de las lipoproteínas de alta densidad;HDR;COLESTEROL HDL;validada por el laboratorio
+medición de lipoproteínas de baja densidad;LDL;COLESTEROL LDL;validada por el laboratorio
+medición del nivel plasmático de tirotrofina;TSH;TIROTROFINA PLASMATICA - RIA;validada por el laboratorio
+determinación de la velocidad de eritrosedimentación;ERI;ERITROSEDIMENTACION.;validada por el laboratorio
+medición de uremia;URE;UREMIA;validada por el laboratorio
+medición de inmunoglobulina E (procedimiento);IGE;INMUNOGLOBULINA E IGE CUANT. RIA;validada por el laboratorio
+medición de T4 libre;T4L;T4 LIBRE;validada por el laboratorio
+medición de 25 - hidroxi vitamina D;VD25;VITAMINA D 25;validada por el laboratorio
+prueba de embarazo en suero (gonadotrofina coriónica humana - subunidad beta);GCS;GONADOTROFINA CORIONICA SERICA;validada por el laboratorio
+Uremia y creatininemia;URE+ECRE;pedido agrupado;validada por el laboratorio
+T3 - T4 libre - TSH;T3R+T4L+TSH;pedido agrupado;validada por el laboratorio
+HDL-LDL;HDR+LDL;pedido agrupado;validada por el laboratorio
+Triiodotironina total T3;T3R;TRIIODOTIRONINA - T3 RIA;validada por el laboratorio
+hemoglobina glucosilada A1c;A1C;HEMOGLOBINA GLICOSILADA;validada por el laboratorio
+VB12;B12;VITAMINA B 12;validada por el laboratorio
+Clearance de Cr;CDC;CREATININA CLEARENCE O DEPURAC.;validada por el laboratorio
+PCR Ultrasensible;PCC;PROTEINA C REACTIVA CUANTITATIVA;validada por el laboratorio
+Prueba de coombs indirecta cualitativa y cuantitativa;CBI;COOMBS INDIRECTA;validada por el laboratorio
+Ionograma en sangre;ION;IONOGRAMA PLASMATICO;validada por el laboratorio
+TSH - Tirotrofina;TSH;TIROTROFINA PLASMATICA - RIA;validada por el laboratorio
+Urea Serica;URE;UREMIA;validada por el laboratorio
+Glucosa Serica;GLU;GLUCEMIA;validada por el laboratorio
+Chagas HAI;CHH;CHAGAS POR HEMAGLUTINACION;validada por el laboratorio
+ACIDO URICO SERICO;AUR;ACIDO URICO;validada por el laboratorio
+RAZON INTERNACIONAL NORMATIZADA;RIN;RIN;validada por el laboratorio
+ANTIGENO PROSTATICO ESPECIFICO LIBRE Y TOTAL;PSA+PSL;pedido agrupado;validada por el laboratorio
+HVC x Elisa;HCV;HEPATITIS C;validada por el laboratorio
+HepC;HCV;HEPATITIS C;validada por el laboratorio
+VITAMINA D3 + D2 (25-HIDROXICALCIFEROL) - D TOTAL;VD25;VITAMINA D 25;validada por el laboratorio
+VITAMINA D 25 OH;VD25;VITAMINA D 25;validada por el laboratorio
+VITAMINA D25;VD25;VITAMINA D 25;validada por el laboratorio
+VitD3;VD25;VITAMINA D 25;validada por el laboratorio
+HEMOGLOBINA GLICOSILADA (HBA1C);A1C;HEMOGLOBINA GLICOSILADA;validada por el laboratorio
+COLESTEROLEMIA TOTAL;COL;COLESTEROL TOTAL;validada por el laboratorio
+TIROTROFINA SERICA;TSH;TIROTROFINA PLASMATICA - RIA;validada por el laboratorio
+TIROXINA LIBRE-T4L;T4L;T4 LIBRE;validada por el laboratorio
+Ac. Anti transglutaminasa;ATGLUTA;ANT TRANSGLUTAMINASA IgA;validada por el laboratorio
 IFA Antitransglutaminasa;ATGLUTA;ANT TRANSGLUTAMINASA IgA;variante elegida por nosotros
-Vit B 12;B12;VITAMINA B 12;propuesta
-VitB12;B12;VITAMINA B 12;propuesta
-PCR cuantitativo;PCC;PROTEINA C REACTIVA CUANTITATIVA;propuesta
-HEMOGRAMA. INCLUYE RECUENTO DE HEMATIES, LEUCOCITOS, FORMULA LEUCOCITARIA Y MORFOLOGIA, HEMATOCRITO Y DOSAJE DE HEMOGLOBINA.;HEM;HEMOGRAMA;propuesta
-Hemograma completo c/ plaq;HEM;HEMOGRAMA;variante elegida por nosotros
-Mg;MGS;MAGNESIO EN SANGRE;variante elegida por nosotros
-FOSFORO EN SANGRE;FOS;FOSFATEMIA;propuesta
-CREATININA ORINA O SANGRE;ECRE;CREATININA;variante elegida por nosotros
-CREATININA - SERICA O URINARIA;ECRE;CREATININA;variante elegida por nosotros
-HEPATOGRAMA O HEPATOGRAMA COMPLETO;HEP;HEPATOGRAMA;propuesta
-ESD;ERI;ERITROSEDIMENTACION.;propuesta
+Vit B 12;B12;VITAMINA B 12;validada por el laboratorio
+VitB12;B12;VITAMINA B 12;validada por el laboratorio
+PCR cuantitativo;PCC;PROTEINA C REACTIVA CUANTITATIVA;validada por el laboratorio
+HEMOGRAMA. INCLUYE RECUENTO DE HEMATIES, LEUCOCITOS, FORMULA LEUCOCITARIA Y MORFOLOGIA, HEMATOCRITO Y DOSAJE DE HEMOGLOBINA.;HEM;HEMOGRAMA;validada por el laboratorio
+Hemograma completo c/ plaq;HEM;HEMOGRAMA;validada por el laboratorio
+Mg;MGS;MAGNESIO EN SANGRE;validada por el laboratorio
+FOSFORO EN SANGRE;FOS;FOSFATEMIA;validada por el laboratorio
+CREATININA ORINA O SANGRE;ECRE;CREATININA;validada por el laboratorio
+CREATININA - SERICA O URINARIA;ECRE;CREATININA;validada por el laboratorio
+HEPATOGRAMA O HEPATOGRAMA COMPLETO;HEP;HEPATOGRAMA;validada por el laboratorio
+ESD;ERI;ERITROSEDIMENTACION.;validada por el laboratorio
+Sedimento;ORI;ORINA COMPLETA;validada por el laboratorio

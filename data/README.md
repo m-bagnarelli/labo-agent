@@ -29,6 +29,11 @@ laboratorio, leídas con `scripts.order_eval`: formas que el borrador no tenía
 `~/Desktop/sinonimos_lote2_BORRADOR.xlsx` (hoja «Preguntas»: TG, PCR, sedimento
 y microbiología quedan afuera).
 
+La columna `estado` dice `validada por el laboratorio` en las filas que la
+bioquímica confirmó (2026-10-20, página de validación consolidada de los lotes
+1–3): las formas de órdenes reales de los lotes 1 y 2 y los nombres sueltos que
+contestó (TSH, T3, T4, PSA, toxoplasmosis…). El resto sigue siendo borrador.
+
 Formato `escrito;abrevs` (UTF-8, `;`, abreviaturas exactas unidas por `+`,
 «UROCULTIVO;RDC+TIP+ATB»); las columnas `estudio` y `estado` son informativas.
 `python -m scripts.seed_practice_aliases` lo carga como nombres recordados en
