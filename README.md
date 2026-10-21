@@ -1,6 +1,6 @@
 # labo-agent
 
-WhatsApp conversational agent for LabWin-based clinical laboratories (first tenant: LAB DEMO). [AGENTS.md](AGENTS.md) is the project index; design details live in [docs/](docs/).
+WhatsApp conversational agent for LabWin-based clinical laboratories (first production laboratory: `dralorenzatti`; `labdemo`, «LAB DEMO», is the demo laboratory in staging and on laptops). [AGENTS.md](AGENTS.md) is the project index; design details live in [docs/](docs/).
 
 Today the agent reads orders (photo or PDF), checks coverage and practices, collects the missing data and registers the order in LabWin after the patient confirms, with an operator panel to take over; staging writes against `mock_labwin`. Current state: [AGENTS.md](AGENTS.md) «Estado actual»; history: [docs/changelog.md](docs/changelog.md); operating recipes: [docs/runbook.md](docs/runbook.md).
 
@@ -12,11 +12,12 @@ Requires [uv](https://docs.astral.sh/uv/) and Docker; uv installs the Python pin
 uv sync                     # creates .venv from uv.lock (runtime + dev group)
 source .venv/bin/activate
 cp .env.example .env
-cp tenants.example.json tenants.json
+cp tenants.example.json tenants.local.json   # never overwrite tenants.json: it is tracked and production reads it
 ```
 
 Fill in `.env`:
 
+- `TENANTS_CONFIG_PATH=tenants.local.json` — the laboratories this laptop serves (the value in `.env.example`; `tenants.local.json` is gitignored). Unset, the app reads `tenants.json`, which is production's.
 - `DATABASE_URL` — the local Postgres from `docker-compose.yml` (the value in `.env.example`). A plain `postgresql://` URL is rewritten onto the asyncpg driver by `Settings`. **Never point this at production.**
 - `WA_*` — the Meta credentials (see below).
 - `ADMIN_API_TOKEN` — shared bearer still accepted on `/admin/*` (scripts; sees every tenant). Also the HMAC key for the SPA session cookie.

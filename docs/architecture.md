@@ -14,6 +14,7 @@ labo-agent/
 │   │   ├── conversation.py      # Conversation states, valid transitions, state_for_form
 │   │   ├── form.py              # IntakeForm: the one store of request facts, missing(), fingerprint
 │   │   ├── order.py             # OrderExtraction (raw vision output), OrderStatus
+│   │   ├── resolution.py        # CaseOutcome: how an operator closed a case and what each does (ADR 0065)
 │   │   └── tenant.py            # Tenant, Sede
 │   ├── prompts/                 # desk.py (system prompt + state block), extraction.py (vision)
 │   ├── providers/               # One class per external service. All external I/O lives here.
@@ -21,6 +22,7 @@ labo-agent/
 │   │   ├── whatsapp.py          # Cloud API: send text, react, download media
 │   │   ├── labwin.py            # REST client per sede: tables, find, create order
 │   │   ├── storage.py           # S3-compatible media bucket
+│   │   ├── slack.py             # Slack Web API (chat.postMessage): operator reports (ADR 0086)
 │   │   └── knowledge.py         # Coverage spreadsheet reader/parser for imports (coverage itself is in Postgres)
 │   ├── services/
 │   │   ├── ingest.py            # Webhook: store message + schedule the conversation's turn (one tx)
@@ -36,6 +38,7 @@ labo-agent/
 │   │   ├── practice_catalog.py  # LabWin nomenclator export → catalog rows, days, diff (ADR 0071)
 │   │   ├── practice_resolution.py # Operator picks a handed-off line's practice; the bot resumes (ADR 0073)
 │   │   ├── practice_schedule.py # Days a study is done × sede hours; results turnaround (ADR 0074)
+│   │   ├── study_names.py       # Nomenclator index names → reading order for the patient (ADR 0081)
 │   │   ├── validators.py        # DNI, sede, insurer, practices → facts or nothing
 │   │   ├── coverage.py          # Insurer match: exact, prefix, name + plan (ADR 0049/0063)
 │   │   ├── coverage_practice.py # Sheet verdict for one practice
@@ -44,6 +47,7 @@ labo-agent/
 │   │   ├── extraction.py        # Photo: download → bucket → vision
 │   │   ├── opening_hours.py     # Inherited copy, never regenerated
 │   │   ├── handoff.py           # DERIVADO_HUMANO / take / return control
+│   │   ├── case_expiry.py       # CaseSweeper: closes a request the patient left open for a day (ADR 0090)
 │   │   ├── agent_reports.py     # Operator report → snapshot → Slack summary + masked thread (ADR 0086)
 │   │   └── reset.py             # /reset wipe (non-prod)
 │   ├── repositories/            # Postgres access, one class per aggregate (conversations, messages, requests, orders, outbox, coverage, practices, practice_aliases, …)
@@ -62,7 +66,10 @@ labo-agent/
 ├── admin-ui/                    # Operator console (Vite/React). Built into app/admin/static.
 ├── mock_labwin/                 # FastAPI server mimicking the Biodata API (invented data)
 ├── migrations/                  # Alembic
-├── scripts/golden/              # Outcome-graded golden conversations (python -m scripts.golden)
+├── scripts/                     # seed_tenants, seed_practices, seed_practice_aliases, import_coverage, order_eval…
+│   └── golden/                  # Outcome-graded golden conversations (python -m scripts.golden)
+├── data/                        # Nomenclator and study-synonym CSVs the seeds load (data/README.md)
+├── tests/                       # Console permission tests, pytest against Postgres (ADR 0088)
 └── docs/
 ```
 
