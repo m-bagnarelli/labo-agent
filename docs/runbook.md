@@ -140,7 +140,7 @@ For before/after screenshots of `admin-ui/` changes at identical fixtures:
 
 ## Permission tests
 
-`uv run --group test pytest -q` with the docker compose Postgres up (ADR 0088). They use their own database `labo_agent_test` and truncate it before every test; `TEST_DATABASE_URL` overrides it but must be local and contain `test`. CI runs the same command against a Postgres service. Running them is agreed with Mariano like any test work (AGENTS.md).
+`uv run --group test pytest -q` with the docker compose Postgres up (ADR 0088). They cover the panel's permissions, laboratory isolation over every panel route (`tests/test_isolation.py`) and the WhatsApp webhook (`tests/test_webhook.py`); none calls the model, Meta, S3 or LabWin. They use their own database `labo_agent_test` and truncate it before every test; `TEST_DATABASE_URL` overrides it but must be local and contain `test`. CI runs the same command against a Postgres service, after `alembic upgrade head` and `alembic check` on that empty database. `alembic check` fails when `app/models.py` and the migrations disagree (an index or column in one and not the other); to see it before pushing, run it against a migrated local database: `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/labo_agent_test uv run alembic check`. CI also typechecks the operator SPA (`cd admin-ui && npm ci && npx tsc --noEmit`), the same check Railway's build runs. Running them is agreed with Mariano like any test work (AGENTS.md).
 
 ## Locked-out admin
 
