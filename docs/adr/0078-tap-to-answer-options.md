@@ -78,6 +78,29 @@ staging sheet, 8 of 87 exact names get rivals, all plausible (ADEF/FATFA,
 the two «jerárquico» rows, SADAIC, OPDEA…). The photo read still settles
 on `match_insurer` alone.
 
+## Amendment (2026-10-21): «Quiero cambiar algo» blocks the confirmation in its burst
+The audit of 2026-10-21 (H10) found that the only code-side check on the
+patient's answer to the summary was §2's: a «Sí, confirmo» tap on an older
+summary. A «Quiero cambiar algo» tap was a message after the summary like
+any other, so if the model called `confirm_order` next to it (the patient
+tapped it and wrote «no, está bien así») the alta went through. The
+confirmation is the one write whose final trigger the model holds
+(principle 1), so code now refuses it when the patient said no by tap.
+
+`confirm_order` returns `change_requested` (hint: ask what to change) when
+the unhandled burst holds a «Quiero cambiar algo» tap (`choices.CHANGE`,
+type `tap`) whose `context.id` is the latest summary, or is missing, or when
+no summary id is known — the cases where it cannot be told apart from the
+latest. It runs after the fingerprint check, so a tap plus a new value gets
+`form_changed` (show the new summary) first. A tap of it on a provably older
+summary passes, mirroring §2. The guard is scoped to the tap's own
+burst: once the model has asked what to change, a «no, nada, confirmo» in
+the next turn confirms. A typed «quiero cambiar algo» or «sí» is unchanged:
+free text stays the model's to judge (ADR 0061); requiring a tap or a fixed
+yes is a product decision left open. So §6 («the guard is unchanged») and
+this ADR's «Does not change» line no longer hold for this one check.
+Golden `change_tap_with_a_yes_does_not_write`, `change_tap_then_yes_writes`.
+
 ## Consequences
 
 - «farmacéuticos» → a list of the two AMFFA plans; «pasteleros» (no row) →
