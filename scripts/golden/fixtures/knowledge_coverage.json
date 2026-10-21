@@ -61,5 +61,32 @@
     "order_validity_days": 60,
     "accepts_photo_order": true,
     "labwin_code": ""
+  },
+  {
+    "name": "OBRA SOCIAL EMPLEADOS DE LA INDUSTRIA DEL VIDRIO - OSEIV",
+    "acronym": "OSEIV",
+    "conditions_text": "Cobertura sujeta a validación de credencial en mostrador. (dato de fixture del replay, no la planilla real)",
+    "requires_authorization": false,
+    "order_validity_days": 30,
+    "accepts_photo_order": true,
+    "labwin_code": ""
+  },
+  {
+    "name": "OBRA SOCIAL EMPLEADOS DE LA MARINA MERCANTE",
+    "acronym": "OSEMM",
+    "conditions_text": "Cobertura sujeta a validación de credencial en mostrador. (dato de fixture del replay, no la planilla real)",
+    "requires_authorization": false,
+    "order_validity_days": 30,
+    "accepts_photo_order": true,
+    "labwin_code": ""
+  },
+  {
+    "name": "ASOCIACION MUTUALISTA DE EMPLEADOS DEL BANCO DE LA PCIA. BS. AS.",
+    "acronym": "AMEBPBA CONURBANO",
+    "conditions_text": "Cobertura sujeta a validación de credencial en mostrador. (dato de fixture del replay, no la planilla real)",
+    "requires_authorization": false,
+    "order_validity_days": 30,
+    "accepts_photo_order": true,
+    "labwin_code": ""
   }
 ]
