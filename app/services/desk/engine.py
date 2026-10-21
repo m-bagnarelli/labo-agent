@@ -581,7 +581,7 @@ class DeskEngine:
                 await session.flush()
                 audit_id = started.id
             try:
-                provider = self._labwin_factory(sede.labwin_base_url, sede.labwin_bearer_token)
+                provider = self._labwin_factory(sede.labwin_base_url, sede.labwin_token())
                 response = await provider.create_order_if_missing(
                     body,
                     "0",

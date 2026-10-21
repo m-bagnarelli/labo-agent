@@ -129,7 +129,7 @@ def client_factory(app):
 
     def make(**headers) -> httpx.AsyncClient:
         client = httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test", headers=headers
+            transport=httpx.ASGITransport(app=app), base_url="https://test", headers=headers
         )
         clients.append(client)
         return client

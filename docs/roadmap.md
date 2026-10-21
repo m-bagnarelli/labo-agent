@@ -30,7 +30,7 @@ In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/a
   - ☑ 3. A taken conversation belongs to one operator: «Tomada por X», take it away with a warning, only the holder writes, gives back or finalizes; queue «Mías / De otros».
   - ☑ 4. Author per human message.
   - ☑ 5. Admins grant admin: «Administrador» on create, «Hacer / Quitar administrador», admins editable by other admins (amendment 2026-10-18).
-  - ☑ 6. Login throttle (ADR 0087): 429 after repeated failures, frees itself.
+  - ☑ 6. Login throttle (ADR 0087): 429 after repeated failures, frees itself; a cap per username across IPs since 2026-10-21.
   - ☑ 7. «Sin responder» on taken conversations, notification to the holder, deactivation releases taken conversations.
   - ☑ 8. Permission tests (ADR 0088): `tests/`, local and blocking in CI.
   - ☑ 9. Delete an account nothing points at yet; any other is only deactivated.
@@ -176,7 +176,7 @@ Every laboratory owns its WhatsApp number and shares it with our app as a Meta T
 | 1 | Number entity (`whatsapp_numbers`: `phone_number_id`, `waba_id`, optional sede); conversations keyed by (laboratory, number, patient); sends and the `/reset` reaction from the conversation's number; `dralorenzatti` in `tenants.staging.json` with the chip, `labdemo` on the Meta test number; `scripts.create_admin`; welcome without an assistant name (ADR 0072 amendment). Checked in staging 2026-10-20: the chip answers as `dralorenzatti`, the test number as `labdemo` (recipient added without the 9); `dralorenzatti` has its admin, labdemo's catalog, synonyms and coverage, and a panel URL per laboratory (#152). A number's sede is stored but does not pre-fill the form yet | ☑ |
 | — | Mariano: domain + website + email, Meta business verification, Tech Provider App Review on a new production app | ☐ |
 | 2 | Coexistence echoes (`smb_message_echoes`) → human control; gradual enablement per number (phones → hours → everyone) | ☐ |
-| 3 | Embedded Signup v4 (hosted or in the panel), per-laboratory token storage, `labwin_bearer_token` out of `tenants.json`; the chip re-onboarded through coexistence in staging | ☐ |
+| 3 | Embedded Signup v4 (hosted or in the panel), per-laboratory token storage, `labwin_bearer_token` out of `tenants.json` (done 2026-10-21, ADR 0094: the file names an environment variable); the chip re-onboarded through coexistence in staging | ☐ |
 | 4 | The first laboratory's real number onboarded to production | ☐ |
 
 ---
