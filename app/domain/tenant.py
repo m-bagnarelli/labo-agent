@@ -1,12 +1,20 @@
 """Tenant hierarchy: a tenant (laboratory) owns one or more sedes (branches).
 
-Pure domain models, no I/O. Multi-tenant from day one even though a single
+Pure domain models, no I/O except `Sede.labwin_token()`, which reads the
+environment at call time (ADR 0094). Multi-tenant from day one even though a single
 tenant operates today (AGENTS.md principle 6).
 """
 
+import os
 import re
+from typing import Any
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, model_validator
+
+# The variable a sede's LabWin token is read from (ADR 0094). The prefix keeps a
+# tenants file from naming another secret (the Anthropic key, Meta's token) and
+# sending it as a bearer to the sede's `labwin_base_url`.
+_LABWIN_TOKEN_ENV = re.compile(r"^LABWIN_TOKEN_[A-Z0-9_]+$")
 
 # A file the panel bundle ships (`admin-ui/public/`): a relative path, never a URL or a way out of the bundle.
 _PORTAL_LOGO = re.compile(r"^(?!.*\.\.)[A-Za-z0-9_-][A-Za-z0-9_./-]*\.(png|svg|webp|jpg|jpeg)$")
@@ -18,9 +26,41 @@ class Sede(BaseModel):
     id: str
     name: str
     labwin_base_url: str
-    labwin_bearer_token: str | None = None
+    # The environment variable holding the LabWin bearer token (ADR 0094),
+    # e.g. ``LABWIN_TOKEN_DRALORENZATTI_QO``; empty: no token (the mock, while
+    # ``MOCK_LABWIN_BEARER_TOKEN`` is unset on it).
+    labwin_bearer_token_env: str = ""
     address: str = ""
     opening_hours: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_token_in_the_file(cls, data: Any) -> Any:
+        """The token itself never lives in the committed file (ADR 0094): an
+        empty legacy ``labwin_bearer_token`` is dropped, a value is an error."""
+        if isinstance(data, dict) and "labwin_bearer_token" in data:
+            data = dict(data)
+            if data.pop("labwin_bearer_token"):
+                raise ValueError(
+                    "labwin_bearer_token must not hold a token: put it in an environment "
+                    "variable LABWIN_TOKEN_<...> and name it in labwin_bearer_token_env"
+                )
+        return data
+
+    @field_validator("labwin_bearer_token_env")
+    @classmethod
+    def _token_variable_name(cls, value: str) -> str:
+        value = value.strip()
+        if value and not _LABWIN_TOKEN_ENV.fullmatch(value):
+            raise ValueError("labwin_bearer_token_env must look like LABWIN_TOKEN_<SLUG>")
+        return value
+
+    def labwin_token(self) -> str | None:
+        """The bearer token, read from the environment at call time; None
+        when the sede names no variable or the variable is unset or empty."""
+        if not self.labwin_bearer_token_env:
+            return None
+        return os.environ.get(self.labwin_bearer_token_env) or None
 
 
 class WhatsAppNumber(BaseModel):

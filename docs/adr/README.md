@@ -39,7 +39,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0046 | `/reset` acks with a thumbs-up | |
 | 0048 | Operator console uses shadcn | Theme amended by 0066, 0083; nav by 0082 |
 | 0060 | Sin orden is a walk-in, not a LabWin alta | |
-| 0061 | **Tools engine** — the model converses with tools, code keeps the form and the write | The current engine |
+| 0061 | **Tools engine** — the model converses with tools, code keeps the form and the write | The current engine; §9 (masking in Langfuse) made true by 0092 |
 | 0062 | Local Postgres for development | |
 | 0063 | An insurer written with its plan matches; a leading «Obra social» / «OS» is ignored when nothing else matched (amendment 2026-10-19) | |
 | 0064 | uv lockfile and Python 3.13 | |
@@ -64,11 +64,13 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0084 | The panel names its laboratory by host | Amended 2026-10-20: `portal_logo` |
 | 0085 | Operator accounts, «Mi perfil», per-operator control | Admins grant admin: amendment 2026-10-18; «Sin responder» and release on deactivation, deleting unused accounts: 2026-10-19 |
 | 0086 | Operators report the agent to the team, in Slack | Increment 1 (reports) shipped; alerts channel pending |
-| 0087 | Throttle panel logins | |
-| 0088 | Permission tests for the operator panel | |
+| 0087 | Throttle panel logins | Amended 2026-10-21: a cap per username across IPs |
+| 0088 | Permission tests for the operator panel | Amended 2026-10-21: laboratory isolation over every panel route, the WhatsApp webhook |
 | 0089 | WhatsApp numbers per laboratory: Tech Provider, coexistence, one number per conversation | Increment 1 (numbers, conversations by number) built; 2–4 in the roadmap |
 | 0090 | A case ends after a day without the patient | |
 | 0091 | Synonyms that depend on the rest of the order | Built: data, matcher, gates, seed, panel |
+| 0092 | Patient data out of telemetry: one redactor for Langfuse, Sentry and Slack; errors in logs reach Sentry | Free-text names still reach Langfuse |
+| 0094 | The LabWin token comes from the environment | Amends 0089 §4 |
 
 ## Superseded
 

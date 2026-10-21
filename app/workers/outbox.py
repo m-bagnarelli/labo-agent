@@ -122,23 +122,30 @@ class OutboxWorker:
         return len(claimed)
 
     async def _run(self, item_id: int, item_type: str, payload: dict, attempts: int) -> None:
-        """Execute one leased item and record the outcome."""
-        logger = log.bind(outbox_id=item_id, type=item_type)
-        try:
-            await self._execute(item_id, item_type, payload, attempts)
-        except StaleTurn as exc:
-            logger.info("outbox.item_stale", error=str(exc))
-            await self._requeue(item_id, str(exc))
-        except (WhatsAppError, SlackError) as exc:
-            logger.warning("outbox.item_failed", error=str(exc), retryable=exc.retryable)
-            await self._fail(
-                item_id, str(exc), self._settings.outbox_max_attempts if exc.retryable else 1
-            )
-        except Exception as exc:
-            logger.exception("outbox.item_error", error=str(exc))
-            await self._fail(item_id, str(exc), self._settings.outbox_max_attempts)
-        else:
-            logger.info("outbox.item_done")
+        """Execute one leased item and record the outcome.
+
+        Every log line of the item, the providers' included, carries its
+        conversation_id: they log that, never the patient's phone (ADR 0092).
+        Each item runs in its own task, so the binding stays with it."""
+        conversation_id = payload.get("conversation_id")
+        context = {"conversation_id": conversation_id} if conversation_id else {}
+        with structlog.contextvars.bound_contextvars(**context):
+            logger = log.bind(outbox_id=item_id, type=item_type)
+            try:
+                await self._execute(item_id, item_type, payload, attempts)
+            except StaleTurn as exc:
+                logger.info("outbox.item_stale", error=str(exc))
+                await self._requeue(item_id, str(exc))
+            except (WhatsAppError, SlackError) as exc:
+                logger.warning("outbox.item_failed", error=str(exc), retryable=exc.retryable)
+                await self._fail(
+                    item_id, str(exc), self._settings.outbox_max_attempts if exc.retryable else 1
+                )
+            except Exception as exc:
+                logger.exception("outbox.item_error", error=str(exc))
+                await self._fail(item_id, str(exc), self._settings.outbox_max_attempts)
+            else:
+                logger.info("outbox.item_done")
 
     async def _execute(self, item_id: int, item_type: str, payload: dict, attempts: int) -> None:
         if item_type == OUTBOX_TYPE_SEND_TEXT:

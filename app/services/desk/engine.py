@@ -39,12 +39,12 @@ from app.domain.order import (
 )
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, LabwinWrite, Message, Order, OutboxItem, Request, Tenant
-from app.observability import mask_digit_runs
 from app.prompts.desk import build_desk_system, state_block
 from app.providers.knowledge import normalize
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.llm import LLMError
 from app.providers.whatsapp import TAP_TYPE
+from app.redact import mask_digit_runs
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.orders import OrderRepository
@@ -584,7 +584,7 @@ class DeskEngine:
                 await session.flush()
                 audit_id = started.id
             try:
-                provider = self._labwin_factory(sede.labwin_base_url, sede.labwin_bearer_token)
+                provider = self._labwin_factory(sede.labwin_base_url, sede.labwin_token())
                 response = await provider.create_order_if_missing(
                     body,
                     "0",

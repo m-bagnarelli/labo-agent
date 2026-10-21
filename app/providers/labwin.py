@@ -61,8 +61,8 @@ class LabWinProvider:
             # `client.get(json=...)` raises TypeError: httpx's convenience
             # helpers refuse a body on GET. LabWin's read contract is "GET
             # optionally with a JSON body" (docs/labwin-api.md), so the request
-            # has to be built explicitly. Every read — find_patient, the gate
-            # tables, the write's verify — comes through here, and none of them
+            # has to be built explicitly. Every read — the gate tables, the
+            # write's verify — comes through here, and none of them
             # had ever run against a real client until 2026-08-22.
             response = await client.request(
                 "GET", url, json=payload, headers=headers, timeout=self._timeout
@@ -78,23 +78,6 @@ class LabWinProvider:
         if response.status_code >= 400:
             raise LabWinError(f"labwin rejected {response.status_code}: {response.text}")
         return _json_object(response)
-
-    async def find_patient(self, tipo_doc: str, hclin: str) -> bool:
-        """Whether a patient with that document already exists (identity =
-        TipoDoc+HClin per docs/labwin-api.md). A generous date window bounds
-        nothing relevant for existence; the real API requires the fields."""
-        data = await self._get(
-            {
-                "Table": "Pacientes",
-                "TipoDoc": tipo_doc,
-                "HClin": hclin,
-                "FechaBegin": "20000101",
-                "FechaEnd": "20991231",
-            }
-        )
-        exists = data.get("State") == "Ok" and int(data.get("RecordSetCount", 0) or 0) > 0
-        log.info("labwin.patient_lookup", tipo_doc=tipo_doc, hclin=hclin, exists=exists)
-        return exists
 
     async def fetch_table(self, table: str) -> list[dict]:
         """All rows of one table via the documented path form `GET /Table`
