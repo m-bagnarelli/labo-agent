@@ -25,7 +25,7 @@ from app.domain.form import FormStatus
 from app.domain.resolution import CaseOutcome
 from app.models import CaseResolution, Conversation, Message
 from app.repositories.conversations import ConversationRepository
-from app.repositories.messages import MessageRepository
+from app.repositories.messages import UNDELIVERED_TYPE, MessageRepository
 from app.repositories.requests import RequestRepository
 from app.repositories.resolutions import ResolutionRepository
 
@@ -46,7 +46,8 @@ def _last_inbound():
 def _last_direction():
     return (
         select(Message.direction)
-        .where(Message.conversation_id == Conversation.id)
+        # A text that never reached the patient (ADR 0093) is not the bot speaking.
+        .where(Message.conversation_id == Conversation.id, Message.type != UNDELIVERED_TYPE)
         .order_by(Message.created_at.desc())
         .limit(1)
         .scalar_subquery()

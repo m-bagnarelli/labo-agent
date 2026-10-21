@@ -46,7 +46,7 @@ from app.providers.llm import LLMError
 from app.providers.whatsapp import TAP_TYPE
 from app.redact import mask_digit_runs
 from app.repositories.conversations import ConversationRepository
-from app.repositories.messages import MessageRepository
+from app.repositories.messages import UNDELIVERED_TYPE, MessageRepository
 from app.repositories.orders import OrderRepository
 from app.repositories.outbox import (
     OUTBOX_TYPE_LABWIN_CREATE,
@@ -57,6 +57,7 @@ from app.repositories.outbox import (
 from app.repositories.requests import RequestRepository, to_form
 from app.repositories.tenants import TenantRepository
 from app.repositories.turn_debug import TurnDebugRepository
+from app.services import handoff
 from app.services.coverage import match_insurer
 from app.services.desk import choices as options
 from app.services.desk import templates
@@ -72,7 +73,7 @@ from app.services.desk.tools import (
 )
 from app.services.extraction import ExtractionError
 from app.services.gates import check_practices
-from app.services.handoff import derive_to_human, enqueue_reply
+from app.services.handoff import WRITING_NOTICE, derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
 from app.services.labwin_tables import TablesUnavailable
 from app.services.reset import RESET_ACK_EMOJI, reset_conversation
@@ -81,9 +82,8 @@ from app.services.validators import validate_dni
 log = structlog.get_logger(__name__)
 
 RESET_COMMAND = "/reset"
-# «Estoy registrando la orden» goes out only if the alta is still running this
-# long after the patient confirmed; a fast alta sends just the closing.
-WRITING_NOTICE = "writing"
+# «Estoy registrando la orden» (`WRITING_NOTICE`) goes out only if the alta
+# is still running this long after the patient confirmed.
 WRITING_NOTICE_DELAY_SECONDS = 8
 # What a doctor writes on the coverage line of a private-pay order. «Consumidor
 # final» is the tax category, which laboratories treat as particular.
@@ -447,23 +447,7 @@ class DeskEngine:
         """A conversation effect failed for good: tell the patient a person
         takes over, derive, close the form and consume what they wrote."""
         async with self._sessionmaker() as session, session.begin():
-            await ConversationRepository(session).acquire_lock(conversation_id)
-            conversation = await session.get(Conversation, conversation_id)
-            if conversation is None:
-                return
-            pending = await MessageRepository(session).unhandled_inbound(conversation_id)
-            await MessageRepository(session).mark_handled([m.id for m in pending])
-            conversation.version += 1
-            if ConversationState(conversation.state) in HUMAN_STATES:
-                return
-            requests = RequestRepository(session)
-            form = await requests.load_open_form(conversation_id, conversation.tenant_id)
-            if form.status is not FormStatus.NONE:
-                form.status = FormStatus.HUMAN
-                await requests.save_form(form)
-            await OutboxRepository(session).cancel_pending_notice(conversation_id, WRITING_NOTICE)
-            await enqueue_reply(session, conversation, templates.HANDOFF)
-            await derive_to_human(session, conversation, reason=reason, notify=False)
+            await handoff.give_up(session, conversation_id, reason=reason)
 
     async def process_extraction(self, payload: dict, *, outbox_item_id: int) -> None:
         """Read one order photo, store the `orders` row, and ask for a turn.
@@ -1153,7 +1137,11 @@ def _last_summary_wa_id(history: list[Message]) -> str | None:
     on that one if it is the latest. A summary still queued is not in the
     history yet; until it sends, the previous one counts as the latest."""
     for message in reversed(history):
-        if message.direction == "out" and templates.CONFIRM_QUESTION in (message.content or ""):
+        if (
+            message.direction == "out"
+            and message.type != UNDELIVERED_TYPE
+            and templates.CONFIRM_QUESTION in (message.content or "")
+        ):
             return message.wa_message_id
     return None
 
@@ -1165,7 +1153,12 @@ def _first_touch(snap: _Snapshot) -> bool:
     if snap.queued_reply:
         return False
     pending_ids = {m.id for m in snap.pending}
-    return not any(m.direction == "out" or m.id not in pending_ids for m in snap.history)
+    # A reply that never reached the patient (ADR 0093) is not one sent.
+    return not any(
+        m.direction == "out" or m.id not in pending_ids
+        for m in snap.history
+        if m.type != UNDELIVERED_TYPE
+    )
 
 
 def _welcome(snap: _Snapshot, outcome: _Outcome) -> None:
@@ -1210,6 +1203,8 @@ def _render(message: Message) -> str:
         if message.type == "pdf":
             return "[Sistema] El paciente mandó la orden en PDF."
         return f"[Sistema] El paciente mandó un mensaje de tipo {message.type}."
+    if message.type == UNDELIVERED_TYPE:  # never reached the patient (ADR 0093)
+        return ""
     text = (message.content or "").strip()
     if message.source == "human":
         return f"[Operador] {text}"

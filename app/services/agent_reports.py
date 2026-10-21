@@ -23,7 +23,7 @@ from app.models import AgentReport, Conversation, Operator, Tenant
 from app.providers.slack import SlackChannel, SlackNotifier
 from app.redact import redact_text
 from app.repositories.conversations import ConversationRepository
-from app.repositories.messages import MessageRepository
+from app.repositories.messages import UNDELIVERED_TYPE, MessageRepository, undelivered_parts
 from app.repositories.outbox import OUTBOX_TYPE_SLACK_REPORT, OutboxRepository
 
 log = structlog.get_logger(__name__)
@@ -214,9 +214,15 @@ def _transcript_line(message: dict) -> str:
         who = "🤖 Agente"
     kind = message.get("type") or "text"
     content = (message.get("content") or "").strip()
+    reason = None
+    if kind == UNDELIVERED_TYPE:  # JSON {text, reason} (ADR 0093)
+        text, reason = undelivered_parts(content)
+        content = (text or "").strip()
     body = redact_text(content) if content else ""
     label = _MEDIA_LABELS.get(kind)
-    if label:
+    if kind == UNDELIVERED_TYPE:
+        body = f"[no le llegó: {redact_text(reason or 'sin motivo')}] {body}".strip()
+    elif label:
         body = f"{label} {body}".strip()
     elif kind == "tap":
         body = f"[tocó] {body}"

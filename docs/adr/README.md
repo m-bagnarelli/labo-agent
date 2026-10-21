@@ -70,6 +70,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0090 | A case ends after a day without the patient | |
 | 0091 | Synonyms that depend on the rest of the order | Built: data, matcher, gates, seed, panel |
 | 0092 | Patient data out of telemetry: one redactor for Langfuse, Sentry and Slack; errors in logs reach Sentry | Free-text names still reach Langfuse |
+| 0093 | A text WhatsApp does not take: operator text checked, long agent texts split, dead sends logged and derived | |
 | 0094 | The LabWin token comes from the environment | Amends 0089 §4 |
 
 ## Superseded

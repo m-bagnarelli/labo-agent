@@ -43,9 +43,10 @@ from app.domain.resolution import PROTOCOL_MAX_LENGTH, CaseOutcome
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, Message, Operator, Sede, Tenant
 from app.providers.storage import StorageError, media_key_candidates
+from app.providers.whatsapp import MAX_TEXT_LENGTH
 from app.repositories.conversations import ConversationRepository, Dossier
 from app.repositories.login_attempts import LoginAttemptRepository
-from app.repositories.messages import MessageRepository
+from app.repositories.messages import UNDELIVERED_TYPE, MessageRepository, undelivered_parts
 from app.repositories.operators import OperatorRepository
 from app.repositories.requests import CLOSED_STATUSES, to_form
 from app.repositories.turn_debug import TurnDebugRepository
@@ -350,6 +351,9 @@ class MessageOut(BaseModel):
     created_at: datetime
     # Who wrote a human message (ADR 0085); null before it was recorded.
     author: OperatorRefOut | None = None
+    # Set on a text WhatsApp never took (type `undelivered`, ADR 0093): why,
+    # for the operator. `content` is then the text that did not reach them.
+    undelivered_reason: str | None = None
 
 
 class MediaOut(BaseModel):
@@ -838,23 +842,29 @@ async def get_conversation_messages(
             if author_ids
             else {}
         )
-    return [
-        MessageOut(
-            id=m.id,
-            direction=m.direction,
-            type=m.type,
-            content=m.content,
-            source=m.source,
-            has_media=bool(m.media_ref),
-            created_at=m.created_at,
-            author=(
-                OperatorRefOut(id=m.operator_id, display_name=names.get(m.operator_id, ""))
-                if m.operator_id is not None
-                else None
-            ),
+    out = []
+    for m in messages:
+        content, reason = m.content, None
+        if m.type == UNDELIVERED_TYPE:
+            content, reason = undelivered_parts(m.content)
+        out.append(
+            MessageOut(
+                id=m.id,
+                direction=m.direction,
+                type=m.type,
+                content=content,
+                source=m.source,
+                has_media=bool(m.media_ref),
+                created_at=m.created_at,
+                author=(
+                    OperatorRefOut(id=m.operator_id, display_name=names.get(m.operator_id, ""))
+                    if m.operator_id is not None
+                    else None
+                ),
+                undelivered_reason=reason,
+            )
         )
-        for m in messages
-    ]
+    return out
 
 
 @router.post("/conversations/{conversation_id}/take-control", response_model=ConversationStateOut)
@@ -958,10 +968,28 @@ async def write_as_human(
 ) -> ConversationStateOut:
     """Enqueue a human-authored reply. Only the operator holding the
     conversation writes (ADR 0085): 409 `not_taken` when nobody took it,
-    `not_holder` when someone else did. The sent message is logged as
-    outbound once the worker delivers it."""
+    `not_holder` when someone else did. The text is trimmed; 422
+    `empty_message` when nothing is left, `message_too_long` past what
+    WhatsApp takes (ADR 0093). The sent message is logged as outbound once
+    the worker delivers it, or as `undelivered` with Meta's reason."""
     if principal.operator_id is None:
         raise HTTPException(status_code=403, detail="writing needs an operator session")
+    text = body.body.strip()
+    if not text:
+        raise HTTPException(
+            status_code=422, detail={"code": "empty_message", "message": "Escribí un mensaje."}
+        )
+    if len(text) > MAX_TEXT_LENGTH:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "message_too_long",
+                "message": (
+                    f"WhatsApp acepta hasta {MAX_TEXT_LENGTH} caracteres por mensaje; "
+                    f"este tiene {len(text)}. Partilo en dos."
+                ),
+            },
+        )
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
         await ConversationRepository(session).acquire_lock(conversation_id)
@@ -974,7 +1002,7 @@ async def write_as_human(
                 raise _holder_conflict("not_taken", "Tomá la conversación para escribir.", None)
             raise _holder_conflict("not_holder", f"La tiene {name}. Tomala primero.", name)
         await enqueue_reply(
-            session, conversation, body.body, source="human", operator_id=principal.operator_id
+            session, conversation, text, source="human", operator_id=principal.operator_id
         )
         state = conversation.state
     log.info("admin.message_written", conversation_id=str(conversation_id))

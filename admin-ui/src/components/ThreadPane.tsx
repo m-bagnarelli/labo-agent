@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { ClockAlertIcon, LockIcon, MessageSquareIcon } from "lucide-react";
+import { CircleAlertIcon, ClockAlertIcon, LockIcon, MessageSquareIcon } from "lucide-react";
 
 import type {
   AdminClient,
@@ -274,7 +274,11 @@ export function ThreadPane({
                                   {groupLabel(block.identity, block.author, patientName, myId)}
                                 </MessageHeader>
                               ) : null}
-                              <Bubble variant={look.variant} align={look.align}>
+                              <Bubble
+                                variant={look.variant}
+                                align={look.align}
+                                className={message.type === "undelivered" ? "opacity-60" : undefined}
+                              >
                                 <BubbleContent>
                                   {message.content ? (
                                     <WhatsAppText text={message.content} />
@@ -288,6 +292,13 @@ export function ThreadPane({
                                   ) : null}
                                 </BubbleContent>
                               </Bubble>
+                              {message.type === "undelivered" ? (
+                                // The text WhatsApp did not take, and why (ADR 0093).
+                                <MessageFooter className="gap-1.5 text-destructive">
+                                  <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+                                  <span>No le llegó. {message.undelivered_reason}</span>
+                                </MessageFooter>
+                              ) : null}
                               {index === block.messages.length - 1 ? (
                                 <MessageFooter>{formatClock(message.created_at)}</MessageFooter>
                               ) : null}
@@ -431,6 +442,10 @@ function ControlButton({
 }
 
 const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** What WhatsApp takes in one text; the server refuses more (ADR 0093). */
+const MAX_MESSAGE_LENGTH = 4096;
+/** The counter shows from here on. */
+const SHOW_COUNT_FROM = MAX_MESSAGE_LENGTH - 500;
 
 /** A person's case whose patient last wrote over a day ago (ADR 0090): free text would bounce. */
 function windowClosed(conversation: ConversationOut, state: string | undefined): boolean {
@@ -465,10 +480,14 @@ function ThreadComposer({
   // «Tomar y escribir» lands the cursor in the box once the thread is taken.
   const [focusOnTake, setFocusOnTake] = useState(false);
 
+  // Code points, as the server counts them.
+  const length = [...draft.trim()].length;
+  const tooLong = length > MAX_MESSAGE_LENGTH;
+
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
     const body = draft.trim();
-    if (!body || !canWrite) return;
+    if (!body || !canWrite || tooLong) return;
     setDraft("");
     const ok = await onSend(body);
     if (!ok) setDraft(body);
@@ -555,6 +574,7 @@ function ThreadComposer({
               placeholder="Escribí al paciente…"
               autoFocus={focusOnTake}
               aria-describedby="thread-draft-hint"
+              aria-invalid={tooLong || undefined}
               className="min-h-16"
             />
             <InputGroupAddon align="block-end" className="justify-between">
@@ -564,13 +584,19 @@ function ThreadComposer({
                   <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd>
                 </KbdGroup>
                 renglón
+                {length >= SHOW_COUNT_FROM ? (
+                  <span className={cn("tabular-nums", tooLong && "text-destructive")}>
+                    · {length}/{MAX_MESSAGE_LENGTH}
+                    {tooLong ? " — partilo en dos" : null}
+                  </span>
+                ) : null}
               </p>
               {/* aria-disabled, not disabled: InputGroup greys itself out for any disabled child. */}
               <InputGroupButton
                 type="submit"
                 variant="default"
                 size="sm"
-                aria-disabled={!canWrite || !draft.trim() || undefined}
+                aria-disabled={!canWrite || !draft.trim() || tooLong || undefined}
                 className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
               >
                 Enviar

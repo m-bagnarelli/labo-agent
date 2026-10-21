@@ -40,14 +40,15 @@ from app.repositories.outbox import (
     STATUS_PROCESSING,
     OutboxRepository,
 )
-from app.services import agent_reports
+from app.services import agent_reports, handoff
 from app.services.desk import choices as options
 from app.services.desk.engine import StaleTurn
 
 log = structlog.get_logger(__name__)
 
 # Effects whose permanent failure would otherwise leave the patient waiting.
-# Team notifications (Slack) are never here: a dead post derives no one.
+# Team notifications (Slack) are never here: a dead post derives no one. A
+# dead text has its own path (`_record_undelivered`, ADR 0093).
 _GIVE_UP_TYPES = frozenset(
     {OUTBOX_TYPE_CONVERSATION_TURN, OUTBOX_TYPE_ORDER_EXTRACT, OUTBOX_TYPE_LABWIN_CREATE}
 )
@@ -139,11 +140,11 @@ class OutboxWorker:
             except (WhatsAppError, SlackError) as exc:
                 logger.warning("outbox.item_failed", error=str(exc), retryable=exc.retryable)
                 await self._fail(
-                    item_id, str(exc), self._settings.outbox_max_attempts if exc.retryable else 1
+                    item_id, exc, self._settings.outbox_max_attempts if exc.retryable else 1
                 )
             except Exception as exc:
                 logger.exception("outbox.item_error", error=str(exc))
-                await self._fail(item_id, str(exc), self._settings.outbox_max_attempts)
+                await self._fail(item_id, exc, self._settings.outbox_max_attempts)
             else:
                 logger.info("outbox.item_done")
 
@@ -247,12 +248,19 @@ class OutboxWorker:
         except Exception:  # the lease expires and the item is retried
             log.exception("outbox.requeue_failed", outbox_id=item_id)
 
-    async def _fail(self, item_id: int, error: str, max_attempts: int) -> None:
+    async def _fail(self, item_id: int, exc: BaseException, max_attempts: int) -> None:
         """Record the failure; a dead-lettered conversation effect hands the
-        patient to a person instead of leaving them without a reply."""
+        patient to a person instead of leaving them without a reply.
+
+        A text that dies (ADR 0093) is logged in the thread as `undelivered`
+        with the reason, in the same transaction that dead-letters it, so it
+        is recorded once. The agent's own text then derives the conversation,
+        telling the patient nothing: the channel to them is what failed."""
+        error = str(exc)
         dead = False
         conversation_id = None
         item_type = None
+        derive_dead_send = False
         try:
             async with self._sessionmaker() as session, session.begin():
                 item = await session.get(OutboxItem, item_id)
@@ -261,8 +269,20 @@ class OutboxWorker:
                         item, error, max_attempts
                     )
                     conversation_id, item_type = item.conversation_id, item.type
+                    if dead and item_type == OUTBOX_TYPE_SEND_TEXT and conversation_id:
+                        derive_dead_send = await self._record_undelivered(session, item, exc)
         except Exception:  # the lease expires and the item is retried
             log.exception("outbox.fail_record_failed", outbox_id=item_id)
+            return
+        if derive_dead_send:
+            log.error("outbox.send_dead", outbox_id=item_id, error=error)
+            try:
+                async with self._sessionmaker() as session, session.begin():
+                    await handoff.give_up(
+                        session, conversation_id, reason=f"send failed: {error}", notify=False
+                    )
+            except Exception:  # the item is already dead; log, never loop
+                log.exception("outbox.give_up_failed", outbox_id=item_id)
             return
         if dead and conversation_id is not None and item_type in _GIVE_UP_TYPES:
             log.error("outbox.dead_letter", outbox_id=item_id, type=item_type)
@@ -271,3 +291,20 @@ class OutboxWorker:
                     await self._desk.give_up(conversation_id, reason=f"{item_type} failed: {error}")
                 except Exception:  # the item is already dead; log, never loop
                     log.exception("outbox.give_up_failed", outbox_id=item_id)
+
+    @staticmethod
+    async def _record_undelivered(
+        session: AsyncSession, item: OutboxItem, exc: BaseException
+    ) -> bool:
+        """Log a dead text in its thread; True when it was the agent's."""
+        payload = item.payload
+        source = payload.get("source", "agent")
+        offered = options.Choices.from_payload(payload.get("choices"))
+        await MessageRepository(session).append_undelivered(
+            conversation_id=item.conversation_id,
+            text=options.as_text(payload["body"], offered),
+            reason=handoff.send_failure_reason(exc),
+            source=source,
+            operator_id=uuid.UUID(payload["operator_id"]) if payload.get("operator_id") else None,
+        )
+        return source == "agent"
