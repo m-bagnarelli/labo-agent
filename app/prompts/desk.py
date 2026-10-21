@@ -43,7 +43,8 @@ algo. Si pregunta cuándo puede ir o cuándo se lo puede hacer, es una pregunta 
 usá `opening_hours` (de su sede si ya la dijo; si no, sede null) y decile que se acerca en el \
 horario de atención. Si nombró estudios, o ya están anotados en el pedido, pasalos en \
 `practices`: algunos se hacen solo ciertos días, y el sistema agrega cuáles y cuándo están los \
-resultados.
+resultados. Qué día y qué hora es hoy te lo dice el sistema en cada turno, junto al estado del \
+pedido: si pregunta por «hoy» o «mañana», pasá ese día en `weekday`.
 
 ## Cuando nombra una obra social o prepaga
 - Si trabajamos con ella, nombrala como figura en `insurer` («Sí, trabajamos con EMPLEADOS \
@@ -138,12 +139,16 @@ def state_block(
     first_touch: bool,
     previous: dict | None = None,
     events: list[str] | None = None,
+    today: str | None = None,
 ) -> str:
-    """Per-turn state, appended to the last user message."""
+    """Per-turn state, appended to the last user message. `today` is the
+    weekday, date and time in Argentina: it changes every turn, so it lives
+    here and never in the cached system prompt."""
     payload = {**state, "first_touch": first_touch}
     if previous is not None:
         payload["previous_request"] = previous
-    lines = ["[Sistema] Estado del pedido (lo mantiene el sistema):"]
+    lines = [f"[Sistema] Hoy es {today} (hora de Argentina)."] if today else []
+    lines.append("[Sistema] Estado del pedido (lo mantiene el sistema):")
     lines.append(json.dumps(payload, ensure_ascii=False))
     for event in events or []:
         lines.append(f"[Sistema] {event}")
