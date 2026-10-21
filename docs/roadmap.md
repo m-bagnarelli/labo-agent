@@ -32,7 +32,7 @@ In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/a
   - ☑ 5. Admins grant admin: «Administrador» on create, «Hacer / Quitar administrador», admins editable by other admins (amendment 2026-10-18).
   - ☑ 6. Login throttle (ADR 0087): 429 after repeated failures, frees itself.
   - ☑ 7. «Sin responder» on taken conversations, notification to the holder, deactivation releases taken conversations.
-  - ☑ 8. Permission tests (ADR 0088): `tests/`, local and blocking in CI.
+  - ☑ 8. Permission tests (ADR 0088): `tests/`, local and blocking in CI. Laboratory isolation over every panel route and the WhatsApp webhook added 2026-10-21.
   - ☑ 9. Delete an account nothing points at yet; any other is only deactivated.
 - ☑ **Queue «Estado» filter by group (2026-10-19):** Necesitan persona · Tomadas · En curso · Confirmadas instead of every FSM state; `group` on `GET /admin/conversations`; notifications ignore the filter.
 - ☑ **Queue «Cerradas» (2026-10-20, ADR 0065 amendment):** «Confirmadas» → «Cerradas» with finalized cases too (`closed_at`), back to «En curso» when the patient writes. Then (ADR 0090): a case ends after 24 h without the patient — new case and welcome, abandoned requests closed, «Fuera de las 24 h» warning. ☑ code · ☑ golden `returns_after_a_day_starts_a_new_case` (2026-10-20, with `greeting_only` and `greeting_with_request_skips_the_question`) · ☐ a reminder before the close (later)
