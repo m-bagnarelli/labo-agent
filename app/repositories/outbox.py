@@ -37,6 +37,10 @@ OUTBOX_TYPE_LABWIN_CREATE = "labwin_create_order"
 # An operator's report of the agent → Slack (ADR 0086). Keyed by report_id,
 # never conversation_id, so `/reset` does not purge a pending report.
 OUTBOX_TYPE_SLACK_REPORT = "slack_report"
+# A failure alert for the developers (ADR 0095). Never bound to a
+# conversation (`conversation` in the payload, not `conversation_id`), so
+# `/reset` leaves it and it is never serial.
+OUTBOX_TYPE_SLACK_ALERT = "slack_alert"
 
 STATUS_PENDING = "pending"
 STATUS_PROCESSING = "processing"

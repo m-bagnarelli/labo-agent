@@ -41,6 +41,7 @@ from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
 from app.repositories.practice_aliases import PracticeAliasRepository
 from app.repositories.practices import PracticeRepository
+from app.services.alerts import Alerts, QueueWatch
 from app.services.case_expiry import CaseSweeper
 from app.services.desk.engine import DeskEngine
 from app.services.extraction import ExtractionService
@@ -136,6 +137,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             google_sheets_configured=google_info is not None,
             media_storage_configured=storage is not None,
             slack_configured=settings.slack_configured(),
+            slack_alerts_configured=settings.slack_alerts_configured(),
             llm_effort=settings.llm_effort,
         )
         app.state.settings = settings
@@ -187,6 +189,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             context_aliases=context_aliases,
             practice_timing=practice_timing,
         )
+        # Failure alerts for the developers in Slack (ADR 0095); off without a channel.
+        alerts = Alerts(settings)
         desk = DeskEngine(
             sessionmaker,
             llm=llm if settings.anthropic_api_key else None,
@@ -201,6 +205,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             history_limit=settings.desk_history_limit,
             max_steps=settings.desk_max_steps,
             labwin_factory=labwin_factory,
+            alerts=alerts,
         )
         app.state.desk = desk
         app.state.tables = tables
@@ -211,18 +216,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             max_wait_seconds=settings.turn_max_wait_seconds,
         )
         slack = SlackNotifier(settings, client=http)
-        worker = OutboxWorker(sessionmaker, settings, whatsapp, desk=desk, slack=slack)
+        worker = OutboxWorker(
+            sessionmaker, settings, whatsapp, desk=desk, slack=slack, alerts=alerts
+        )
         worker_task = asyncio.create_task(worker.run_forever())
         sweeper = CaseSweeper(sessionmaker, settings.case_sweep_interval_seconds)
         sweeper_task = asyncio.create_task(sweeper.run_forever())
+        watch = QueueWatch(sessionmaker, settings, slack)
+        watch_task = asyncio.create_task(watch.run_forever())
         try:
             yield
         finally:
             worker.stop()
             sweeper.stop()
+            watch.stop()
             worker_task.cancel()
             sweeper_task.cancel()
-            await asyncio.gather(worker_task, sweeper_task, return_exceptions=True)
+            watch_task.cancel()
+            await asyncio.gather(worker_task, sweeper_task, watch_task, return_exceptions=True)
             langfuse = get_langfuse()
             if langfuse is not None:
                 # Spans batch on a background thread; skip this and a deploy

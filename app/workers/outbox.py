@@ -35,12 +35,14 @@ from app.repositories.outbox import (
     OUTBOX_TYPE_LABWIN_CREATE,
     OUTBOX_TYPE_ORDER_EXTRACT,
     OUTBOX_TYPE_SEND_TEXT,
+    OUTBOX_TYPE_SLACK_ALERT,
     OUTBOX_TYPE_SLACK_REPORT,
     STATUS_DONE,
     STATUS_PROCESSING,
     OutboxRepository,
 )
-from app.services import agent_reports, handoff
+from app.services import agent_reports, alerts, handoff
+from app.services.alerts import Alerts
 from app.services.desk import choices as options
 from app.services.desk.engine import StaleTurn
 
@@ -62,12 +64,14 @@ class OutboxWorker:
         whatsapp: WhatsAppProvider,
         desk=None,
         slack: SlackNotifier | None = None,
+        alerts: Alerts | None = None,
     ):
         self._sessionmaker = sessionmaker
         self._settings = settings
         self._whatsapp = whatsapp
         self._desk = desk
         self._slack = slack or SlackNotifier(settings)
+        self._alerts = alerts or Alerts(settings)
         self._stopping = asyncio.Event()
         self._running: set[asyncio.Task] = set()
 
@@ -151,6 +155,10 @@ class OutboxWorker:
     async def _execute(self, item_id: int, item_type: str, payload: dict, attempts: int) -> None:
         if item_type == OUTBOX_TYPE_SEND_TEXT:
             await self._send_text(item_id, payload)
+            return
+        if item_type == OUTBOX_TYPE_SLACK_ALERT:
+            await alerts.deliver(self._sessionmaker, self._slack, self._settings, item_id)
+            await self._finish(item_id)
             return
         if item_type == OUTBOX_TYPE_SLACK_REPORT:
             await agent_reports.deliver(
@@ -271,6 +279,8 @@ class OutboxWorker:
                     conversation_id, item_type = item.conversation_id, item.type
                     if dead and item_type == OUTBOX_TYPE_SEND_TEXT and conversation_id:
                         derive_dead_send = await self._record_undelivered(session, item, exc)
+                    if dead:
+                        await self._alert_dead(session, item_type, exc, conversation_id)
         except Exception:  # the lease expires and the item is retried
             log.exception("outbox.fail_record_failed", outbox_id=item_id)
             return
@@ -291,6 +301,31 @@ class OutboxWorker:
                     await self._desk.give_up(conversation_id, reason=f"{item_type} failed: {error}")
                 except Exception:  # the item is already dead; log, never loop
                     log.exception("outbox.give_up_failed", outbox_id=item_id)
+
+    async def _alert_dead(
+        self,
+        session: AsyncSession,
+        item_type: str,
+        exc: BaseException,
+        conversation_id: uuid.UUID | None,
+    ) -> None:
+        """Tell the developers in Slack (ADR 0095), in the transaction that
+        dead-letters the item. A dead text has its own alert."""
+        if item_type == OUTBOX_TYPE_SEND_TEXT:
+            await self._alerts.whatsapp_refused(
+                session,
+                handoff.send_failure_reason(exc),
+                getattr(exc, "meta_code", None),
+                conversation_id,
+            )
+            return
+        await self._alerts.dead_letter(
+            session,
+            item_type,
+            str(exc),
+            conversation_id,
+            derived=conversation_id is not None and item_type in _GIVE_UP_TYPES,
+        )
 
     @staticmethod
     async def _record_undelivered(

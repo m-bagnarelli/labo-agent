@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     # internal, not a write to a laboratory; empty token or channel = off.
     slack_bot_token: str = ""
     slack_reports_channel: str = ""  # channel id (C…), not the #name
+    # Failure alerts for the developers (ADR 0095): dead letters, a failed
+    # LabWin write, WhatsApp refusing a text, a stuck queue. Same bot; empty = off.
+    slack_alerts_channel: str = ""  # channel id (C…), not the #name
     # Where operators open the console, for links in Slack messages
     # (e.g. https://staging.example.com/admin-ui/). Empty = no link.
     admin_ui_public_url: str = ""
@@ -119,6 +122,10 @@ class Settings(BaseSettings):
     outbox_lease_seconds: float = 600.0
     # How often requests idle past CASE_IDLE are closed as abandoned (ADR 0090).
     case_sweep_interval_seconds: float = 300.0
+    # The queue watch (ADR 0095): how often it looks, and how late a due item
+    # must be before Slack hears that the queue is stuck.
+    queue_watch_interval_seconds: float = 120.0
+    queue_stuck_minutes: float = 10.0
     # A burst is one turn: each message pushes the turn by the debounce, never
     # past max_wait after the first message.
     turn_debounce_seconds: float = 2.0
@@ -163,6 +170,10 @@ class Settings(BaseSettings):
     def slack_configured(self) -> bool:
         """Whether reports can reach Slack (token and reports channel)."""
         return bool(self.slack_bot_token and self.slack_reports_channel)
+
+    def slack_alerts_configured(self) -> bool:
+        """Whether failure alerts can reach Slack (token and alerts channel)."""
+        return bool(self.slack_bot_token and self.slack_alerts_channel)
 
     def load_tenants(self) -> list[Tenant]:
         """Load the tenant/sede hierarchy from the configured JSON file."""

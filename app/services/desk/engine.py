@@ -58,6 +58,7 @@ from app.repositories.requests import RequestRepository, to_form
 from app.repositories.tenants import TenantRepository
 from app.repositories.turn_debug import TurnDebugRepository
 from app.services import handoff
+from app.services.alerts import Alerts
 from app.services.coverage import match_insurer
 from app.services.desk import choices as options
 from app.services.desk import templates
@@ -165,6 +166,7 @@ class DeskEngine:
         history_limit: int = 60,
         max_steps: int = 4,
         labwin_factory: Callable[[str, str | None], LabWinProvider] = LabWinProvider,
+        alerts: Alerts | None = None,
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
@@ -179,6 +181,8 @@ class DeskEngine:
         self._history_limit = history_limit
         self._max_steps = max_steps
         self._labwin_factory = labwin_factory
+        # Failure alerts for the developers (ADR 0095); off without a channel.
+        self._alerts = alerts
 
     # -- entry points ------------------------------------------------------------
 
@@ -632,6 +636,10 @@ class DeskEngine:
             conversation.version += 1
             # The outcome is here: a notice still waiting would only delay it.
             await OutboxRepository(session).cancel_pending_notice(conversation_id, WRITING_NOTICE)
+            if not ok and self._alerts is not None:
+                await self._alerts.labwin_write_failed(
+                    session, str((audit["response"] or {}).get("error") or ""), conversation_id
+                )
             current = ConversationState(conversation.state)
             if current in HUMAN_STATES:
                 log.info("desk.write_outcome_to_operator", conversation_id=str(conversation_id))
