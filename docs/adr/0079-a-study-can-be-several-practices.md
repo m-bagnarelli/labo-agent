@@ -91,6 +91,35 @@ no catalog (production, which reads Nomen from its LabWin) is skipped.
   study's name or its NBU code) that each laboratory maps to its own
   abbreviation; that change gets its own ADR.
 
+### The panel writes synonyms globally too (2026-10-21)
+
+Loading the file into every laboratory was not enough: a synonym added from
+the panel stayed in the operator's laboratory, and the two drifted (four in
+`dralorenzatti`, one in `labdemo` within a day). Mariano chose that the panel
+write globally too:
+
+- «Agregar sinónimo» and «Guardar como sinónimo para próximas órdenes»
+  (`PracticeAliasRepository.remember_everywhere`) write the operator's
+  laboratory, checked against its Nomen as before, and every other laboratory
+  whose practice catalog has each abbreviation under the same name as the
+  operator's catalog. So «valid while they share a catalog» is checked, not
+  assumed: a laboratory where the code names another practice, or with no
+  catalog, is left out. (The script still checks abbreviations only.)
+  A condition (ADR 0091, «TG» → TGL next to a lipid profile) travels with
+  the synonym, and its practices must match the same way.
+- «Quitar» (`delete_everywhere`) removes the study's key from every laboratory
+  that has it. The id must still be the operator's laboratory's: another
+  laboratory's id is a 404.
+- The bot's tables are refreshed for every laboratory written.
+- Who may do it does not change: an admin adds and removes in «Sinónimos»;
+  any operator saves one while choosing a practice. This is a deliberate
+  exception to one laboratory per operator session (principle 6), limited to
+  synonyms and valid while the laboratories share a catalog. The panel says
+  so: «Se guarda para todos los laboratorios» / «Se quita para todos los
+  laboratorios».
+- Permission tests (`tests/test_practice_aliases.py`, ADR 0088) cover adding,
+  removing, another laboratory's id and an operator's 403.
+
 ## Consequences
 
 - With «UROCULTIVO» remembered as RDC + TIP + ATB, both that order and an

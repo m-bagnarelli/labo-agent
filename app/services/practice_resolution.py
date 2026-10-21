@@ -83,6 +83,8 @@ class Resumed:
     # now: the bot answers right away · next_message: when the patient writes
     resumes: Literal["now", "next_message"]
     state: str
+    # Laboratories a «Guardar como sinónimo» wrote to: their bot tables refresh.
+    remembered_in: tuple[str, ...] = ()
 
 
 def pending_practices(form: IntakeForm, order: Order | None) -> list[PendingPractice]:
@@ -155,12 +157,16 @@ async def resolve_practices(
     if order is not None:
         _write_on_order(order, chosen, removed)
     aliases = PracticeAliasRepository(session)
+    remembered_in: set[str] = set()
     for written in remember & set(chosen):
-        await aliases.remember(
-            conversation.tenant_id,
-            written,
-            [(str(r["Abrev"]).strip(), str(r.get("Nombre") or "")) for r in chosen[written]],
-            operator_id,
+        # Synonyms are global: every laboratory that can hold it (ADR 0079 amendment).
+        remembered_in.update(
+            await aliases.remember_everywhere(
+                conversation.tenant_id,
+                written,
+                [(str(r["Abrev"]).strip(), str(r.get("Nombre") or "")) for r in chosen[written]],
+                operator_id,
+            )
         )
 
     done = []
@@ -211,7 +217,11 @@ async def resolve_practices(
         remembered=len(remember & set(chosen)),
         resumes="now" if inside_window else "next_message",
     )
-    return Resumed(resumes="now" if inside_window else "next_message", state=conversation.state)
+    return Resumed(
+        resumes="now" if inside_window else "next_message",
+        state=conversation.state,
+        remembered_in=tuple(sorted(remembered_in)),
+    )
 
 
 def _resolved_lines(form: IntakeForm, order: Order | None) -> int:

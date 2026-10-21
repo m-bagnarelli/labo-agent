@@ -367,8 +367,9 @@ async def add_alias(body: AliasIn, request: Request, principal: ConfigAdmin) -> 
     """Remember a study without waiting for a case (ADR 0079): «UROCULTIVO» →
     RDC + TIP + ATB, optionally only next to other practices of the same order
     («TG» → TGL when it asks for COL, HDR, HDL or LDL: ADR 0091). Replaces what
-    the same study was remembered as, condition included. 409 when an
-    abbreviation is not in Nomen."""
+    the same study was remembered as, condition included, in every laboratory
+    that can hold it (synonyms are global, ADR 0079 amendment). 409 when an
+    abbreviation is not in this laboratory's Nomen."""
     slug = await _tenant_slug(request, principal.tenant_id)
     written = body.written.strip()
     if not alias_key(written):
@@ -382,17 +383,19 @@ async def add_alias(body: AliasIn, request: Request, principal: ConfigAdmin) -> 
     except CannotResolve as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     async with request.app.state.sessionmaker() as session, session.begin():
-        await PracticeAliasRepository(session).remember(
+        slugs = await PracticeAliasRepository(session).remember_everywhere(
             principal.tenant_id,
             written,
             [(str(r["Abrev"]).strip(), str(r.get("Nombre") or "")) for r in rows],
             principal.operator_id,
             [str(r["Abrev"]).strip() for r in required] or None,
         )
-    await _invalidate(request, slug)
+    for target in slugs:
+        await _invalidate(request, target)
     log.info(
         "admin.config.practice_alias_added",
         tenant=slug,
+        laboratories=slugs,
         practices=len(rows),
         conditional=bool(required),
         operator=principal.username,
@@ -402,10 +405,20 @@ async def add_alias(body: AliasIn, request: Request, principal: ConfigAdmin) -> 
 
 @aliases_router.delete("/{alias_id}", status_code=204)
 async def delete_alias(alias_id: uuid.UUID, request: Request, principal: ConfigAdmin) -> Response:
+    """Forget a study in every laboratory that has it (synonyms are global)."""
     slug = await _tenant_slug(request, principal.tenant_id)
     async with request.app.state.sessionmaker() as session, session.begin():
-        if not await PracticeAliasRepository(session).delete(principal.tenant_id, alias_id):
-            raise HTTPException(status_code=404, detail="alias not found")
-    await _invalidate(request, slug)
-    log.info("admin.config.practice_alias_deleted", tenant=slug, operator=principal.username)
+        slugs = await PracticeAliasRepository(session).delete_everywhere(
+            principal.tenant_id, alias_id
+        )
+    if slugs is None:
+        raise HTTPException(status_code=404, detail="alias not found")
+    for target in slugs:
+        await _invalidate(request, target)
+    log.info(
+        "admin.config.practice_alias_deleted",
+        tenant=slug,
+        laboratories=slugs,
+        operator=principal.username,
+    )
     return Response(status_code=204)

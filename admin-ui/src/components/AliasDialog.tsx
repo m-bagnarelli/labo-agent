@@ -115,7 +115,8 @@ function AliasForm({
       <DialogHeader>
         <DialogTitle>{editing ? "Editar sinónimo" : "Agregar sinónimo"}</DialogTitle>
         <DialogDescription>
-          Un estudio puede ser varias prácticas: «Urocultivo» es recuento de colonias, tipificación y antibiograma.
+          Un estudio puede ser varias prácticas: «Urocultivo» es recuento de colonias, tipificación y antibiograma. Se
+          guarda para todos los laboratorios.
         </DialogDescription>
       </DialogHeader>
       <FieldGroup className="gap-4">

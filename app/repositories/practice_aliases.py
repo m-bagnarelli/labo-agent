@@ -1,13 +1,16 @@
 """Studies remembered for good: «usar siempre esta» or added from the panel,
-each resolved to one Nomen practice or several (ADR 0073/0079)."""
+each resolved to one Nomen practice or several (ADR 0073/0079). Synonyms are
+global: what an operator remembers or removes applies to every laboratory
+that can hold it (ADR 0079 amendment, 2026-10-21)."""
 
 import uuid
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from app.models import PracticeAlias, Tenant
+from app.models import PracticeAlias, PracticeRecord, Tenant
 from app.services.gates import ContextAliases, alias_key
 
 
@@ -87,13 +90,67 @@ class PracticeAliasRepository:
         )
         await self._session.execute(stmt)
 
-    async def delete(self, tenant_id: uuid.UUID, alias_id: uuid.UUID) -> bool:
-        result = await self._session.execute(
-            delete(PracticeAlias).where(
-                PracticeAlias.tenant_id == tenant_id, PracticeAlias.id == alias_id
+    async def remember_everywhere(
+        self,
+        tenant_id: uuid.UUID,
+        written: str,
+        practices: list[tuple[str, str]],
+        operator_id: uuid.UUID | None,
+        requires_any: list[str] | None = None,
+    ) -> list[str]:
+        """`remember` in the operator's laboratory, whose Nomen the caller
+        already checked, and in every other one whose practice catalog has
+        each abbreviation under the same name as the operator's catalog: an
+        abbreviation is a laboratory's own («HCG»), so a laboratory where it
+        names another practice, or with no catalog, is left out. Returns the
+        slugs written, so their bot tables can be refreshed. A condition's
+        practices (ADR 0091) must be there too."""
+        abbrevs = sorted({a for a, _ in practices} | set(requires_any or ()))
+        ours = aliased(PracticeRecord)
+        theirs = aliased(PracticeRecord)
+        others = await self._session.execute(
+            select(theirs.tenant_id)
+            .join(ours, (ours.abrev == theirs.abrev) & (ours.nombre == theirs.nombre))
+            .where(
+                ours.tenant_id == tenant_id,
+                ours.abrev.in_(abbrevs),
+                theirs.tenant_id != tenant_id,
             )
+            .group_by(theirs.tenant_id)
+            .having(func.count(func.distinct(theirs.abrev)) == len(abbrevs))
         )
-        return result.rowcount > 0
+        tenant_ids = [tenant_id, *others.scalars().all()]
+        for target in tenant_ids:
+            await self.remember(target, written, practices, operator_id, requires_any)
+        return await self._slugs(tenant_ids)
+
+    async def delete_everywhere(
+        self, tenant_id: uuid.UUID, alias_id: uuid.UUID
+    ) -> list[str] | None:
+        """Forget the operator's laboratory's study `alias_id` in every
+        laboratory that has the same study. None when the operator's
+        laboratory has no such row; else the slugs it was removed from."""
+        key = (
+            await self._session.execute(
+                select(PracticeAlias.name_key).where(
+                    PracticeAlias.tenant_id == tenant_id, PracticeAlias.id == alias_id
+                )
+            )
+        ).scalar_one_or_none()
+        if key is None:
+            return None
+        removed = await self._session.execute(
+            delete(PracticeAlias)
+            .where(PracticeAlias.name_key == key)
+            .returning(PracticeAlias.tenant_id)
+        )
+        return await self._slugs(list(removed.scalars().all()))
+
+    async def _slugs(self, tenant_ids: list[uuid.UUID]) -> list[str]:
+        rows = await self._session.execute(
+            select(Tenant.slug).where(Tenant.id.in_(tenant_ids)).order_by(Tenant.slug)
+        )
+        return list(rows.scalars().all())
 
 
 def _abbrevs(practices: list | None) -> tuple[str, ...]:
