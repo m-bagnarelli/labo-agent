@@ -65,6 +65,8 @@ class Sede(Base):
     slug: Mapped[str] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(255))
     labwin_base_url: Mapped[str] = mapped_column(String(512))
+    # No longer written (ADR 0094): the seed sets NULL; the token comes from the
+    # environment variable the tenants file names. Kept to avoid a migration.
     labwin_bearer_token: Mapped[str | None] = mapped_column(String(255))
     address: Mapped[str] = mapped_column(String(512), default="")
     opening_hours: Mapped[str] = mapped_column(Text, default="")
@@ -366,6 +368,8 @@ class TurnDebug(Base):
 
 class Order(Base):
     __tablename__ = "orders"
+    # The queue's and the dossier's latest order per conversation.
+    __table_args__ = (Index("ix_orders_conversation_created", "conversation_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"))
@@ -433,6 +437,8 @@ class LabwinWrite(Base):
     """Audit of every write request sent (or dry-run logged) to LabWin."""
 
     __tablename__ = "labwin_writes"
+    # The queue's and the dossier's latest write per order.
+    __table_args__ = (Index("ix_labwin_writes_order_created", "order_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id"))

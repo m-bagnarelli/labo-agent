@@ -9,7 +9,7 @@
         "id": "sede-1",
         "name": "Sede Centro",
         "labwin_base_url": "http://localhost:8078",
-        "labwin_bearer_token": null,
+        "labwin_bearer_token_env": "",
         "address": "",
         "opening_hours": ""
       }

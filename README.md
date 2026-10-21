@@ -1,6 +1,6 @@
 # labo-agent
 
-WhatsApp conversational agent for LabWin-based clinical laboratories (first tenant: LAB DEMO). [AGENTS.md](AGENTS.md) is the project index; design details live in [docs/](docs/).
+WhatsApp conversational agent for LabWin-based clinical laboratories (first production laboratory: `dralorenzatti`; `labdemo`, «LAB DEMO», is the demo laboratory in staging and on laptops). [AGENTS.md](AGENTS.md) is the project index; design details live in [docs/](docs/).
 
 Today the agent reads orders (photo or PDF), checks coverage and practices, collects the missing data and registers the order in LabWin after the patient confirms, with an operator panel to take over; staging writes against `mock_labwin`. Current state: [AGENTS.md](AGENTS.md) «Estado actual»; history: [docs/changelog.md](docs/changelog.md); operating recipes: [docs/runbook.md](docs/runbook.md).
 
@@ -12,15 +12,17 @@ Requires [uv](https://docs.astral.sh/uv/) and Docker; uv installs the Python pin
 uv sync                     # creates .venv from uv.lock (runtime + dev group)
 source .venv/bin/activate
 cp .env.example .env
-cp tenants.example.json tenants.json
+cp tenants.example.json tenants.local.json   # never overwrite tenants.json: it is tracked and production reads it
 ```
 
 Fill in `.env`:
 
+- `TENANTS_CONFIG_PATH=tenants.local.json` — the laboratories this laptop serves (the value in `.env.example`; `tenants.local.json` is gitignored). Unset, the app reads `tenants.json`, which is production's.
 - `DATABASE_URL` — the local Postgres from `docker-compose.yml` (the value in `.env.example`). A plain `postgresql://` URL is rewritten onto the asyncpg driver by `Settings`. **Never point this at production.**
 - `WA_*` — the Meta credentials (see below).
 - `ADMIN_API_TOKEN` — shared bearer still accepted on `/admin/*` (scripts; sees every tenant). Also the HMAC key for the SPA session cookie.
 - `SLACK_BOT_TOKEN` / `SLACK_REPORTS_CHANNEL` / `ADMIN_UI_PUBLIC_URL` — operator reports to Slack (ADR 0086; setup in `docs/runbook.md`). Leave the token empty locally unless you are testing reports: empty means reports are saved but not posted.
+- `LABWIN_TOKEN_<...>` — a sede's LabWin bearer token, only for a sede whose `labwin_base_url` is a real LabWin: the tenants file names the variable in `labwin_bearer_token_env` and never holds the token (ADR 0094; a literal `labwin_bearer_token` stops the load). The mock needs none while its `MOCK_LABWIN_BEARER_TOKEN` is unset (staging, local); if it ever enforces one, the sede names a `LABWIN_TOKEN_MOCK` variable like any other. It is read from the process environment, not from `.env`: export it in the shell to use one locally. In Railway, a service variable.
 - `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` — seed the demo operator for LAB DEMO (`labdemo`) during `python -m scripts.seed_tenants`. Empty skips that seed. Login is the `operators` table, not these vars. Never commit real values.
 
 Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped. If `ADMIN_UI_*` are set, the same command also upserts the LAB DEMO operator (hashed) into `operators`.
@@ -62,7 +64,9 @@ uvicorn mock_labwin.main:app --port 8078
 ```
 
 The only tests are the operator panel's permission tests (`tests/`, ADR 0088): login and
-sessions, «Mi perfil», «Usuarios», taking a conversation, «Sinónimos» written to every laboratory. They run against a local
+sessions, «Mi perfil», «Usuarios», taking a conversation, «Sinónimos» written to every laboratory,
+one laboratory never reaching another's rows, and the WhatsApp webhook's signature check and
+dedupe. They run against a local
 Postgres database `labo_agent_test` (created and migrated on the first run; override with
 `TEST_DATABASE_URL`, which must be local and contain `test`), and in CI:
 
@@ -152,7 +156,7 @@ Do not flip production `DRY_RUN`.
 
 The trigger branch is not set explicitly: Railway falls back to the repo's default branch, which is `main`. Changing the default branch on GitHub would silently move what staging deploys.
 
-A GitHub Actions ruff check gates the deploy: with *Wait for CI* on (enabled by hand in the service's dashboard settings — Railway exposes no API for it), a deployment sits in `WAITING` while the workflow runs and turns `SKIPPED` if it fails.
+GitHub Actions gates the deploy (`.github/workflows/ci.yml`: ruff; the permission tests after `alembic upgrade head` + `alembic check`; the operator SPA's `tsc --noEmit`): with *Wait for CI* on (enabled by hand in the service's dashboard settings — Railway exposes no API for it), a deployment sits in `WAITING` while the workflow runs and turns `SKIPPED` if it fails.
 
 Production deploys from a **`production` branch**, moved deliberately, never by merging day-to-day work. It is not connected yet: production is still a shell and gets wired as part of F3 (runbook in ADR 0015). Useful meanwhile:
 
@@ -173,7 +177,7 @@ Order photos are stored in a private S3-compatible Railway bucket ([ADR 0009](do
 
 Supervision is `/admin/*` plus the in-house SPA at `/admin-ui/` ([ADR 0027](docs/adr/0027-own-operator-panel.md), [ADR 0028](docs/adr/0028-operators-per-tenant.md)).
 
-**Auth:** `POST /admin/login` with an `operators` row (username unique globally, bound to one tenant) sets an httpOnly session cookie scoped to that laboratory. `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` only seed the LAB DEMO operator. The SPA never holds `ADMIN_API_TOKEN`. Bearer `ADMIN_API_TOKEN` is still accepted on `/admin/*` for scripts and sees every tenant. Every operator has «Mi perfil» (`/admin/profile`: display name, password); an account with a temporary password only reaches the session and the profile until it picks its own, and a deactivated one cannot log in. A laboratory's admins create accounts (operator or admin) in «Configuración → Usuarios» (`/admin/config/operators`) with a temporary password generated and shown once, and grant or take away admin (ADR 0085). Repeated failed logins are throttled for 15 minutes (429, ADR 0087). Logout: `POST /admin/logout`. After this deploy, log in again — old cookies are invalid.
+**Auth:** `POST /admin/login` with an `operators` row (username unique globally, bound to one tenant) sets an httpOnly session cookie scoped to that laboratory. `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` only seed the LAB DEMO operator. The SPA never holds `ADMIN_API_TOKEN`. Bearer `ADMIN_API_TOKEN` is still accepted on `/admin/*` for scripts and sees every tenant. Every operator has «Mi perfil» (`/admin/profile`: display name, password); an account with a temporary password only reaches the session and the profile until it picks its own, and a deactivated one cannot log in. A laboratory's admins create accounts (operator or admin) in «Configuración → Usuarios» (`/admin/config/operators`) with a temporary password generated and shown once, and grant or take away admin (ADR 0085). Repeated failed logins are throttled for 15 minutes (429, ADR 0087): per username and IP, per IP, and per username across IPs. The cookie is `Secure` in every environment but `local`. Logout: `POST /admin/logout`. After this deploy, log in again — old cookies are invalid.
 
 A new laboratory is a block in `tenants.json` / `tenants.staging.json` plus seed. `assistant_name` is how the bot introduces itself in the welcome (falls back to `name`). `portal_name` is the lab's name on the panel's login and header (falls back to `name` title-cased) and `portal_hosts` the hostnames that serve its panel; with a single lab the host need not be listed (ADR 0084). `portal_logo` (optional) is a path to the lab's logo under `admin-ui/public/`, e.g. `logos/dralorenzatti.png`, shown round beside the name. Its first operator is a row in `operators` (there is no admin UI for that yet). Two labs cannot share a username.
 
@@ -204,7 +208,7 @@ Cursor loads `.cursor/rules/admin-ui.mdc` on `admin-ui/**` and the skills in `.a
 
 Endpoints:
 
-- `GET /webhook/whatsapp` — Meta's subscription handshake; echoes `hub.challenge` when `hub.verify_token` matches `WA_VERIFY_TOKEN`.
+- `GET /webhook/whatsapp` — Meta's subscription handshake; echoes `hub.challenge` when `hub.verify_token` matches `WA_VERIFY_TOKEN` (constant-time compare).
 - `POST /webhook/whatsapp` — validates `X-Hub-Signature-256` against `WA_APP_SECRET`, stores the message and schedules the conversation's turn in one transaction, then answers 200; the outbox worker runs the turn (ADR 0061). A database failure answers 500 so Meta retries. Inbound messages are deduped by `wa_message_id`, so Meta's retries are harmless. Outside `ENVIRONMENT=local`, a missing `WA_APP_SECRET` makes the endpoint reject everything: a public URL with no signing secret would accept forged payloads.
 
 ### Current Meta setup

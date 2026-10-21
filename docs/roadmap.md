@@ -30,9 +30,9 @@ In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/a
   - ☑ 3. A taken conversation belongs to one operator: «Tomada por X», take it away with a warning, only the holder writes, gives back or finalizes; queue «Mías / De otros».
   - ☑ 4. Author per human message.
   - ☑ 5. Admins grant admin: «Administrador» on create, «Hacer / Quitar administrador», admins editable by other admins (amendment 2026-10-18).
-  - ☑ 6. Login throttle (ADR 0087): 429 after repeated failures, frees itself.
+  - ☑ 6. Login throttle (ADR 0087): 429 after repeated failures, frees itself; a cap per username across IPs since 2026-10-21.
   - ☑ 7. «Sin responder» on taken conversations, notification to the holder, deactivation releases taken conversations.
-  - ☑ 8. Permission tests (ADR 0088): `tests/`, local and blocking in CI.
+  - ☑ 8. Permission tests (ADR 0088): `tests/`, local and blocking in CI. Laboratory isolation over every panel route and the WhatsApp webhook added 2026-10-21.
   - ☑ 9. Delete an account nothing points at yet; any other is only deactivated.
 - ☑ **Queue «Estado» filter by group (2026-10-19):** Necesitan persona · Tomadas · En curso · Confirmadas instead of every FSM state; `group` on `GET /admin/conversations`; notifications ignore the filter.
 - ☑ **Queue «Cerradas» (2026-10-20, ADR 0065 amendment):** «Confirmadas» → «Cerradas» with finalized cases too (`closed_at`), back to «En curso» when the patient writes. Then (ADR 0090): a case ends after 24 h without the patient — new case and welcome, abandoned requests closed, «Fuera de las 24 h» warning. ☑ code · ☑ golden `returns_after_a_day_starts_a_new_case` (2026-10-20, with `greeting_only` and `greeting_with_request_skips_the_question`) · ☐ a reminder before the close (later)
@@ -40,7 +40,7 @@ In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/a
 
 ## ☑ Deploy pipeline (closed — ADR 0015)
 
-`railway.json` pre-deploy (Alembic + `seed_tenants`), push-to-`main` → staging with commit SHA. Ruff CI plus the operator panel's permission tests against a Postgres service (ADR 0088; the old suite was deleted 2026-08-22). Production stays disconnected (`DRY_RUN=true`, F0-era shell).
+`railway.json` pre-deploy (Alembic + `seed_tenants`), push-to-`main` → staging with commit SHA. Ruff CI plus the operator panel's permission tests against a Postgres service (ADR 0088; the old suite was deleted 2026-08-22), preceded by `alembic upgrade head` + `alembic check`; the operator SPA's `tsc --noEmit` is its own blocking job (2026-10-21). Production stays disconnected (`DRY_RUN=true`, F0-era shell).
 
 ## ☑ `/reset` (closed — ADR 0016; ack amended ADR 0046)
 
@@ -176,7 +176,7 @@ Every laboratory owns its WhatsApp number and shares it with our app as a Meta T
 | 1 | Number entity (`whatsapp_numbers`: `phone_number_id`, `waba_id`, optional sede); conversations keyed by (laboratory, number, patient); sends and the `/reset` reaction from the conversation's number; `dralorenzatti` in `tenants.staging.json` with the chip, `labdemo` on the Meta test number; `scripts.create_admin`; welcome without an assistant name (ADR 0072 amendment). Checked in staging 2026-10-20: the chip answers as `dralorenzatti`, the test number as `labdemo` (recipient added without the 9); `dralorenzatti` has its admin, labdemo's catalog, synonyms and coverage, and a panel URL per laboratory (#152). A number's sede is stored but does not pre-fill the form yet | ☑ |
 | — | Mariano: domain + website + email, Meta business verification, Tech Provider App Review on a new production app | ☐ |
 | 2 | Coexistence echoes (`smb_message_echoes`) → human control; gradual enablement per number (phones → hours → everyone) | ☐ |
-| 3 | Embedded Signup v4 (hosted or in the panel), per-laboratory token storage, `labwin_bearer_token` out of `tenants.json`; the chip re-onboarded through coexistence in staging | ☐ |
+| 3 | Embedded Signup v4 (hosted or in the panel), per-laboratory token storage, `labwin_bearer_token` out of `tenants.json` (done 2026-10-21, ADR 0094: the file names an environment variable); the chip re-onboarded through coexistence in staging | ☐ |
 | 4 | The first laboratory's real number onboarded to production | ☐ |
 
 ---
@@ -221,13 +221,17 @@ The first production laboratory (`dralorenzatti`) has LabWin without the API mod
 - ☑ **Tap-to-answer options (ADR 0078, 2026-10-06):** coverage rows the patient may mean (words of the name, or a shared name) go as a WhatsApp list with «Ninguna de estas»; no sheet row is a soft no that asks for the credential's name and offers particular; has_order and sede questions carry buttons via the `ask` tool; the confirmation summary carries «Sí, confirmo» / «Quiero cambiar algo». A tap arrives as the option's text. Golden `insurer_by_its_people_offers_a_list`, `insurer_not_in_the_sheet_is_a_soft_no`, `taps_through_an_order`. A match by name also lists the rows sharing its rarest word («empleados de farmacia» → ADEF + FATFA); a tapped option settles (golden `insurer_named_exactly_still_lists_its_rivals`). Buttons when the model asks has_order/sede without `ask`: code adds them from the final question and the missing field (ADR 0078 §5, #97).
 - ☑ **One sede, no question (2026-10-19):** a tenant with a single sede fills it on every open request; the desk asks for it only when there are several. The first real laboratory has one sede.
 - ☐ **Studies with their own time** — weekdays per study ☑ (ADR 0074); still open: some studies must be drawn at a set hour (to be listed by the laboratory, likely a column of the studies sheet like the preparation); today «¿cuándo puedo ir?» answers only the sede hours.
-- ☐ **Practice synonyms** — per-tenant alias table («azúcar» → glucemia, «análisis de orina» → orina completa). Now the track «Study synonyms from the laboratory».
+- ☑ **Practice synonyms** — the alias table exists (`practice_aliases`, ADR 0079) and the synonyms load into every laboratory (ADR 0079 amendment); what is left (the laboratory validating them) is tracked in «Study synonyms from the laboratory» above.
 
 **Engineering (2026-08 audit — re-verified against the tools engine, 2026-09-23)**
 
 - ☑ B7 — stale state read before the advisory lock: `DeskEngine._apply` takes the lock, re-reads the conversation and raises `StaleTurn` on a `version` mismatch.
 - ☑ B9 — slow-item claim not durable at >1 worker: every claim is a lease (`processing` + `locked_until`, `OutboxRepository.claim_due`); an expired lease is claimable again.
 - ☑ B12 — prompt-injection refusal eating closed-question answers: the pre-routing refusal went away with the mostrador pipeline; only the model's own `refusal` stop reason remains, and it derives.
+
+**Engineering (2026-10-21 audit)**
+
+- ☑ H6 — foreign keys read on every queue poll without an index: `ix_orders_conversation_created`, `ix_labwin_writes_order_created` (migration); CI runs `alembic check` and the SPA typecheck.
 
 ---
 

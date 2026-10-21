@@ -28,6 +28,7 @@ from app.admin.practices import router as admin_practices_router
 from app.admin.profile import router as admin_profile_router
 from app.admin.router import auth_router as admin_auth_router
 from app.admin.router import router as admin_router
+from app.admin.session import secrets_match
 from app.admin.spa import mount_admin_ui
 from app.config import Settings, get_settings
 from app.db import create_engine_and_sessionmaker
@@ -147,6 +148,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
         # The panel names the lab before and after login from this config (ADR 0084).
         app.state.tenants = tenants_by_slug
+        # A sede naming a LabWin token variable that is unset would talk to
+        # LabWin without auth (ADR 0094). The name only, never the value.
+        for tenant in tenants_by_slug.values():
+            for sede in tenant.sedes:
+                if sede.labwin_bearer_token_env and sede.labwin_token() is None:
+                    log.warning(
+                        "startup.labwin_token_missing",
+                        tenant=tenant.id,
+                        sede=sede.id,
+                        variable=sede.labwin_bearer_token_env,
+                    )
 
         async def practice_aliases(tenant_slug: str) -> dict[str, tuple[str, ...]]:
             async with sessionmaker() as session:
@@ -243,12 +255,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/webhook/whatsapp")
     async def verify_webhook(request: Request) -> Response:
-        """Meta subscription handshake: echo ``hub.challenge`` when the token matches."""
+        """Meta subscription handshake: echo ``hub.challenge`` when the token
+        matches (constant-time; an unset ``WA_VERIFY_TOKEN`` never matches)."""
         params = request.query_params
-        if (
-            params.get("hub.mode") == "subscribe"
-            and params.get("hub.verify_token") == settings.wa_verify_token
-            and settings.wa_verify_token
+        if params.get("hub.mode") == "subscribe" and secrets_match(
+            params.get("hub.verify_token", ""), settings.wa_verify_token
         ):
             return Response(content=params.get("hub.challenge", ""), media_type="text/plain")
         log.warning("webhook.verification_rejected")
