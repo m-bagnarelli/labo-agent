@@ -33,6 +33,16 @@ class SessionClaims(NamedTuple):
     body: str
 
 
+def secrets_match(provided: str, expected: str) -> bool:
+    """Constant-time, length-independent compare of a caller's secret (the
+    bearer, Meta's webhook verify token). Empty expected is never a match."""
+    if not expected:
+        return False
+    left = hashlib.sha256(provided.encode("utf-8")).digest()
+    right = hashlib.sha256(expected.encode("utf-8")).digest()
+    return hmac.compare_digest(left, right)
+
+
 def _b64url(raw: bytes) -> str:
     return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 

@@ -94,7 +94,7 @@ class LabwinTables:
         sede = next((s for s in tenant.sedes if s.labwin_base_url), None) if tenant else None
         if sede is None:
             return None
-        return self._provider_factory(sede.labwin_base_url, sede.labwin_bearer_token)
+        return self._provider_factory(sede.labwin_base_url, sede.labwin_token())
 
     async def _fetch(self, tenant_slug: str) -> GateTables:
         provider = self._provider(tenant_slug)

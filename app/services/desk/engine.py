@@ -6,13 +6,15 @@ runs the model with the desk tools for at most `max_steps` steps, and
 applies the result in one transaction: form, handled messages, the reply,
 the conversation state, any LabWin write to enqueue, and the turn
 transcript for the operator. Nothing is applied if the conversation moved
-underneath (optimistic `version`); the worker retries the job.
+underneath (optimistic `version`): `StaleTurn`, which the worker requeues
+at once without counting it as a failed attempt.
 
 What the model never decides: which messages are consumed, the text of
 messages with consequences (templates), whether a write happens (the
 confirmation guard), and when a person takes over after repeated failures.
 A transient model failure raises so the worker retries with backoff; the
-last attempt derives. The patient is never left without a reply.
+last attempt derives. A step cut off by `max_tokens` derives at once (its
+text is never sent). The patient is never left without a reply.
 """
 
 from __future__ import annotations
@@ -37,12 +39,12 @@ from app.domain.order import (
 )
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, LabwinWrite, Message, Order, OutboxItem, Request, Tenant
-from app.observability import mask_digit_runs
 from app.prompts.desk import build_desk_system, state_block
 from app.providers.knowledge import normalize
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.llm import LLMError
 from app.providers.whatsapp import TAP_TYPE
+from app.redact import mask_digit_runs
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import UNDELIVERED_TYPE, MessageRepository
 from app.repositories.orders import OrderRepository
@@ -97,7 +99,8 @@ TOOL_MARKUP = re.compile(r"<\s*/?\s*(?:[a-z_]+:)?(?:invoke|function_calls|parame
 
 
 class StaleTurn(RuntimeError):
-    """The conversation changed while the turn ran. The worker retries."""
+    """The conversation changed while the turn ran. The worker requeues the
+    turn without counting an attempt: the next run reads the new state."""
 
 
 @dataclass
@@ -452,7 +455,8 @@ class DeskEngine:
         The form is not touched here: the turn reads the row under
         per-conversation serialization, so a running turn cannot overwrite
         what vision found. Transient failures raise (the worker retries,
-        then `give_up`); a photo vision rejects outright is stored as
+        then `give_up`); a photo that cannot succeed on a retry — vision
+        rejects it, Meta no longer has it or it is too large — is stored as
         unreadable so the patient is asked for another.
         """
         conversation_id = uuid.UUID(payload["conversation_id"])
@@ -467,8 +471,7 @@ class DeskEngine:
                 media_id=payload["media_id"],
             )
         except ExtractionError as exc:
-            cause = exc.__cause__
-            if not (isinstance(cause, LLMError) and not cause.retryable):
+            if not exc.rejected:
                 raise
             log.warning("desk.photo_rejected", error=str(exc))
             extraction = OrderExtraction(is_medical_order=False, illegible_fields=["image"])
@@ -565,7 +568,7 @@ class DeskEngine:
                 await session.flush()
                 audit_id = started.id
             try:
-                provider = self._labwin_factory(sede.labwin_base_url, sede.labwin_bearer_token)
+                provider = self._labwin_factory(sede.labwin_base_url, sede.labwin_token())
                 response = await provider.create_order_if_missing(
                     body,
                     "0",
@@ -808,6 +811,17 @@ class DeskEngine:
                 "tools": [],
             }
             transcript.append(entry)
+            if response.stop_reason == "max_tokens":
+                # Cut off mid-sentence or mid tool call: neither this step's
+                # text nor its tools are used.
+                entry["dropped"] = "max_tokens"
+                log.warning("desk.max_tokens", conversation_id=str(snap.conversation_id))
+                return _Outcome(
+                    reply=templates.HANDOFF,
+                    derive=True,
+                    reason="model output hit max_tokens",
+                    transcript=transcript,
+                )
             if TOOL_MARKUP.search(text_out):
                 # Never sent. Without a real tool call, ask for the step
                 # again; running out of steps derives below.
