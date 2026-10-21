@@ -80,7 +80,7 @@ src = json.loads(pathlib.Path("tenants.json").read_text(encoding="utf-8"))
 for tenant in src:
     for sede in tenant.get("sedes", []):
         sede["labwin_base_url"] = "http://localhost:8078"
-        sede.pop("labwin_bearer_token_env", None)  # the mock takes no token (ADR 0094)
+        sede.pop("labwin_bearer_token_env", None)  # the local mock runs without a token (ADR 0094)
 pathlib.Path("tenants.local.json").write_text(
     json.dumps(src, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
 )

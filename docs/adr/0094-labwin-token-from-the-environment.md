@@ -14,7 +14,8 @@ put it. AGENTS.md: no secrets in code, everything through the environment.
 ## Decision
 
 1. **The tenants file names a variable, never the token.** A sede takes `labwin_bearer_token_env`, e.g.
-   `"LABWIN_TOKEN_DRALORENZATTI_QO"`; empty means no token (the mock). The value is set as a Railway variable on the
+   `"LABWIN_TOKEN_DRALORENZATTI_QO"`; empty means no token (the mock, which checks none while its
+   `MOCK_LABWIN_BEARER_TOKEN` is unset, as in staging). The value is set as a Railway variable on the
    service. The name must match `LABWIN_TOKEN_[A-Z0-9_]+`: the file also sets `labwin_base_url`, so a free name
    (`ANTHROPIC_API_KEY`, `WA_ACCESS_TOKEN`) would send another secret as a bearer to whatever host the file names.
 2. **A literal token in the file is an error at load.** The old `labwin_bearer_token` field is still accepted when
@@ -35,4 +36,4 @@ put it. AGENTS.md: no secrets in code, everything through the environment.
 - A tenants file with a token in it fails the deploy's pre-deploy step instead of shipping.
 - A missing variable is a warning, not a stop: the sede talks to LabWin without auth and LabWin's refusal hands the
   order to an operator, as any LabWin error does.
-- `.cursor/install.sh`'s local mirror drops the variable name: the local mock takes no token.
+- `.cursor/install.sh`'s local mirror drops the variable name: the local mock runs without `MOCK_LABWIN_BEARER_TOKEN`.

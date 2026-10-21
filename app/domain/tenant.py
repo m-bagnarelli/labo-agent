@@ -1,6 +1,7 @@
 """Tenant hierarchy: a tenant (laboratory) owns one or more sedes (branches).
 
-Pure domain models, no I/O. Multi-tenant from day one even though a single
+Pure domain models, no I/O except `Sede.labwin_token()`, which reads the
+environment at call time (ADR 0094). Multi-tenant from day one even though a single
 tenant operates today (AGENTS.md principle 6).
 """
 
@@ -26,7 +27,8 @@ class Sede(BaseModel):
     name: str
     labwin_base_url: str
     # The environment variable holding the LabWin bearer token (ADR 0094),
-    # e.g. ``LABWIN_TOKEN_DRALORENZATTI_QO``; empty: no token (the mock).
+    # e.g. ``LABWIN_TOKEN_DRALORENZATTI_QO``; empty: no token (the mock, while
+    # ``MOCK_LABWIN_BEARER_TOKEN`` is unset on it).
     labwin_bearer_token_env: str = ""
     address: str = ""
     opening_hours: str = ""
