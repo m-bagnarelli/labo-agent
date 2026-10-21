@@ -31,8 +31,9 @@ y microbiología quedan afuera).
 
 Formato `escrito;abrevs` (UTF-8, `;`, abreviaturas exactas unidas por `+`,
 «UROCULTIVO;RDC+TIP+ATB»); las columnas `estudio` y `estado` son informativas.
-`python -m scripts.seed_practice_aliases` lo carga como nombres recordados,
-después de verificar cada abreviatura contra el catálogo.
+`python -m scripts.seed_practice_aliases` lo carga como nombres recordados en
+todos los laboratorios (los sinónimos son globales; `--tenant` carga uno solo),
+después de verificar cada abreviatura contra el catálogo de cada uno.
 
 ## `nomenclador_labdemo.csv` — nomenclador de LabWin
 

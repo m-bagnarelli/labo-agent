@@ -626,6 +626,12 @@ ATTG IgA;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
 TGA IgA;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
 TG2 IgA;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
 Ac antitransglutaminasa tisular IgA;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
+Anticuerpos antitransglutaminasa IgA;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
+Ac antitransglutaminasa IgA;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
+tTGA;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
+tTGA IgA;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
+Anticuerpos antitransglutaminasa IgA (tTGA);ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
+Ac antitransglutaminasa IgA (tTGA);ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
 antitransglutaminasa;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
 transglutaminasa;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
 tTG;ATGLUTA;TRANSGLUTAMINASA, AC.IGA(TGA);variante elegida por nosotros
@@ -648,6 +654,10 @@ AGA IgA;AGDPA;GLIADINA AC. IGA ANTI- PEPTIDO DEAMINADOS DE (DGP-IGA ANTI-);varia
 antigliadina deaminada IgA;AGDPA;GLIADINA AC. IGA ANTI- PEPTIDO DEAMINADOS DE (DGP-IGA ANTI-);variante elegida por nosotros
 antigliadina desaminada IgA;AGDPA;GLIADINA AC. IGA ANTI- PEPTIDO DEAMINADOS DE (DGP-IGA ANTI-);variante elegida por nosotros
 péptidos deaminados de gliadina IgA;AGDPA;GLIADINA AC. IGA ANTI- PEPTIDO DEAMINADOS DE (DGP-IGA ANTI-);variante elegida por nosotros
+péptidos deamidados de gliadina IgA;AGDPA;GLIADINA AC. IGA ANTI- PEPTIDO DEAMINADOS DE (DGP-IGA ANTI-);variante elegida por nosotros
+antigliadina deamidada IgA;AGDPA;GLIADINA AC. IGA ANTI- PEPTIDO DEAMINADOS DE (DGP-IGA ANTI-);variante elegida por nosotros
+DGP-IgA;AGDPA;GLIADINA AC. IGA ANTI- PEPTIDO DEAMINADOS DE (DGP-IGA ANTI-);variante elegida por nosotros
+péptidos deamidados de gliadina IgA (DGP);AGDPA;GLIADINA AC. IGA ANTI- PEPTIDO DEAMINADOS DE (DGP-IGA ANTI-);variante elegida por nosotros
 Ac antigliadina IgA;AGDPA;GLIADINA AC. IGA ANTI- PEPTIDO DEAMINADOS DE (DGP-IGA ANTI-);variante elegida por nosotros
 GLIADINA AC. IGA ANTI- PEPTIDO DEAMINADOS DE (DGP-IGA ANTI-);AGDPA;GLIADINA AC. IGA ANTI- PEPTIDO DEAMINADOS DE (DGP-IGA ANTI-);variante elegida por nosotros
 DGP IgG;AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);variante elegida por nosotros
@@ -658,7 +668,11 @@ AGA IgG;AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);varia
 antigliadina deaminada IgG;AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);variante elegida por nosotros
 antigliadina desaminada IgG;AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);variante elegida por nosotros
 péptidos deaminados de gliadina IgG;AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);variante elegida por nosotros
-Ac antigliadina IgG Hepatitis virales;AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);variante elegida por nosotros
+péptidos deamidados de gliadina IgG;AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);variante elegida por nosotros
+antigliadina deamidada IgG;AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);variante elegida por nosotros
+DGP-IgG;AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);variante elegida por nosotros
+péptidos deamidados de gliadina IgG (DGP);AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);variante elegida por nosotros
+Ac antigliadina IgG;AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);variante elegida por nosotros
 GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);AGDPG;GLIADINA AC. IGG ANTI- PEPTIDO DEAMINADOS DE (DGP-IGG ANTI-);variante elegida por nosotros
 HAV IgG;HAG;HEPATITIS A, (HAV IGG) O AC. TOTALES (RIA O ELISA);variante elegida por nosotros
 anti-HAV IgG;HAG;HEPATITIS A, (HAV IGG) O AC. TOTALES (RIA O ELISA);variante elegida por nosotros
