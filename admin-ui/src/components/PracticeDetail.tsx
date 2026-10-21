@@ -228,8 +228,8 @@ function RemoveAliasDialog({ alias, others, onCancel, onConfirm }: RemoveProps) 
             {others.length > 0
               ? `El sinónimo también carga ${others.map((p) => p.abrev).join(", ")}: deja de valer para todas. `
               : ""}
-            La próxima vez que aparezca, si no coincide con una sola práctica, el bot vuelve a derivarlo para que una
-            persona elija.
+            Se quita para todos los laboratorios. La próxima vez que aparezca, si no coincide con una sola práctica, el
+            bot vuelve a derivarlo para que una persona elija.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -142,10 +142,10 @@ async def resolve_endpoint(
             )
         except CannotResolve as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
-    if body.remember:
-        tables: LabwinTables | None = getattr(request.app.state, "tables", None)
-        if tables is not None:
-            tables.invalidate(slug)
+    tables: LabwinTables | None = getattr(request.app.state, "tables", None)
+    if tables is not None:
+        for target in resumed.remembered_in:
+            tables.invalidate(target)
     log.info(
         "admin.practices_resolved",
         conversation_id=str(conversation_id),

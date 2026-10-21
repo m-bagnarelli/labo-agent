@@ -21,8 +21,8 @@ Rows upsert by key and the script never deletes: studies remembered from the
 panel stay.
 
 Checked against `practice_catalog`, the Nomen of every environment that runs
-with the mock LabWin. A laboratory with no catalog is skipped: production
-reads Nomen from the laboratory's LabWin, and loading there waits for it.
+with the mock LabWin. A laboratory with no catalog is skipped. Production
+has one laboratory today; loading there waits for its Nomen.
 The abbreviations are each laboratory's own; while every laboratory shares
 one catalog that is safe. A laboratory with a different catalog needs the
 synonyms mapped to its own codes first. The bot sees the new studies when
