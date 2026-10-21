@@ -3,10 +3,12 @@ net) and CONTROLADO_POR_HUMANO (an operator took over).
 
 These helpers run inside the caller's transaction, so the state change and the
 outbox row it produces commit atomically (F0 invariant). Used by the desk
-engine (derive on failure/request) and by the /admin endpoints (take/return
-control, finalize a handed-off case — ADR 0065).
+engine (derive on failure/request), the outbox worker (an effect or a send
+that died — ADR 0093) and the /admin endpoints (take/return control, finalize
+a handed-off case — ADR 0065).
 """
 
+import re
 import uuid
 
 import structlog
@@ -22,21 +24,53 @@ from app.domain.form import FormStatus
 from app.domain.order import OrderStatus
 from app.domain.resolution import PROTOCOL_MAX_LENGTH, CaseOutcome, state_after
 from app.models import CaseResolution, Conversation, Order, Request
+from app.providers.whatsapp import MAX_TEXT_LENGTH, WhatsAppError
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
 from app.repositories.outbox import OUTBOX_TYPE_SEND_TEXT, OutboxRepository
 from app.repositories.requests import RequestRepository, to_form
 from app.repositories.resolutions import ResolutionRepository
+from app.services.desk import choices as options
 from app.services.desk import templates
 
 log = structlog.get_logger(__name__)
 
 # Patient-facing copy lives with the other desk templates.
 DERIVATION_REPLY = templates.HANDOFF
+# «Estoy registrando la orden» goes out only if the alta is still running this
+# long after the patient confirmed; a fast alta sends just the closing.
+WRITING_NOTICE = "writing"
+
+# Where a long text may be cut, best first: a paragraph, a line, a sentence,
+# a word. A run with none of them is cut at the limit.
+_BREAKS = tuple(re.compile(p) for p in (r"\n\s*\n", r"\n", r"[.!?…](?=\s)", r"\s"))
 
 
 class InvalidTransition(RuntimeError):
     """The requested state change is not allowed by the FSM."""
+
+
+def split_text(body: str, limit: int = MAX_TEXT_LENGTH) -> list[str]:
+    """`body` in pieces of at most `limit` characters, cut at the latest
+    paragraph, line, sentence or word break that fits (ADR 0093). A body
+    that fits is returned whole and untouched."""
+    pieces: list[str] = []
+    rest = body
+    while len(rest) > limit:
+        window = rest[:limit]
+        cut = limit
+        for pattern in _BREAKS:
+            ends = [m.end() for m in pattern.finditer(window) if window[: m.start()].strip()]
+            if ends:
+                cut = ends[-1]
+                break
+        piece = rest[:cut].rstrip()
+        if piece:
+            pieces.append(piece)
+        rest = rest[cut:].lstrip()
+    if rest or not pieces:
+        pieces.append(rest)
+    return pieces
 
 
 async def enqueue_reply(
@@ -56,22 +90,33 @@ async def enqueue_reply(
     A `notice` is a delayed bubble that `cancel_pending_notice` can drop
     before it goes out. `choices` (`Choices.to_payload()`) sends the text
     with options to tap (ADR 0078). `operator_id` is the author of a human
-    message (ADR 0085), stored on the logged message once it is sent."""
-    payload = {
-        "conversation_id": str(conversation.id),
-        "to": conversation.wa_phone,
-        "body": body,
-        "source": source,
-    }
-    if notice:
-        payload["notice"] = notice
-    if choices:
-        payload["choices"] = choices
-    if operator_id is not None:
-        payload["operator_id"] = str(operator_id)
-    await OutboxRepository(session).enqueue(
-        OUTBOX_TYPE_SEND_TEXT, payload, delay_seconds=delay_seconds
-    )
+    message (ADR 0085), stored on the logged message once it is sent.
+
+    A body longer than WhatsApp takes goes as several texts in order (ADR
+    0093), each its own item: a retry never sends a piece twice. Options
+    ride on the last piece, cut short enough that their plain-text fallback
+    still fits."""
+    pieces = split_text(body)
+    offered = options.Choices.from_payload(choices)
+    if offered is not None:
+        room = MAX_TEXT_LENGTH - len(options.fallback_text("", offered))
+        if len(pieces[-1]) > room:
+            pieces[-1:] = split_text(pieces[-1], room)
+    outbox = OutboxRepository(session)
+    for index, piece in enumerate(pieces):
+        payload = {
+            "conversation_id": str(conversation.id),
+            "to": conversation.wa_phone,
+            "body": piece,
+            "source": source,
+        }
+        if notice:
+            payload["notice"] = notice
+        if choices and index == len(pieces) - 1:
+            payload["choices"] = choices
+        if operator_id is not None:
+            payload["operator_id"] = str(operator_id)
+        await outbox.enqueue(OUTBOX_TYPE_SEND_TEXT, payload, delay_seconds=delay_seconds)
 
 
 async def derive_to_human(
@@ -83,8 +128,10 @@ async def derive_to_human(
     current = ConversationState(conversation.state)
     if current == ConversationState.DERIVADO_HUMANO:
         return
-    # Cross-cutting target: always reachable (can_transition guarantees it).
-    assert can_transition(current, ConversationState.DERIVADO_HUMANO)
+    # Cross-cutting target: always reachable today. Checked, not asserted:
+    # `python -O` strips asserts, and an FSM change must fail loudly here.
+    if not can_transition(current, ConversationState.DERIVADO_HUMANO):
+        raise InvalidTransition(f"{current} -> DERIVADO_HUMANO")
     await ConversationRepository(session).set_state(
         conversation, ConversationState.DERIVADO_HUMANO.value
     )
@@ -96,6 +143,64 @@ async def derive_to_human(
         from_state=current.value,
         reason=reason,
     )
+
+
+async def give_up(
+    session: AsyncSession, conversation_id: uuid.UUID, *, reason: str, notify: bool = True
+) -> None:
+    """A conversation effect failed for good: derive, close the open form so
+    the agent does not resume it, and consume what the patient wrote. With
+    `notify` the patient is told a person takes over; without it (a send
+    that died, ADR 0093) nothing goes out: the channel itself failed. A
+    conversation a person already has keeps its state. Takes the
+    conversation lock, so the caller runs it in its own transaction."""
+    await ConversationRepository(session).acquire_lock(conversation_id)
+    conversation = await session.get(Conversation, conversation_id)
+    if conversation is None:
+        return
+    messages = MessageRepository(session)
+    pending = await messages.unhandled_inbound(conversation_id)
+    await messages.mark_handled([m.id for m in pending])
+    conversation.version += 1
+    if ConversationState(conversation.state) in CROSS_CUTTING_STATES:
+        return
+    requests = RequestRepository(session)
+    form = await requests.load_open_form(conversation_id, conversation.tenant_id)
+    if form.status is not FormStatus.NONE:
+        form.status = FormStatus.HUMAN
+        await requests.save_form(form)
+    await OutboxRepository(session).cancel_pending_notice(conversation_id, WRITING_NOTICE)
+    if notify:
+        await enqueue_reply(session, conversation, templates.HANDOFF)
+    await derive_to_human(session, conversation, reason=reason, notify=False)
+
+
+# What the operator reads under a text WhatsApp did not take (ADR 0093), by
+# Meta's error code. Anything else shows Meta's own explanation.
+_SEND_FAILURES = {
+    131047: (
+        "Pasaron más de 24 h desde el último mensaje del paciente: WhatsApp no deja "
+        "mandarle texto hasta que vuelva a escribir."
+    ),
+    131030: "El número del paciente no está entre los destinatarios permitidos del número de prueba.",
+    131026: "WhatsApp no pudo entregarlo a ese número (puede no tener WhatsApp).",
+    190: "WhatsApp rechazó la credencial del sistema. Avisale a soporte.",
+}
+
+
+def send_failure_reason(exc: BaseException | None) -> str:
+    """Why a queued text never reached the patient, for the operator."""
+    if isinstance(exc, WhatsAppError):
+        if exc.retryable:
+            return "WhatsApp no respondió después de varios intentos."
+        if exc.meta_code in _SEND_FAILURES:
+            return _SEND_FAILURES[exc.meta_code]
+        if exc.status_code is None:  # refused before asking Meta: no number to send from
+            return "La conversación no tiene un número de WhatsApp desde el cual responder."
+        detail = exc.meta_detail or str(exc)
+        return f"WhatsApp lo rechazó: {detail[:300]}"
+    # Not Meta's answer: the send may or may not have gone out.
+    return "Falló el envío por un error del sistema; puede que no le haya llegado."
 
 
 async def take_control(

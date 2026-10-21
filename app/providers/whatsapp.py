@@ -29,6 +29,8 @@ MAX_BUTTON_TITLE = 20
 MAX_BUTTON_BODY = 1024
 MAX_LIST_ROWS = 10
 MAX_LIST_BODY = 4096
+# A text message's body (Cloud API docs): Meta refuses a longer one for good.
+MAX_TEXT_LENGTH = 4096
 
 
 @dataclass(frozen=True)
@@ -119,12 +121,39 @@ def _message_type(msg_type: str, media: dict) -> str:
 
 class WhatsAppError(RuntimeError):
     """Raised when the Cloud API rejects a request. Retryable errors carry
-    retryable=True so the outbox worker can back off instead of dead-lettering."""
+    retryable=True so the outbox worker can back off instead of dead-lettering.
+    A refusal from Meta carries its error code and its own explanation
+    (`meta_code`, `meta_detail`), read off the response body when present."""
 
-    def __init__(self, message: str, *, status_code: int | None = None, retryable: bool = False):
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+        retryable: bool = False,
+        meta_code: int | None = None,
+        meta_detail: str | None = None,
+    ):
         super().__init__(message)
         self.status_code = status_code
         self.retryable = retryable
+        self.meta_code = meta_code
+        self.meta_detail = meta_detail
+
+
+def _meta_error(response: httpx.Response) -> tuple[int | None, str | None]:
+    """Meta's `{"error": {"code", "message", "error_data": {"details"}}}`,
+    as (code, the most specific explanation). Anything else: (None, None)."""
+    try:
+        error = response.json().get("error")
+    except (ValueError, AttributeError):
+        return None, None
+    if not isinstance(error, dict):
+        return None, None
+    code = error.get("code")
+    data = error.get("error_data") if isinstance(error.get("error_data"), dict) else {}
+    detail = data.get("details") or error.get("message")
+    return (code if isinstance(code, int) else None), (str(detail) if detail else None)
 
 
 def to_sendable_phone(wa_id: str) -> str:
@@ -207,9 +236,12 @@ class WhatsAppProvider:
                 retryable=True,
             )
         if response.status_code >= 400:
+            meta_code, meta_detail = _meta_error(response)
             raise WhatsAppError(
                 f"rejected {response.status_code}: {response.text}",
                 status_code=response.status_code,
+                meta_code=meta_code,
+                meta_detail=meta_detail,
             )
         return response
 
