@@ -46,10 +46,13 @@ IDENTITY_FIELDS = frozenset(
 )
 REDACTED = "[redacted]"
 
-# `"patient_full_name": "PEREZ, JUAN"` inside JSON text, closing quote
-# optional: a reply cut by max_tokens ends mid-value.
+# `"patient_full_name": "PEREZ, JUAN"` inside JSON text, or single-quoted
+# in a dict repr (an exception message); closing quote optional: a reply cut
+# by max_tokens ends mid-value.
 _IDENTITY_JSON_RE = re.compile(
-    r'("(?:' + "|".join(sorted(IDENTITY_FIELDS)) + r')"\s*:\s*)"(?:[^"\\]|\\.)*"?'
+    r"""(["'](?:"""
+    + "|".join(sorted(IDENTITY_FIELDS))
+    + r""")["']\s*:\s*)(?:"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?)"""
 )
 
 
@@ -70,10 +73,16 @@ def _mask_numbers(text: str) -> str:
     return _PHONE_TAIL_RE.sub("[tel]", _DIGIT_RUN_RE.sub("[num]", _PHONE_RE.sub("[tel]", text)))
 
 
+def _redact_identity_value(match: re.Match) -> str:
+    """Keep the key and the value's quote style; replace the value."""
+    quote = match.group(0)[len(match.group(1))]
+    return f"{match.group(1)}{quote}{REDACTED}{quote}"
+
+
 def redact_text(text: str) -> str:
     """Phones as `[tel]`, other digit runs as `[num]`, identity fields inside
     JSON text as `[redacted]`; UUIDs kept whole."""
-    text = _IDENTITY_JSON_RE.sub(rf'\1"{REDACTED}"', text)
+    text = _IDENTITY_JSON_RE.sub(_redact_identity_value, text)
     parts: list[str] = []
     last = 0
     for match in _UUID_RE.finditer(text):

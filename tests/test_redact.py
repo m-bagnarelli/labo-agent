@@ -57,6 +57,15 @@ def test_unparsed_vision_text_is_redacted():
     masked = redact_text(raw)
     assert "PEREZ" not in masked and "GOM" not in masked
     assert '"insurer_name": "OSDE"' in masked
+    assert '"patient_full_name": "[redacted]"' in masked
+
+
+def test_dict_repr_in_an_error_is_redacted():
+    error = "can't adapt {'patient_full_name': 'PEREZ, JUAN', 'insurer_name': 'OSDE'}"
+    masked = redact_text(error)
+    assert "PEREZ" not in masked
+    assert "'patient_full_name': '[redacted]'" in masked
+    assert "'insurer_name': 'OSDE'" in masked
 
 
 def test_desk_turn_input_is_redacted():

@@ -42,9 +42,9 @@ log store, Slack) should be the minimum needed to operate. The established pract
    - every other digit run as `[num]` (DNI, credential, birth date, prices and codes alike — the same rule
      `turn_debug` already used), tolerating «30.111.222»;
    - the vision output's identity fields — `patient_full_name`, `document_number`, `credential_number`, `birth_date`,
-     `doctor_name` — as `[redacted]`, both as dict keys and inside JSON text (a vision reply that did not parse goes
-     to Langfuse as raw text, possibly cut mid-value). An absent field stays null, so a trace still shows what was
-     read.
+     `doctor_name` — as `[redacted]`, both as dict keys and inside text: JSON (a vision reply that did not parse goes
+     to Langfuse as raw text, possibly cut mid-value) or a single-quoted dict repr in an exception message. An
+     absent field stays null, so a trace still shows what was read.
 
    It keeps readable what makes a trace useful: UUIDs (conversation, request — the correlation keys), study and
    insurer names, document type, tool names, stop reasons, token usage and model parameters. `turn_debug` keeps
@@ -62,8 +62,10 @@ log store, Slack) should be the minimum needed to operate. The established pract
    structlog does not reach stdlib `logging`, so the logging integration does not see these lines.
 4. **Logs carry identifiers, never the phone.** The WhatsApp provider logs the `wa_message_id` only; the outbox
    worker binds the item's `conversation_id` (structlog contextvars) around each item, so provider lines inherit it.
-   `LabWinProvider.find_patient` is deleted (no caller). Logs are not run through the redactor: masking every digit
-   would break the ids they exist to carry, so the rule is enforced where a line is written.
+   `LabWinProvider.find_patient` is deleted (no caller). The database engine runs with `hide_parameters=True`: a
+   failed statement's error text otherwise carries its bind values (a patient's message, an order's extraction), and
+   with item 3 that text now goes to Sentry as well as to the logs. Logs are not run through the redactor: masking
+   every digit would break the ids they exist to carry, so the rule is enforced where a line is written.
 
 ## Consequences
 
