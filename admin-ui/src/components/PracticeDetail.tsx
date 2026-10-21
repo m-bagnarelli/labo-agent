@@ -2,6 +2,7 @@ import { useState } from "react";
 import { BookmarkIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
 import type { Practice, PracticeAlias, PracticeRef } from "../lib/practices";
+import { AliasCondition } from "./AliasCondition";
 import { WeekdayLetters } from "./WeekdayLetters";
 import {
   AlertDialog,
@@ -167,6 +168,7 @@ function AliasRows({ aliases, status, others, canEdit, onRemove }: RowsProps) {
           <div className="grid min-w-0 flex-1 gap-0.5">
             <span className="text-sm font-medium break-words">{alias.written}</span>
             <AlongWith practices={others(alias)} />
+            <AliasCondition requires={alias.requires_any} />
           </div>
           {canEdit ? (
             <Button

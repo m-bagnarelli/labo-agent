@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookmarkIcon, EllipsisIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
+import { BookmarkIcon, EllipsisIcon, PencilIcon, PlusIcon, SearchIcon, Trash2Icon } from "lucide-react";
 
 import { isAbortError } from "../lib/api";
 import { aliasesApi, type AliasList, type PracticeAlias } from "../lib/practices";
 import { announceConfigChange } from "../lib/settings";
 import { ApiError } from "../lib/types";
+import { AliasCondition } from "./AliasCondition";
 import { AliasDialog } from "./AliasDialog";
 import { SettingsPage } from "./SettingsLayout";
 import { TablePager } from "./TablePager";
@@ -51,6 +52,7 @@ export function PracticeAliases({ onSessionLost }: Props) {
   const [deleting, setDeleting] = useState<PracticeAlias | null>(null);
   const [deleteFailed, setDeleteFailed] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<PracticeAlias | null>(null);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
 
@@ -103,7 +105,11 @@ export function PracticeAliases({ onSessionLost }: Props) {
     () =>
       rows.map((alias) => ({
         alias,
-        text: fold([alias.written, ...alias.practices.flatMap((p) => [p.abrev, p.nombre])].join(" ")),
+        text: fold(
+          [alias.written, ...[...alias.practices, ...(alias.requires_any ?? [])].flatMap((p) => [p.abrev, p.nombre])].join(
+            " ",
+          ),
+        ),
       })),
     [rows],
   );
@@ -214,6 +220,7 @@ export function PracticeAliases({ onSessionLost }: Props) {
                           </li>
                         ))}
                       </ul>
+                      <AliasCondition requires={alias.requires_any} className="mt-1 block" />
                     </TableCell>
                     {canEdit ? (
                       <TableCell className="py-1 align-top">
@@ -229,6 +236,10 @@ export function PracticeAliases({ onSessionLost }: Props) {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-44">
+                            <DropdownMenuItem onSelect={() => setEditing(alias)}>
+                              <PencilIcon />
+                              Editar
+                            </DropdownMenuItem>
                             <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(alias)}>
                               <Trash2Icon />
                               Quitar
@@ -254,6 +265,15 @@ export function PracticeAliases({ onSessionLost }: Props) {
       ) : null}
 
       <AliasDialog open={adding} onOpenChange={setAdding} onSaved={saved} onSessionLost={onSessionLost} />
+      <AliasDialog
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+        editing={editing}
+        onSaved={saved}
+        onSessionLost={onSessionLost}
+      />
 
       <AlertDialog
         open={deleting !== null}
