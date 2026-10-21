@@ -3,7 +3,8 @@
 Single gateway to WhatsApp: nothing else in the app talks to Meta directly.
 Outbound sends (text, reply buttons and lists, reactions) and inbound media
 downloads (F2) funnel through one request helper so error semantics stay
-consistent.
+consistent. Logs carry the wa_message_id, never the recipient's phone (ADR
+0092); the outbox worker binds the conversation_id around each send.
 """
 
 import hashlib
@@ -265,7 +266,7 @@ class WhatsAppProvider:
             },
         )
         wa_message_id = data.get("messages", [{}])[0].get("id", "")
-        log.info("whatsapp.sent", to=recipient, wa_message_id=wa_message_id)
+        log.info("whatsapp.sent", wa_message_id=wa_message_id)
         return wa_message_id
 
     async def send_options(
@@ -319,7 +320,6 @@ class WhatsAppProvider:
         wa_message_id = data.get("messages", [{}])[0].get("id", "")
         log.info(
             "whatsapp.sent_options",
-            to=recipient,
             wa_message_id=wa_message_id,
             kind=interactive["type"],
             options=len(options),
@@ -344,7 +344,7 @@ class WhatsAppProvider:
                 "reaction": {"message_id": wa_message_id, "emoji": emoji},
             },
         )
-        log.info("whatsapp.reacted", to=recipient, wa_message_id=wa_message_id, emoji=emoji)
+        log.info("whatsapp.reacted", wa_message_id=wa_message_id, emoji=emoji)
 
     async def mark_read(self, wa_message_id: str) -> None:
         await self._post(

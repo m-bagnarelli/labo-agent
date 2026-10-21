@@ -73,6 +73,8 @@ Slack setup:
 
 Errors and deploys need no code: connect Sentry's Slack integration (alert rules → Slack) and Railway's (project settings → Webhooks / Slack) to an alerts channel.
 
+Sentry receives every `error` / `exception` log line, the worker's and the sweeper's included, tagged `log_event` with the line's name (`outbox.dead_letter`, `outbox.give_up_failed`, `desk.tool_failed`, `case_expiry.failed` …), so an alert rule can filter on that tag. What reaches Sentry and Langfuse is redacted (ADR 0092): numbers show as `[num]` / `[tel]` and the order's patient fields as `[redacted]`; look a case up by its conversation id in the panel for the real values.
+
 ## Golden conversations
 
 `python -m scripts.golden` drives turns itself against the **local** Postgres and costs credits (real model). Ask before running; prefer `--only <scenario>` for what a change touched.
