@@ -1,8 +1,9 @@
 # Deploy gate. Railway's "Wait for CI" holds a deployment until this workflow
 # passes, so keep it fast and self-contained: no secrets.
 #
-# The only test suite is the operator panel's permission tests (ADR 0088),
-# against a throwaway Postgres service. The bot's behaviour is checked with the
+# The only test suite is the operator panel's permission tests (ADR 0088), with
+# laboratory isolation and the WhatsApp webhook, against a throwaway Postgres
+# service. The bot's behaviour is checked with the
 # golden conversations, which call the real model and cost credits, so they run
 # by hand (README «Golden conversations»).
 name: CI

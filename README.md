@@ -62,7 +62,9 @@ uvicorn mock_labwin.main:app --port 8078
 ```
 
 The only tests are the operator panel's permission tests (`tests/`, ADR 0088): login and
-sessions, «Mi perfil», «Usuarios», taking a conversation, «Sinónimos» written to every laboratory. They run against a local
+sessions, «Mi perfil», «Usuarios», taking a conversation, «Sinónimos» written to every laboratory,
+one laboratory never reaching another's rows, and the WhatsApp webhook's signature check and
+dedupe. They run against a local
 Postgres database `labo_agent_test` (created and migrated on the first run; override with
 `TEST_DATABASE_URL`, which must be local and contain `test`), and in CI:
 

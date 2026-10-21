@@ -140,7 +140,7 @@ For before/after screenshots of `admin-ui/` changes at identical fixtures:
 
 ## Permission tests
 
-`uv run --group test pytest -q` with the docker compose Postgres up (ADR 0088). They use their own database `labo_agent_test` and truncate it before every test; `TEST_DATABASE_URL` overrides it but must be local and contain `test`. CI runs the same command against a Postgres service. Running them is agreed with Mariano like any test work (AGENTS.md).
+`uv run --group test pytest -q` with the docker compose Postgres up (ADR 0088). They cover the panel's permissions, laboratory isolation over every panel route (`tests/test_isolation.py`) and the WhatsApp webhook (`tests/test_webhook.py`); none calls the model, Meta, S3 or LabWin. They use their own database `labo_agent_test` and truncate it before every test; `TEST_DATABASE_URL` overrides it but must be local and contain `test`. CI runs the same command against a Postgres service. Running them is agreed with Mariano like any test work (AGENTS.md).
 
 ## Locked-out admin
 

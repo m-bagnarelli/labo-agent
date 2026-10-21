@@ -38,3 +38,18 @@ Mariano asked for tests of these rules, run locally and in CI.
 - A change to `app/admin/` or the handoff rules runs against these tests in CI.
 - Each test hashes a few scrypt passwords and talks to Postgres: the suite is
   seconds, not milliseconds; it stays small on purpose.
+
+## Amendment 2026-10-21 — laboratory isolation and the webhook
+
+An audit found tenant isolation right in the code but tested only for
+«Usuarios». The scope grows by two files, same harness:
+
+- `tests/test_isolation.py`: every panel route that takes an id, called with
+  another laboratory's session, answers 404 and changes nothing; the same
+  route with the owner's session finds the row, so the 404 is not vacuous.
+  Lists show only the caller's laboratory.
+- `tests/test_webhook.py`: `/webhook/whatsapp` refuses unsigned or badly
+  signed callbacks outside `local`, stores a retried `wa_message_id` once with
+  one pending turn, ignores a number no laboratory holds, and echoes the
+  handshake challenge only for the configured token. The ingest is wired by
+  hand (no lifespan, no outbox worker): nothing reaches Meta or the model.
