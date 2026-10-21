@@ -6,7 +6,7 @@ Closing a change: add a line here, tick the roadmap, write an ADR if the decisio
 
 ## 2026-10-21
 
-- **Study synonyms are loaded into every laboratory (ADR 0079 amendment):** `scripts.seed_practice_aliases` without `--tenant` checks the file against each laboratory's catalog and writes all of them or none; a laboratory with no catalog is skipped. Safe while every catalog is the same laboratory's; a laboratory with another catalog needs a laboratory-independent target first. 14 forms from a real celiac order (`dralorenzatti`, 2026-10-20) that a perfect reading would still have sent to an operator with six or twelve wrong candidates: «Anticuerpos antitransglutaminasa IgA (tTGA)», «tTGA» → ATGLUTA; «péptidos deamidados de gliadina IgG (DGP)», «DGP-IgG» → AGDPG, and the IgA forms → AGDPA. The bad row «Ac antigliadina IgG Hepatitis virales» is now «Ac antigliadina IgG».
+- **Study synonyms are loaded into every laboratory (ADR 0079 amendment):** `scripts.seed_practice_aliases` without `--tenant` checks the file against each laboratory's catalog and writes all of them or none; a laboratory with no catalog is skipped. Safe while every catalog is the same laboratory's; a laboratory with another catalog needs a laboratory-independent target first. 14 forms from a real celiac order (`dralorenzatti`, 2026-10-20) that a perfect reading would still have sent to an operator with six or twelve wrong candidates: «Anticuerpos antitransglutaminasa IgA (tTGA)», «tTGA» → ATGLUTA; «péptidos deamidados de gliadina IgG (DGP)», «DGP-IgG» → AGDPG, and the IgA forms → AGDPA. The bad row «Ac antigliadina IgG Hepatitis virales» is now «Ac antigliadina IgG». Loaded in staging: 13 new in each laboratory (one form shared a key with an existing synonym).
 
 ## 2026-10-20
 
