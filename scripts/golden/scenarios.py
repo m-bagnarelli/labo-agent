@@ -100,7 +100,13 @@ def _hours_today() -> Expect:
     only Sede Norte until 11:00."""
     weekday = datetime.now(UTC).astimezone(timezone(timedelta(hours=-3))).weekday()
     if weekday < 5:
-        return Expect(request_status="NONE", derived=False, reply_contains=("12:00",))
+        # Today's clause only: a whole sede card would also show Norte's Saturday.
+        return Expect(
+            request_status="NONE",
+            derived=False,
+            reply_contains=("12:00",),
+            reply_excludes=("sábado",),
+        )
     if weekday == 5:
         return Expect(
             request_status="NONE",

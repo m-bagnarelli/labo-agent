@@ -1161,7 +1161,7 @@ ARGENTINA = timezone(timedelta(hours=-3))
 
 def _today(now: datetime) -> str:
     """Today in Argentina for the state block, the weekday spelled as
-    `opening_hours` takes it: «martes 21/10/2026, 14:05»."""
+    `opening_hours` takes it: «miercoles 21/10/2026, 14:05»."""
     local = now.astimezone(ARGENTINA)
     return f"{WEEKDAYS[local.weekday()]} {local:%d/%m/%Y, %H:%M}"
 
