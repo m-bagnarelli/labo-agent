@@ -47,8 +47,9 @@ Alerts run in staging and production, each in its own channel; staging serves re
 - The team hears of dead letters, LabWin failures, refused sends and a stuck queue within minutes, in Slack.
 - Exceptions with stack traces stay out of scope until Sentry is configured (its Slack integration covers them; the
   code already forwards errors, ADR 0092). Mariano chose not to set Sentry up for now (2026-10-21).
-- Deploy failures and crashes come from Railway's own Slack notifications, and CI failures from GitHub's Slack app;
-  both are configured in those tools (`docs/runbook.md`).
+- Deploy failures and crashes come from a Railway project webhook (an Incoming Webhook of our Slack app). A red CI on
+  `main` is posted by a `notify-failure` job in CI with the same bot, instead of GitHub's Slack app: no third-party
+  install, one bot in the channel (`docs/runbook.md`).
 - Held-back alerts are counted only when the next one of their kind goes out; a single burst followed by silence shows
   as one message.
 - Two alerts of one kind delivered at the same instant can both post (alerts are not serial). Accepted: it is noise,
