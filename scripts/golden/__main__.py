@@ -87,10 +87,10 @@ async def _fixture_timing(_slug: str) -> dict[str, tuple[tuple[int, ...], int]]:
 async def _fixture_prices(_slug: str) -> dict[str, ParticularPrice]:
     """Particular prices the laboratory's list would give (ADR 0096)."""
     raw = json.loads((FIXTURES / "practice_prices.json").read_text())
+    rows = {key: value for key, value in raw.items() if key[0] != "_"}
     return {
         key: ParticularPrice(written, amount, date(2026, 3, 7))
-        for key, (written, amount) in raw.items()
-        if key[0] != "_"
+        for key, (written, amount) in rows.items()
     }
 
 
