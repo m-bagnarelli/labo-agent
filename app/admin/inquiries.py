@@ -3,8 +3,9 @@
 Many conversations never become a request: opening hours, whether an insurer
 is taken, whether a study is done. The dossier lists those questions from the
 per-turn record (`turn_debug.haiku.transcript`, ADR 0061) so the operator sees
-the conversation at a glance. Only what a tool answered is known: prices, for
-one, have no tool (the bot sends them to the front desk), so they never show.
+the conversation at a glance. Only what a tool answered is known: a price
+question shows which studies got a particular price (ADR 0096); the amounts
+are in the thread.
 
 Structured on purpose: the panel words each item.
 """
@@ -20,8 +21,9 @@ MAX_INQUIRIES = 12
 
 
 class InquiryOut(BaseModel):
-    kind: Literal["hours", "coverage", "study", "hand_off"]
+    kind: Literal["hours", "coverage", "study", "price", "hand_off"]
     # hours: the sedes asked about (empty: all of them), the day, the studies.
+    # price: the studies asked about.
     sedes: list[str] = []
     weekday: str | None = None
     practices: list[str] = []
@@ -35,6 +37,8 @@ class InquiryOut(BaseModel):
     practice_known: bool | None = None
     # coverage with a study: covered | conditioned | unknown.
     verdict: str | None = None
+    # price: the studies that got a particular price; the rest went to the front desk.
+    priced: list[str] = []
     # hand_off: why the bot passed it to a person, as the bot wrote it (digits masked).
     reason: str | None = None
 
@@ -90,6 +94,12 @@ def _inquiry(call: dict) -> InquiryOut | None:
             practice_known=result.get("practice_known") if practice else None,
             verdict=result.get("practice_verdict"),
         )
+    if name == "lookup_price":
+        return InquiryOut(
+            kind="price",
+            practices=[str(p) for p in args.get("practices") or []],
+            priced=[str(p) for p in result.get("priced") or []],
+        )
     if name == "hand_off":
         reason = str(args.get("reason") or "").strip()
         return InquiryOut(kind="hand_off", reason=reason or None)
@@ -97,6 +107,8 @@ def _inquiry(call: dict) -> InquiryOut | None:
 
 
 def _key(item: InquiryOut) -> tuple:
+    if item.kind == "price":
+        return ("price", tuple(p.lower() for p in item.practices))
     if item.kind == "hours":
         return ("hours", tuple(item.sedes), item.weekday, tuple(p.lower() for p in item.practices))
     if item.kind == "hand_off":

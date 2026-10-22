@@ -13,8 +13,9 @@ Outside production, the laboratory's practice catalog (ADR 0071) is the
 Nomen — only while the sede's LabWin answers as `mock_labwin` and the catalog
 has rows, so a real LabWin's nomenclator is never replaced, and a tenant that
 has not imported one keeps the mock's own. In every environment the tables
-carry the practice names operators resolved for good (ADR 0073) and the
-catalog's days and turnaround (ADR 0074).
+carry the practice names operators resolved for good (ADR 0073), the
+catalog's days and turnaround (ADR 0074) and the laboratory's particular
+prices (ADR 0096).
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ import structlog
 from app.domain.tenant import Tenant as TenantConfig
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.services.gates import ContextAliases, GateTables
+from app.services.practice_prices import ParticularPrice
 
 log = structlog.get_logger(__name__)
 
@@ -53,6 +55,8 @@ class LabwinTables:
         # tenant slug → its catalog's days and turnaround per abbreviation (ADR 0074).
         practice_timing: Callable[[str], Awaitable[dict[str, tuple[tuple[int, ...], int]]]]
         | None = None,
+        # tenant slug → its particular prices by `prices_key` (ADR 0096).
+        practice_prices: Callable[[str], Awaitable[dict[str, ParticularPrice]]] | None = None,
     ):
         self._tenants = tenants_by_slug
         self._ttl = ttl_seconds
@@ -64,6 +68,7 @@ class LabwinTables:
         self._practice_aliases = practice_aliases
         self._context_aliases = context_aliases
         self._practice_timing = practice_timing
+        self._practice_prices = practice_prices
 
     def invalidate(self, tenant_slug: str) -> None:
         """Drop the tenant's copy: the next read fetches again."""
@@ -112,6 +117,7 @@ class LabwinTables:
         aliases = await self._practice_aliases(tenant_slug) if self._practice_aliases else {}
         context = await self._context_aliases(tenant_slug) if self._context_aliases else {}
         timing = await self._practice_timing(tenant_slug) if self._practice_timing else {}
+        prices = await self._practice_prices(tenant_slug) if self._practice_prices else {}
         tables = GateTables(
             nomen=nomen,
             obrasoc=obrasoc,
@@ -119,6 +125,7 @@ class LabwinTables:
             aliases=aliases,
             context_aliases=context,
             timing=timing,
+            prices=prices,
         )
         if not tables.usable():
             raise TablesUnavailable(f"tenant {tenant_slug}: Nomen or ObraSoc came back empty")

@@ -23,6 +23,7 @@ import asyncio
 import json
 import sys
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -56,6 +57,7 @@ from app.services.desk import templates
 from app.services.desk.engine import DeskEngine
 from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
+from app.services.practice_prices import ParticularPrice
 from app.services.reset import reset_conversation
 
 from .scenarios import SCENARIOS, Later, Photo, Scenario, Tap
@@ -80,6 +82,16 @@ async def _fixture_timing(_slug: str) -> dict[str, tuple[tuple[int, ...], int]]:
     raw = json.loads((FIXTURES / "practice_timing.json").read_text())
     rows = {abrev: value for abrev, value in raw.items() if abrev[0] != "_"}
     return {abrev: (tuple(days), turnaround) for abrev, (days, turnaround) in rows.items()}
+
+
+async def _fixture_prices(_slug: str) -> dict[str, ParticularPrice]:
+    """Particular prices the laboratory's list would give (ADR 0096)."""
+    raw = json.loads((FIXTURES / "practice_prices.json").read_text())
+    rows = {key: value for key, value in raw.items() if key[0] != "_"}
+    return {
+        key: ParticularPrice(written, amount, date(2026, 3, 7))
+        for key, (written, amount) in rows.items()
+    }
 
 
 class ScriptedVision:
@@ -431,7 +443,9 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
         sm,
         llm=llm,
         knowledge_for=lambda _slug, fixture=FixtureKnowledge(): fixture,
-        tables=LabwinTables(tenants, practice_timing=_fixture_timing),
+        tables=LabwinTables(
+            tenants, practice_timing=_fixture_timing, practice_prices=_fixture_prices
+        ),
         tenants_by_slug=tenants,
         extraction=vision,
         gates_report_only=False,

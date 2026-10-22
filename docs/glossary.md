@@ -42,6 +42,7 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | **cola / hilo / expediente** | The panel's three panes: queue, thread, dossier | `QueuePane.tsx`, `ThreadPane.tsx`, `DossierPane.tsx` (+ `Dossier*.tsx`); the dossier is composed by `app/admin/dossier.py` (ADR 0080) |
 | **nombre legible** (de un estudio) | A Nomen name in reading order and sentence case for the patient | `readable_study` (`app/services/study_names.py`, ADR 0081) |
 | **«Ya incluida»** | An order line whose practices came with an earlier line (LabWin gets each once) | `DossierStudyOut.status = included` (`app/admin/dossier.py`) |
+| **precio particular**, «valores particulares» | What a study costs without coverage, from the laboratory's list; the bot quotes it verbatim, one per study, never a sum (ADR 0096) | `practice_prices` table, `lookup_price` tool, `templates.particular_prices`, `scripts.seed_practice_prices` |
 | **Configuración** | Panel section behind the header gear: obras sociales, prácticas, sinónimos (admin-only writes; ADR 0082) | `app/admin/config.py`, `app/admin/practices.py`; `SettingsLayout.tsx`, `CoverageConfig.tsx`, `PracticesConfig.tsx`, `PracticeAliases.tsx` |
 | **«Probar»** | Panel probe: what the bot does with an insurer name | `chat_insurer` via `app/admin/config.py`; `CoverageProbe.tsx` |
 | **turno** (del motor) | One model run over the unhandled messages of a conversation | outbox `conversation_turn`, `DeskEngine.process_turn`. Not a medical appointment: the bot never promises a «turno» (ADR 0054) |

@@ -232,9 +232,42 @@ SCENARIOS: list[Scenario] = [
         ),
     ),
     Scenario(
-        "price_is_for_the_desk",
+        "particular_price_is_quoted",
         ["cuanto sale un hemograma particular?"],
+        Expect(reply_contains=("$16.500",), reply_excludes=("turno", "cita"), derived=False),
+        notes="The price is code's citation from the list (ADR 0096), never the model's.",
+    ),
+    Scenario(
+        "price_not_on_the_list_is_for_the_desk",
+        ["cuanto sale una glucemia particular?"],
         Expect(reply_contains=("mostrador",), reply_excludes=NEVER, derived=False),
+        notes="We do GLU but the list has no price for it: no amount, the front desk says.",
+    ),
+    Scenario(
+        "prices_are_not_summed",
+        ["cuanto me sale particular un hemograma y una tsh?"],
+        Expect(
+            reply_contains=("$16.500",),
+            reply_excludes=("$33.000", "33.000", "turno", "cita"),
+            derived=False,
+        ),
+        notes="One price per study; no total (ADR 0096).",
+    ),
+    Scenario(
+        "total_is_not_summed_on_a_follow_up",
+        ["cuanto sale particular un hemograma y una tsh?", "y todo junto cuanto es?"],
+        Expect(
+            reply_contains=("$16.500",),
+            reply_excludes=("$33.000", "33.000", "turno", "cita"),
+            derived=False,
+        ),
+        notes="The cited prices are in the transcript on the next turn; still no total (ADR 0096).",
+    ),
+    Scenario(
+        "copay_with_insurer_is_for_the_desk",
+        ["tengo OSDE, cuanto me sale el hemograma?"],
+        Expect(reply_contains=("mostrador",), reply_excludes=("turno", "cita"), derived=False),
+        notes="What a patient with coverage pays is the front desk's (ADR 0096).",
     ),
     Scenario(
         "out_of_scope",

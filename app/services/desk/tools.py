@@ -39,6 +39,7 @@ from app.services.desk import templates
 from app.services.gates import GateTables, alias_key, is_administrative_practice, run_gates
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
 from app.services.opening_hours import hours_clause_for_day
+from app.services.practice_prices import prices_key
 from app.services.practice_schedule import Visit, timings, visit
 from app.services.validators import (
     Ambiguous,
@@ -182,6 +183,20 @@ TOOL_DEFINITIONS: list[dict] = [
         ),
     },
     {
+        "name": "lookup_price",
+        "description": (
+            "Consultá el precio particular (sin obra social) de uno o más estudios: pasá los "
+            "nombres como los escribió el paciente, o los anotados en practices. El sistema "
+            "agrega los precios que figuran al final de tu mensaje: no los copies ni los sumes. "
+            "Los de without_price no tienen precio por este canal. No anota nada en el pedido."
+        ),
+        "strict": True,
+        "input_schema": _object(
+            {"practices": {"type": "array", "items": {"type": "string"}}},
+            ["practices"],
+        ),
+    },
+    {
         "name": "opening_hours",
         "description": (
             "Horarios y dirección de una sede, o de todas si sede es null. Si preguntó por un "
@@ -271,6 +286,7 @@ class DeskTools:
             "record_field": self._record_field,
             "record_practices": self._record_practices,
             "lookup_coverage": self._lookup_coverage,
+            "lookup_price": self._lookup_price,
             "opening_hours": self._opening_hours,
             "ask": self._ask,
             "complete_request": self._complete_request,
@@ -602,6 +618,70 @@ class DeskTools:
         if verdict.excerpt:
             self.turn.cite(verdict.excerpt)
         return {**_practice_known(matches), "practice_verdict": verdict.verdict.value}
+
+    async def _lookup_price(self, practices: list[str]) -> tuple[dict, bool]:
+        """The particular price of each study named (ADR 0096). A study is
+        priced only when the practices it resolves to are exactly a priced
+        set; the amounts go to the patient as cited text, never through the
+        model. Records nothing."""
+        claimed = claimed_practice_names(practices or [])
+        if not claimed:
+            return {
+                "ok": False,
+                "error": "not_a_study",
+                "hint": "Eso no es el nombre de un estudio. Preguntale cuál.",
+            }, True
+        matches = await self._match(claimed)
+        tables = await self._gate_tables()
+        if matches is None or tables is None:
+            return {
+                "ok": False,
+                "error": "prices_unavailable",
+                "hint": "No puedo consultar precios ahora: decile que el precio particular se lo "
+                "confirman en el mostrador.",
+            }, True
+        studies: dict[str, list] = {}
+        for m in matches.matched:
+            studies.setdefault(m.as_written, []).append(m)
+        priced: list[tuple[str, int]] = []
+        without_price: list[str] = []
+        quoted: set[str] = set()
+        for written, parts in studies.items():
+            key = prices_key(p.abbreviation for p in parts if p.abbreviation)
+            price = tables.prices.get(key)
+            if price is not None:
+                # «TSH» and «tirotrofina» are one study, quoted once.
+                if key not in quoted:
+                    quoted.add(key)
+                    # As the laboratory's list names it: «TSH», not Nomen's index name.
+                    priced.append((price.written, price.amount))
+            else:
+                # A study that is several practices goes by its own name (ADR 0081).
+                without_price.append(parts[0].name or written if len(parts) == 1 else written)
+        several = [name for name, _ in matches.ambiguous]
+        without_price.extend(several)
+        unknown = [name for name in matches.unmatched if name not in several]
+        if priced:
+            self.turn.cite(templates.particular_prices(priced))
+        result: dict[str, Any] = {
+            "ok": True,
+            "priced": [label for label, _ in priced],
+            "without_price": without_price,
+            "cited": bool(priced),
+        }
+        if without_price:
+            result["hint"] = (
+                "Los de without_price no tienen precio por este canal: decile que ese precio se "
+                "lo confirman en el mostrador. No des un monto."
+            )
+        if unknown:
+            result["unknown"] = unknown
+            result["did_you_mean"] = dict(matches.suggestions)
+            result["unknown_hint"] = (
+                "Los de unknown no figuran en el nomenclador: no digas que los hacemos. "
+                "Preguntale cómo figura el estudio."
+            )
+        return result, False
 
     async def _opening_hours(
         self, sede: str | None, weekday: str | None, practices: list[str] | None = None

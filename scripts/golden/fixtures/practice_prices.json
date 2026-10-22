@@ -1,0 +1,6 @@
+{
+  "_comment": "Particular prices per set of mock Nomen abbreviations (`prices_key`), as the laboratory's price list would give them (ADR 0096). GLU has none on purpose. Golden only.",
+  "HEM": ["HEMOGRAMA", 16500],
+  "TSH": ["TSH", 16500],
+  "UROC": ["UROCULTIVO", 20000]
+}

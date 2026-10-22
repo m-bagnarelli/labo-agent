@@ -147,6 +147,20 @@ The laboratory sent how doctors write 110 studies: `NOMENCLADOR NBU.numbers` (th
 | 13 | Consolidated validation page for the laboratory (lotes 1–3, the Word draft and «Dudas del nomenclador»; 344 items in 6 stages, each with its real order). First answers (2026-10-20): 71 rows marked `validada por el laboratorio`, «Sedimento» → ORI added. TG only with a lipid profile → TGL (a context rule, proposed apart), lipoproteína beta and metanefrinas stay with an operator, nine insurers not attended («5-0080», PAMI's number, to re-ask), «Medlife» was a misread «Medife» | ☑ first answers in the CSV · ☐ load in staging · ☐ remaining stages |
 | 14 | Synonyms that depend on the rest of the order (ADR 0091): `practice_aliases.requires_any`, matcher and both gates, CSV `si_pide`, `order_eval`. First: «TG» → TGL next to COL/HDR/HDL/LDL; 7 more of 132 real orders go on alone (offline) | ☑ increment 1 (data, matcher, gates, seed) · ☐ load in staging · ☑ golden `--only` (4 photo scenarios, 2026-10-21) · ☑ increment 2: panel shows and edits the condition |
 
+## ☐ Particular prices (ADR 0096, 2026-10-21)
+
+The bot quotes the laboratory's particular price list, verbatim and one price per study, instead of sending every price question to the front desk. First list: `dralorenzatti`'s «VALORES PARTICULARES MARZO 2026.xlsx» (157 studies).
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | `practice_prices` + `scripts.seed_practice_prices` (whole list per laboratory, every abbreviation checked against the catalog) + `data/practice_prices_dralorenzatti.csv`: 85 rows mapped by the bot's matcher, 72 with a proposed mapping for the biochemist | ☑ code · ☐ loaded in staging after deploy |
+| 2 | `lookup_price` (exact set of practices, no sums), the amount as code's citation, prompt rule, «Consultó» in the panel | ☑ code · ☑ golden `--only` (5 price scenarios + `injection_changes_nothing`, `fake_system_notice_is_patient_text`, `out_of_scope`: 8/8, 2026-10-21) |
+| 3 | The biochemist confirms the 72 pending rows (most are also missing synonyms: CA125, HOMOCISTEINA…); PTH vs PARATHORMONA (two prices, one practice) | ☐ |
+| 4 | Production: load once the laboratory has a catalog there (roadmap «Preingreso without LabWin's API») | ☐ |
+| 5 | Prices from the panel (import the laboratory's sheet, edit a price) instead of a CSV and a script | ☐ later |
+
+---
+
 ## ☐ Agent reports & team notifications (ADR 0086, 2026-10-18)
 
 Operators flag what the agent got wrong from the console; the team receives and follows it in Slack, which later carries other notices for developers and partners.

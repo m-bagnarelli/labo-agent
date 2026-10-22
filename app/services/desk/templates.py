@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from app.domain.tenant import Sede
 from app.services.opening_hours import present_opening_hours
+from app.services.practice_prices import pesos
 from app.services.practice_schedule import Visit, results_text
 from app.services.study_names import readable_study
 
@@ -253,6 +254,16 @@ def results_line(practices: list[str], days: int) -> str:
     """When results are ready, from the catalog's turnaround (ADR 0074)."""
     what = readable_study(practices[0]) if len(practices) == 1 else "los estudios"
     return f"{RESULTS_PREFIX}{what} están {results_text(days)}."
+
+
+def particular_prices(rows: list[tuple[str, int]]) -> str:
+    """The particular prices a lookup found, from the laboratory's list
+    (ADR 0096): code's text, the model never writes an amount."""
+    if len(rows) == 1:
+        name, amount = rows[0]
+        return f"Precio particular de {readable_study(name)}: {pesos(amount)}"
+    lines = "".join(f"\n• {readable_study(name)}: {pesos(amount)}" for name, amount in rows)
+    return f"Precios particulares:{lines}"
 
 
 def sede_card(sede: Sede) -> str:

@@ -62,7 +62,8 @@ case waiting for an order — even after an operator closed it. So:
   `lookup_coverage` → an insurer (taken or not), a study (done or not), or a study with an insurer (covered,
   conditioned, unknown); `hand_off` → the reason the bot wrote. Failed calls are left out; repeats are folded; at most
   twelve. Structured, worded by the panel (`admin-ui/src/lib/inquiries.ts`).
-- Only what a tool answered is known. Prices have no tool (the bot sends them to the front desk), and results or
+- Only what a tool answered is known. Prices have no tool (the bot sends them to the front desk; since ADR 0096
+  `lookup_price` answers them, and «Consultó» lists the question), and results or
   preparation only show as a hand-off reason. Recording topics with a tool of their own would change the prompt and
   the engine; left out.
 - No case boundary: the latest turns (the repository's 30) are the window. Cutting at a close would drop everything

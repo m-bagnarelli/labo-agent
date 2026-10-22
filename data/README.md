@@ -57,3 +57,15 @@ importa al tenant local, igual que «Importar» en el panel. La columna
 Una sola edición nuestra (2026-10-19): «AAA · ANALISIS DE PRUEBA», una práctica de
 prueba del LabWin que aparecía como candidata de «pruebas de función hepática» o
 «prueba de embarazo», está marcada «NO USAR» acá y se borró del catálogo de staging.
+
+## `practice_prices_dralorenzatti.csv` — precios particulares
+
+Lista de valores particulares del laboratorio `dralorenzatti` («VALORES
+PARTICULARES MARZO 2026.xlsx», fechada 2026-03-07; la columna visible, que es la
+vigente). Formato `estudio;abrevs;precio` (UTF-8, `;`, pesos enteros). `abrevs`
+lleno: el matcher del bot resuelve ese nombre a esas prácticas y el precio se
+carga (85). `abrevs` vacío: falta que la bioquímica confirme la práctica; la
+columna `propuesta` tiene la nuestra y `nota` la duda (72, entre ellos PTH y
+PARATHORMONA, que son la misma práctica con dos precios). `python -m
+scripts.seed_practice_prices --tenant dralorenzatti --valid-from 2026-03-07`
+reemplaza la lista del laboratorio (ADR 0096).
