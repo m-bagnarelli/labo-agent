@@ -34,4 +34,5 @@ sample_order*.png
 # Operator SPA (built into app/admin/static by Vite / Railpack)
 admin-ui/node_modules/
 admin-ui/dist/
+admin-ui/*.tsbuildinfo
 app/admin/static/
