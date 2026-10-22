@@ -10,11 +10,12 @@ Conventions:
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -245,6 +246,35 @@ class PracticeAlias(Base):
     # Null: always.
     requires_any: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class PracticePrice(Base):
+    """The laboratory's particular price for one study (ADR 0096): a single
+    practice, or a study the price list charges as several («UROCULTIVO» =
+    RDC + TIP + ATB). Loaded from the laboratory's list by
+    `scripts.seed_practice_prices`, which replaces the whole list; the bot
+    quotes it verbatim and only for the exact set of practices."""
+
+    __tablename__ = "practice_prices"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "practices_key", name="uq_practice_price_tenant_key"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    # The study as the price list writes it, for the panel and the audit.
+    written: Mapped[str] = mapped_column(String(255))
+    # Each abbreviation exactly as in Nomen, in the list's order.
+    abbreviations: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
+    # The abbreviations sorted and joined by «+»: what a lookup compares.
+    practices_key: Mapped[str] = mapped_column(String(255))
+    # Whole pesos; the list has no cents.
+    amount: Mapped[int] = mapped_column(Integer)
+    # The date the list is valid from, as the laboratory dated it.
+    valid_from: Mapped[date] = mapped_column(Date)
+    # The file it was loaded from.
+    source: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = _created_at()
 
 

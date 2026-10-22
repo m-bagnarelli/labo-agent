@@ -294,7 +294,7 @@ export type AdminClient = {
 
 /** One question the bot answered with a tool (ADR 0080 amendment); the panel words it (`lib/inquiries.ts`). */
 export type Inquiry = {
-  kind: "hours" | "coverage" | "study" | "hand_off";
+  kind: "hours" | "coverage" | "study" | "price" | "hand_off";
   /** hours: the sedes asked about; empty is all of them. */
   sedes?: string[];
   weekday?: string | null;
@@ -306,5 +306,7 @@ export type Inquiry = {
   practice_known?: boolean | null;
   /** coverage with a study: covered | conditioned | unknown. */
   verdict?: string | null;
+  /** price: the studies that got a particular price (ADR 0096); the rest went to the front desk. */
+  priced?: string[];
   reason?: string | null;
 };

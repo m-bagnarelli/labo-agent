@@ -61,6 +61,15 @@ export function inquiryLine(item: Inquiry): InquiryLine {
         tone: item.accepted ? "ok" : item.accepted === false ? "no" : "neutral",
       };
     }
+    case "price": {
+      const priced = item.priced?.length ?? 0;
+      const asked = item.practices?.length ?? 0;
+      return {
+        text: `Precio particular de ${list(item.practices) || "un estudio"}`,
+        answer: priced === 0 ? "Al mostrador" : priced >= asked ? "Se lo dimos" : "Algunos",
+        tone: priced === 0 ? "neutral" : "ok",
+      };
+    }
     case "hand_off":
       return { text: item.reason ? `Derivada: ${item.reason}` : "Derivada a una persona", answer: null, tone: "neutral" };
   }

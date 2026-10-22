@@ -40,6 +40,7 @@ from app.providers.slack import SlackNotifier
 from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
 from app.repositories.practice_aliases import PracticeAliasRepository
+from app.repositories.practice_prices import PracticePriceRepository
 from app.repositories.practices import PracticeRepository
 from app.services.alerts import Alerts, QueueWatch
 from app.services.case_expiry import CaseSweeper
@@ -49,6 +50,7 @@ from app.services.gates import ContextAliases
 from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
 from app.services.practice_catalog import as_nomen_row
+from app.services.practice_prices import ParticularPrice
 from app.services.tenant_knowledge import KnowledgeDirectory
 from app.workers.outbox import OutboxWorker
 
@@ -175,6 +177,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 entries = await PracticeRepository(session).list_by_slug(tenant_slug)
             return {e.abrev: (tuple(e.realization_days), e.turnaround_days) for e in entries}
 
+        async def practice_prices(tenant_slug: str) -> dict[str, ParticularPrice]:
+            async with sessionmaker() as session:
+                return await PracticePriceRepository(session).by_slug(tenant_slug)
+
         async def catalog_nomen(tenant_slug: str) -> list[dict]:
             async with sessionmaker() as session:
                 entries = await PracticeRepository(session).list_by_slug(tenant_slug)
@@ -188,6 +194,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             practice_aliases=practice_aliases,
             context_aliases=context_aliases,
             practice_timing=practice_timing,
+            practice_prices=practice_prices,
         )
         # Failure alerts for the developers in Slack (ADR 0095); off without a channel.
         alerts = Alerts(settings)

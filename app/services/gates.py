@@ -30,6 +30,7 @@ from functools import lru_cache
 
 from app.domain.order import OrderExtraction
 from app.providers.knowledge import CoverageEntry, normalize
+from app.services.practice_prices import ParticularPrice
 
 # Studies that only mean their practices next to others in the same order
 # (ADR 0091): `alias_key` → (abbreviations, any of which the order must also
@@ -58,6 +59,8 @@ class GateTables:
     # The laboratory's catalog: abbreviation → (weekdays, working days to the
     # result) (ADR 0074).
     timing: dict[str, tuple[tuple[int, ...], int]] = field(default_factory=dict)
+    # The laboratory's particular prices: `prices_key` → price (ADR 0096).
+    prices: dict[str, ParticularPrice] = field(default_factory=dict)
 
     def usable(self) -> bool:
         """Whether these tables can validate anything.

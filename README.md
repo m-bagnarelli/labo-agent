@@ -51,6 +51,12 @@ The laboratory's study synonyms, once validated, load as remembered studies on t
 python -m scripts.seed_practice_aliases --file data/practice_aliases_labdemo.csv
 ```
 
+A laboratory's particular price list replaces the one it had ([ADR 0096](docs/adr/0096-particular-prices-from-the-laboratory-list.md)):
+
+```bash
+python -m scripts.seed_practice_prices --tenant dralorenzatti --valid-from 2026-03-07
+```
+
 Run the API (the outbox worker runs inside the same process, see [ADR 0003](docs/adr/0003-outbox-worker-in-api-process.md)):
 
 ```bash

@@ -67,7 +67,7 @@ labo-agent/
 ├── admin-ui/                    # Operator console (Vite/React). Built into app/admin/static.
 ├── mock_labwin/                 # FastAPI server mimicking the Biodata API (invented data)
 ├── migrations/                  # Alembic
-├── scripts/                     # seed_tenants, seed_practices, seed_practice_aliases, import_coverage, order_eval…
+├── scripts/                     # seed_tenants, seed_practices, seed_practice_aliases, seed_practice_prices, import_coverage, order_eval…
 │   └── golden/                  # Outcome-graded golden conversations (python -m scripts.golden)
 ├── data/                        # Nomenclator and study-synonym CSVs the seeds load (data/README.md)
 ├── tests/                       # Console permission tests, pytest against Postgres (ADR 0088)
@@ -129,6 +129,13 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 - **Particular:** said by the patient, or an order reading «PARTICULAR» / «Consumidor(es) final(es)» (`PRIVATE_PAY_ON_ORDER`). What the patient said wins over the order.
 - **Conditions text** is quoted verbatim by code (`turn.cite`), never by the model (principle 4). `lookup_coverage` with only a study answers «¿hacen X?» from Nomen.
 - **Write gate:** the row needs `labwin_code`, else `mutual_code`; neither → critical finding (blocks only when `DRY_RUN=false`).
+
+### Particular prices (ADR 0043 → 0096)
+
+- **Source:** `practice_prices`, the laboratory's own list, loaded whole by `scripts.seed_practice_prices` (a row with no abbreviations is still to map and is left out). Read through the tables cache (`GateTables.prices`, `app/services/labwin_tables.py`).
+- **`lookup_price`** (`app/services/desk/tools.py`) resolves each study with `match_practices` (synonyms included) and prices it only when its practices are exactly a priced set (`prices_key`). No sums, totals or estimates. Recognized without a price, or several practices fit → `without_price` (the prompt sends it to the front desk); unknown → `unknown`.
+- **The amount is code's text:** `templates.particular_prices` («Precio particular de Hemograma: $16.500», or a bulleted list) is cited after the reply, named as the list names it. The model's result carries no amounts; the prompt forbids writing a price, a total or a discount.
+- **Particular only:** what a patient with an insurer pays is the front desk's. «Consultó» lists the question (`kind: "price"`).
 
 ### Summary, confirmation and closing (ADR 0025 → 0053 → 0054 → 0058 → 0059 → 0060 → 0074 → 0078 → 0081)
 

@@ -57,7 +57,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0077 | No study preparation until a real source | |
 | 0078 | Options the patient answers with a tap | Amended 2026-10-21: a «Quiero cambiar algo» tap blocks `confirm_order` in its burst |
 | 0079 | A study can be several practices | Amended 2026-10-21: synonyms are global (the file and the panel write every laboratory); amended by 0091 |
-| 0080 | The dossier is composed by the API, by topic | Amended 2026-10-20: no-request view, `inquiries` |
+| 0080 | The dossier is composed by the API, by topic | Amended 2026-10-20: no-request view, `inquiries`; price questions since ADR 0096 |
 | 0081 | Study names as the patient reads them | |
 | 0082 | Operator console: configuration behind a gear | |
 | 0083 | Operator console: neutral primary, lime as the brand accent | |
@@ -73,6 +73,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0093 | A text WhatsApp does not take: operator text checked, long agent texts split, dead sends logged and derived | |
 | 0094 | The LabWin token comes from the environment | Amends 0089 §4 |
 | 0095 | Failure alerts for the developers, in Slack | Dead letters, LabWin, WhatsApp refusals, stuck queue; Slack is the developers' channel |
+| 0096 | Particular prices, quoted from the laboratory's list | `practice_prices`, `lookup_price`; amounts are code's citation; amends 0043, 0080 |
 
 ## Superseded
 

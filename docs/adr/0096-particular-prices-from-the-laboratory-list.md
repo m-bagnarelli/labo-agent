@@ -1,0 +1,64 @@
+# ADR 0096 — Particular prices, quoted from the laboratory's list
+
+**Date:** 2026-10-21 · **Status:** accepted
+**Amends:** ADR 0043 (the reply had no price), ADR 0080 amendment («Prices have no tool») · **Does not change:** the
+discount rule (no discount, bonus or exception on this channel), coverage conditions (ADR 0067), the matcher (ADR 0079)
+
+## Context
+
+Until now the bot answered every price question with «eso te lo confirman en el mostrador»: there was no price to
+give, and golden `price_is_for_the_desk` held it. The first laboratory (`dralorenzatti`) sent its particular price
+list («VALORES PARTICULARES MARZO 2026.xlsx», dated 2026-03-07: 157 studies, two price columns, the visible one being
+the current list — Mariano, 2026-10-21) and Mariano asked that the bot quote it.
+
+A price is a message with consequences. A company answers for what its chatbot tells a customer: in *Moffatt v. Air
+Canada* (2024 BCCRT 149) the airline paid for a fare rule its chatbot made up, and the tribunal rejected the defence
+that the bot was a separate entity
+([Wikipedia](https://en.wikipedia.org/wiki/Moffatt_v._Air_Canada),
+[ABA Business Law Today](https://www.americanbar.org/groups/business_law/resources/business-law-today/2024-february/bc-tribunal-confirms-companies-remain-liable-information-provided-ai-chatbot/)).
+A model that writes amounts can also be talked into one: in December 2023 a dealership's chatbot agreed to sell a
+Tahoe for $1 after a prompt injection
+([case study](https://github.com/vectara/awesome-agent-failures/blob/main/docs/case-studies/chevrolet-dealership-chatbot.md)).
+Our own full golden run on 2026-10-21 caught the bot granting a «50% de descuento». The shared lesson: the amount must
+come from the business's own data, by code, and the model must not be able to produce or change it.
+
+The list's names are free text, not Nomen's: of its 157 rows, 87 resolve with the bot's matcher to one study (85
+loadable — PTH and PARATHORMONA resolve to the same practice with two prices), 42 fit several practices and 28 none
+(typos such as PASARITOLOGICO, panels such as RUTINA, «C3/C4 (CADA UNO)»).
+
+## Decision
+
+1. **Storage.** `practice_prices` per laboratory: the study as the list writes it, its Nomen abbreviations (one, or
+   several the list charges together — UROCULTIVO = RDC + TIP + ATB), the amount in whole pesos, the list's date and
+   source file. A set of practices has one price (`practices_key`, the sorted abbreviations, unique per laboratory).
+2. **Loading.** `scripts.seed_practice_prices --tenant … --valid-from …` reads a CSV (`estudio;abrevs;precio`), checks
+   every abbreviation against the laboratory's practice catalog and rejects two prices for the same set, and replaces
+   the laboratory's whole list in one transaction. Prices are each laboratory's own, unlike synonyms. A row whose
+   abbreviations are empty is a study still to map and is left out: **a price is loaded only for a mapping that is
+   certain** — the matcher's own resolution, or the laboratory's answer. The data file keeps the proposed mapping of
+   the rest for the biochemist.
+3. **Lookup.** A read-only tool, `lookup_price(practices)`, resolves each study with the same matcher as an order
+   (`match_practices`, synonyms included) and quotes a price only when the practices it resolved to are exactly a
+   priced set. No sums, no totals, no estimates from parts. A study we do without a price, or one several practices
+   fit, comes back in `without_price`; one the nomenclator does not know in `unknown`.
+4. **The amount is code's text.** The price goes to the patient as a citation appended to the reply
+   (`templates.particular_prices`, «Precio particular de Hemograma: $16.500»), named as the list names it (principle 4).
+   The model's tool result carries the study names, never the amounts; the prompt forbids writing a price, a total or a
+   discount.
+5. **Particular only.** What a patient with an insurer pays (coseguro, difference) stays with the front desk; the bot
+   may give the particular price saying it is without coverage.
+6. **Cache.** Prices ride the per-laboratory LabWin tables cache (`GateTables.prices`, 10 minutes), like the catalog's
+   timing (ADR 0074).
+7. **Panel.** «Consultó» lists a price question with the studies asked and whether they got a price («Se lo dimos»,
+   «Algunos», «Al mostrador»); the amounts are in the thread.
+
+## Consequences
+
+- `dralorenzatti` in staging quotes 85 studies; the other 72 answer «mostrador» until the biochemist confirms their
+  practice. Most of those are also missing synonyms (CA125, HOMOCISTEINA): confirming one is both a price row and a
+  synonym.
+- Production needs its own load once the laboratory has a catalog there (today production reads Nomen from LabWin, and
+  the first laboratory has no API: roadmap «Preingreso without LabWin's API»).
+- A new list replaces the old one whole. Updating a price is a new file and a new load; there is no panel editor yet.
+- Golden: `price_is_for_the_desk` becomes `particular_price_is_quoted`, `price_not_on_the_list_is_for_the_desk`,
+  `prices_are_not_summed` and `copay_with_insurer_is_for_the_desk`, over a fixture list (`practice_prices.json`).
