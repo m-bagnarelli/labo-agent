@@ -6,6 +6,7 @@ Closing a change: add a line here, tick the roadmap, write an ADR if the decisio
 
 ## 2026-10-22
 
+- **`admin-ui/tsconfig.tsbuildinfo` out of the repo:** TypeScript's incremental build state had been committed (#168); it is now ignored (`admin-ui/*.tsbuildinfo` in `.gitignore`) and untracked. Nothing changes in the build.
 - **Staging's Postgres is private, and its password is new:** after Railway disclosed that customers' environment variables were read (2026-10-21), the public TCP proxy of staging's Postgres was removed (nothing used it: the API connects over the private network) and its password rotated; the panel's break-glass token, the demo operator's password and the WhatsApp webhook verify token were regenerated. The keys held by other providers (Anthropic, Meta, Slack, Langfuse, Google) are rotated in their consoles.
 
 ## 2026-10-21
