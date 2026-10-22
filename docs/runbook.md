@@ -29,7 +29,7 @@ railway run --service api --environment staging -- <command>
 railway ssh --service api --environment staging -- sh -c 'cd /app && .venv/bin/python -c "…"'
 ```
 
-Inside: asyncpg on `DATABASE_URL` with `+asyncpg` stripped, `SET default_transaction_read_only = on` first, print JSON, analyse locally. Staging's Postgres does have a public TCP proxy, but going through it means copying its credentials to the laptop; SSH keeps them on the service. The first `railway ssh` on a machine must run in a real terminal (it asks to accept the host key; a non-interactive shell fails with «Host key verification failed»).
+Inside: asyncpg on `DATABASE_URL` with `+asyncpg` stripped, `SET default_transaction_read_only = on` first, print JSON, analyse locally. Staging's Postgres has no public TCP proxy since 2026-10-22 (removed after Railway's credentials incident; nothing used it): `railway ssh` is the way in, and it keeps the credentials on the service. The first `railway ssh` on a machine must run in a real terminal (it asks to accept the host key; a non-interactive shell fails with «Host key verification failed»).
 
 **Loading the laboratory's study synonyms** (`scripts.seed_practice_aliases`, roadmap «Study synonyms»): the CSV (`escrito;abrevs`, abbreviations joined by `+`) must be in the deployed image, so commit it under `data/` and let it deploy first. Then, in a real terminal:
 
