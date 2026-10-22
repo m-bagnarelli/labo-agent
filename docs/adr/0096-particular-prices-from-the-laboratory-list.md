@@ -34,9 +34,12 @@ loadable — PTH and PARATHORMONA resolve to the same practice with two prices),
 2. **Loading.** `scripts.seed_practice_prices --tenant … --valid-from …` reads a CSV (`estudio;abrevs;precio`), checks
    every abbreviation against the laboratory's practice catalog and rejects two prices for the same set, and replaces
    the laboratory's whole list in one transaction. Prices are each laboratory's own, unlike synonyms. A row whose
-   abbreviations are empty is a study still to map and is left out: **a price is loaded only for a mapping that is
-   certain** — the matcher's own resolution, or the laboratory's answer. The data file keeps the proposed mapping of
-   the rest for the biochemist.
+   abbreviations are empty is a study still to map and is left out. A price is loaded for a study the bot's matcher
+   resolves to one set of practices — exactly what the bot would resolve when a patient names it — or for the
+   laboratory's answer. The data file keeps the proposed mapping of the rest for the biochemist. Of the 85 loaded
+   rows, 34 resolve by name alone, 8 through a synonym the laboratory validated and 43 through a draft synonym (the
+   ones the bot already uses for orders in staging). When the biochemist corrects one of those synonyms, its row in the
+   price file is re-mapped in the same change.
 3. **Lookup.** A read-only tool, `lookup_price(practices)`, resolves each study with the same matcher as an order
    (`match_practices`, synonyms included) and quotes a price only when the practices it resolved to are exactly a
    priced set. No sums, no totals, no estimates from parts. A study we do without a price, or one several practices
@@ -61,4 +64,5 @@ loadable — PTH and PARATHORMONA resolve to the same practice with two prices),
   the first laboratory has no API: roadmap «Preingreso without LabWin's API»).
 - A new list replaces the old one whole. Updating a price is a new file and a new load; there is no panel editor yet.
 - Golden: `price_is_for_the_desk` becomes `particular_price_is_quoted`, `price_not_on_the_list_is_for_the_desk`,
-  `prices_are_not_summed` and `copay_with_insurer_is_for_the_desk`, over a fixture list (`practice_prices.json`).
+  `prices_are_not_summed`, `total_is_not_summed_on_a_follow_up` (the cited prices are in the next turn's transcript)
+  and `copay_with_insurer_is_for_the_desk`, over a fixture list (`practice_prices.json`).

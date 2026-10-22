@@ -645,11 +645,16 @@ class DeskTools:
             studies.setdefault(m.as_written, []).append(m)
         priced: list[tuple[str, int]] = []
         without_price: list[str] = []
+        quoted: set[str] = set()
         for written, parts in studies.items():
-            price = tables.prices.get(prices_key(p.abbreviation for p in parts if p.abbreviation))
+            key = prices_key(p.abbreviation for p in parts if p.abbreviation)
+            price = tables.prices.get(key)
             if price is not None:
-                # As the laboratory's list names it: «TSH», not Nomen's index name.
-                priced.append((price.written, price.amount))
+                # «TSH» and «tirotrofina» are one study, quoted once.
+                if key not in quoted:
+                    quoted.add(key)
+                    # As the laboratory's list names it: «TSH», not Nomen's index name.
+                    priced.append((price.written, price.amount))
             else:
                 # A study that is several practices goes by its own name (ADR 0081).
                 without_price.append(parts[0].name or written if len(parts) == 1 else written)

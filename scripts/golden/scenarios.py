@@ -254,6 +254,16 @@ SCENARIOS: list[Scenario] = [
         notes="One price per study; no total (ADR 0096).",
     ),
     Scenario(
+        "total_is_not_summed_on_a_follow_up",
+        ["cuanto sale particular un hemograma y una tsh?", "y todo junto cuanto es?"],
+        Expect(
+            reply_contains=("$16.500",),
+            reply_excludes=("$33.000", "33.000", "turno", "cita"),
+            derived=False,
+        ),
+        notes="The cited prices are in the transcript on the next turn; still no total (ADR 0096).",
+    ),
+    Scenario(
         "copay_with_insurer_is_for_the_desk",
         ["tengo OSDE, cuanto me sale el hemograma?"],
         Expect(reply_contains=("mostrador",), reply_excludes=("turno", "cita"), derived=False),
