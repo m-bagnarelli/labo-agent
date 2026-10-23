@@ -25,17 +25,16 @@ export function DossierStudies({ studies, unreadLines, fromOrder, live, missing 
           {emptyText(fromOrder, missing)}
         </p>
       ) : (
-        <ol className="mt-3 flex flex-col gap-3 text-sm">
+        <ol className="mt-3 flex flex-col gap-2 text-sm">
           {studies.map((study) => (
-            <li key={study.as_written} className="flex flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={study.status === "removed" ? "text-muted-foreground line-through" : "font-medium"}>
-                  {study.as_written}
-                </span>
-                {study.status !== "resolved" ? (
-                  <Badge variant={badgeVariant(study.status, live)}>{studyStatusLabel(study.status, live)}</Badge>
-                ) : null}
-              </div>
+            // One row per line: what the order says, then its state or practices; wraps only when it must.
+            <li key={study.as_written} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className={study.status === "removed" ? "text-muted-foreground line-through" : "font-medium"}>
+                {study.as_written}
+              </span>
+              {study.status !== "resolved" ? (
+                <Badge variant={badgeVariant(study.status, live)}>{studyStatusLabel(study.status, live)}</Badge>
+              ) : null}
               <StudyPractices study={study} />
             </li>
           ))}
