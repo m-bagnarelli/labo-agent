@@ -65,7 +65,7 @@ export function ReportDialog({ onReport }: Props) {
             </Button>
           </DialogTrigger>
         </TooltipTrigger>
-        <TooltipContent>Reportar un problema del agente en esta conversación</TooltipContent>
+        <TooltipContent className="max-w-none whitespace-nowrap">Reportar un problema del agente en esta conversación</TooltipContent>
       </Tooltip>
       <DialogContent>
         {sent ? (
