@@ -38,6 +38,13 @@ export function formatDay(iso: string): string {
   });
 }
 
+/** Day and short month (`20 oct`), for a value that must fit one line of the dossier. */
+export function formatShortDay(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("es-AR", { day: "numeric", month: "short" }).replace(/\.$/, "");
+}
+
 export function formatPhone(phone: string): string {
   if (phone.startsWith("549") && phone.length >= 12) {
     return `+54 9 ${phone.slice(3, 5)} ${phone.slice(5, 9)}-${phone.slice(9)}`;

@@ -68,7 +68,8 @@ case waiting for an order — even after an operator closed it. So:
   the engine; left out.
 - No case boundary: the latest turns (the repository's 30) are the window. Cutting at a close would drop everything
   when the patient only says «gracias» after it.
-- With no request the dossier shows «Conversación» (start, message count, and «Sin pedido de estudios por ahora…» or,
-  closed, «Terminó sin pedido de estudios.») and «Consultó». With a request, «Consultó» follows «Alta en LabWin» when
+- With no request the dossier shows «Conversación» (start, message count, and, closed, «Terminó sin pedido de
+  estudios.») and «Consultó». An open conversation says nothing more (2026-10-23: the «Sin pedido de estudios por
+  ahora…» line was noise). With a request, «Consultó» follows «Alta en LabWin» when
   there is anything to list.
 
