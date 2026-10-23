@@ -2,7 +2,7 @@
 
 **Date:** 2026-10-05 · **Status:** accepted · **Roadmap:** Open gaps — «Order studies checked on read»  
 **Amends:** ADR 0061 (the gates ran only inside `complete_request`), ADR 0068 (*when* the practice gate runs; not *what* matches)  
-**Amended by:** ADR 0071 (the matcher: ambiguous practices carry candidates and hand off too), ADR 0073 (an operator picks the practice and the bot resumes), amendment 2026-10-19 below (an order whose studies are all unreadable hands off at once)  
+**Amended by:** ADR 0071 (the matcher: ambiguous practices carry candidates and hand off too), ADR 0073 (an operator picks the practice and the bot resumes), amendment 2026-10-19 below (an order whose studies are all unreadable hands off at once), amendment 2026-10-23 below (unread lines are not told to the patient)  
 **Does not change:** the matcher (`match_nomen`: exact abbreviation, exact name, spelling key, unique substring; ambiguous = unknown), the photo is authoritative for practices with an order (no `did_you_mean` on photo studies), report-only gates in production (ADR 0018)
 
 ## Context
@@ -74,3 +74,11 @@ with some studies read goes on and its summary discloses the unread lines.
 reports these orders as «Deriva: estudios ilegibles». Those orders carry the
 NBU code next to each study (475, 412, 192…): reading studies by their code is
 a separate idea, not decided here.
+
+## Amendment (2026-10-23): unread lines are not told to the patient
+
+The summary no longer carries «• N renglón(es) de la orden no se pudo leer; lo revisan en el mostrador», and the note
+the model gets on the read says the laboratory checks them and not to mention them (Mariano, 2026-10-23: it is not
+the patient's to know). The operator sees them in the dossier, as a warning under «Estudios». An order with study
+lines but none read still hands off at once (amendment 2026-10-19). Golden `photo_unread_line_is_disclosed` became
+`photo_unread_line_is_not_told`: it still writes, and no reply says «no se pudo leer» or «renglón».

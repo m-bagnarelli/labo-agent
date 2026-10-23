@@ -109,21 +109,16 @@ def dni_dotted(dni: str | None) -> str | None:
 def confirmation_summary(
     *,
     practices: list[str],
-    unread_count: int,
     sede_name: str,
     coverage: str | None,
     dni: str | None,
 ) -> str:
     """The summary the patient says yes to. Name, doctor and diagnosis never
-    appear (ADR 0025): only what the alta writes and where."""
+    appear (ADR 0025): only what the alta writes and where. Unread lines are
+    the laboratory's to check, not the patient's (ADR 0070 amendment)."""
     lines = ["Antes de registrarla, revisá que esté todo bien:"]
     if practices:
         lines.append(f"• {studies_row(practices)}")
-    if unread_count:
-        rows = "renglón" if unread_count == 1 else "renglones"
-        lines.append(
-            f"• {unread_count} {rows} de la orden no se pudo leer; lo revisan en el mostrador"
-        )
     lines.append(f"• Sede: {sede_name}")
     if coverage:
         lines.append(f"• Cobertura: {coverage}")
