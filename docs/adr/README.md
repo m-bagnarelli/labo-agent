@@ -56,7 +56,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0076 | Order reading on Sonnet 5 at low effort | |
 | 0077 | No study preparation until a real source | |
 | 0078 | Options the patient answers with a tap | Amended 2026-10-21: a «Quiero cambiar algo» tap blocks `confirm_order` in its burst |
-| 0079 | A study can be several practices | Amended 2026-10-21: synonyms are global (the file and the panel write every laboratory); amended by 0091 |
+| 0079 | A study can be several practices | Amended 2026-10-21: synonyms are global (the file and the panel write every laboratory); amended by 0091, 0098 (the file never undoes the panel) |
 | 0080 | The dossier is composed by the API, by topic | Amended 2026-10-20: no-request view, `inquiries`; price questions since ADR 0096 |
 | 0081 | Study names as the patient reads them | |
 | 0082 | Operator console: configuration behind a gear | |
@@ -75,6 +75,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0095 | Failure alerts for the developers, in Slack | Dead letters, LabWin, WhatsApp refusals, stuck queue; Slack is the developers' channel |
 | 0096 | Particular prices, quoted from the laboratory's list | `practice_prices`, `lookup_price`; amounts are code's citation; amends 0043, 0080; the table holds pending studies since 0097 |
 | 0097 | Particular prices in the panel, the whole list in the table | Configuración → Precios: every operator reads, an admin edits a price and its practices; no file upload, no history; amended 2026-10-23: the CSV loads only the first list |
+| 0098 | The synonym file never undoes the panel | `practice_aliases.origin` + removal mark; the script updates only its own rows and reports the rest; amends the 0079 amendment |
 
 ## Superseded
 

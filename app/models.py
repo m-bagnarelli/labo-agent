@@ -246,6 +246,13 @@ class PracticeAlias(Base):
     # Null: always.
     requires_any: Mapped[list | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     operator_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
+    # Who last wrote it (ADR 0098): file (`scripts.seed_practice_aliases`) |
+    # panel (an operator, from «Configuración» or the dossier). The script
+    # updates only `file` rows: what a person did is never undone by a reload.
+    origin: Mapped[str] = mapped_column(String(8), default="file", server_default="file")
+    # Removed from the panel: kept so a reload of the file does not bring it
+    # back; the bot and the panel skip it. Remembering it again clears it.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
 
 

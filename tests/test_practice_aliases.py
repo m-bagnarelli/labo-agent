@@ -61,14 +61,24 @@ async def _catalog(sessionmaker, tenant: Tenant, abbrevs, names=CATALOG) -> None
 async def _synonyms(sessionmaker) -> dict[str, set[tuple[str, tuple[str, ...]]]]:
     async with sessionmaker() as session:
         rows = await session.execute(
-            select(Tenant.slug, PracticeAlias.written, PracticeAlias.practices).join(
-                Tenant, Tenant.id == PracticeAlias.tenant_id
-            )
+            select(Tenant.slug, PracticeAlias.written, PracticeAlias.practices)
+            .join(Tenant, Tenant.id == PracticeAlias.tenant_id)
+            .where(PracticeAlias.deleted_at.is_(None))
         )
     found: dict[str, set] = {}
     for slug, written, practices in rows.all():
         found.setdefault(slug, set()).add((written, tuple(p["abrev"] for p in practices)))
     return found
+
+
+async def _removed(sessionmaker) -> set[tuple[str, str]]:
+    async with sessionmaker() as session:
+        rows = await session.execute(
+            select(Tenant.slug, PracticeAlias.written)
+            .join(Tenant, Tenant.id == PracticeAlias.tenant_id)
+            .where(PracticeAlias.deleted_at.is_not(None))
+        )
+    return set(rows.all())
 
 
 async def _admin(client_factory, sessionmaker, tenant, username):
@@ -119,6 +129,32 @@ async def test_removing_a_synonym_removes_it_everywhere(
     left = {("Dosaje IgA sérica", ("IGA",))}
     assert await _synonyms(sessionmaker) == {"labdemo": left, "dralorenzatti": left}
     assert sorted(tables.invalidated) == ["dralorenzatti", "labdemo"]
+    # Marked removed in both, not deleted: a reload of the file leaves it out (ADR 0098).
+    assert await _removed(sessionmaker) == {
+        ("labdemo", "Glicemia basal"),
+        ("dralorenzatti", "Glicemia basal"),
+    }
+
+
+async def test_adding_a_removed_synonym_again_brings_it_back_everywhere(
+    client_factory, sessionmaker, tenant, tables
+):
+    sister = await make_tenant(sessionmaker, "dralorenzatti")
+    await _catalog(sessionmaker, tenant, ["IGA", "GLU"])
+    await _catalog(sessionmaker, sister, ["IGA", "GLU"])
+    admin = await _admin(client_factory, sessionmaker, tenant, "admin.lab")
+    await admin.post(BASE, json={"written": "Glicemia basal", "abrevs": ["GLU"]})
+    glicemia = (await admin.get(BASE)).json()["rows"][0]["id"]
+    await admin.delete(f"{BASE}/{glicemia}")
+
+    assert (
+        await admin.post(BASE, json={"written": "Glicemia basal", "abrevs": ["GLU"]})
+    ).status_code == 204
+
+    back = {("Glicemia basal", ("GLU",))}
+    assert await _synonyms(sessionmaker) == {"labdemo": back, "dralorenzatti": back}
+    assert await _removed(sessionmaker) == set()
+    assert (await admin.delete(f"{BASE}/{glicemia}")).status_code == 204
 
 
 async def test_another_laboratorys_synonym_is_not_found(
