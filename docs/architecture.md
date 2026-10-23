@@ -132,7 +132,8 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 
 ### Particular prices (ADR 0043 → 0096)
 
-- **Source:** `practice_prices`, the laboratory's own list, loaded whole by `scripts.seed_practice_prices` (a row with no abbreviations is still to map and is left out). Read through the tables cache (`GateTables.prices`, `app/services/labwin_tables.py`).
+- **Source:** `practice_prices`, the laboratory's own list, loaded whole by `scripts.seed_practice_prices`. A row with no abbreviations is a study still to map: it is stored and shown in the panel, never quoted (ADR 0097). The bot reads only rows with practices, through the tables cache (`GateTables.prices`, `app/services/labwin_tables.py`).
+- **Panel (ADR 0097):** «Configuración → Precios» (`GET /admin/config/prices`, `app/admin/prices.py`) lists the whole list for every operator; a practice's side sheet shows the price the bot would quote for it alone, or the multi-practice prices it is part of.
 - **`lookup_price`** (`app/services/desk/tools.py`) resolves each study with `match_practices` (synonyms included) and prices it only when its practices are exactly a priced set (`prices_key`). No sums, totals or estimates. Recognized without a price, or several practices fit → `without_price` (the prompt sends it to the front desk); unknown → `unknown`.
 - **The amount is code's text:** `templates.particular_prices` («Precio particular de Hemograma: $16.500», or a bulleted list) is cited after the reply, named as the list names it. The model's result carries no amounts; the prompt forbids writing a price, a total or a discount.
 - **Particular only:** what a patient with an insurer pays is the front desk's. «Consultó» lists the question (`kind: "price"`).

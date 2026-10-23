@@ -22,6 +22,7 @@ import {
   type Practice,
   type PracticeAlias,
 } from "../lib/practices";
+import { pricesApi, type PriceRow } from "../lib/prices";
 import { announceConfigChange } from "../lib/settings";
 import { ApiError } from "../lib/types";
 import { AliasDialog } from "./AliasDialog";
@@ -93,6 +94,7 @@ const FILTERS: { value: Filter; label: string }[] = [
 ];
 
 const NO_ALIASES: PracticeAlias[] = [];
+const NO_PRICES: PriceRow[] = [];
 
 /** The practice the form updates; null while it adds. */
 type FormState = { editing: Practice | null };
@@ -114,6 +116,7 @@ export function PracticesConfig({ onSessionLost }: Props) {
   const [page, setPage] = useState(0);
   const [aliases, setAliases] = useState<AliasList | null>(null);
   const [aliasesFailed, setAliasesFailed] = useState(false);
+  const [prices, setPrices] = useState<PriceRow[] | null>(null);
   // The practice whose detail is open, by abbreviation so it shows the reloaded row.
   const [detailAbrev, setDetailAbrev] = useState<string | null>(null);
   // The practice «Agregar sinónimo» was opened from.
@@ -158,6 +161,11 @@ export function PracticesConfig({ onSessionLost }: Props) {
     const controller = new AbortController();
     void load(controller.signal);
     void loadAliases(controller.signal);
+    // The detail's price line is a courtesy: a failure just leaves it out.
+    pricesApi.list(controller.signal).then(
+      (list) => setPrices(list.rows),
+      () => {},
+    );
     return () => controller.abort();
   }, [load, loadAliases]);
 
@@ -290,6 +298,18 @@ export function PracticesConfig({ onSessionLost }: Props) {
     }
     return map;
   }, [aliases]);
+  // abrev → the price rows that include it, alone or with others.
+  const pricesByAbrev = useMemo(() => {
+    const map = new Map<string, PriceRow[]>();
+    for (const row of prices ?? []) {
+      for (const practice of row.practices) {
+        const list = map.get(practice.abrev);
+        if (list) list.push(row);
+        else map.set(practice.abrev, [row]);
+      }
+    }
+    return map;
+  }, [prices]);
   // Folded once per load: a search finds a practice by its synonyms too («T.S.H.» → Tirotrofina).
   const searchable = useMemo(
     () =>
@@ -654,6 +674,7 @@ export function PracticesConfig({ onSessionLost }: Props) {
         canEditPractice={canEdit}
         canEditAliases={canEditAliases}
         aliasesStatus={aliasesFailed ? "failed" : aliases ? "ready" : "loading"}
+        prices={prices && detail ? (pricesByAbrev.get(detail.abrev) ?? NO_PRICES) : null}
         onClose={() => setDetailAbrev(null)}
         onEdit={openForm}
         onAddAlias={setAliasFor}

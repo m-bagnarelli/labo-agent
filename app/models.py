@@ -254,21 +254,36 @@ class PracticePrice(Base):
     practice, or a study the price list charges as several («UROCULTIVO» =
     RDC + TIP + ATB). Loaded from the laboratory's list by
     `scripts.seed_practice_prices`, which replaces the whole list; the bot
-    quotes it verbatim and only for the exact set of practices."""
+    quotes it verbatim and only for the exact set of practices.
+
+    The table holds the whole list (ADR 0097): a study whose practices the
+    laboratory has not confirmed yet is a row with no abbreviations, shown
+    in the panel and never quoted."""
 
     __tablename__ = "practice_prices"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "practices_key", name="uq_practice_price_tenant_key"),
+        UniqueConstraint("tenant_id", "name_key", name="uq_practice_price_tenant_name"),
+        Index(
+            "uq_practice_price_tenant_key",
+            "tenant_id",
+            "practices_key",
+            unique=True,
+            postgresql_where=text("practices_key IS NOT NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
     # The study as the price list writes it, for the panel and the audit.
     written: Mapped[str] = mapped_column(String(255))
-    # Each abbreviation exactly as in Nomen, in the list's order.
-    abbreviations: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
+    # normalize(written): the row's identity from one list to the next.
+    name_key: Mapped[str] = mapped_column(String(255))
+    # Each abbreviation exactly as in Nomen, in the list's order; empty while
+    # the laboratory has not confirmed the study's practices.
+    abbreviations: Mapped[list[str]] = mapped_column(ARRAY(String(32)), default=list)
     # The abbreviations sorted and joined by «+»: what a lookup compares.
-    practices_key: Mapped[str] = mapped_column(String(255))
+    # None while the study has no practices.
+    practices_key: Mapped[str | None] = mapped_column(String(255))
     # Whole pesos; the list has no cents.
     amount: Mapped[int] = mapped_column(Integer)
     # The date the list is valid from, as the laboratory dated it.

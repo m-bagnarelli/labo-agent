@@ -11,13 +11,15 @@ The CSV has a header and three columns: `estudio` (the study as the list
 writes it), `abrevs` (its LabWin abbreviations, exact case, joined by `+`:
 «UROCULTIVO;RDC+TIP+ATB;20000») and `precio` (whole pesos; «$ 20.000» reads
 too). A row with no abbreviations is a study still to map — the laboratory
-has not confirmed which practice it is — and is left out, counted. Other
-columns are ignored (the data file keeps the proposed mapping there).
+has not confirmed which practice it is: it is loaded too, shown in the panel
+as «Falta confirmar», and the bot never quotes it (ADR 0097). Other columns
+are ignored (the data file keeps the proposed mapping there).
 
-Nothing is written unless every mapped row checks out: each abbreviation is in
-the laboratory's practice catalog, each price is a whole number above zero,
-and no two rows price the same set of practices differently. The bot sees
-the new list when its table cache expires (10 minutes) or on restart.
+Nothing is written unless every row checks out: each price is a whole number
+above zero, each abbreviation is in the laboratory's practice catalog, no two
+rows are the same study once normalized, and no two rows price the same set
+of practices. The bot sees the new list when its table cache expires
+(10 minutes) or on restart.
 """
 
 import argparse
@@ -32,6 +34,7 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.db import create_engine_and_sessionmaker
 from app.models import Tenant
+from app.providers.knowledge import normalize
 from app.repositories.practice_prices import PracticePriceRepository
 from app.repositories.practices import PracticeRepository
 from app.services.coverage_import import ImportFileError, read_csv
@@ -44,9 +47,11 @@ DEFAULT_FILE = Path(__file__).resolve().parent.parent / "data" / "practice_price
 class Plan:
     """What a file would do: the rows to write, and why it cannot if not."""
 
-    # (written, [abrev], amount) in file order, one per set of practices.
+    # (written, [abrev], amount) in file order: one per study, and one per
+    # set of practices among those mapped; [abrev] empty = still to map.
     rows: list[tuple[str, list[str], int]] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
+    # The studies still to map, also in `rows`.
     unmapped: list[str] = field(default_factory=list)
 
 
@@ -64,18 +69,32 @@ def plan_prices(lines: list[list[str]], catalog: set[str]) -> Plan:
         plan.problems.append("la primera fila tiene que ser «estudio;abrevs;precio»")
         return plan
     seen: dict[str, tuple[int, str, int]] = {}
+    names: dict[str, tuple[int, str]] = {}
     for number, line in enumerate(lines[1:], start=2):
         cells = [*line, "", "", ""][:3]
         written, abrevs_raw, amount_raw = (c.strip() for c in cells)
         if not written and not abrevs_raw:
             continue
-        abrevs = [a.strip() for a in abrevs_raw.split("+") if a.strip()]
-        if not abrevs:
-            plan.unmapped.append(written)
+        name = normalize(written)
+        if not name:
+            plan.problems.append(f"fila {number}: falta el estudio")
             continue
+        if name in names:
+            other_number, other_written = names[name]
+            plan.problems.append(
+                f"fila {number}: «{written}» y la fila {other_number} «{other_written}» "
+                "son el mismo estudio"
+            )
+            continue
+        names[name] = (number, written)
+        abrevs = [a.strip() for a in abrevs_raw.split("+") if a.strip()]
         amount = parse_amount(amount_raw)
         if amount is None:
             plan.problems.append(f"fila {number}: «{written}» precio «{amount_raw}» no se lee")
+            continue
+        if not abrevs:
+            plan.unmapped.append(written)
+            plan.rows.append((written, [], amount))
             continue
         missing = [a for a in abrevs if a not in catalog]
         if missing:
@@ -85,12 +104,14 @@ def plan_prices(lines: list[list[str]], catalog: set[str]) -> Plan:
             continue
         key = prices_key(abrevs)
         if key in seen:
+            # Even at the same price: one set of practices is one row, and a
+            # name silently dropped would vanish from the panel's list.
             other_number, other_written, other_amount = seen[key]
-            if other_amount != amount:
-                plan.problems.append(
-                    f"fila {number}: «{written}» ${amount} y la fila {other_number} "
-                    f"«{other_written}» ${other_amount} son el mismo estudio ({key})"
-                )
+            plan.problems.append(
+                f"fila {number}: «{written}» ${amount} y la fila {other_number} "
+                f"«{other_written}» ${other_amount} tienen las mismas prácticas ({key}); "
+                "dejá una sin abreviaturas"
+            )
             continue
         seen[key] = (number, written, amount)
         plan.rows.append((written, abrevs, amount))
@@ -123,8 +144,9 @@ async def main(tenant_slug: str, path: Path, valid_from: date, source: str, dry_
                     + "\n  ".join(plan.problems)
                 )
             summary = (
-                f"{len(plan.rows)} prices for {tenant_slug} valid from {valid_from}; "
-                f"{len(plan.unmapped)} studies still to map, left out"
+                f"{len(plan.rows)} studies for {tenant_slug} valid from {valid_from}: "
+                f"{len(plan.rows) - len(plan.unmapped)} with practices, "
+                f"{len(plan.unmapped)} still to map (never quoted)"
             )
             if dry_run:
                 print(f"dry run, nothing written — {summary}")

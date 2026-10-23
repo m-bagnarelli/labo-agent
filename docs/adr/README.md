@@ -73,7 +73,8 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0093 | A text WhatsApp does not take: operator text checked, long agent texts split, dead sends logged and derived | |
 | 0094 | The LabWin token comes from the environment | Amends 0089 §4 |
 | 0095 | Failure alerts for the developers, in Slack | Dead letters, LabWin, WhatsApp refusals, stuck queue; Slack is the developers' channel |
-| 0096 | Particular prices, quoted from the laboratory's list | `practice_prices`, `lookup_price`; amounts are code's citation; amends 0043, 0080 |
+| 0096 | Particular prices, quoted from the laboratory's list | `practice_prices`, `lookup_price`; amounts are code's citation; amends 0043, 0080; the table holds pending studies since 0097 |
+| 0097 | Particular prices in the panel, the whole list in the table | Part 1 (Configuración → Precios, read-only) shipped; part 2 (import, edit) planned |
 
 ## Superseded
 

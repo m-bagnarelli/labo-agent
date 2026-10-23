@@ -2,7 +2,7 @@
 
 import { request } from "./api";
 
-export type ConfigSummary = { coverage: number; practices: number; aliases: number };
+export type ConfigSummary = { coverage: number; practices: number; aliases: number; prices: number };
 
 export function getConfigSummary(signal?: AbortSignal): Promise<ConfigSummary> {
   return request<ConfigSummary>("/admin/config/summary", { signal });

@@ -33,6 +33,7 @@ from app.providers.knowledge import (
 )
 from app.repositories.coverage import CoverageRepository, DuplicateInsurer
 from app.repositories.practice_aliases import PracticeAliasRepository
+from app.repositories.practice_prices import PracticePriceRepository
 from app.repositories.practices import PracticeRepository
 from app.services.coverage import chat_insurer
 from app.services.coverage_admin import (
@@ -138,6 +139,8 @@ class SummaryOut(BaseModel):
     coverage: int
     practices: int
     aliases: int
+    # Every study on the particular price list, still-to-map ones included.
+    prices: int
 
 
 class CoverageListOut(BaseModel):
@@ -361,6 +364,7 @@ async def config_summary(request: Request, principal: TenantUser) -> SummaryOut:
             coverage=await CoverageRepository(session).count(principal.tenant_id),
             practices=await PracticeRepository(session).count(principal.tenant_id),
             aliases=await PracticeAliasRepository(session).count(principal.tenant_id),
+            prices=await PracticePriceRepository(session).count(principal.tenant_id),
         )
 
 

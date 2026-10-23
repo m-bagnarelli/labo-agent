@@ -1,6 +1,6 @@
 # ADR 0096 — Particular prices, quoted from the laboratory's list
 
-**Date:** 2026-10-21 · **Status:** accepted
+**Date:** 2026-10-21 · **Status:** accepted; amended by ADR 0097 (the table keeps studies still to map; the panel shows the list)
 **Amends:** ADR 0043 (the reply had no price), ADR 0080 amendment («Prices have no tool») · **Does not change:** the
 discount rule (no discount, bonus or exception on this channel), coverage conditions (ADR 0067), the matcher (ADR 0079)
 
