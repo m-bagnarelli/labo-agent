@@ -187,8 +187,9 @@ TOOL_DEFINITIONS: list[dict] = [
         "description": (
             "Consultá el precio particular (sin obra social) de uno o más estudios: pasá los "
             "nombres como los escribió el paciente, o los anotados en practices. El sistema "
-            "agrega los precios que figuran al final de tu mensaje: no los copies ni los sumes. "
-            "Los de without_price no tienen precio por este canal. No anota nada en el pedido."
+            "agrega el precio total al final de tu mensaje: no lo copies ni des montos. Si "
+            "alguno no tiene precio, pasa la conversación a una persona. No anota nada en el "
+            "pedido."
         ),
         "strict": True,
         "input_schema": _object(
@@ -620,10 +621,10 @@ class DeskTools:
         return {**_practice_known(matches), "practice_verdict": verdict.verdict.value}
 
     async def _lookup_price(self, practices: list[str]) -> tuple[dict, bool]:
-        """The particular price of each study named (ADR 0096). A study is
-        priced only when the practices it resolves to are exactly a priced
-        set; the amounts go to the patient as cited text, never through the
-        model. Records nothing."""
+        """The particular price of the studies named, as one total (ADR 0096
+        amendment). A study is priced only when the practices it resolves to
+        are exactly a priced set; the total is code's sum, cited, never the
+        model's. One without a price hands off. Records nothing."""
         claimed = claimed_practice_names(practices or [])
         if not claimed:
             return {
@@ -634,12 +635,8 @@ class DeskTools:
         matches = await self._match(claimed)
         tables = await self._gate_tables()
         if matches is None or tables is None:
-            return {
-                "ok": False,
-                "error": "prices_unavailable",
-                "hint": "No puedo consultar precios ahora: decile que el precio particular se lo "
-                "confirman en el mostrador.",
-            }, True
+            self.turn.end("handoff", templates.HANDOFF, reason="prices unavailable")
+            return {"ok": False, "error": "prices_unavailable", "handed_off": True}, True
         studies: dict[str, list] = {}
         for m in matches.matched:
             studies.setdefault(m.as_written, []).append(m)
@@ -661,27 +658,26 @@ class DeskTools:
         several = [name for name, _ in matches.ambiguous]
         without_price.extend(several)
         unknown = [name for name in matches.unmatched if name not in several]
-        if priced:
-            self.turn.cite(templates.particular_prices(priced))
-        result: dict[str, Any] = {
-            "ok": True,
-            "priced": [label for label, _ in priced],
-            "without_price": without_price,
-            "cited": bool(priced),
-        }
-        if without_price:
-            result["hint"] = (
-                "Los de without_price no tienen precio por este canal: decile que ese precio se "
-                "lo confirman en el mostrador. No des un monto."
-            )
         if unknown:
-            result["unknown"] = unknown
-            result["did_you_mean"] = dict(matches.suggestions)
-            result["unknown_hint"] = (
-                "Los de unknown no figuran en el nomenclador: no digas que los hacemos. "
-                "Preguntale cómo figura el estudio."
+            # No partial total: the study is named first, then priced.
+            return {
+                "ok": True,
+                "cited": False,
+                "unknown": unknown,
+                "did_you_mean": dict(matches.suggestions),
+                "unknown_hint": "Los de unknown no figuran en el nomenclador: no digas que los "
+                "hacemos. Preguntale cómo figura el estudio; todavía no hay precio.",
+            }, False
+        if without_price:
+            # Never «no tiene precio por acá» (Mariano, 2026-10-23): a person answers.
+            self.turn.end(
+                "handoff",
+                templates.HANDOFF,
+                reason="no particular price for " + ", ".join(without_price),
             )
-        return result, False
+            return {"ok": True, "without_price": without_price, "handed_off": True}, False
+        self.turn.cite(templates.particular_total(priced))
+        return {"ok": True, "priced": [label for label, _ in priced], "cited": True}, False
 
     async def _opening_hours(
         self, sede: str | None, weekday: str | None, practices: list[str] | None = None

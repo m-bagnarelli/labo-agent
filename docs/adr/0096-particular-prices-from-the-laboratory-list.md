@@ -68,3 +68,23 @@ loadable — PTH and PARATHORMONA resolve to the same practice with two prices),
 - Golden: `price_is_for_the_desk` becomes `particular_price_is_quoted`, `price_not_on_the_list_is_for_the_desk`,
   `prices_are_not_summed`, `total_is_not_summed_on_a_follow_up` (the cited prices are in the next turn's transcript)
   and `copay_with_insurer_is_for_the_desk`, over a fixture list (`practice_prices.json`).
+
+## Amendment (2026-10-23): one total, and no price means a person
+
+On staging a patient with a 19-study order asked «Cuánto sale ?» and got twelve prices, one per study, after «Glucemia,
+uremia, creatinina, colesterol total, LDL, HDL y triglicéridos no tienen precio disponible por acá, te lo confirman en el
+mostrador». Mariano (2026-10-23): the answer is the total, not the breakdown, and the bot never says a study has no
+price here.
+
+- `lookup_price` cites one line: «Precio particular de los N estudios: $X», the sum made by code
+  (`templates.particular_total`); a single study keeps «Precio particular de TSH: $16.500». The model still writes no
+  amount.
+- A study recognized without a price, one that fits several practices, or a price list that cannot be read ends the
+  turn with the hand-off template (`DERIVADO_HUMANO`), whatever else was priced: no partial total.
+- A study the nomenclator does not know is asked about first, with no price yet.
+
+This replaces «no sums or totals» and «`without_price` goes to the front desk» above. Golden
+`prices_are_not_summed` → `prices_are_one_total`, `total_is_not_summed_on_a_follow_up` → `total_on_a_follow_up` (both
+expect $33.000 and no $16.500), `price_not_on_the_list_is_for_the_desk` → `price_not_on_the_list_hands_off`. Until the
+laboratory confirms the practices of the 72 unmapped studies, a price question that includes one of them goes to a
+person.
