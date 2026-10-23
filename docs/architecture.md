@@ -60,6 +60,7 @@ labo-agent/
 │       ├── config.py            # /admin/config: coverage list, import, history, «Probar» (ADR 0067)
 │       ├── practices.py         # /admin/config practices: catalog, import, remembered names (ADR 0071/0079)
 │       ├── practice_choice.py   # Operator picks or removes a pending line's practices (ADR 0073)
+│       ├── prices.py            # /admin/config/prices: «Precios», the particular price list (ADR 0097)
 │       ├── profile.py           # /admin/profile: «Mi perfil», display name, password change (ADR 0085)
 │       ├── operators.py         # /admin/config/operators: «Usuarios», an admin manages operator accounts (ADR 0085)
 │       ├── session.py, passwords.py  # Operator cookie session, scrypt hashes (ADR 0028)
