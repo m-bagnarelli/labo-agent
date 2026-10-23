@@ -17,8 +17,11 @@ Nothing is written unless every row checks out for every laboratory: each
 abbreviation is in that laboratory's practice catalog (the matcher silently
 ignores a remembered study whose practices are not all in Nomen), each text
 has an `alias_key`, and no two rows share a key with different practices.
-Rows upsert by key and the script never deletes: studies remembered from the
-panel stay.
+Rows upsert by key and the script never deletes. What a person did in the
+panel is never undone (ADR 0098): a synonym an operator added or edited
+(`origin` panel) is left as it is, and one removed from the panel is not
+brought back; the script lists those whose file row differs, so the file can
+be brought in line. Only rows the file wrote (`origin` file) are updated.
 
 Checked against `practice_catalog`, the Nomen of every environment that runs
 with the mock LabWin. A laboratory with no catalog is skipped. Production
@@ -39,7 +42,7 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.db import create_engine_and_sessionmaker
 from app.models import Tenant
-from app.repositories.practice_aliases import PracticeAliasRepository
+from app.repositories.practice_aliases import FILE, AliasState, PracticeAliasRepository
 from app.repositories.practices import PracticeRepository
 from app.services.coverage_import import ImportFileError, read_csv
 from app.services.gates import alias_key
@@ -52,21 +55,30 @@ class Plan:
     """What a file would do: the rows to write, and why it cannot if not."""
 
     # (written, [(abrev, nombre)], [abrev the order must also have, any] or
-    # None) in file order, one per key.
+    # None) in file order, one per key: only what is new or changed in a row
+    # the file wrote.
     rows: list[tuple[str, list[tuple[str, str]], list[str] | None]] = field(default_factory=list)
     problems: list[str] = field(default_factory=list)
     added: int = 0
     replaced: int = 0
     unchanged: int = 0
+    # File rows left alone because a person changed or removed that synonym
+    # in the panel: «TG: panel TGL si pide COL, file TGL».
+    kept: list[str] = field(default_factory=list)
+
+
+def _describe(abrevs: tuple[str, ...], requires: frozenset[str] | None) -> str:
+    text = "+".join(abrevs)
+    return f"{text} si pide {'+'.join(sorted(requires))}" if requires else text
 
 
 def plan_aliases(
     lines: list[list[str]],
     catalog: dict[str, str],
-    existing: dict[str, tuple[str, ...]],
+    existing: dict[str, AliasState],
 ) -> Plan:
     """Check a parsed CSV against the catalog (abbreviation → name) and the
-    tenant's remembered studies (key → abbreviations)."""
+    tenant's synonyms (key → state, removed ones included)."""
     plan = Plan()
     header = [c.strip().casefold() for c in lines[0]] if lines else []
     if header[:2] != ["escrito", "abrevs"]:
@@ -107,11 +119,25 @@ def plan_aliases(
                 )
             continue
         seen[key] = (number, written, abrevs)
-        plan.rows.append((written, [(a, catalog[a]) for a in abrevs], requires or None))
-        if key not in existing:
-            plan.added += 1
-        elif existing[key] == abrevs:
+        condition = frozenset(requires) or None
+        state = existing.get(key)
+        if state is not None and state.deleted:
+            plan.kept.append(
+                f"«{written}»: quitado en el panel; el archivo dice {_describe(abrevs, condition)}"
+            )
+            continue
+        if state is not None and state.abbreviations == abrevs and state.requires_any == condition:
             plan.unchanged += 1
+            continue
+        if state is not None and state.origin != FILE:
+            plan.kept.append(
+                f"«{written}»: el panel dice {_describe(state.abbreviations, state.requires_any)}; "
+                f"el archivo dice {_describe(abrevs, condition)}"
+            )
+            continue
+        plan.rows.append((written, [(a, catalog[a]) for a in abrevs], requires or None))
+        if state is None:
+            plan.added += 1
         else:
             plan.replaced += 1
     return plan
@@ -155,11 +181,7 @@ async def main(tenant_slug: str | None, path: Path, dry_run: bool) -> None:
                     # catalog to check against, so nothing is loaded there yet.
                     print(f"{tenant.slug}: no practice catalog, skipped")
                     continue
-                existing = await aliases.keys_by_slug(tenant.slug)
-                existing |= {
-                    k: v[0] for k, v in (await aliases.context_by_slug(tenant.slug)).items()
-                }
-                plan = plan_aliases(lines, catalog, existing)
+                plan = plan_aliases(lines, catalog, await aliases.states(tenant.id))
                 problems += [f"{tenant.slug}: {problem}" for problem in plan.problems]
                 plans.append((tenant, plan))
             if not plans:
@@ -169,8 +191,9 @@ async def main(tenant_slug: str | None, path: Path, dry_run: bool) -> None:
                     f"{len(problems)} problems, nothing written:\n  " + "\n  ".join(problems)
                 )
             summaries = [
-                f"{len(plan.rows)} studies for {tenant.slug}: {plan.added} new, "
-                f"{plan.replaced} replaced, {plan.unchanged} unchanged"
+                f"{tenant.slug}: {plan.added} new, {plan.replaced} replaced, "
+                f"{plan.unchanged} unchanged, {len(plan.kept)} left as the panel has them"
+                + "".join(f"\n    {line}" for line in plan.kept)
                 for tenant, plan in plans
             ]
             if dry_run:
@@ -178,7 +201,9 @@ async def main(tenant_slug: str | None, path: Path, dry_run: bool) -> None:
                 return
             for tenant, plan in plans:
                 for written, practices, requires in plan.rows:
-                    await aliases.remember(tenant.id, written, practices, None, requires)
+                    await aliases.remember(
+                        tenant.id, written, practices, None, requires, origin=FILE
+                    )
         print("remembered —\n  " + "\n  ".join(summaries))
     finally:
         await engine.dispose()

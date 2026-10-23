@@ -45,7 +45,10 @@ Formato `escrito;abrevs` (UTF-8, `;`, abreviaturas exactas unidas por `+`,
 «UROCULTIVO;RDC+TIP+ATB»); las columnas `estudio` y `estado` son informativas.
 `python -m scripts.seed_practice_aliases` lo carga como nombres recordados en
 todos los laboratorios (los sinónimos son globales; `--tenant` carga uno solo),
-después de verificar cada abreviatura contra el catálogo de cada uno.
+después de verificar cada abreviatura contra el catálogo de cada uno. Nunca
+pisa lo que una persona hizo en el panel (ADR 0098): un sinónimo agregado,
+editado o quitado desde la consola queda como está, y el script lista los que
+difieren de este archivo para alinearlo en un PR.
 
 ## `nomenclador_labdemo.csv` — nomenclador de LabWin
 
