@@ -147,6 +147,7 @@ function DossierCase({
       <Separator />
       <DossierStudies
         studies={dossier.studies}
+        unreadLines={dossier.alta.unread_lines}
         fromOrder={!walkIn}
         live={dossier.live}
         missing={dossier.missing}
