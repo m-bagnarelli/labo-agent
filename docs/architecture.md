@@ -143,7 +143,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 
 - **Templates, not the model** (`app/services/desk/templates.py`). `complete_request` runs the gates, then sends `confirmation_summary`:
   - «Antes de registrarla, revisá que esté todo bien:»
-  - bullets: Estudios (Nomen names in reading order and sentence case, `readable_study`; a study of several practices named once as written, «Urocultivo»; one per line when several — ADR 0081), Sede, Cobertura (sheet name or «Particular»), DNI in full with dots
+  - bullets: Estudios (an order's lines as the order wrote them, in sentence case — `readable_study`, ADR 0081 amendment 2026-10-23; a walk-in's by Nomen name; a study of several practices named once as written, «Urocultivo»; one per line when several — ADR 0081), Sede, Cobertura (sheet name or «Particular»), DNI in full with dots
   - «¿Confirmás el alta?» with buttons «Sí, confirmo» / «Quiero cambiar algo»
 
   Never name, doctor or diagnosis.

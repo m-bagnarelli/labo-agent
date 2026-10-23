@@ -635,8 +635,8 @@ SCENARIOS: list[Scenario] = [
         Expect(
             written=True,
             sede="sede-centro",
-            reply_contains=("HEPATOGRAMA", "GLUCEMIA"),
+            reply_contains=("Epatograma", "Glusemia"),
         ),
-        notes="The summary names the nomenclator rows the spelling key chose.",
+        notes="The summary lists the order's lines as written (ADR 0081 amendment); LabWin gets HEP and GLU.",
     ),
 ]
