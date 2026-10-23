@@ -129,6 +129,9 @@ class _Snapshot:
     queued_reply: bool = False
     # The welcome went out at the start of this turn (`_welcome_now`).
     welcomed: bool = False
+    # The order's lines as checked on read, kept on the order when the turn
+    # goes on: the dossier shows what each line became before the gates run.
+    read_check: dict | None = None
 
 
 @dataclass
@@ -230,6 +233,8 @@ class DeskEngine:
             events.extend(read_events)
             if outcome is None:
                 outcome = await self._converse(snap, texts, attempts, max_attempts, events)
+                if outcome.validated_data is None:
+                    outcome.validated_data = snap.read_check
         elif images:
             outcome = self._start_photo(snap, images[-1])
         elif not texts and not events:
@@ -373,33 +378,36 @@ class DeskEngine:
                     "planilla: preguntale con qué cobertura se atiende, sin decirle que no se "
                     "pudo leer."
                 )
-        handoff = await self._unknown_practices(snap.tenant.id, practices)
+        handoff, snap.read_check = await self._unknown_practices(snap.tenant.id, practices)
         if handoff is not None:
             return handoff, []
         return None, [" ".join(parts)]
 
     async def _unknown_practices(
         self, tenant_slug: str, practices: list[ExtractedPractice]
-    ) -> _Outcome | None:
+    ) -> tuple[_Outcome | None, dict | None]:
         """The practice gates, run as soon as the order is read: a study LabWin
         does not know hands off now, naming it, instead of after the patient
         answered for sede and DNI. Report-only (production) logs and goes on;
-        unreadable tables leave the decision to `complete_request`."""
+        unreadable tables leave the decision to `complete_request`.
+
+        Also returns the check (`validated_data` shape), kept on the order when
+        the turn goes on; `complete_request` replaces it with the full gates."""
         if self._tables is None:
-            return None
+            return None, None
         try:
             tables = await self._tables.get(tenant_slug)
         except TablesUnavailable as exc:
             log.warning("desk.order_practices_unchecked", error=str(exc))
-            return None
+            return None, None
         checked = check_practices(practices, tables.nomen, tables.aliases, tables.context_aliases)
+        validated = {"practices": checked.practices, "report": checked.findings}
         if not checked.critical:
-            return None
+            return None, validated
         unknown = checked.unknown()
         if self._gates_report_only:
             log.warning("desk.order_practices_report_only", unknown=len(unknown))
-            return None
-        validated = {"practices": checked.practices, "report": checked.findings}
+            return None, validated
         if not unknown:
             # Only administrative lines: nothing to name, the generic notice.
             return _Outcome(
@@ -407,13 +415,13 @@ class DeskEngine:
                 derive=True,
                 reason="order has no LabWin studies",
                 validated_data=validated,
-            )
+            ), validated
         return _Outcome(
             reply=templates.handoff_practices_to_review(unknown, from_order=True),
             derive=True,
             reason="order practices not in Nomen",
             validated_data=validated,
-        )
+        ), validated
 
     async def _close_audit(
         self, audit_id, status: str, response: dict | None, status_code: int | None
