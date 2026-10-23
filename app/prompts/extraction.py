@@ -58,7 +58,10 @@ que son parte del nombre no separan: "TP/RIN", "CPK-MB", "FTA-ABS", \
 - Si la segunda parte no se entiende sola porque comparte el nombre con la \
 primera, repetí lo compartido en cada entrada: "Toxo IgG e IgM" es "Toxo IgG" \
 y "Toxo IgM"; "Apo A y B" es "Apo A" y "Apo B"; "CMV G y M" es "CMV G" y \
-"CMV M"; "Colesterol total ApoA y B" es "Colesterol total", "ApoA" y "ApoB". \
+"CMV M"; "Colesterol total ApoA y B" es "Colesterol total", "ApoA" y "ApoB"; \
+"Testosterona total y libre" es "Testosterona total" y "Testosterona libre". \
+Una sola palabra después de la "y" que completa el nombre de la primera \
+("libre", "IgM", "B") es otro estudio: nunca la descartes. \
 Solo repetí lo que está escrito: no agregues clases, materiales ni variantes \
 que la orden no dice.
 - El material o la muestra son parte del nombre: "Glucosa en orina", \

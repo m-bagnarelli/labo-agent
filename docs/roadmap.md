@@ -38,7 +38,7 @@ In-house SPA at `/admin-ui/`: queue by `state_changed_at`, thread with patient/a
 - ☑ **Queue «Cerradas» (2026-10-20, ADR 0065 amendment):** «Confirmadas» → «Cerradas» with finalized cases too (`closed_at`), back to «En curso» when the patient writes. Then (ADR 0090): a case ends after 24 h without the patient — new case and welcome, abandoned requests closed, «Fuera de las 24 h» warning. ☑ code · ☑ golden `returns_after_a_day_starts_a_new_case` (2026-10-20, with `greeting_only` and `greeting_with_request_skips_the_question`) · ☐ a reminder before the close (later)
 - ☑ **Dossier by topic (ADR 0080, 2026-10-06):** Paciente · Cobertura · Estudios (line → practices, «Ya incluida») · Alta en LabWin, composed by the API.
 - ☑ **Read lines show their practices at once (2026-10-23):** the photo turn's Nomen check is kept on the order; no «Sin validar todavía» on a read order.
-- ☑ **Dossier tidy-up (2026-10-23):** «Inicio» on one line, no «Sin pedido de estudios por ahora…» line, no unread-lines callout, no «Sede» row in a one-sede laboratory; the report flag says «en esta conversación».
+- ☑ **Dossier tidy-up (2026-10-23):** «Inicio» on one line, no «Sin pedido de estudios por ahora…» line, unread lines as «N renglones de la orden sin leer: revisalos en la foto.» (the old callout was dropped, then brought back with this wording), no «Sede» row in a one-sede laboratory; the report flag says «en esta conversación».
 
 ## ☑ Deploy pipeline (closed — ADR 0015)
 
