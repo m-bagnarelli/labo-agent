@@ -8,6 +8,7 @@ Each route is also called by its own laboratory, which must find the row
 
 import uuid
 from dataclasses import dataclass, field
+from datetime import date
 
 import pytest
 from conftest import login, make_operator, make_tenant
@@ -24,6 +25,7 @@ from app.models import (
     Order,
     OutboxItem,
     PracticeAlias,
+    PracticePrice,
     PracticeRecord,
     Request,
     Sede,
@@ -135,6 +137,30 @@ async def world(app, client_factory, sessionmaker, tenant) -> World:
             practices=[{"abrev": "GLU", "nombre": "GLUCEMIA"}],
         )
         session.add(alias)
+        session.add_all(
+            [
+                PracticePrice(
+                    tenant_id=tenant.id,
+                    written="GLUCEMIA",
+                    name_key="glucemia",
+                    abbreviations=["GLU"],
+                    practices_key="GLU",
+                    amount=8000,
+                    valid_from=date(2026, 3, 7),
+                    source="lista.xlsx",
+                ),
+                # Still to map: listed, never quoted (ADR 0097).
+                PracticePrice(
+                    tenant_id=tenant.id,
+                    written="PTH",
+                    name_key="pth",
+                    abbreviations=[],
+                    amount=19000,
+                    valid_from=date(2026, 3, 7),
+                    source="lista.xlsx",
+                ),
+            ]
+        )
         coverage = CoverageRepository(session)
         ours_revision = await coverage.save(
             tenant.id, [CoverageEntry(name="OSDE")], source="upload"
@@ -394,6 +420,9 @@ async def test_lists_show_only_the_callers_laboratory(world):
                 row["id"]
                 for row in (await client.get("/admin/config/practice-aliases")).json()["rows"]
             },
+            "prices": {
+                row["key"] for row in (await client.get("/admin/config/prices")).json()["rows"]
+            },
             "summary": (await client.get("/admin/config/summary")).json(),
         }
 
@@ -416,5 +445,7 @@ async def test_lists_show_only_the_callers_laboratory(world):
     assert theirs["practices"] == set()
     assert ours["aliases"] == {str(world.alias)}
     assert theirs["aliases"] == set()
-    assert ours["summary"] == {"coverage": 1, "practices": 1, "aliases": 1}
-    assert theirs["summary"] == {"coverage": 1, "practices": 0, "aliases": 0}
+    assert ours["prices"] == {"glucemia", "pth"}
+    assert theirs["prices"] == set()
+    assert ours["summary"] == {"coverage": 1, "practices": 1, "aliases": 1, "prices": 2}
+    assert theirs["summary"] == {"coverage": 1, "practices": 0, "aliases": 0, "prices": 0}

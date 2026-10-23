@@ -2,6 +2,7 @@ import { useState } from "react";
 import { BookmarkIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 
 import type { Practice, PracticeAlias, PracticeRef } from "../lib/practices";
+import { pesos, pricesHref, type PriceRow } from "../lib/prices";
 import { AliasCondition } from "./AliasCondition";
 import { WeekdayLetters } from "./WeekdayLetters";
 import {
@@ -33,6 +34,8 @@ type Props = {
   canEditAliases: boolean;
   /** Until the synonyms are «ready», the list says so instead of «none». */
   aliasesStatus: "loading" | "failed" | "ready";
+  /** The price list's rows that include this practice; null until the list loads (or when it fails). */
+  prices: PriceRow[] | null;
   onClose: () => void;
   onEdit: (practice: Practice) => void;
   onAddAlias: (practice: Practice) => void;
@@ -46,6 +49,7 @@ export function PracticeDetail({
   canEditPractice,
   canEditAliases,
   aliasesStatus,
+  prices,
   onClose,
   onEdit,
   onAddAlias,
@@ -83,6 +87,14 @@ export function PracticeDetail({
                     <dt className="text-muted-foreground">Resultado</dt>
                     <dd>{turnaroundText(practice.turnaround_days) ?? <span className="text-muted-foreground">—</span>}</dd>
                   </div>
+                  {prices ? (
+                    <div className="grid grid-cols-[120px_1fr] items-baseline gap-3">
+                      <dt className="text-muted-foreground">Precio particular</dt>
+                      <dd>
+                        <PracticePrices abrev={practice.abrev} prices={prices} />
+                      </dd>
+                    </div>
+                  ) : null}
                 </dl>
                 {canEditPractice ? (
                   <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => onEdit(practice)}>
@@ -130,6 +142,34 @@ export function PracticeDetail({
         }}
       />
     </Sheet>
+  );
+}
+
+/**
+ * What the bot quotes for this practice alone, and the list's studies that charge it together with others: RDC
+ * alone has no price even though UROCULTIVO (RDC + TIP + ATB) does (ADR 0096).
+ */
+function PracticePrices({ abrev, prices }: { abrev: string; prices: PriceRow[] }) {
+  const own = prices.find((row) => row.practices.length === 1);
+  const partOf = prices.filter((row) => row.practices.length > 1);
+  if (!own && partOf.length === 0) return <span className="text-muted-foreground">—</span>;
+  return (
+    <div className="grid gap-0.5">
+      {own ? (
+        <span>
+          <span className="tabular font-mono">{pesos(own.amount)}</span>
+          <span className="text-muted-foreground"> · {own.written.trim()}</span>
+        </span>
+      ) : null}
+      {partOf.map((row) => (
+        <span key={row.key} className="text-muted-foreground">
+          Parte de {row.written.trim()} (<span className="tabular font-mono">{pesos(row.amount)}</span>)
+        </span>
+      ))}
+      <a href={pricesHref(abrev)} className="w-fit text-xs underline underline-offset-4">
+        Ver en Precios particulares
+      </a>
+    </div>
   );
 }
 
