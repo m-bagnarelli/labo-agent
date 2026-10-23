@@ -266,14 +266,14 @@ OFFERED_INSURERS_HINT = (
     "Puede ser más de una de la planilla. La lista para elegir va pegada a tu mensaje, en "
     "este mismo turno: cerrá con una pregunta corta sobre la lista, sin nombrarlas, como "
     "«¿Cuál de estas es la tuya?». No le digas que se la vas a mostrar ni le pidas que te "
-    "diga cuál antes de verla. Si elige «Ninguna de estas», pedile el nombre o la sigla como "
-    "figura en la credencial."
+    "diga cuál antes de verla. Si elige «Ninguna de estas», decile que no trabajamos con esa "
+    "cobertura y ofrecele atenderse como particular."
 )
 INSURER_NOT_FOUND_HINT = (
-    "No figura en la planilla con ese nombre. Decile que no la encontrás entre las obras "
-    "sociales y prepagas con las que trabajamos (no afirmes que no trabajamos con ella), "
-    "pedile el nombre o la sigla como figura en la credencial y decile que, si no, puede "
-    "atenderse como particular."
+    "No figura en la planilla, y la planilla tiene todas las obras sociales y prepagas con "
+    "las que trabajamos. Decile directamente que no trabajamos con ella, nombrándola como la "
+    "escribió, y ofrecele atenderse como particular. No le pidas cómo figura en la credencial "
+    "ni otro nombre."
 )
 
 

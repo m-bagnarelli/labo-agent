@@ -63,6 +63,24 @@ sede, and «¿Confirmás el alta?».
    back (the prompt says never to write it). If Meta refuses an interactive
    message for good, the options go as a bulleted plain text.
 
+## Amendment (2026-10-23): an insurer with no sheet row is a no again
+
+The soft no («no la encuentro… ¿cómo figura en tu credencial? Si no, particular») read as
+hesitation, and the second ask rarely helped: on staging a patient asked «¿atienden por
+osecac?» and was asked how it reads on the credential, though `dralorenzatti`'s sheet is
+the laboratory's whole list (Mariano, 2026-10-23). The sheet is each laboratory's complete
+list of what it takes, so an insurer no step of `chat_insurer` finds is one it does not
+take: the bot says «no trabajamos con …», naming it as written, and offers particular,
+without asking for the credential's name. «Ninguna de estas» on a list gets the same
+answer. ADR 0051's flat no holds again; the list (§1) and `too_many` (name and plan) are
+unchanged, and an order photo whose read insurer has no row still asks which coverage
+the patient uses, since vision can misread one (ADR 0049).
+
+Cost: a misspelling of an insurer the laboratory takes gets a no; naming what was written
+lets the patient see it and write it again. Golden `insurer_not_in_the_sheet_is_a_soft_no`
+became `insurer_not_in_the_sheet_is_a_no` (expects «no trabajamos» and no «credencial»);
+`insurer_rejected` also excludes «credencial».
+
 ## Amendment (2026-10-06): rivals of a match by name
 
 Staging: «empleados de farmacia» is ADEF's exact name and settled on it, but
@@ -104,7 +122,7 @@ Golden `change_tap_with_a_yes_does_not_write`, `change_tap_then_yes_writes`.
 ## Consequences
 
 - «farmacéuticos» → a list of the two AMFFA plans; «pasteleros» (no row) →
-  «no la encuentro… ¿cómo figura en tu credencial? Si no, particular».
+  «no la encuentro… ¿cómo figura en tu credencial? Si no, particular» (since 2026-10-23: «no trabajamos con …» and particular).
 - One more tool (`ask`). If the model forgets it, the patient types, as before.
 - Golden: `Tap` drives a tap through the real webhook parser; `Expect.offered`
   checks what was offered. New scenarios `insurer_by_its_people_offers_a_list`,

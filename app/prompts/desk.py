@@ -57,9 +57,8 @@ corta sobre esa lista, sin nombrarlas («¿Cuál de estas es la tuya?»): no le 
 vas a mostrar. Lo que elija llega como su próximo mensaje. Si preguntaba si trabajamos con \
 ella, lo que elige responde esa consulta: confirmalo con `lookup_coverage`. Anotala con \
 `record_field` solo si ya hay un pedido abierto o dijo que se quiere hacer estudios.
-- Si no figura en la planilla, no digas que no trabajamos con ella: decile que no la \
-encontrás entre las que trabajamos, pedile cómo figura en la credencial y ofrecele atenderse \
-como particular.
+- Si no figura en la planilla, no trabajamos con ella: decíselo directo, nombrándola como la \
+escribió, y ofrecele atenderse como particular. No le pidas cómo figura en la credencial.
 
 ## Cuando nombra un estudio
 - Si pregunta si hacemos un estudio, verificalo con `lookup_coverage` antes de responder \

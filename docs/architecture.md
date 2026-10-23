@@ -126,7 +126,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
   - **settled** — a unique match with no rivals, an acronym, or a tapped option.
   - **list** — a WhatsApp list of up to 9 rows + «Ninguna de estas». It covers rows holding every word written («farmacéuticos» → AMFFA) plus rivals sharing the query's rarest word, when that word is in ≤ 3 rows («empleados de farmacia» → ADEF + FATFA, even though ADEF matched by name).
   - **too_many** — ask for the name and plan as on the credential.
-  - **none** — a soft no: «no la encuentro…», ask for the credential name, offer particular. Not a failed attempt.
+  - **none** — a no: «no trabajamos con …» as the patient wrote it, and particular is offered; the credential name is not asked (ADR 0078 amendment, 2026-10-23). Not a failed attempt. «Ninguna de estas» on a list gets the same answer.
 - **Particular:** said by the patient, or an order reading «PARTICULAR» / «Consumidor(es) final(es)» (`PRIVATE_PAY_ON_ORDER`). What the patient said wins over the order.
 - **Conditions text** is quoted verbatim by code (`turn.cite`), never by the model (principle 4). `lookup_coverage` with only a study answers «¿hacen X?» from Nomen.
 - **Write gate:** the row needs `labwin_code`, else `mutual_code`; neither → critical finding (blocks only when `DRY_RUN=false`).
