@@ -55,8 +55,9 @@ whole. Established tools keep price lists apart from the product catalog in the 
    - **Edit** a price, and assign practices with the «Elegí la práctica» search (`search_nomen_rows`).
    - Every write drops the laboratory's `LabwinTables` cache. The CSV and the script stay as the way to bootstrap a
      laboratory.
-   - Still to settle: which column holds the price (the file's «PARTICULAR» column is not the current one); whether the
-     history (`practice_price_revisions`, a snapshot per change like `coverage_revisions`) comes with part 2 or later.
+   - **No history of prices** (Mariano, 2026-10-22): the list is the current one; there is no revisions table and no
+     restore, unlike coverage. A change is still logged (`structlog`) with the operator.
+   - Still to settle: which column holds the price (the file's «PARTICULAR» column is not the current one).
 
 ## Consequences
 

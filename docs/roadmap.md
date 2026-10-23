@@ -159,7 +159,6 @@ The bot quotes the laboratory's particular price list, verbatim and one price pe
 | 4 | Production: load once the laboratory has a catalog there (roadmap «Preingreso without LabWin's API») | ☐ |
 | 5a | «Configuración → Precios»: the whole list, read-only, for every operator; the practice side sheet shows its price; the table keeps pending studies (ADR 0097) | ☑ code · ☐ reload the CSV in staging after deploy (157 rows) |
 | 5b | Import the laboratory's Excel with a preview (price column chosen by the admin), edit a price, assign practices; admins only | ☐ |
-| 5c | History of the list (`practice_price_revisions`) and restore | ☐ |
 
 ---
 
