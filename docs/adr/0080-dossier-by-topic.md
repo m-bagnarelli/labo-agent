@@ -33,8 +33,10 @@ nowhere.
    practice under the same `as_written`, ADR 0079) are grouped by line. A
    line whose practices all came with an earlier line is `included` («Ya
    incluida»): LabWin gets each practice once. Other states: `to_resolve`,
-   `not_in_nomen`, `removed`, `administrative`, `unchecked` (gates not run
-   yet). A walk-in's studies come from the form. On a closed case a line the
+   `not_in_nomen`, `removed`, `administrative`, `unchecked` (no check on
+   file). Since 2026-10-23 the photo turn keeps its check against Nomen on
+   the order, so a read order shows its practices at once and `unchecked`
+   is left for when the tables could not be read. A walk-in's studies come from the form. On a closed case a line the
    bot could not resolve reads «Pasó a una persona», not as a to-do.
 4. **Findings are live or history.** Gate findings other than practices
    (picker) and doctor (shown under Alta) lead while the case is open and
