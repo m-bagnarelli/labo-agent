@@ -3,6 +3,7 @@
 **Date:** 2026-10-06 · **Status:** accepted · **Roadmap:** Practice catalog #6  
 **Builds on:** ADR 0079 (a study can be several practices), ADR 0074 (days and results in the closing)  
 **Amends:** ADR 0025/0059 (the summary and the closing list the studies by their Nomen names, comma-separated)  
+**Amended by:** 2026-10-23 below (an order's lines as written)  
 **Does not change:** what is sent to LabWin (each `Abrev` once), the confirmation fingerprint, the dossier (operators keep LabWin's names)
 
 ## Context
@@ -45,3 +46,15 @@ subject first: «COLONIAS RECUENTO DE»), on one long line.
   were not listed). The list grows as orders show what reads wrong.
 - A remembered study is named as the order or the patient wrote it; a
   doctor's shorthand remembered for several practices would show as written.
+
+## Amendment (2026-10-23): an order's lines as the order wrote them
+
+On staging a summary listed «Tirotrofina plasmatica - RIA», «Cortisol plasmatico,RIA» and «Testosterona plasmatica -
+RIA» for an order that said «TSH», «Cortisol» and «Testosterona total». LabWin's names, even made readable, are not
+what the patient recognizes, and §1's reason for them (the patient sees what was matched, ADR 0068) does not hold: a
+patient cannot tell «Tirotrofina plasmatica» is the right practice for «TSH». So the summary and the closing list an
+order's lines as written, in sentence case («TSH», «CT», «Hemograma»), including a spelling the matcher forgave
+(«Epatograma» stays «Epatograma»; Mariano, 2026-10-23) and a line an operator resolved. The dossier keeps LabWin's
+names: the operator checks the practice there. A walk-in (no order) still lists each study by its Nomen name, since
+the patient's typing («tsh») is not a better label. What LabWin gets is unchanged. Golden `photo_misspelled_study`
+now expects «Epatograma» and «Glusemia».

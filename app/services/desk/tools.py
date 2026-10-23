@@ -977,12 +977,12 @@ def _practice_known(matches: PracticeMatches) -> dict:
 
 def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
     """The studies as the patient reads them in the summary and the closing:
-    each by its nomenclator name when the gates resolved it, so a spelling the
-    matcher forgave (ADR 0068) — or the practice an operator chose (ADR
-    0073) — is visible to the patient. A study that is several practices
-    («UROCULTIVO» = RDC + TIP + ATB, ADR 0079) is named once, as written,
-    instead of by its parts (ADR 0081). Without an order the form holds the
-    same. As written otherwise. Each practice once: a line whose practices an
+    an order's lines as the order wrote them («TSH», «CT»), even when the
+    matcher forgave a spelling (ADR 0068) or an operator chose the practice
+    (ADR 0073) — the dossier shows LabWin's names (ADR 0081 amendment). A
+    study that is several practices («UROCULTIVO» = RDC + TIP + ATB, ADR
+    0079) is named once. Without an order (a walk-in) each study by its
+    nomenclator name, as written otherwise. Each practice once: a line whose practices an
     earlier line already brought (RTO DE COLONIAS under UROCULTIVO) is not
     listed again, and the alta sends each abbreviation once too."""
     return list(dict.fromkeys(label for label, _ in _study_lines(validated_data, form)))
@@ -1005,11 +1005,13 @@ def _study_lines(
     """The listed studies in reading order, each with its abbreviations."""
     gated = (validated_data or {}).get("practices")
     if isinstance(gated, list) and gated:
+        # An order's line is listed as the order wrote it, not by LabWin's
+        # name: «TSH», not «Tirotrofina plasmatica - RIA» (ADR 0081 amendment).
         rows = [
             (
                 str(p.get("as_written") or "").strip(),
                 p.get("abbreviation"),
-                str(p.get("name") or p.get("as_written") or "").strip(),
+                str(p.get("as_written") or p.get("name") or "").strip(),
             )
             for p in gated
             if isinstance(p, dict)
