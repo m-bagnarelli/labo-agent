@@ -45,6 +45,22 @@ class PracticePriceRepository:
         )
         return result.scalar_one()
 
+    async def get(self, tenant_id: uuid.UUID, name_key: str) -> PracticePrice | None:
+        return await self._session.scalar(
+            select(PracticePrice).where(
+                PracticePrice.tenant_id == tenant_id, PracticePrice.name_key == name_key
+            )
+        )
+
+    async def holder(self, tenant_id: uuid.UUID, practices_key: str) -> PracticePrice | None:
+        """The row that prices this exact set of practices, if any."""
+        return await self._session.scalar(
+            select(PracticePrice).where(
+                PracticePrice.tenant_id == tenant_id,
+                PracticePrice.practices_key == practices_key,
+            )
+        )
+
     async def replace_all(
         self,
         tenant_id: uuid.UUID,

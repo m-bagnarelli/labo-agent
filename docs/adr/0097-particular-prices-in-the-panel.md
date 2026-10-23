@@ -1,6 +1,6 @@
 # ADR 0097 — Particular prices in the panel, the whole list in the table
 
-**Date:** 2026-10-22 · **Status:** accepted (part 1, viewing, implemented; part 2, editing, planned)
+**Date:** 2026-10-22 · **Status:** accepted (part 1, viewing, and part 2, editing, implemented)
 **Amends:** ADR 0096 (studies still to map were left out of `practice_prices`; «no panel editor yet») · **Does not
 change:** how the bot looks a price up and quotes it (ADR 0096 §3–5), the matcher (ADR 0079)
 
@@ -49,8 +49,17 @@ whole. Established tools keep price lists apart from the product catalog in the 
      exactly what the bot would quote. A practice that is part of a multi-practice price says «Parte de UROCULTIVO
      ($20.000)»: RDC alone has no price. Both link to the list, searching for the abbreviation.
    - The break-glass bearer gets 403, like the rest of «Configuración» (ADR 0028).
-5. **Part 2, edit (planned).** Only an admin may write (ADR 0082).
-   - **Edit** a price, and assign practices with the «Elegí la práctica» search (`search_nomen_rows`).
+5. **Part 2, edit.** Only an admin may write (ADR 0082).
+   - `PUT /admin/config/prices/{key}` sets a study's price and practices; no practices puts it back in «Falta
+     confirmar». The «⋯» menu of a row opens the dialog: the price (whole pesos, «El bot dice $17.500.») and the
+     practices, picked with the same search as «Elegí la práctica» (`search_nomen_rows`) over
+     `GET /admin/config/prices/practices`.
+   - Practices are checked against the laboratory's practice catalog (`practice_catalog`), as the loader does, not
+     against LabWin's Nomen: the catalog is in Postgres, so editing works for a laboratory without LabWin's API
+     (`dralorenzatti` in production). An abbreviation the catalog lacks: 409 `unknown_practice`.
+   - One set of practices, one price: practices another study already has get 409 `practices_taken` with that study's
+     name, and the panel says «Esas prácticas ya tienen precio en «PTH».».
+   - Studies are neither added nor removed in the panel.
    - **No file upload in the panel** (Mariano, 2026-10-22): a new list from the laboratory is loaded with
      `scripts.seed_practice_prices`, as in ADR 0096.
    - **No history of prices** (Mariano, 2026-10-22): the list is the current one; there is no revisions table and no
@@ -61,8 +70,10 @@ whole. Established tools keep price lists apart from the product catalog in the 
 
 - Staging needs `scripts.seed_practice_prices` run again after the deploy for the 72 pending rows to appear. Until
   then the table holds the 85 rows it had, and the bot quotes the same studies either way.
-- The panel answers «which studies does the bot quote, and at what price» without a terminal. Changing a price still
-  takes the CSV until part 2; a whole new list always does.
+- The panel answers «which studies does the bot quote, and at what price» without a terminal, and an admin changes a
+  price or confirms a study's practices there; the bot quotes it at once. A whole new list still goes through the CSV,
+  which then replaces the panel's edits: the CSV has to carry them (update it from the panel before reloading).
 - Downgrading the migration deletes the pending rows (the old schema had no place for them).
-- Permission tests: `tests/test_practice_prices.py` (an operator reads, an admin may edit, no session and the bearer
-  are refused); `tests/test_isolation.py` checks that a laboratory sees only its own list and count.
+- Permission tests: `tests/test_practice_prices.py` (an operator reads and cannot edit, an admin may, no session and
+  the bearer are refused); `tests/test_isolation.py` checks that a laboratory sees only its own list and count and that
+  another laboratory's admin gets 404 editing a price, with nothing changed.

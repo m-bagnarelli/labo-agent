@@ -208,6 +208,13 @@ async def _footprint(sessionmaker, world: World) -> tuple:
             )
         ]
         practice = await session.scalar(select(PracticeRecord.nombre))
+        prices = (
+            await session.execute(
+                select(
+                    PracticePrice.name_key, PracticePrice.amount, PracticePrice.practices_key
+                ).order_by(PracticePrice.name_key)
+            )
+        ).all()
     return (
         conversation.state,
         conversation.controlled_by_operator_id,
@@ -215,6 +222,7 @@ async def _footprint(sessionmaker, world: World) -> tuple:
         operator.password_hash,
         operator.disabled_at,
         practice,
+        prices,
         *counts,
     )
 
@@ -366,6 +374,16 @@ ROUTES = [
         "stranger_admin",
         lambda w, _: ("DELETE", f"/admin/config/operators/{w.operator}", None),
         204,
+    ),
+    (
+        "price-update",
+        "stranger_admin",
+        lambda w, _: (
+            "PUT",
+            "/admin/config/prices/glucemia",
+            {"amount": 9000, "abrevs": ["GLU"]},
+        ),
+        200,
     ),
     (
         "alias-delete",

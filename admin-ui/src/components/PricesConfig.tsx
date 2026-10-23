@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { InfoIcon, SearchIcon } from "lucide-react";
+import { EllipsisIcon, InfoIcon, PencilIcon, SearchIcon } from "lucide-react";
 
 import { isAbortError } from "../lib/api";
-import { pesos, pricesApi, type PriceList } from "../lib/prices";
+import { pesos, pricesApi, type PriceList, type PriceRow } from "../lib/prices";
 import { ApiError } from "../lib/types";
+import { PriceDialog } from "./PriceDialog";
 import { SettingsPage } from "./SettingsLayout";
 import { TablePager } from "./TablePager";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import {
@@ -49,6 +57,8 @@ export function PricesConfig({ onSessionLost }: Props) {
   const [query, setQuery] = useState(queryFromHash);
   const [filter, setFilter] = useState<Filter>("all");
   const [page, setPage] = useState(0);
+  const [editing, setEditing] = useState<PriceRow | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -99,6 +109,19 @@ export function PricesConfig({ onSessionLost }: Props) {
   const shown = matching.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE);
   const from = matching.length === 0 ? 0 : pageIndex * PAGE_SIZE + 1;
   const hasRows = (data?.rows.length ?? 0) > 0;
+  const canEdit = data?.can_edit ?? false;
+
+  const saved = (row: PriceRow) => {
+    setEditing(null);
+    setData((current) =>
+      current ? { ...current, rows: current.rows.map((other) => (other.key === row.key ? row : other)) } : current,
+    );
+    setNotice(
+      row.status === "priced"
+        ? `Guardado: el bot cita ${row.written.trim()} a ${pesos(row.amount)}.`
+        : `Guardado: ${row.written.trim()} queda en «Falta confirmar».`,
+    );
+  };
 
   return (
     <SettingsPage
@@ -106,6 +129,19 @@ export function PricesConfig({ onSessionLost }: Props) {
       description="La lista de precios del laboratorio. El bot cita el precio de un estudio, con el nombre de la lista, solo cuando sabe a qué prácticas corresponde; si no, lo deriva al mostrador."
     >
       <div className="grid gap-2" aria-live="polite">
+        {notice ? (
+          <Alert>
+            <InfoIcon />
+            <AlertTitle>{notice}</AlertTitle>
+          </Alert>
+        ) : null}
+        {data && hasRows && !canEdit ? (
+          <Alert>
+            <InfoIcon />
+            <AlertTitle>Solo lectura</AlertTitle>
+            <AlertDescription>Los precios los cambia un admin del laboratorio.</AlertDescription>
+          </Alert>
+        ) : null}
         {data && !hasRows ? (
           <Alert>
             <InfoIcon />
@@ -199,12 +235,17 @@ export function PricesConfig({ onSessionLost }: Props) {
                   <TableHead className="px-3.5 text-xs text-muted-foreground">Prácticas</TableHead>
                   <TableHead className="w-28 px-3.5 text-right text-xs text-muted-foreground">Precio</TableHead>
                   <TableHead className="w-36 px-3.5 text-xs text-muted-foreground">Estado</TableHead>
+                  {canEdit ? (
+                    <TableHead className="w-12">
+                      <span className="sr-only">Acciones</span>
+                    </TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {shown.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={4} className="h-16 text-center text-muted-foreground">
+                    <TableCell colSpan={canEdit ? 5 : 4} className="h-16 text-center text-muted-foreground">
                       {needle ? `Ningún estudio coincide con «${query.trim()}».` : "Ningún estudio en este filtro."}
                     </TableCell>
                   </TableRow>
@@ -234,6 +275,33 @@ export function PricesConfig({ onSessionLost }: Props) {
                         <Badge variant="human">Falta confirmar</Badge>
                       )}
                     </TableCell>
+                    {canEdit ? (
+                      <TableCell className="py-1">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`Acciones para ${row.written.trim()}`}
+                            >
+                              <EllipsisIcon />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-44">
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                setNotice(null);
+                                setEditing(row);
+                              }}
+                            >
+                              <PencilIcon />
+                              Editar
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 ))}
               </TableBody>
@@ -249,6 +317,18 @@ export function PricesConfig({ onSessionLost }: Props) {
           </div>
         </section>
       ) : null}
+
+      <PriceDialog
+        row={editing}
+        onClose={() => setEditing(null)}
+        onSaved={saved}
+        onGone={() => {
+          setEditing(null);
+          setNotice("Ese estudio ya no está en la lista: se cargó una lista nueva.");
+          void load();
+        }}
+        onSessionLost={onSessionLost}
+      />
     </SettingsPage>
   );
 }
