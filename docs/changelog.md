@@ -4,6 +4,10 @@ One entry per merged change, newest first: what changed for the patient, the ope
 
 Closing a change: add a line here, tick the roadmap, write an ADR if the decision is not trivial, and update every doc that describes what changed (checklist in `AGENTS.md` → Modo de trabajo). Touch `AGENTS.md` «Estado actual» only when the big picture changes.
 
+## 2026-10-23
+
+- **Staging holds `dralorenzatti`'s whole price list (ADR 0097):** after #187/#188 deployed, `scripts.seed_practice_prices` reloaded the CSV: 157 studies, 85 with practices (quoted as before) and 72 in «Falta confirmar». From here on, the biochemist's answers go in through «Configuración → Precios»; reloading the CSV would replace those edits.
+
 ## 2026-10-22
 
 - **An admin edits a particular price in the panel (ADR 0097, part 2):** «Configuración → Precios» gains «Editar» on each study (admins only): the price, in whole pesos, and its practices, picked with the same search as «Elegí la práctica». Confirming a study's practices moves it from «Falta confirmar» to «El bot lo cita»; removing them moves it back. Practices are checked against the laboratory's practice catalog, so it works without LabWin's API; practices another study already prices are refused with its name («Esas prácticas ya tienen precio en «PTH».»). The bot quotes the change at once (the tables cache is dropped). No studies are added or removed and there is no history: a new list still goes through `scripts.seed_practice_prices`, which replaces the panel's edits. New `PUT /admin/config/prices/{key}` and `GET /admin/config/prices/practices`. Tests: an operator and the bearer get 403 editing; another laboratory's admin gets 404 (`tests/test_isolation.py`).

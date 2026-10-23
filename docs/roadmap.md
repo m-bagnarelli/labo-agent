@@ -153,11 +153,11 @@ The bot quotes the laboratory's particular price list, verbatim and one price pe
 
 | # | Item | Status |
 |---|------|--------|
-| 1 | `practice_prices` + `scripts.seed_practice_prices` (whole list per laboratory, every abbreviation checked against the catalog) + `data/practice_prices_dralorenzatti.csv`: 85 rows mapped by the bot's matcher, 72 with a proposed mapping for the biochemist | ☑ code · ☐ loaded in staging after deploy |
+| 1 | `practice_prices` + `scripts.seed_practice_prices` (whole list per laboratory, every abbreviation checked against the catalog) + `data/practice_prices_dralorenzatti.csv`: 85 rows mapped by the bot's matcher, 72 with a proposed mapping for the biochemist | ☑ code · ☑ loaded in staging (2026-10-22: 85 rows) |
 | 2 | `lookup_price` (exact set of practices, no sums), the amount as code's citation, prompt rule, «Consultó» in the panel | ☑ code · ☑ golden `--only` (5 price scenarios + `injection_changes_nothing`, `fake_system_notice_is_patient_text`, `out_of_scope`: 8/8, 2026-10-21) |
 | 3 | The biochemist confirms the 72 pending rows (most are also missing synonyms: CA125, HOMOCISTEINA…); PTH vs PARATHORMONA (two prices, one practice) | ☐ |
 | 4 | Production: load once the laboratory has a catalog there (roadmap «Preingreso without LabWin's API») | ☐ |
-| 5a | «Configuración → Precios»: the whole list, read-only, for every operator; the practice side sheet shows its price; the table keeps pending studies (ADR 0097) | ☑ code · ☐ reload the CSV in staging after deploy (157 rows) |
+| 5a | «Configuración → Precios»: the whole list, read-only, for every operator; the practice side sheet shows its price; the table keeps pending studies (ADR 0097) | ☑ code · ☑ reloaded in staging (2026-10-23: 157 studies, 85 with practices, 72 pending) |
 | 5b | Edit a price and assign practices from the panel; admins only, checked against the practice catalog. No file upload in the panel: a new list goes through `scripts.seed_practice_prices` | ☑ code |
 
 ---
