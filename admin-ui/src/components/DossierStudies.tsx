@@ -1,12 +1,10 @@
 import type { DossierStudy } from "../lib/types";
 import { studyStatusLabel } from "../lib/states";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { DossierSection } from "./DossierFacts";
 
 type Props = {
   studies: DossierStudy[];
-  unreadLines: number;
   fromOrder: boolean;
   /** An open case; on a closed one a line the bot could not resolve is history, not a to-do. */
   live: boolean;
@@ -17,7 +15,7 @@ type Props = {
  * Each line of the order as the doctor wrote it, and the LabWin practices it became (ADR 0079/0080). A line
  * whose practices came with an earlier one says so: LabWin gets each practice once.
  */
-export function DossierStudies({ studies, unreadLines, fromOrder, live, missing }: Props) {
+export function DossierStudies({ studies, fromOrder, live, missing }: Props) {
   return (
     <DossierSection title="Estudios">
       {studies.length === 0 ? (
@@ -41,14 +39,6 @@ export function DossierStudies({ studies, unreadLines, fromOrder, live, missing 
           ))}
         </ol>
       )}
-      {unreadLines > 0 ? (
-        <Alert className="mt-3">
-          <AlertDescription>
-            {unreadLines} {unreadLines === 1 ? "renglón" : "renglones"} sin leer — se confirma en el mostrador. No
-            se adivina.
-          </AlertDescription>
-        </Alert>
-      ) : null}
     </DossierSection>
   );
 }

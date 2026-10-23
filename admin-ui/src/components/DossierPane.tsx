@@ -1,7 +1,7 @@
 import { CircleCheckIcon, FolderOpenIcon } from "lucide-react";
 
 import type { AdminClient, ConversationDetailOut, PracticeChoice } from "../lib/types";
-import { formatClock, formatDay } from "../lib/time";
+import { formatClock, formatShortDay } from "../lib/time";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
@@ -26,10 +26,12 @@ type Props = {
   notice: string | null;
   /** The thread's messages so far, for a conversation with no request. */
   messageCount: number;
+  /** The laboratory has one sede: the dossier does not name it. */
+  singleSede: boolean;
   onResolvePractices: (choices: PracticeChoice[], removed: string[], remember: string[]) => Promise<boolean>;
 };
 
-export function DossierPane({ detail, client, busy, notice, messageCount, onResolvePractices }: Props) {
+export function DossierPane({ detail, client, busy, notice, messageCount, singleSede, onResolvePractices }: Props) {
   if (!detail) {
     return (
       <aside className="flex h-full min-h-0 items-center justify-center border-l bg-background">
@@ -80,7 +82,7 @@ export function DossierPane({ detail, client, busy, notice, messageCount, onReso
       ) : null}
       <Separator />
       {dossier?.kind ? (
-        <DossierCase dossier={dossier} inquiries={inquiries} />
+        <DossierCase dossier={dossier} inquiries={inquiries} singleSede={singleSede} />
       ) : (
         <DossierGeneral
           createdAt={detail.created_at}
@@ -110,15 +112,11 @@ function DossierGeneral({ createdAt, messageCount, inquiries, closed }: GeneralP
         <Facts
           empty=""
           facts={[
-            { label: "Inicio", value: `${formatDay(createdAt)} ${formatClock(createdAt)}` },
+            { label: "Inicio", value: <span className="whitespace-nowrap">{`${formatShortDay(createdAt)} · ${formatClock(createdAt)}`}</span> },
             { label: "Mensajes", value: messageCount > 0 ? <span className="tabular">{messageCount}</span> : null },
           ]}
         />
-        <p className="mt-3 text-sm text-pretty text-muted-foreground">
-          {closed
-            ? "Terminó sin pedido de estudios."
-            : "Sin pedido de estudios por ahora. Si manda una orden o pide un estudio, acá aparecen paciente, cobertura y estudios."}
-        </p>
+        {closed ? <p className="mt-3 text-sm text-pretty text-muted-foreground">Terminó sin pedido de estudios.</p> : null}
       </DossierSection>
       {inquiries.length > 0 ? (
         <>
@@ -134,9 +132,11 @@ function DossierGeneral({ createdAt, messageCount, inquiries, closed }: GeneralP
 function DossierCase({
   dossier,
   inquiries,
+  singleSede,
 }: {
   dossier: NonNullable<ConversationDetailOut["dossier"]>;
   inquiries: NonNullable<ConversationDetailOut["inquiries"]>;
+  singleSede: boolean;
 }) {
   const walkIn = dossier.kind === "estudio_sin_orden";
   return (
@@ -147,7 +147,6 @@ function DossierCase({
       <Separator />
       <DossierStudies
         studies={dossier.studies}
-        unreadLines={dossier.alta.unread_lines}
         fromOrder={!walkIn}
         live={dossier.live}
         missing={dossier.missing}
@@ -158,6 +157,7 @@ function DossierCase({
         pastFindings={dossier.live ? null : dossier.findings}
         walkIn={walkIn}
         missing={dossier.missing}
+        singleSede={singleSede}
       />
       {inquiries.length > 0 ? (
         <>

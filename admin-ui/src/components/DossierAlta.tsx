@@ -9,10 +9,12 @@ type Props = {
   pastFindings: DossierOut["findings"] | null;
   walkIn: boolean;
   missing: string[];
+  /** One sede: the row would always say the same. */
+  singleSede: boolean;
 };
 
 /** What reached LabWin, or will: protocol, write, sede, and the order's doctor and date. */
-export function DossierAlta({ alta, pastFindings, walkIn, missing }: Props) {
+export function DossierAlta({ alta, pastFindings, walkIn, missing, singleSede }: Props) {
   const doctorNote = alta.doctor ? doctorStatusLabel(alta.doctor.status) : null;
   return (
     <DossierSection title="Alta en LabWin">
@@ -33,7 +35,10 @@ export function DossierAlta({ alta, pastFindings, walkIn, missing }: Props) {
                 ? "Todavía sin alta"
                 : null,
           },
-          { label: "Sede", value: alta.sede ?? (missing.includes("sede_id") ? MISSING : null) },
+          {
+            label: "Sede",
+            value: singleSede ? null : (alta.sede ?? (missing.includes("sede_id") ? MISSING : null)),
+          },
           {
             label: "Médico",
             value: alta.doctor ? (

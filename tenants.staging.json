@@ -43,7 +43,7 @@
         "name": "Sede Quilmes Oeste",
         "labwin_base_url": "http://mock-labwin.railway.internal:8080",
         "address": "Av. Calchaquí 4666, Quilmes Oeste",
-        "opening_hours": "Lunes a viernes de 8:30 a 10:30, sábados de 9:00 a 10:30"
+        "opening_hours": "Lunes a sábados de 8:00 a 11:00"
       }
     ]
   }

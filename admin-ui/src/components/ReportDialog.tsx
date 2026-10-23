@@ -60,12 +60,12 @@ export function ReportDialog({ onReport }: Props) {
       <Tooltip>
         <TooltipTrigger asChild>
           <DialogTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label="Reportar un problema del agente">
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="Reportar un problema del agente en esta conversación">
               <FlagIcon />
             </Button>
           </DialogTrigger>
         </TooltipTrigger>
-        <TooltipContent>Reportar un problema del agente</TooltipContent>
+        <TooltipContent>Reportar un problema del agente en esta conversación</TooltipContent>
       </Tooltip>
       <DialogContent>
         {sent ? (
