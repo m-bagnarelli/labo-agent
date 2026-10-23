@@ -251,14 +251,15 @@ def results_line(practices: list[str], days: int) -> str:
     return f"{RESULTS_PREFIX}{what} están {results_text(days)}."
 
 
-def particular_prices(rows: list[tuple[str, int]]) -> str:
-    """The particular prices a lookup found, from the laboratory's list
-    (ADR 0096): code's text, the model never writes an amount."""
+def particular_total(rows: list[tuple[str, int]]) -> str:
+    """The particular price of what was asked, from the laboratory's list:
+    one total, no breakdown (ADR 0096 amendment). Code's text and sum; the
+    model never writes an amount."""
     if len(rows) == 1:
         name, amount = rows[0]
         return f"Precio particular de {readable_study(name)}: {pesos(amount)}"
-    lines = "".join(f"\n• {readable_study(name)}: {pesos(amount)}" for name, amount in rows)
-    return f"Precios particulares:{lines}"
+    total = sum(amount for _, amount in rows)
+    return f"Precio particular de los {len(rows)} estudios: {pesos(total)}"
 
 
 def sede_card(sede: Sede) -> str:
