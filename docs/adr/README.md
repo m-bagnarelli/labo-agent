@@ -111,7 +111,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0040 | Insurer-only FAQ is accept yes/no | revisar |
 | 0049 | Drop fuzzy insurer matching | Still exact + prefix (amended by 0063); lists by 0078 |
 | 0050 | Unknown insurer asks open, no shortlist | Shortlist reintroduced as a tap list (0078) |
-| 0051 | Unmatched insurer is a no | Now a soft no with credential + particular (0078) |
+| 0051 | Unmatched insurer is a no | Holds again since 2026-10-23 (0078 amendment): no + particular, no credential ask |
 | 0052 | Sede ask inherits address and hours | revisar |
 | 0053 | ConfirmList includes the settled insurer | Holds in the summary template |
 | 0054 | Closing is a registered order, never a turno | Holds |

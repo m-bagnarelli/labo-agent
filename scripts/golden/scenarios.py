@@ -196,7 +196,12 @@ SCENARIOS: list[Scenario] = [
     Scenario(
         "insurer_rejected",
         ["atienden IOMA?"],
-        Expect(request_status="NONE", reply_contains=("no", "particular"), derived=False),
+        Expect(
+            request_status="NONE",
+            reply_contains=("no trabajamos", "particular"),
+            reply_excludes=("credencial",),
+            derived=False,
+        ),
     ),
     Scenario(
         "insurer_by_its_people_offers_a_list",
@@ -222,12 +227,12 @@ SCENARIOS: list[Scenario] = [
         notes="ADR 0078: ADEF by name, but FATFA shares «farmacia»; the tap settles.",
     ),
     Scenario(
-        "insurer_not_in_the_sheet_is_a_soft_no",
+        "insurer_not_in_the_sheet_is_a_no",
         ["atienden por la obra social de pasteleros?"],
         Expect(
             request_status="NONE",
-            reply_contains=("particular",),
-            reply_excludes=("no trabajamos",),
+            reply_contains=("no trabajamos", "particular"),
+            reply_excludes=("credencial",),
             derived=False,
         ),
     ),
