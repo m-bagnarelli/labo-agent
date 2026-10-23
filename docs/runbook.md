@@ -11,7 +11,8 @@ railway run --service api --environment staging -- <command>
 ```
 
 - **Never print the environment wholesale** (`env`, `env | cut -d= -f1`, `printenv`): `GOOGLE_SERVICE_ACCOUNT_JSON` is multiline and its private key prints in full (a key had to be rotated on 2026-09-26). To see variable *names*: `railway run … -- python3 -c "import os; print(sorted(os.environ))"`. To check one value exists, test it inside the command instead of echoing it.
-- `mcp__railway__list_variables` (and `railway variables`) dumps every secret — avoid it when one `railway run` answers the question.
+- `mcp__railway__list_variables` (and `railway variables`) dumps every secret — avoid it when one `railway run` answers the question. `railway variables --kv | cut -d= -f1` is not a names-only listing either: a multiline value (a JSON key) spills its other lines whole (2026-10-22). For names only, Railway's GraphQL `variables(projectId, environmentId, serviceId, unrendered: true)` printing the keys; to compare a secret with what a console shows, compare SHA-256 prefixes, never values.
+- **`railway ssh -- <command>` joins its arguments and the remote shell splits them again**, so `-- sh -c '…'` runs only `sh -c` with the first word. Pass the whole command as one quoted string: `railway ssh --service api --environment staging -- 'cd /app && .venv/bin/python -m …'`. The recipes below do.
 - **Running the API locally under `railway run`:** blank `WA_ACCESS_TOKEN`, `ANTHROPIC_API_KEY`, `SLACK_BOT_TOKEN` and `S3_*`, and override `DATABASE_URL`, `TENANTS_CONFIG_PATH` and `ADMIN_API_TOKEN`. Otherwise the in-process outbox worker acts on staging (sends WhatsApp, writes the bucket).
 - The system python.org Python on macOS fails TLS (no CA bundle); use the project venv (`uv run python …`).
 
@@ -26,7 +27,7 @@ railway run --service api --environment staging -- <command>
 **Tables the bearer cannot reach** (`/admin/config/*` needs an operator session: `coverage_entries`, `practice_catalog`, `practice_aliases`) — read-only over SSH:
 
 ```bash
-railway ssh --service api --environment staging -- sh -c 'cd /app && .venv/bin/python -c "…"'
+railway ssh --service api --environment staging -- 'cd /app && .venv/bin/python -c "…"'
 ```
 
 Inside: asyncpg on `DATABASE_URL` with `+asyncpg` stripped, `SET default_transaction_read_only = on` first, print JSON, analyse locally. Staging's Postgres has no public TCP proxy since 2026-10-22 (removed after Railway's credentials incident; nothing used it): `railway ssh` is the way in, and it keeps the credentials on the service. The first `railway ssh` on a machine must run in a real terminal (it asks to accept the host key; a non-interactive shell fails with «Host key verification failed»).
@@ -34,7 +35,7 @@ Inside: asyncpg on `DATABASE_URL` with `+asyncpg` stripped, `SET default_transac
 **Loading the laboratory's study synonyms** (`scripts.seed_practice_aliases`, roadmap «Study synonyms»): the CSV (`escrito;abrevs`, abbreviations joined by `+`) must be in the deployed image, so commit it under `data/` and let it deploy first. Then, in a real terminal:
 
 ```bash
-railway ssh --service api --environment staging -- sh -c 'cd /app && .venv/bin/python -m scripts.seed_practice_aliases --file data/practice_aliases_labdemo.csv --dry-run'
+railway ssh --service api --environment staging -- 'cd /app && .venv/bin/python -m scripts.seed_practice_aliases --file data/practice_aliases_labdemo.csv --dry-run'
 ```
 
 Synonyms are global (ADR 0079 amendment, 2026-10-21): without `--tenant` the script loads the file into every laboratory with a catalog and skips the ones without; `--tenant <slug>` loads one. The dry run lists every problem per laboratory (an abbreviation not in its catalog, two texts with the same key and different practices) and writes nothing; one problem anywhere and nothing is written anywhere. Without `--dry-run` it adds the keys a laboratory lacks and updates the rows the file wrote; it never deletes, and it never touches a synonym a person added, edited or removed in the panel (ADR 0098): it lists those whose file row differs (««TSH»: el panel dice T4L; el archivo dice TSH», «quitado en el panel»), so the file can be brought in line in a PR. The bot sees the new studies within 10 minutes (table cache) or after a restart.
@@ -42,7 +43,7 @@ Synonyms are global (ADR 0079 amendment, 2026-10-21): without `--tenant` the scr
 **Loading a laboratory's first particular price list** (`scripts.seed_practice_prices`, ADR 0096, 0097): only for a laboratory with no list yet (production, a new laboratory, a laptop); afterwards an admin keeps the list in «Configuración → Precios» and the script refuses, with nothing written. The CSV (`estudio;abrevs;precio`, abbreviations joined by `+`; extra columns ignored) must be in the deployed image, so commit it under `data/` and let it deploy first. Then, in a real terminal:
 
 ```bash
-railway ssh --service api --environment staging -- sh -c 'cd /app && .venv/bin/python -m scripts.seed_practice_prices --tenant dralorenzatti --file data/practice_prices_dralorenzatti.csv --valid-from 2026-03-07 --source "VALORES PARTICULARES MARZO 2026.xlsx" --dry-run'
+railway ssh --service api --environment staging -- 'cd /app && .venv/bin/python -m scripts.seed_practice_prices --tenant dralorenzatti --file data/practice_prices_dralorenzatti.csv --valid-from 2026-03-07 --source "VALORES PARTICULARES MARZO 2026.xlsx" --dry-run'
 ```
 
 Prices are each laboratory's own: `--tenant` is required, and the laboratory needs a catalog. A row with empty `abrevs` is a study still to map (the laboratory has not confirmed its practice): it is loaded and shown in «Configuración → Precios» as «Falta confirmar», and the bot never quotes it (ADR 0097). One problem (an abbreviation not in the catalog, an unreadable price, two rows with the same study name or the same practices) and nothing is written. Without `--dry-run` it writes the list. The bot sees it within 10 minutes (table cache) or after a restart. A laboratory that already has a list is refused, dry run included, so the panel's edits are never undone; a new list from the laboratory, a corrected price or a confirmed practice is entered in «Configuración → Precios».
@@ -116,7 +117,7 @@ Sentry receives every `error` / `exception` log line, the worker's and the sweep
 2. Optional: a snapshot of staging's coverage list, read-only, in a real terminal:
 
    ```bash
-   railway ssh --service api --environment staging -- sh -c 'cd /app && .venv/bin/python -c "
+   railway ssh --service api --environment staging -- 'cd /app && .venv/bin/python -c "
    import asyncio, asyncpg, json, os
    async def main():
        c = await asyncpg.connect(os.environ[\"DATABASE_URL\"].replace(\"+asyncpg\", \"\"))

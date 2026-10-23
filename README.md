@@ -31,7 +31,7 @@ Then seed the tenant rows. This is required: the webhook resolves which laborato
 python -m scripts.seed_tenants
 ```
 
-Coverage (obras sociales) lives in Postgres per tenant (ADR 0067). Import it once — from the panel (⚙ «Configuración» → «Obras sociales» → «Importar»), from the client's sheet (`COVERAGE_SHEET_ID` + Google service account) or, on a laptop, from the golden fixture. Until a tenant is imported the bot has no coverage: coverage questions derive to a person.
+Coverage (obras sociales) lives in Postgres per tenant (ADR 0067). Import it once — from the panel (⚙ «Configuración» → «Obras sociales» → «Importar»), from the client's sheet (`COVERAGE_SHEET_ID` + Google service account; staging has none since 2026-10-22, when its key was deleted after Railway's credentials incident — import a file there) or, on a laptop, from the golden fixture. Until a tenant is imported the bot has no coverage: coverage questions derive to a person.
 
 ```bash
 python -m scripts.import_coverage labdemo --dry-run    # show the diff
