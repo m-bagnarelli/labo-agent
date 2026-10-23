@@ -1,6 +1,6 @@
 # ADR 0097 — Particular prices in the panel, the whole list in the table
 
-**Date:** 2026-10-22 · **Status:** accepted (part 1, viewing, implemented; part 2, import and edit, planned)
+**Date:** 2026-10-22 · **Status:** accepted (part 1, viewing, implemented; part 2, editing, planned)
 **Amends:** ADR 0096 (studies still to map were left out of `practice_prices`; «no panel editor yet») · **Does not
 change:** how the bot looks a price up and quotes it (ADR 0096 §3–5), the matcher (ADR 0079)
 
@@ -49,22 +49,20 @@ whole. Established tools keep price lists apart from the product catalog in the 
      exactly what the bot would quote. A practice that is part of a multi-practice price says «Parte de UROCULTIVO
      ($20.000)»: RDC alone has no price. Both link to the list, searching for the abbreviation.
    - The break-glass bearer gets 403, like the rest of «Configuración» (ADR 0028).
-5. **Part 2, import and edit (planned; open questions with Mariano).** Only an admin may write (ADR 0082).
-   - **Import** the laboratory's Excel, with a preview of what it adds, changes and removes. A name keeps the practices
-     it already had. A new name is resolved with the bot's matcher (`resolve_nomen` + synonyms), else it stays pending.
+5. **Part 2, edit (planned).** Only an admin may write (ADR 0082).
    - **Edit** a price, and assign practices with the «Elegí la práctica» search (`search_nomen_rows`).
-   - Every write drops the laboratory's `LabwinTables` cache. The CSV and the script stay as the way to bootstrap a
-     laboratory.
+   - **No file upload in the panel** (Mariano, 2026-10-22): a new list from the laboratory is loaded with
+     `scripts.seed_practice_prices`, as in ADR 0096.
    - **No history of prices** (Mariano, 2026-10-22): the list is the current one; there is no revisions table and no
      restore, unlike coverage. A change is still logged (`structlog`) with the operator.
-   - Still to settle: which column holds the price (the file's «PARTICULAR» column is not the current one).
+   - Every write drops the laboratory's `LabwinTables` cache.
 
 ## Consequences
 
 - Staging needs `scripts.seed_practice_prices` run again after the deploy for the 72 pending rows to appear. Until
   then the table holds the 85 rows it had, and the bot quotes the same studies either way.
 - The panel answers «which studies does the bot quote, and at what price» without a terminal. Changing a price still
-  takes the CSV until part 2.
+  takes the CSV until part 2; a whole new list always does.
 - Downgrading the migration deletes the pending rows (the old schema had no place for them).
 - Permission tests: `tests/test_practice_prices.py` (an operator reads, an admin may edit, no session and the bearer
   are refused); `tests/test_isolation.py` checks that a laboratory sees only its own list and count.

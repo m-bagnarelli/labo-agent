@@ -158,7 +158,7 @@ The bot quotes the laboratory's particular price list, verbatim and one price pe
 | 3 | The biochemist confirms the 72 pending rows (most are also missing synonyms: CA125, HOMOCISTEINA…); PTH vs PARATHORMONA (two prices, one practice) | ☐ |
 | 4 | Production: load once the laboratory has a catalog there (roadmap «Preingreso without LabWin's API») | ☐ |
 | 5a | «Configuración → Precios»: the whole list, read-only, for every operator; the practice side sheet shows its price; the table keeps pending studies (ADR 0097) | ☑ code · ☐ reload the CSV in staging after deploy (157 rows) |
-| 5b | Import the laboratory's Excel with a preview (price column chosen by the admin), edit a price, assign practices; admins only | ☐ |
+| 5b | Edit a price and assign practices from the panel; admins only. No file upload in the panel: a new list goes through `scripts.seed_practice_prices` | ☐ |
 
 ---
 
