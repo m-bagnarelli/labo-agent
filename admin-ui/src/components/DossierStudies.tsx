@@ -1,5 +1,8 @@
+import { TriangleAlertIcon } from "lucide-react";
+
 import type { DossierStudy } from "../lib/types";
 import { studyStatusLabel } from "../lib/states";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { DossierSection } from "./DossierFacts";
 
@@ -25,28 +28,31 @@ export function DossierStudies({ studies, unreadLines, fromOrder, live, missing 
           {emptyText(fromOrder, missing)}
         </p>
       ) : (
-        <ol className="mt-3 flex flex-col gap-3 text-sm">
+        <ol className="mt-3 flex flex-col gap-2 text-sm">
           {studies.map((study) => (
-            <li key={study.as_written} className="flex flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={study.status === "removed" ? "text-muted-foreground line-through" : "font-medium"}>
-                  {study.as_written}
-                </span>
-                {study.status !== "resolved" ? (
-                  <Badge variant={badgeVariant(study.status, live)}>{studyStatusLabel(study.status, live)}</Badge>
-                ) : null}
-              </div>
+            // One row per line: what the order says, then its state or practices; wraps only when it must.
+            <li key={study.as_written} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className={study.status === "removed" ? "text-muted-foreground line-through" : "font-medium"}>
+                {study.as_written}
+              </span>
+              {study.status !== "resolved" ? (
+                <Badge variant={badgeVariant(study.status, live)}>{studyStatusLabel(study.status, live)}</Badge>
+              ) : null}
               <StudyPractices study={study} />
             </li>
           ))}
         </ol>
       )}
       {unreadLines > 0 ? (
-        <p className="mt-3 text-sm text-pretty">
-          {unreadLines === 1
-            ? "1 renglón de la orden sin leer: revisalo en la foto."
-            : `${unreadLines} renglones de la orden sin leer: revisalos en la foto.`}
-        </p>
+        <Alert variant="warning" className="mt-3">
+          <TriangleAlertIcon />
+          <AlertTitle>
+            {unreadLines === 1 ? "1 renglón de la orden sin leer" : `${unreadLines} renglones de la orden sin leer`}
+          </AlertTitle>
+          <AlertDescription>
+            {unreadLines === 1 ? "Verificá en la foto qué estudio pide." : "Verificá en la foto qué estudios piden."}
+          </AlertDescription>
+        </Alert>
       ) : null}
     </DossierSection>
   );
