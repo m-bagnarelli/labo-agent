@@ -130,6 +130,9 @@ class Settings(BaseSettings):
     # past max_wait after the first message.
     turn_debounce_seconds: float = 2.0
     turn_max_wait_seconds: float = 8.0
+    # A message that lands while a turn runs supersedes it, while the turn's
+    # first message is younger than this (ADR 0099). 0 turns it off.
+    turn_supersede_seconds: float = 20.0
 
     @field_validator("database_url")
     @classmethod

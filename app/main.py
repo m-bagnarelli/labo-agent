@@ -212,6 +212,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             reset_command_enabled=settings.environment != "production",  # ADR 0016
             history_limit=settings.desk_history_limit,
             max_steps=settings.desk_max_steps,
+            supersede_window_seconds=settings.turn_supersede_seconds,
             labwin_factory=labwin_factory,
             alerts=alerts,
         )

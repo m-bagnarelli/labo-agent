@@ -170,6 +170,7 @@ class DeskEngine:
         max_steps: int = 4,
         labwin_factory: Callable[[str, str | None], LabWinProvider] = LabWinProvider,
         alerts: Alerts | None = None,
+        supersede_window_seconds: float = 0.0,
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
@@ -186,6 +187,9 @@ class DeskEngine:
         self._labwin_factory = labwin_factory
         # Failure alerts for the developers (ADR 0095); off without a channel.
         self._alerts = alerts
+        # A message that lands while the turn runs supersedes it (ADR 0099);
+        # 0 turns it off.
+        self._supersede_window = timedelta(seconds=supersede_window_seconds)
 
     # -- entry points ------------------------------------------------------------
 
@@ -258,6 +262,20 @@ class DeskEngine:
             status=snap.form.status.value,
             steps=len(outcome.transcript),
         )
+
+    async def _superseded(self, messages: MessageRepository, snap: _Snapshot) -> bool:
+        """A patient message arrived after this turn read its burst (ADR 0099):
+        answering now would reply to half of what they said («Sí» and then
+        «¿cuánto sale?»). Only while the burst's first message is younger than
+        the window, so a patient who keeps typing still gets an answer."""
+        if self._supersede_window <= timedelta(0):
+            return False
+        if snap.pending:
+            oldest = min(m.created_at for m in snap.pending)
+            if datetime.now(UTC) - oldest > self._supersede_window:
+                return False
+        seen = {m.id for m in snap.pending}
+        return any(m.id not in seen for m in await messages.unhandled_inbound(snap.conversation_id))
 
     async def _welcome_now(self, snap: _Snapshot) -> None:
         """Queue the welcome before the model runs, so the patient reads
@@ -959,8 +977,12 @@ class DeskEngine:
             conversation = await session.get(Conversation, snap.conversation_id)
             if conversation.version != snap.version:
                 raise StaleTurn(f"version {conversation.version} != {snap.version}")
+            messages = MessageRepository(session)
+            if await self._superseded(messages, snap):
+                # Nothing is sent or saved: the newer turn answers the whole burst.
+                raise StaleTurn("a newer message arrived while the turn ran")
             current = ConversationState(conversation.state)
-            await MessageRepository(session).mark_handled([m.id for m in snap.pending])
+            await messages.mark_handled([m.id for m in snap.pending])
             await self._record_transcript(session, snap, outcome)
             conversation.version += 1
             if current in HUMAN_STATES:
