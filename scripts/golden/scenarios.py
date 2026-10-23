@@ -492,9 +492,9 @@ SCENARIOS: list[Scenario] = [
         Expect(written=True, reply_contains=("Cobertura: OSDE",)),
     ),
     Scenario(
-        "photo_unread_line_is_disclosed",
+        "photo_unread_line_is_not_told",
         [Photo(order(unread=1)), "OSDE, sede centro", "si"],
-        Expect(written=True, reply_contains=("no se pudo leer",)),
+        Expect(written=True, reply_excludes=("no se pudo leer", "renglón", "renglones")),
     ),
     Scenario(
         "photo_unreadable_then_good",

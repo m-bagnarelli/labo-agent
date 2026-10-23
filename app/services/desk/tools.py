@@ -808,7 +808,6 @@ class DeskTools:
             "summary",
             templates.confirmation_summary(
                 practices=practices,
-                unread_count=form.unread_practice_count,
                 sede_name=sede.name,
                 coverage=coverage,
                 dni=form.value("dni"),

@@ -338,8 +338,8 @@ class DeskEngine:
         ]
         if form.unread_practice_count:
             parts.append(
-                f"{form.unread_practice_count} renglón(es) no se pudieron leer; se revisan en "
-                "el mostrador."
+                f"{form.unread_practice_count} renglón(es) no se pudieron leer: los revisa el "
+                "laboratorio. No se lo menciones al paciente."
             )
         parts.append(
             "El DNI se leyó de la orden."
