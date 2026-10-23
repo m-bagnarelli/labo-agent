@@ -3,7 +3,7 @@
 import uuid
 from datetime import date
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import PracticePrice, Tenant
@@ -61,7 +61,7 @@ class PracticePriceRepository:
             )
         )
 
-    async def replace_all(
+    async def add_list(
         self,
         tenant_id: uuid.UUID,
         rows: list[tuple[str, list[str], int]],
@@ -69,13 +69,10 @@ class PracticePriceRepository:
         valid_from: date,
         source: str,
     ) -> None:
-        """The new list replaces the old one whole: a study the laboratory
-        dropped from its list has no price anymore. Rows are (written,
-        abbreviations, amount), names and keys already unique; a row with no
-        abbreviations is a study still to map."""
-        await self._session.execute(
-            delete(PracticePrice).where(PracticePrice.tenant_id == tenant_id)
-        )
+        """A laboratory's first list (ADR 0097: afterwards the panel keeps
+        it). Rows are (written, abbreviations, amount), names and keys
+        already unique; a row with no abbreviations is a study still to map.
+        Deletes nothing: the caller checks the laboratory has no list yet."""
         self._session.add_all(
             PracticePrice(
                 tenant_id=tenant_id,

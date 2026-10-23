@@ -6,6 +6,7 @@ Closing a change: add a line here, tick the roadmap, write an ADR if the decisio
 
 ## 2026-10-23
 
+- **The price CSV loads only a laboratory's first list (ADR 0097 amendment):** `scripts.seed_practice_prices` deleted a laboratory's list and wrote the CSV again, so a reload undid what an admin had edited in «Configuración → Precios». Now it loads only a laboratory with no list yet and refuses one that has, with nothing written, dry run included (no override); the repository no longer deletes (`add_list`). The database is the source of truth: corrections, the biochemist's answers and a new list from the laboratory go in through the panel. `data/practice_prices_dralorenzatti.csv` stays as the March 2026 record and production's first load. ADR 0096's «re-map the price file» step is superseded; `AGENTS.md`, roadmap, runbook, `data/README.md`, architecture and database say so.
 - **Staging holds `dralorenzatti`'s whole price list (ADR 0097):** after #187/#188 deployed, `scripts.seed_practice_prices` reloaded the CSV: 157 studies, 85 with practices (quoted as before) and 72 in «Falta confirmar». From here on, the biochemist's answers go in through «Configuración → Precios»; reloading the CSV would replace those edits.
 
 ## 2026-10-22

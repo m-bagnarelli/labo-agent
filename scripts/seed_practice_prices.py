@@ -1,6 +1,11 @@
-"""Load a laboratory's particular price list (ADR 0096) from a CSV into
-`practice_prices`, replacing the list it had. Prices are each laboratory's
-own: `--tenant` is required.
+"""Load a laboratory's first particular price list (ADR 0096) from a CSV into
+`practice_prices`. Prices are each laboratory's own: `--tenant` is required.
+
+Only a laboratory with no list yet: once it has one, the database is the
+source of truth and an admin keeps it in «Configuración → Precios» — prices,
+practices, a new list from the laboratory (ADR 0097). A laboratory that has
+a list is refused with nothing written, dry run included, so a reload can
+never undo what was edited in the panel. There is no override.
 
     python -m scripts.seed_practice_prices --tenant dralorenzatti \
         --file data/practice_prices_dralorenzatti.csv --valid-from 2026-03-07 \
@@ -137,6 +142,13 @@ async def main(tenant_slug: str, path: Path, valid_from: date, source: str, dry_
                 raise SystemExit(
                     f"{tenant_slug} has no practice catalog: run scripts.seed_practices"
                 )
+            current = await PracticePriceRepository(session).list_rows(tenant.id)
+            if current:
+                newest = max(r.valid_from for r in current)
+                raise SystemExit(
+                    f"{tenant_slug} already has its list ({newest}, {len(current)} studies), "
+                    "nothing written: changes are made in «Configuración → Precios» (ADR 0097)"
+                )
             plan = plan_prices(lines, catalog)
             if plan.problems:
                 raise SystemExit(
@@ -151,7 +163,7 @@ async def main(tenant_slug: str, path: Path, valid_from: date, source: str, dry_
             if dry_run:
                 print(f"dry run, nothing written — {summary}")
                 return
-            await PracticePriceRepository(session).replace_all(
+            await PracticePriceRepository(session).add_list(
                 tenant.id, plan.rows, valid_from=valid_from, source=source
             )
         print(f"loaded — {summary}")
