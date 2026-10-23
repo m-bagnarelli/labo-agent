@@ -1,5 +1,8 @@
+import { TriangleAlertIcon } from "lucide-react";
+
 import type { DossierStudy } from "../lib/types";
 import { studyStatusLabel } from "../lib/states";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { DossierSection } from "./DossierFacts";
 
@@ -41,11 +44,15 @@ export function DossierStudies({ studies, unreadLines, fromOrder, live, missing 
         </ol>
       )}
       {unreadLines > 0 ? (
-        <p className="mt-3 text-sm text-pretty">
-          {unreadLines === 1
-            ? "1 renglón de la orden sin leer: revisalo en la foto."
-            : `${unreadLines} renglones de la orden sin leer: revisalos en la foto.`}
-        </p>
+        <Alert variant="warning" className="mt-3">
+          <TriangleAlertIcon />
+          <AlertTitle>
+            {unreadLines === 1 ? "1 renglón de la orden sin leer" : `${unreadLines} renglones de la orden sin leer`}
+          </AlertTitle>
+          <AlertDescription>
+            {unreadLines === 1 ? "Verificá en la foto qué estudio pide." : "Verificá en la foto qué estudios piden."}
+          </AlertDescription>
+        </Alert>
       ) : null}
     </DossierSection>
   );
