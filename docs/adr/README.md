@@ -74,7 +74,7 @@ Read this before opening an ADR: about half of them describe code that no longer
 | 0094 | The LabWin token comes from the environment | Amends 0089 §4 |
 | 0095 | Failure alerts for the developers, in Slack | Dead letters, LabWin, WhatsApp refusals, stuck queue; Slack is the developers' channel |
 | 0096 | Particular prices, quoted from the laboratory's list | `practice_prices`, `lookup_price`; amounts are code's citation; amends 0043, 0080; the table holds pending studies since 0097 |
-| 0097 | Particular prices in the panel, the whole list in the table | Part 1 (Configuración → Precios, read-only) shipped; part 2 (edit a price, assign practices) planned; no file upload, no history |
+| 0097 | Particular prices in the panel, the whole list in the table | Configuración → Precios: every operator reads, an admin edits a price and its practices; no file upload, no history |
 
 ## Superseded
 

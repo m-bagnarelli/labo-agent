@@ -2,6 +2,7 @@
 
 import { request } from "./api";
 import type { PracticeRef } from "./practices";
+import type { NomenRow } from "./types";
 
 export type PriceRow = {
   /** The study as the laboratory's list writes it: what the bot cites. */
@@ -36,8 +37,21 @@ export function pricesHref(query?: string): string {
   return query ? `#/config/precios?${new URLSearchParams({ q: query })}` : "#/config/precios";
 }
 
+const BASE = "/admin/config/prices";
+
 export const pricesApi = {
   list(signal?: AbortSignal) {
-    return request<PriceList>("/admin/config/prices", { signal });
+    return request<PriceList>(BASE, { signal });
+  },
+  /** The laboratory's practices matching `q`, to pick a study's practices (admins). */
+  searchPractices(q: string) {
+    return request<NomenRow[]>(`${BASE}/practices?${new URLSearchParams({ q })}`);
+  },
+  /** An admin sets a study's price and practices; no practices = «Falta confirmar». */
+  update(key: string, amount: number, abrevs: string[]) {
+    return request<PriceRow>(`${BASE}/${encodeURIComponent(key)}`, {
+      method: "PUT",
+      body: JSON.stringify({ amount, abrevs }),
+    });
   },
 };
