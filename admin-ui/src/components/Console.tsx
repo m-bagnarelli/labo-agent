@@ -335,7 +335,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
           </SettingsLayout>
         ) : null}
         <div
-          className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)_340px]"
+          className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)_360px] xl:grid-cols-[320px_minmax(0,1fr)_400px]"
           hidden={view !== "inbox"}
         >
           <QueuePane
