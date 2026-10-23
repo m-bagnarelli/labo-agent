@@ -39,7 +39,8 @@ loadable — PTH and PARATHORMONA resolve to the same practice with two prices),
    laboratory's answer. The data file keeps the proposed mapping of the rest for the biochemist. Of the 85 loaded
    rows, 34 resolve by name alone, 8 through a synonym the laboratory validated and 43 through a draft synonym (the
    ones the bot already uses for orders in staging). When the biochemist corrects one of those synonyms, its row in the
-   price file is re-mapped in the same change.
+   price file is re-mapped in the same change. *Superseded by ADR 0097's amendment (2026-10-23): the script loads only
+   a laboratory's first list; corrections are made in «Configuración → Precios».*
 3. **Lookup.** A read-only tool, `lookup_price(practices)`, resolves each study with the same matcher as an order
    (`match_practices`, synonyms included) and quotes a price only when the practices it resolved to are exactly a
    priced set. No sums, no totals, no estimates from parts. A study we do without a price, or one several practices
@@ -63,6 +64,7 @@ loadable — PTH and PARATHORMONA resolve to the same practice with two prices),
 - Production needs its own load once the laboratory has a catalog there (today production reads Nomen from LabWin, and
   the first laboratory has no API: roadmap «Preingreso without LabWin's API»).
 - A new list replaces the old one whole. Updating a price is a new file and a new load; there is no panel editor yet.
+  *Superseded by ADR 0097: prices are edited in the panel, and the CSV loads only the first list.*
 - Golden: `price_is_for_the_desk` becomes `particular_price_is_quoted`, `price_not_on_the_list_is_for_the_desk`,
   `prices_are_not_summed`, `total_is_not_summed_on_a_follow_up` (the cited prices are in the next turn's transcript)
   and `copay_with_insurer_is_for_the_desk`, over a fixture list (`practice_prices.json`).

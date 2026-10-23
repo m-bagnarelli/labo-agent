@@ -1,6 +1,7 @@
 # ADR 0097 — Particular prices in the panel, the whole list in the table
 
-**Date:** 2026-10-22 · **Status:** accepted (part 1, viewing, and part 2, editing, implemented)
+**Date:** 2026-10-22 · **Status:** accepted (part 1, viewing, and part 2, editing, implemented); amended 2026-10-23
+(the CSV loads only a laboratory's first list)
 **Amends:** ADR 0096 (studies still to map were left out of `practice_prices`; «no panel editor yet») · **Does not
 change:** how the bot looks a price up and quotes it (ADR 0096 §3–5), the matcher (ADR 0079)
 
@@ -60,8 +61,8 @@ whole. Established tools keep price lists apart from the product catalog in the 
    - One set of practices, one price: practices another study already has get 409 `practices_taken` with that study's
      name, and the panel says «Esas prácticas ya tienen precio en «PTH».».
    - Studies are neither added nor removed in the panel.
-   - **No file upload in the panel** (Mariano, 2026-10-22): a new list from the laboratory is loaded with
-     `scripts.seed_practice_prices`, as in ADR 0096.
+   - **No file upload in the panel** (Mariano, 2026-10-22). A new list from the laboratory is typed in the panel, price
+     by price (amendment below).
    - **No history of prices** (Mariano, 2026-10-22): the list is the current one; there is no revisions table and no
      restore, unlike coverage. A change is still logged (`structlog`) with the operator.
    - Every write drops the laboratory's `LabwinTables` cache.
@@ -71,9 +72,27 @@ whole. Established tools keep price lists apart from the product catalog in the 
 - Staging needs `scripts.seed_practice_prices` run again after the deploy for the 72 pending rows to appear. Until
   then the table holds the 85 rows it had, and the bot quotes the same studies either way.
 - The panel answers «which studies does the bot quote, and at what price» without a terminal, and an admin changes a
-  price or confirms a study's practices there; the bot quotes it at once. A whole new list still goes through the CSV,
-  which then replaces the panel's edits: the CSV has to carry them (update it from the panel before reloading).
+  price or confirms a study's practices there; the bot quotes it at once.
 - Downgrading the migration deletes the pending rows (the old schema had no place for them).
 - Permission tests: `tests/test_practice_prices.py` (an operator reads and cannot edit, an admin may, no session and
   the bearer are refused); `tests/test_isolation.py` checks that a laboratory sees only its own list and count and that
   another laboratory's admin gets 404 editing a price, with nothing changed.
+
+## Amendment (2026-10-23): the CSV loads only the first list
+
+As shipped, `scripts.seed_practice_prices` deleted a laboratory's list and wrote the CSV again. Run after an admin had
+edited in the panel — «por las dudas», to apply a corrected synonym as ADR 0096 §2 said, or with a new list from the
+laboratory — it silently undid those edits: a study confirmed in the panel went back to «Falta confirmar», a corrected
+price to the old one. Mariano: that must never happen. The laboratory's list changes little.
+
+- **The database is the source of truth**; an admin keeps it in «Configuración → Precios»: prices, practices, and a new
+  list from the laboratory, price by price.
+- **The CSV is only the first load.** The script loads a laboratory that has no list yet (production, a new laboratory,
+  a laptop) and refuses one that has, with nothing written, dry run included: «dralorenzatti already has its list
+  (2026-03-07, 157 studies), nothing written: changes are made in «Configuración → Precios»». There is no override.
+  The repository method no longer deletes (`add_list` instead of `replace_all`).
+- `data/practice_prices_dralorenzatti.csv` stays as the record of the March 2026 list and the first load of
+  production. It is not updated with the panel's edits.
+- Checked by hand on a scratch database: a first load and its dry run work; with a row edited afterwards (PTH,
+  $99.999), the dry run, a reload of the same list and a load with a later `--valid-from` are refused and the edit
+  stays; another laboratory with no list still loads.

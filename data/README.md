@@ -68,4 +68,8 @@ carga (85). `abrevs` vacío: falta que la bioquímica confirme la práctica; la
 columna `propuesta` tiene la nuestra y `nota` la duda (72, entre ellos PTH y
 PARATHORMONA, que son la misma práctica con dos precios). `python -m
 scripts.seed_practice_prices --tenant dralorenzatti --valid-from 2026-03-07`
-reemplaza la lista del laboratorio (ADR 0096).
+hace solo la primera carga de un laboratorio sin lista (producción, un
+laboratorio nuevo, una laptop); si ya tiene una, se niega sin escribir nada.
+Después la lista se mantiene en «Configuración → Precios» (ADR 0097): este
+archivo queda como registro de la lista de marzo 2026 y no se actualiza con lo
+que se edita en el panel.
