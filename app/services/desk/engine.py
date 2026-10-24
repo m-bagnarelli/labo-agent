@@ -151,6 +151,8 @@ class _Outcome:
     notice: str | None = None
     # Options to tap under `reply` (ADR 0078).
     choices: options.Choices | None = None
+    # Anthropic refused our account: the error, alerted to the developers.
+    model_account: str | None = None
 
 
 class DeskEngine:
@@ -483,7 +485,8 @@ class DeskEngine:
         what vision found. Transient failures raise (the worker retries,
         then `give_up`); a photo that cannot succeed on a retry — vision
         rejects it, Meta no longer has it or it is too large — is stored as
-        unreadable so the patient is asked for another.
+        unreadable so the patient is asked for another. Anthropic refusing
+        our account is no photo's fault: hand off at once and alert.
         """
         conversation_id = uuid.UUID(payload["conversation_id"])
         if self._extraction is None:
@@ -497,6 +500,16 @@ class DeskEngine:
                 media_id=payload["media_id"],
             )
         except ExtractionError as exc:
+            if exc.account:
+                # Ours, not the photo's: no retry and no other photo can help.
+                log.error("desk.model_account_refused", error=str(exc))
+                async with self._sessionmaker() as session, session.begin():
+                    await handoff.give_up(
+                        session, conversation_id, reason=f"vision account refused: {exc}"
+                    )
+                    if self._alerts is not None:
+                        await self._alerts.model_account(session, str(exc), conversation_id)
+                return
             if not exc.rejected:
                 raise
             log.warning("desk.photo_rejected", error=str(exc))
@@ -859,11 +872,14 @@ class DeskEngine:
             except LLMError as exc:
                 if exc.retryable and attempts + 1 < max_attempts:
                     raise
+                if exc.account:
+                    log.error("desk.model_account_refused", error=str(exc))
                 return _Outcome(
                     reply=templates.HANDOFF,
                     derive=True,
                     reason=f"model failed: {exc}",
                     transcript=transcript,
+                    model_account=str(exc) if exc.account else None,
                 )
             if response.stop_reason == "refusal":
                 return _Outcome(
@@ -1051,6 +1067,10 @@ class DeskEngine:
                 )
             if outcome.derive:
                 await derive_to_human(session, conversation, reason=outcome.reason, notify=False)
+                if outcome.model_account and self._alerts is not None:
+                    await self._alerts.model_account(
+                        session, outcome.model_account, conversation.id
+                    )
                 return
 
             target = state_for_form(form, current)

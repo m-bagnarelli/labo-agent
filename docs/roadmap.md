@@ -40,6 +40,7 @@ Doctors' written forms become synonyms (`practice_aliases`, panel «Sinónimos»
 
 ### ☐ Agent reports & team notifications — Slack (ADR 0086/0095)
 Operators flag the agent's mistakes from the console; the team follows them in Slack. Reports (#1) and failure alerts (#2) are built and live in staging (`#labo-reportes-staging`, `#labo-alertas-staging`).
+- ☑ Anthropic refusing the account (no credits, key, model) alerts `model_account` and hands off without asking for another photo (ADR 0095 amendment).
 - ☐ **Blocker — production:** channel + `SLACK_BOT_TOKEN` / `SLACK_ALERTS_CHANNEL` variables (runbook «Slack»).
 - ☐ Check the first real report from the console.
 - ☐ Later: report from a bubble + a «Reportes» list (#3); daily digest `#labo-resumen` for Mariano and partners (#4).

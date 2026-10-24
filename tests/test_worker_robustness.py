@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
+import anthropic
 import httpx
 import pytest
 from PIL import Image
@@ -18,7 +19,7 @@ from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, OutboxItem
 from app.providers.labwin import LabWinError, LabWinProvider
-from app.providers.llm import LLMError
+from app.providers.llm import LLMError, LLMProvider
 from app.providers.whatsapp import WhatsAppError
 from app.repositories.outbox import (
     OUTBOX_TYPE_CONVERSATION_TURN,
@@ -167,10 +168,71 @@ async def _extract(error: Exception) -> ExtractionError:
         (WhatsAppError("upstream 502", status_code=502, retryable=True), False),
         (LLMError("400 bad image"), True),
         (LLMError("overloaded", retryable=True), False),
+        (LLMError("credit balance is too low", account=True), False),
     ],
 )
 async def test_which_failures_reject_the_photo(error, rejected):
     assert (await _extract(error)).rejected is rejected
+
+
+async def test_an_account_failure_is_flagged_on_the_extraction_error():
+    caught = await _extract(LLMError("credit balance is too low", account=True))
+    assert caught.account is True
+    assert (await _extract(LLMError("400 bad image"))).account is False
+
+
+# -- Anthropic refusing our account is ours, never the photo's --------------------
+
+
+def _status_error(status: int, message: str) -> anthropic.APIStatusError:
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+    response = httpx.Response(status, request=request)
+    error_class = {
+        400: anthropic.BadRequestError,
+        401: anthropic.AuthenticationError,
+        403: anthropic.PermissionDeniedError,
+        404: anthropic.NotFoundError,
+        529: anthropic.OverloadedError,
+    }[status]
+    return error_class(message, response=response, body=None)
+
+
+class RaisingMessages:
+    def __init__(self, error: Exception):
+        self._error = error
+
+    async def create(self, **kwargs):
+        raise self._error
+
+
+@pytest.mark.parametrize(
+    ("status", "message", "account", "retryable"),
+    [
+        (
+            400,
+            "Your credit balance is too low to access the Anthropic API. "
+            "Please go to Plans & Billing to upgrade or purchase credits.",
+            True,
+            False,
+        ),
+        (401, "invalid x-api-key", True, False),
+        (403, "permission denied", True, False),
+        (404, "model: claude-nonexistent", True, False),
+        (400, "Could not process image", False, False),
+        (529, "Overloaded", False, True),
+    ],
+)
+async def test_which_model_failures_are_our_account(status, message, account, retryable):
+    client = SimpleNamespace(messages=RaisingMessages(_status_error(status, message)))
+    llm = LLMProvider(api_key="test", client=client)
+    with pytest.raises(LLMError) as caught:
+        await llm._create_message(None, model="claude-sonnet-5", max_tokens=1, messages=[])
+    assert (caught.value.account, caught.value.retryable) == (account, retryable)
+
+
+class AccountRefusedLLM:
+    async def desk_turn(self, **kwargs):
+        raise LLMError("API error 400: credit balance is too low", account=True)
 
 
 # -- A step cut off by max_tokens is never sent ------------------------------------
@@ -184,13 +246,13 @@ class TruncatingLLM:
         )
 
 
-async def test_max_tokens_derives_instead_of_sending_the_cut_text():
+def _bare_snapshot() -> _Snapshot:
     tenant = TenantConfig(
         id="labdemo",
         name="LAB DEMO",
         sedes=[Sede(id="sede-1", name="Centro", labwin_base_url="http://localhost")],
     )
-    snap = _Snapshot(
+    return _Snapshot(
         conversation_id=uuid.uuid4(),
         tenant=tenant,
         tenant_row_id=uuid.uuid4(),
@@ -202,13 +264,26 @@ async def test_max_tokens_derives_instead_of_sending_the_cut_text():
         history=[],
         pending=[],
     )
+
+
+async def test_max_tokens_derives_instead_of_sending_the_cut_text():
     engine = DeskEngine(
         None, llm=TruncatingLLM(), knowledge_for=None, tables=None, tenants_by_slug={}
     )
-    outcome = await engine._converse(snap, [], attempts=0, max_attempts=5)
+    outcome = await engine._converse(_bare_snapshot(), [], attempts=0, max_attempts=5)
     assert outcome.derive
     assert outcome.reply == templates.HANDOFF
     assert outcome.transcript[-1]["dropped"] == "max_tokens"
+
+
+async def test_an_account_failure_in_a_turn_derives_and_carries_the_alert():
+    engine = DeskEngine(
+        None, llm=AccountRefusedLLM(), knowledge_for=None, tables=None, tenants_by_slug={}
+    )
+    outcome = await engine._converse(_bare_snapshot(), [], attempts=0, max_attempts=5)
+    assert outcome.derive
+    assert outcome.reply == templates.HANDOFF
+    assert "credit balance" in outcome.model_account
 
 
 # -- LabWin: a 200 that is not what the contract says ----------------------------

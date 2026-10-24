@@ -61,3 +61,18 @@ Alerts run in staging and production, each in its own channel; staging serves re
 - Sentry, *Alerts* — issue alert rules and their action interval («perform actions at most once every …»).
 - The watchdog («dead man's switch») pattern: an independent check that the queue moves, rather than alerting from
   inside the component that may be stuck.
+
+## Amendment 2026-10-24 — `model_account`: Anthropic refuses our account
+
+A fifth kind. On 2026-10-24 staging ran out of Anthropic credits: vision answered 400 «credit balance is too low»,
+`_rejects_photo` took every non-retryable vision error for the photo's fault, and the patient was asked for another
+photo, then handed off as «unreadable» — with no alert, because a rejected photo is not a failure and a turn that hits
+the same error derives with only an `INFO` line. Every patient would have gone to a person in silence.
+
+- `LLMError.account` marks what is about our account, not the request: 401, 403, 404 (a model we may not use) and a
+  400 whose message names the credit balance — Anthropic sends that as a plain `invalid_request_error`, so the message
+  is the only signal.
+- Such a failure never rejects the photo. The extraction hands off at once (no retry can help) and a turn hands off as
+  before; both raise `model_account` («Anthropic rechaza la cuenta»: no order is read and no turn answered until the
+  credits, `ANTHROPIC_API_KEY` or the model are fixed), keyed on the kind alone, so a burst is one message, and log
+  `desk.model_account_refused` at `error` for Sentry. Same pattern as Meta's code 190 under `whatsapp_refused`.
