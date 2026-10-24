@@ -178,7 +178,7 @@ class OutboxWorker:
             await self._desk.process_write(
                 payload,
                 outbox_item_id=item_id,
-                dry_run=self._settings.dry_run,
+                writes_paused=self._settings.writes_paused_for(payload["tenant_slug"]),
                 attempts=attempts,
                 max_attempts=self._settings.outbox_max_attempts,
             )

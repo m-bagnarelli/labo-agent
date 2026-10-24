@@ -164,7 +164,6 @@ class DeskEngine:
         tenants_by_slug: dict[str, TenantConfig],
         whatsapp=None,
         extraction=None,
-        gates_report_only: bool = False,
         reset_command_enabled: bool = False,
         history_limit: int = 60,
         max_steps: int = 4,
@@ -180,7 +179,6 @@ class DeskEngine:
         self._tenants = tenants_by_slug
         self._whatsapp = whatsapp
         self._extraction = extraction
-        self._gates_report_only = gates_report_only
         self._reset_enabled = reset_command_enabled
         self._history_limit = history_limit
         self._max_steps = max_steps
@@ -423,9 +421,6 @@ class DeskEngine:
         if not checked.critical:
             return None, validated
         unknown = checked.unknown()
-        if self._gates_report_only:
-            log.warning("desk.order_practices_report_only", unknown=len(unknown))
-            return None, validated
         if not unknown:
             # Only administrative lines: nothing to name, the generic notice.
             return _Outcome(
@@ -522,7 +517,7 @@ class DeskEngine:
         payload: dict,
         *,
         outbox_item_id: int,
-        dry_run: bool,
+        writes_paused: bool = False,
         attempts: int = 0,
         max_attempts: int = 1,
     ) -> None:
@@ -533,6 +528,10 @@ class DeskEngine:
         remain; the retry verifies before creating (ADR 0018). Every attempt
         that reaches a decision is audited in `labwin_writes`, even when an
         operator took the thread meanwhile.
+
+        `writes_paused` is the operator's brake (ADR 0101): the order is prepared
+        but nothing goes out and the case goes to a person. It never means a
+        failure, and the patient is never told the order was registered.
         """
         conversation_id = uuid.UUID(payload["conversation_id"])
         tenant = self._tenants.get(payload["tenant_slug"])
@@ -561,6 +560,11 @@ class DeskEngine:
             return
         extraction = OrderExtraction.model_validate(order.extraction)
         dni = form.value("dni")
+        # One rule, named once (ADR 0100/0101): `blocked` is why no write goes out,
+        # or None when one does. The audit status, the closing and the transition
+        # all read it, so they cannot drift apart.
+        will_write = tenant.will_write(writes_paused)
+        blocked = None if will_write else tenant.writes_blocked_reason(writes_paused)
         body = build_pacientes_payload(
             extraction=extraction,
             validated_data=order.validated_data or {},
@@ -574,14 +578,13 @@ class DeskEngine:
             "payload": body,
             "response": None,
             "status_code": None,
-            # Why nothing was written: the DRY_RUN flag on an API lab, or the
-            # lab having no API at all (preingreso, ADR 0100).
-            "status": "preingreso" if not tenant.has_labwin_api else "dry_run",
+            # Why nothing was written (`preingreso`, ADR 0100; `paused`, ADR 0101);
+            # `started` is the write path's placeholder, overwritten right below.
+            "status": blocked or "started",
         }
         protocol = None
         ok = True
         audit_id = None
-        will_write = tenant.will_write(dry_run)
         if will_write:
             # Commit "started" before the POST: a run that dies after LabWin
             # answered leaves this row, and the next run verifies before
@@ -639,6 +642,13 @@ class DeskEngine:
                     requires_authorization=bool(entry and entry.requires_authorization),
                     visit=visit,
                 )
+            elif blocked == "paused":
+                # The brake (ADR 0101): the order is prepared, nothing goes out,
+                # and a person takes over. No closing at all — the derivation
+                # notice is what the patient reads, so the agent never claims an
+                # outcome it did not produce, and never sends the preingreso copy
+                # to a laboratory whose reception expects no manual load.
+                reply = None
             else:
                 # Preingreso: nothing was written, so no "quedó registrada" and no
                 # protocol — reception loads it by hand (ADR 0100).
@@ -684,11 +694,17 @@ class DeskEngine:
             if current in HUMAN_STATES:
                 log.info("desk.write_outcome_to_operator", conversation_id=str(conversation_id))
                 return
-            await enqueue_reply(session, conversation, reply)
+            if reply is not None:
+                await enqueue_reply(session, conversation, reply)
             if ok and will_write:
                 await ConversationRepository(session).set_state(
                     conversation, ConversationState.DONE.value
                 )
+            elif ok and blocked == "paused":
+                # The brake (ADR 0101): a person takes over and says so; the
+                # patient is not left waiting for a load nobody scheduled.
+                log.warning("desk.writes_paused", conversation_id=str(conversation_id))
+                await derive_to_human(session, conversation, reason="writes paused", notify=True)
             elif ok:
                 # Preingreso: nothing was written, so the case waits for reception
                 # in its own queue (ADR 0100); «Finalizar → cargada a mano +
@@ -820,7 +836,6 @@ class DeskEngine:
             now=datetime.now(UTC),
             last_inbound_at=max((m.created_at for m in snap.pending), default=None),
             ready_at_start=snap.form.status is FormStatus.READY,
-            gates_report_only=self._gates_report_only,
         )
         tools = DeskTools(turn)
         messages = self._messages(snap, events or [], now=turn.now)

@@ -112,11 +112,23 @@ class Tenant(BaseModel):
     def get_sede(self, sede_id: str) -> Sede | None:
         return next((s for s in self.sedes if s.id == sede_id), None)
 
-    def will_write(self, dry_run: bool) -> bool:
-        """Whether an order for this lab is written to LabWin (ADR 0100): only
-        when the lab has the API and writes are not suppressed. False takes the
+    def will_write(self, paused: bool) -> bool:
+        """Whether an order for this lab is written to LabWin (ADR 0100/0101):
+        only when the lab has the API and writes are not paused. False takes the
         preingreso path \u2014 validate, prepare, and let reception load by hand."""
-        return self.has_labwin_api and not dry_run
+        return self.has_labwin_api and not paused
+
+    def writes_blocked_reason(self, paused: bool) -> str | None:
+        """Why no write goes out, or None when one does (ADR 0100/0101). The one
+        place that names it, so the audit status, the closing and the transition
+        cannot drift apart: `preingreso` wins over `paused` because a laboratory
+        without the API prepares the order for reception whether or not the brake
+        is on."""
+        if not self.has_labwin_api:
+            return "preingreso"
+        if paused:
+            return "paused"
+        return None
 
     @property
     def sole_sede(self) -> Sede | None:

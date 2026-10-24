@@ -62,8 +62,8 @@ class Dossier(NamedTuple):
     order: Order | None
     labwin_error: str | None
     # Last LabWin write for this order, when one exists. The panel uses
-    # `status` to tell a real mock write (`success`) from a dry-run log
-    # (`dry_run`) and a failure; `labwin_base_url` is how it knows the
+    # `status` to tell a real write (`success`) from a prepared one
+    # (`preingreso`/`paused`) and a failure; `labwin_base_url` is how it knows the
     # write hit mock_labwin rather than the laboratory (ADR 0023).
     labwin_write_status: str | None
     labwin_base_url: str | None

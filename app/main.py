@@ -130,7 +130,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         log.info(
             "startup",
             environment=settings.environment,
-            dry_run=settings.dry_run,
+            writes_paused=settings.writes_paused,
             whatsapp_token_configured=bool(settings.wa_access_token),
             app_secret_configured=bool(settings.wa_app_secret),
             anthropic_key_configured=bool(settings.anthropic_api_key),
@@ -217,8 +217,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tenants_by_slug=tenants_by_slug,
             whatsapp=whatsapp,
             extraction=extraction,
-            # ADR 0018: gates block exactly when a real write can happen.
-            gates_report_only=settings.dry_run,
             reset_command_enabled=settings.environment != "production",  # ADR 0016
             history_limit=settings.desk_history_limit,
             max_steps=settings.desk_max_steps,

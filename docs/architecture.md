@@ -6,7 +6,7 @@
 labo-agent/
 ├── app/
 │   ├── main.py                  # FastAPI app: webhook → IngestService; builds the desk engine + worker
-│   ├── config.py                # Pydantic Settings: env, DRY_RUN, model, tenants/sedes
+│   ├── config.py                # Pydantic Settings: env, model, tenants/sedes
 │   ├── db.py                    # Async engine + session factory
 │   ├── models.py                # SQLAlchemy ORM models (schema per docs/database.md)
 │   ├── observability.py         # structlog JSON; Sentry (no bodies/locals, scrubbed, error logs forwarded); Langfuse (masked)
@@ -129,7 +129,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
   - **none** — a no: «no trabajamos con …» as the patient wrote it, and particular is offered; the credential name is not asked (ADR 0078 amendment, 2026-10-23). Not a failed attempt. «Ninguna de estas» on a list gets the same answer.
 - **Particular:** said by the patient, or an order reading «PARTICULAR» / «Consumidor(es) final(es)» (`PRIVATE_PAY_ON_ORDER`). What the patient said wins over the order.
 - **Conditions text** is quoted verbatim by code (`turn.cite`), never by the model (principle 4). `lookup_coverage` with only a study answers «¿hacen X?» from Nomen. A yes/no insurer question («¿atienden X?») is a short code/template accept on the matched row name, never a dump of the conditions text (principle 4); only a study-scoped question cites the matched conditioned line verbatim.
-- **Write gate:** the row needs `labwin_code`, else `mutual_code`; neither → critical finding (blocks only when `DRY_RUN=false`).
+- **Write gate:** the row needs `labwin_code`, else `mutual_code`; neither → critical finding, which always derives (ADR 0101: nothing relaxes the gates).
 - **Where the gate tables come from (ADR 0100):** a laboratory *with* LabWin's API reads `Nomen`/`ObraSoc`/`Medicos` live over the API (`LabwinTables`, `app/services/labwin_tables.py`), so the write is validated against the nomenclator LabWin must accept; outside production the imported catalog is the Nomen while the sede answer as the mock (ADR 0071). A laboratory *without* the API (`has_labwin_api: false`) builds the same `GateTables` from Postgres instead — the imported catalog as `Nomen`, `ObraSoc` synthesized from the coverage config (`gates.obrasoc_from_coverage`), `Medicos` empty — with no HTTP read at all. The gate logic is identical; only the source changes.
 
 ### Particular prices (ADR 0096)
@@ -158,7 +158,8 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 - **Closings:**
   - «Listo, tu orden quedó registrada.» with Protocolo in bold — **only when the order was really written**;
   - with no order, «Acercate a {sede} para hacerte los estudios.», which writes nothing to LabWin (ADR 0060);
-  - **preingreso** (ADR 0100): when nothing was written — the laboratory has no API, or `DRY_RUN` suppresses the write — «Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede}, en recepción lo terminan de cargar y te hacen los estudios.», with **no Protocolo line**. Reception enters the protocol later; the patient is not told again.
+  - **preingreso** (ADR 0100): the laboratory has no API, so nothing was written — «Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede}, en recepción lo terminan de cargar y te hacen los estudios.», with **no Protocolo line**. Reception enters the protocol later; the patient is not told again.
+  - **paused** (ADR 0101): the operator's brake stopped the write. There is no closing at all — the derivation notice is the patient's reply, so the agent claims no outcome it did not produce.
 
   Both then list Estudios, Cobertura, Sede with address, the hours (or «Días y horario» when the studies' days narrow them; per-study days when they share none) and «Resultados: en N días hábiles» when every practice has a turnaround. After that comes the authorization note when the coverage requires it; the order's validity is not said (2026-10-06). No preparation (ADR 0077); never «turno».
 
@@ -190,12 +191,13 @@ The request facts live in one place: the `IntakeForm` stored as the `requests` r
 - **Replies leave from the conversation's number (ADR 0089).** `WhatsAppProvider` holds the environment's token; each send binds the number the patient wrote to (`WhatsAppProvider.sender`, looked up at send time by `ConversationRepository.sender_number`). A conversation with no number fails the send.
 - Delivery is **at-least-once**: handlers must be safe to re-run. Turns only consume unhandled messages; extraction is keyed by `wa_message_id`; a LabWin retry verifies before creating.
 - The consumer runs as an asyncio task inside the API process (ADR 0003); splitting it out is a deployment change.
-- **Team notifications (ADR 0086).** `slack_report` posts an operator's report through `app/providers/slack.py` (bot token, `chat.postMessage`): the summary once (its `ts` is saved), then the masked transcript in its thread. It is keyed by `report_id` (no `conversation_id`, so `/reset` leaves it), it is not serial, and it is not a give-up type: a dead Slack post never derives a patient. It is not gated by `DRY_RUN`; with no token or channel it only logs `slack.disabled`.
+- **Team notifications (ADR 0086).** `slack_report` posts an operator's report through `app/providers/slack.py` (bot token, `chat.postMessage`): the summary once (its `ts` is saved), then the masked transcript in its thread. It is keyed by `report_id` (no `conversation_id`, so `/reset` leaves it), it is not serial, and it is not a give-up type: a dead Slack post never derives a patient. The brake does not gate it; with no token or channel it only logs `slack.disabled`.
 - **Failure alerts (ADR 0095).** Slack is the developers' channel, never the laboratory's. A dead letter, a failed LabWin write and a text WhatsApp refuses for good (not past the 24 h window) each write a `slack_alert` item in the transaction that records the failure; its payload names the conversation as `conversation`, so it is not serial and `/reset` leaves it. One message per kind every 15 minutes, the next one counting those held back. `QueueWatch` (`app/services/alerts.py`, every `QUEUE_WATCH_INTERVAL_SECONDS`) posts directly when due items wait more than `QUEUE_STUCK_MINUTES`, since that alert cannot ride the queue it reports on. Off without `SLACK_ALERTS_CHANNEL`: no rows, no posts.
 - Every LabWin write audited in `labwin_writes`.
 - `POST /Pacientes` creates on the first attempt and only **verifies before creating on a retry** (ADR 0018) — the verification window matches any protocol the patient already has from the same day, which on a first attempt silently swallows the new order.
-- `DRY_RUN=true` (the default, and what production still runs): external writes (LabWin, later payments) are logged, not executed. It also puts the **pre-write gates in report-only mode** (ADR 0018): findings are still persisted to `orders.validated_data` but do not derive the conversation. The two are deliberately tied to one setting so gates block exactly when a real write can happen.
+- **Whether an order is written is per laboratory, not a process flag (ADR 0100/0101).** `Tenant.will_write(paused)` is `has_labwin_api and not paused`; nothing else decides it. There is no `DRY_RUN` any more.
+  - **No API** (`has_labwin_api: false`): the order is prepared as a preingreso, the patient gets the preingreso closing (never «quedó registrada») and the case waits in `PREINGRESO` for reception.
+  - **Paused** (`WRITES_PAUSED=true`, or the laboratory named in `WRITES_PAUSED_TENANTS`): the emergency brake. Nothing is written, the patient is told a person will take over, and the case derives. The audit row records `paused`, not a failure.
+  - **The gates always block.** A critical finding or tables that cannot be read derive the conversation; nothing relaxes validation.
 
-  **A laboratory without LabWin's API does not write either (ADR 0100).** `tenants*.json` carries `has_labwin_api` (default `true`); `Tenant.will_write(dry_run)` is `has_labwin_api and not dry_run`. When it is false the order is prepared as a preingreso, the patient gets the preingreso closing (never «quedó registrada») and the case waits in `PREINGRESO` for reception. `DRY_RUN` therefore no longer decides the patient-facing closing on its own.
-
-  **Staging runs `DRY_RUN=false`** since 2026-08-22 (ADR 0021): it writes for real against `mock_labwin`, which returns a genuine protocol number, and the gates block. Flipping this flag on staging therefore changes two behaviours at once, on purpose.
+  **Staging writes for real against `mock_labwin`** since 2026-08-22 (ADR 0021), which returns a genuine protocol number. The brake exists for an incident, not for staging.
