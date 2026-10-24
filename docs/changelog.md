@@ -2,7 +2,13 @@
 
 One entry per merged change, newest first: what changed for the patient, the operator or the developer, with its ADR or PR. Patient-facing wording is quoted in Spanish, as sent. The fine-grained status of each track lives in `docs/roadmap.md`; `AGENTS.md` keeps only the coarse pointer.
 
-Closing a change: add a line here, tick the roadmap, write an ADR if the decision is not trivial, and update every doc that describes what changed (checklist in `AGENTS.md` → Modo de trabajo). Touch `AGENTS.md` «Estado actual» only when the big picture changes.
+Closing a change (ODD step 7): add a line here, tick `docs/roadmap.md`, update `docs/architecture.md` if a rule changed, write an ADR only for a real decision (checklist in `AGENTS.md` → Modo de trabajo). Touch `AGENTS.md` «Estado actual» only when the big picture changes.
+
+This file keeps the current quarter; older entries move to `docs/changelog-archive/` (see its README for the convention).
+
+## 2026-10-24
+
+- **Documentation restructured into a 3-layer model, aligned with the gentle-ai harness (ADR 0001 amendment):** `AGENTS.md` «Modo de trabajo» now states gentle-ai governs process (it wins on clash), test-first by default, and ODD authorized-continuity instead of a per-phase OK gate (golden still needs the user's OK — it costs credits). Docs are now Live truth / Planning (ODD + Engram) / History. `roadmap.md` was slimmed from a per-increment log (267 lines) to a strategic map (done one line each, open tracks, open gaps, production blockers; 92 lines). `docs/changelog-archive/` holds the convention for archiving older quarters. The 20 superseded and 14 mostrador-era ADRs were removed after folding their still-live policy into `architecture.md` «How it works today»; `docs/adr/README.md` lists only the ~65 Current ADRs. Dangling ADR links fixed across `assumptions.md`, `architecture.md`, `glossary.md`, `phases/`. Files are recoverable from git.
 
 ## 2026-10-23
 

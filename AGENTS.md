@@ -2,18 +2,18 @@
 
 Agente conversacional por WhatsApp para laboratorios de análisis clínicos que usan LabWin (Biodata). Primer laboratorio en producción: `dralorenzatti` (Argentina, una sede); `labdemo` («LAB DEMO», 3 sedes, una base LabWin por sede) es el laboratorio de demo en staging y en laptops. El agente interpreta órdenes médicas por foto, verifica cobertura, junta datos y da de alta la orden vía la API REST de LabWin. Diseño multi-tenant desde el día uno.
 
-Índice operativo para agentes (Cursor y Claude Code). El detalle vive en `docs/` (ver mapa abajo); no dupliques contenido acá.
+Índice operativo (Cursor y Claude Code). El detalle vive en `docs/`; no dupliques contenido acá.
 
 ## Estado actual
 
-Puntero grueso, ≤ 8 renglones (ADR 0001). Qué cambió y cuándo: `docs/changelog.md`. Estado fino por incremento: `docs/roadmap.md`. Qué ADR sigue vigente: `docs/adr/README.md`.
+Puntero grueso (ADR 0001). Cambios: `docs/changelog.md`. Estado fino: roadmap. ADRs vigentes: `docs/adr/README.md`.
 
-- **Motor:** tools engine (ADR 0061) en `app/services/desk/` — una llamada a `claude-sonnet-5` por turno con herramientas, formulario en `requests`, plantillas para mensajes con consecuencias. Visión `claude-sonnet-5` effort low (ADR 0076).
-- **Prácticas (roadmap «Practice catalog» / «Study synonyms»):** catálogo real en staging (1551) y sinónimos cargados en staging (1382 en `data/practice_aliases_labdemo.csv`: 73 validados por el laboratorio, el resto borrador; panel «Sinónimos»). Lectura masiva de órdenes reales: `scripts.order_eval` (runbook); último lote, 50 órdenes del portal: 31 siguen solas. Falta: probar por WhatsApp elegir práctica + retoma (2b) y «Quitar» (#4).
-- **Esperando al laboratorio:** la bioquímica valida `~/Desktop/Validacion_laboratorio_LabDemo.docx` (sinónimos, variantes, TG, microbiología, obras sociales que faltan; roadmap «Study synonyms»); fuente de la preparación (ADR 0077); estudios con hora fija; «Colesterol / LDL / HDL / Triglicéridos» como cuatro estudios (ADR 0076); la práctica de 72 de los 157 precios particulares de `dralorenzatti` (el bot da el total de los 85 con práctica; una consulta que incluye uno de los 72 se deriva — ADR 0096 enmienda; se confirman en «Configuración → Precios», nunca recargando el CSV — ADR 0097).
-- **Antes de producción:** importar obras sociales en producción antes de que reciba el código de PR #72 (roadmap «Configuration panel» #6); LabWin: el primer laboratorio (`dralorenzatti`) no tiene el módulo de API → preingreso sin API (roadmap, esperando dos respuestas de Mariano), o LabWin real (supuestos #1/#2/#7); T7 (watchdog); 0.5 (fuera de horario); WhatsApp por laboratorio: número propio, coexistencia y alta como Tech Provider de Meta (ADR 0089, roadmap «WhatsApp numbers per laboratory»); planilla de estudios validada (#3); cargar los sinónimos de estudios (`scripts.seed_practice_aliases`): sin ellos, TSH o PSA sueltos van al operador; canal de Slack de reportes y sus variables en producción (runbook «Slack», ADR 0086).
-- **WhatsApp staging:** cada conversación responde desde su número (ADR 0089). El chip prepago está prestado a `dralorenzatti` (laboratorio en prueba); `labdemo` usa el número de prueba de Meta. `/reset` en no-producción (ADR 0016/0046): 👍, sin burbuja.
-- **Deploys:** push a `main` → staging; pre-deploy = Alembic + `seed_tenants` (ADR 0015).
+- **Motor:** tools engine (ADR 0061) en `app/services/desk/` — una llamada a `claude-sonnet-5` por turno con herramientas; visión `claude-sonnet-5` effort low (ADR 0076).
+- **Prácticas:** catálogo real (1551) y ~1382 sinónimos (73 validados, resto borrador) en staging; último lote de 50 órdenes del portal: 31 solas. Detalle y pendientes: roadmap «Study synonyms».
+- **Esperando al laboratorio:** la bioquímica valida `~/Desktop/Validacion_laboratorio_LabDemo.docx` (sinónimos, variantes, TG, microbiología, obras sociales, 72 precios); fuente de la preparación (ADR 0077); estudios con hora fija. Detalle: roadmap «Study synonyms» / «Particular prices».
+- **Antes de producción:** ver `docs/roadmap.md` → «Production blockers» (obras sociales a prod, preingreso sin API o LabWin real, WhatsApp por laboratorio, planilla + sinónimos, Slack, T7, 0.5, gate DRY_RUN).
+- **WhatsApp staging:** cada conversación responde desde su número (ADR 0089); chip prepago en `dralorenzatti`, `labdemo` en el número de prueba de Meta. **Sin pacientes reales en staging** (van a un número aparte en producción). `/reset` no-prod: 👍 sin burbuja (ADR 0016/0046).
+- **Deploys:** push a `main` → staging; pre-deploy Alembic + `seed_tenants` (ADR 0015).
 
 ## Principios no negociables
 
@@ -39,15 +39,17 @@ No introduzcas dependencias nuevas sin justificarlas antes.
 
 ## Modo de trabajo
 
-- **Una fase por vez, incrementos chicos.** Antes de código nuevo, mostrá el plan del incremento. Al cerrarlo, frená y esperá el OK de Mariano. No arranques una fase sin OK explícito.
-- Ante duda de diseño, **preguntá antes de implementar**.
-- **Tests: no los hagas automáticamente.** Todo lo relacionado a tests (escribirlos, correrlos) se coordina antes con Mariano: qué tests, cuándo y cuáles correr. No escribas ni ejecutes tests por tu cuenta.
-- Nada de secretos hardcodeados; todo por env/config.
-- **Un fix o feature no está terminado hasta que su documentación lo refleja.** Cerrá cada uno, en el mismo PR, con:
-  1. una entrada en `docs/changelog.md` (inglés, la más nueva arriba) y el checkbox en `docs/roadmap.md`;
-  2. ADR si hubo decisión no trivial, con su línea en `docs/adr/README.md`;
-  3. toda doc que describa lo que tocaste: `docs/architecture.md` (y su «How it works today» si cambia una regla de prácticas, cobertura o cierre), `docs/database.md` si cambia el esquema, `docs/glossary.md`, `docs/runbook.md`, README, docstrings de entry points;
-  4. el Estado de este índice **solo** si cambia el panorama (≤ 8 renglones).
+- **El proceso lo gobierna gentle-ai** (ODD + Engram): este archivo cubre el dominio, no el workflow; ante choque, gana gentle-ai. Trabajo grande → ODD con continuidad autorizada (no pido OK en cada transición). Frená solo ante decisión de producto abierta, consentimiento requerido, acción denegada o stop explícito. Incrementos chicos; en trabajo grande mostrá el plan antes de escribir.
+- Ante duda de diseño, **preguntá antes**.
+- **Tests: test-first por default (gentle-ai)**, RED → GREEN cuando aplique. Excepción: **golden cuesta créditos** (ver abajo), requiere tu OK.
+- Nada de secretos hardcodeados: todo por env/config.
+- **Nada está terminado hasta que la doc lo refleja (ODD paso 7).** Al cerrar un fix o feature:
+  1. línea en `docs/changelog.md` (inglés, la más nueva arriba) + checkbox en `docs/roadmap.md`;
+  2. `docs/architecture.md` «How it works today» si cambió una regla (prácticas/cobertura/cierre); `docs/database.md` si cambió el esquema; glossary, runbook, README y docstrings que describan lo tocado;
+  3. ADR **solo** si hubo una decisión real, con su línea en `docs/adr/README.md`;
+  4. el Estado de este índice **solo** si cambia el panorama (≤ 8 renglones);
+  5. save en Engram (ODD ya lo exige).
+  Detalle en vuelo: `odd/tasks/<feature>.md` + mirror Engram, no duplicado hasta cerrar. Modelo de 3 capas de doc: ADR 0001.
 - Golden (`python -m scripts.golden`): cuesta créditos. Al tocar prompt, herramientas o motor, proponé correr `--only` los escenarios tocados y esperá el OK. Recetas: `docs/runbook.md`.
 
 ## Mapa de documentación
@@ -58,8 +60,9 @@ No introduzcas dependencias nuevas sin justificarlas antes.
 | `docs/database.md` | Esquema Postgres tabla por tabla |
 | `docs/glossary.md` | Términos del dominio (español) ↔ identificadores del código |
 | `docs/labwin-api.md` | Contrato de la API de LabWin (extraído del PDF; el mock lo implementa) |
-| `docs/roadmap.md` | Fases y tracks con estado por incremento; gaps abiertos |
-| `docs/changelog.md` | Qué cambió y cuándo, la entrada más nueva arriba |
+| `docs/roadmap.md` | Mapa estratégico: done (una línea c/u), tracks abiertos, open gaps, blockers de producción |
+| `docs/changelog.md` | Qué cambió y cuándo, la entrada más nueva arriba (trimestre actual) |
+| `docs/changelog-archive/` | Changelog viejo por trimestre (convención en su README) |
 | `docs/assumptions.md` | Supuestos abiertos, qué bloquea cada uno y su estado |
 | `docs/runbook.md` | Recetas operativas (staging, golden, capturas del panel) |
 | `docs/adr/README.md` | Índice de ADRs con estado |
@@ -67,6 +70,7 @@ No introduzcas dependencias nuevas sin justificarlas antes.
 | PDF de Biodata | Fuente del contrato; fuera del árbol: `git show 5aa3304^:docs/LabWin__WebService.pdf` |
 | `data/README.md` | Nomenclador de LabWin local (`seed_practices`) |
 | `docs/phases/` | Resumen de cierre de las fases F0–F3 (histórico) |
+| `odd/tasks/` | Specs de features en vuelo (ODD) + mirror en Engram |
 | `admin-ui/` | Consola operador (Vite/React). Workflow: `.cursor/rules/admin-ui.mdc` + Modern Web Guidance + React Doctor |
 | `README.md` | Setup local y de environments |
 

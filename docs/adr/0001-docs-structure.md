@@ -1,7 +1,7 @@
 # ADR 0001 — Documentation structure: lean operating index + thematic docs
 
 **Date:** 2026-08-07 · **Status:** accepted · **Amended:** 2026-09-05,
-2026-09-19, 2026-10-06
+2026-09-19, 2026-10-06, 2026-10-24
 
 ## Context
 
@@ -39,6 +39,18 @@ The 5–8 bullet rule did not hold: «Estado actual» grew to ~35 bullets and `A
 - **Current behaviour, folded.** `docs/architecture.md` «How it works today» states the end state of the practice, coverage and closing ADR chains, written against the code; a change to one of those rules updates it in the same PR.
 - **Docs close the change.** A fix or feature is not done until every doc that describes what it touched says so, in the same PR (checklist in `AGENTS.md` → Modo de trabajo).
 - **Dead docs deleted.** `docs/jev-shadow-report.md` (Jev is gone) and the mostrador redesign table in the roadmap (now a paragraph; git keeps the rest).
+
+### Amendment 2026-10-24
+
+The project adopted the **gentle-ai** harness (ODD + Engram). `AGENTS.md` «Modo de trabajo» now states that gentle-ai governs process; where a project process rule clashes with it, gentle-ai wins. Documentation is organized in **three layers**:
+
+- **Live truth** (kept current): `AGENTS.md`, `architecture.md`, `database.md`, `glossary.md`, `labwin-api.md`, `assumptions.md`, `runbook.md`.
+- **Planning** (owned by ODD + Engram): `roadmap.md` is a coarse strategic map (done one line each, open tracks, open gaps, production blockers — no per-micro-increment status); in-flight detail lives in `odd/tasks/<feature>.md` + its Engram mirror, not duplicated in the changelog/roadmap until close.
+- **History** (append-only, archivable): `changelog.md` keeps the current quarter, older entries move to `docs/changelog-archive/AAAA-Qn.md`; ADRs are limited to the **Current** set.
+
+**ADR cleanup.** The 20 superseded and 14 mostrador-era ADRs (whose mechanism the current code replaced) were removed; their still-live copy and policy were folded into `architecture.md` «How it works today» first. `docs/adr/README.md` now lists only Current ADRs plus a note on what was removed (recoverable from git). This reverses the earlier «superseded ADRs keep their header; the index holds the status» approach — dead ADRs are now deleted, not kept.
+
+**Closing rule, ODD-aligned.** On close (ODD step 7): changelog line + roadmap tick; `architecture.md` if a rule changed; ADR only for a real decision; Engram save. Golden still requires the user's OK because it costs credits.
 
 ## Consequences
 

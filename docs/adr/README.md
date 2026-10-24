@@ -1,12 +1,8 @@
 # ADR index
 
-Read this before opening an ADR: about half of them describe code that no longer exists. The status here comes from each ADR's own «Supersedes / Amends» lines plus ADR 0061, which deleted the mostrador pipeline. An ADR's header is not edited when it is superseded; this index is where its status is kept. A new ADR adds its line here in the same PR. For the end state of the practice, coverage and closing chains, read `docs/architecture.md` «How it works today» first.
+This index lists the **Current** ADRs: the decisions that describe how the code works today (each possibly amended by a later ADR). The status comes from each ADR's own «Supersedes / Amends» lines plus ADR 0061, which deleted the mostrador pipeline. An ADR's header is not edited when it is amended; this index is where its status is kept. A new ADR adds its line here in the same PR. For the end state of the practice, coverage and closing chains, read `docs/architecture.md` «How it works today» first.
 
-- **Current** — describes how the code works today (possibly amended by a later ADR).
-- **Superseded** — the code it describes was replaced or deleted; read only for history.
-- **Mostrador era** — written for the `decide()`/compose pipeline that ADR 0061 replaced. Its *mechanism* is gone; its *copy and policy* decisions still hold where ADR 0061 and later ADRs do not touch them. Check the current prompt/templates before relying on one.
-
-«revisar» marks a classification Mariano has not confirmed.
+On 2026-10-24 the superseded and mostrador-era ADRs (34 files whose mechanism the current code replaced) were removed to keep this index lean; their still-live policy was folded into `docs/architecture.md` and the files are recoverable from git (see the notes at the end).
 
 ## Current
 
@@ -80,44 +76,8 @@ Read this before opening an ADR: about half of them describe code that no longer
 
 ## Superseded
 
-| ADR | Title | By |
-|---|---|---|
-| 0002 | No local database | 0062 (laptops), 0064 (`requirements.txt`) |
-| 0006 | Replay assistant history in the output grammar | 0061 (the model gets the whole conversation) — revisar |
-| 0008 | Deterministic injection refusal + tolerant coverage | 0061 (pre-filter), 0049 (fuzzy match) |
-| 0010 | Staged post-order flow (F2.5) | 0034, then 0061 |
-| 0019 | Splitting `CONFIRMACION_PACIENTE` | 0034 (wizard states collapsed) |
-| 0022 | Fasting as a number | 0077 |
-| 0029 | Order-negation veto + Jev shadow | 0061 (pipeline and Jev deleted) |
-| 0030 | `TurnProposal` | 0061 |
-| 0031 | Offline replay tool | 0061 (replay deleted) |
-| 0032 | Validators + scratchpad | 0061 (validators live on in `app/services/validators.py`) |
-| 0033 | `decide()` + `DialogueAct` + render | 0061 |
-| 0038 | Jev Choice is message kind | 0061 (Jev deleted) |
-| 0039 | Haiku/Jev prompts on the turn | 0061 (`turn_debug` holds the tool transcript; old rows keep this shape) |
-| 0041 | Jev Choice full probabilities | 0061 (Jev deleted) |
-| 0042 | Drop the order-phrase matcher; dual hours+study | 0061 |
-| 0043 | Compose the reply from a facts packet | 0061 |
-| 0044 | Compose must not re-greet or echo sheet text | 0061; first-touch line by 0072 |
-| 0045 | One slot libretto | 0061 (`IntakeForm.missing()`) |
-| 0047 | In-flight text stays silent | 0061 (now a code branch of the turn) |
-| 0069 | Mock Nomen edited from the panel | 0071 |
+The 20 superseded ADRs (their mechanism was replaced by current code) were removed on 2026-10-24 to keep this index lean. They are pure history, recoverable from git: `git log --diff-filter=D --name-only -- 'docs/adr/*'`. The removed numbers were 0002, 0006, 0008, 0010, 0019, 0022, 0029-0033, 0038, 0039, 0041-0045, 0047, 0069 - all superseded by ADR 0061 (tools engine) or the current catalog/coverage ADRs in the Current table above.
 
-## Mostrador era (copy and policy may still hold)
+## Mostrador era (removed 2026-10-24)
 
-| ADR | Title | Today |
-|---|---|---|
-| 0036 | Practice-scoped coverage FAQ | revisar against `lookup_coverage` |
-| 0037 | Match-before-claim; «no order» is a slot | Rules live on in `app/services/gates.py` / `validators.py` |
-| 0040 | Insurer-only FAQ is accept yes/no | revisar |
-| 0049 | Drop fuzzy insurer matching | Still exact + prefix (amended by 0063); lists by 0078 |
-| 0050 | Unknown insurer asks open, no shortlist | Shortlist reintroduced as a tap list (0078) |
-| 0051 | Unmatched insurer is a no | Holds again since 2026-10-23 (0078 amendment): no + particular, no credential ask |
-| 0052 | Sede ask inherits address and hours | revisar |
-| 0053 | ConfirmList includes the settled insurer | Holds in the summary template |
-| 0054 | Closing is a registered order, never a turno | Holds |
-| 0055 | Present inherited opening hours | Holds; amended by 0056, 0074 |
-| 0056 | Closing hours labeled with the sede | Holds |
-| 0057 | Hours FAQ does not open an alta | revisar |
-| 0058 | «¿Confirmás el alta?» | Holds |
-| 0059 | Closing uses the confirm coverage label | Holds; «Particular» since 2026-10-06 |
+The 14 front-desk-pipeline ADRs (0036, 0037, 0040, 0049-0059) described the `decide()` / `render()` / compose / Haiku mechanism that ADR 0061 (tools engine) replaced. Their still-live copy and policy were folded into `docs/architecture.md` «How it works today» before removal; the files are recoverable from git. Open `docs/architecture.md` for the current coverage, closing, hours and FAQ rules.

@@ -41,7 +41,7 @@ labo-agent/
 │   │   ├── practice_schedule.py # Days a study is done × sede hours; results turnaround (ADR 0074)
 │   │   ├── study_names.py       # Nomenclator index names → reading order for the patient (ADR 0081)
 │   │   ├── validators.py        # DNI, sede, insurer, practices → facts or nothing
-│   │   ├── coverage.py          # Insurer match: exact, prefix, name + plan (ADR 0049/0063)
+│   │   ├── coverage.py          # Insurer match: exact, prefix, name + plan (ADR 0063)
 │   │   ├── coverage_practice.py # Sheet verdict for one practice
 │   │   ├── gates.py             # Pre-write gates against LabWin tables
 │   │   ├── intake.py            # Validated order → POST /Pacientes payload
@@ -92,7 +92,7 @@ Layering rule: `domain` imports nothing from the app; `providers` talk to one ex
 
 The rules below are spread over chains of ADRs that amend each other. This is their end state, written against the code; open an ADR only for the *why*. **A change that amends one of these rules updates this section in the same PR.** If this text and the code disagree, the code wins and this section is the bug.
 
-### Practices: from what is written to LabWin's `Abrev` (ADR 0037 → 0068 → 0070 → 0071 → 0073 → 0079 → 0091)
+### Practices: from what is written to LabWin's `Abrev` (ADR 0068 → 0070 → 0071 → 0073 → 0079 → 0091)
 
 - **One matcher for both paths.** `resolve_nomen` (`app/services/gates.py`) reads a line off an order (`check_practices`) and a study a patient typed (`match_practices` in `app/services/validators.py`), so the two cannot disagree. Its Nomen is LabWin's; outside production, with the mock and an imported catalog, it is `practice_catalog` (`app/services/labwin_tables.py`).
 - **Order of steps**, each only if the previous found nothing:
@@ -112,7 +112,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 - **Operator:** «Elegí la práctica» (`app/services/practice_resolution.py`; was «Resolver prácticas») picks one or several practices per pending line, or «Quitar» a heading line. «Guardar como sinónimo para próximas órdenes» writes `practice_aliases` (as `origin = panel`: the synonym file never undoes it, and a removal from the panel stays removed — ADR 0098) (the panel's «Sinónimos»; «Prácticas» also shows each practice's synonyms in its detail, where an admin adds or removes them). Synonyms are global: saving, adding or removing one applies to every laboratory whose catalog has its practices (ADR 0079 amendment). The request reopens and the bot resumes on its own inside WhatsApp's 24 h window, else on the patient's next message.
 - **To LabWin:** only `Abrev`, each practice once (`app/services/intake.py`). The summary lists Nomen names. The dossier shows each order line with its practices, and a line whose practices came with an earlier one as «Ya incluida» (`app/admin/dossier.py`, ADR 0080).
 
-### Coverage: from what the patient wrote to a sheet row (ADR 0008 → 0049 → 0050/0051 → 0063 → 0067 → 0078)
+### Coverage: from what the patient wrote to a sheet row (ADR 0063 → 0067 → 0078)
 
 - **Source:** `coverage_entries` per tenant (ADR 0067). An empty or unreadable list is never «no trabajamos»: the tool tells the model to hand off.
 - **`match_insurer`** (`app/services/coverage.py`) is the strict chain:
@@ -128,10 +128,10 @@ The rules below are spread over chains of ADRs that amend each other. This is th
   - **too_many** — ask for the name and plan as on the credential.
   - **none** — a no: «no trabajamos con …» as the patient wrote it, and particular is offered; the credential name is not asked (ADR 0078 amendment, 2026-10-23). Not a failed attempt. «Ninguna de estas» on a list gets the same answer.
 - **Particular:** said by the patient, or an order reading «PARTICULAR» / «Consumidor(es) final(es)» (`PRIVATE_PAY_ON_ORDER`). What the patient said wins over the order.
-- **Conditions text** is quoted verbatim by code (`turn.cite`), never by the model (principle 4). `lookup_coverage` with only a study answers «¿hacen X?» from Nomen.
+- **Conditions text** is quoted verbatim by code (`turn.cite`), never by the model (principle 4). `lookup_coverage` with only a study answers «¿hacen X?» from Nomen. A yes/no insurer question («¿atienden X?») is a short code/template accept on the matched row name, never a dump of the conditions text (principle 4); only a study-scoped question cites the matched conditioned line verbatim.
 - **Write gate:** the row needs `labwin_code`, else `mutual_code`; neither → critical finding (blocks only when `DRY_RUN=false`).
 
-### Particular prices (ADR 0043 → 0096)
+### Particular prices (ADR 0096)
 
 - **Source:** `practice_prices`, the laboratory's own list. `scripts.seed_practice_prices` loads only a laboratory's first list; from then on an admin keeps it in the panel (ADR 0097 amendment). A row with no abbreviations is a study still to map: it is stored and shown in the panel, never quoted (ADR 0097). The bot reads only rows with practices, through the tables cache (`GateTables.prices`, `app/services/labwin_tables.py`).
 - **Panel (ADR 0097):** «Configuración → Precios» (`GET /admin/config/prices`, `app/admin/prices.py`) lists the whole list for every operator, and an admin edits a study's price and practices (checked against the practice catalog; one set of practices, one price); a practice's side sheet shows the price the bot would quote for it alone, or the multi-practice prices it is part of.
@@ -139,7 +139,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 - **The amount is code's text:** `templates.particular_prices` («Precio particular de Hemograma: $16.500», or a bulleted list) is cited after the reply, named as the list names it. The model's result carries no amounts; the prompt forbids writing a price, a total or a discount.
 - **Particular only:** what a patient with an insurer pays is the front desk's. «Consultó» lists the question (`kind: "price"`).
 
-### Summary, confirmation and closing (ADR 0025 → 0053 → 0054 → 0058 → 0059 → 0060 → 0074 → 0078 → 0081)
+### Summary, confirmation and closing (ADR 0025 → 0060 → 0074 → 0078 → 0081)
 
 - **Templates, not the model** (`app/services/desk/templates.py`). `complete_request` runs the gates, then sends `confirmation_summary`:
   - «Antes de registrarla, revisá que esté todo bien:»
@@ -158,7 +158,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
   - «Listo, tu orden quedó registrada.» with Protocolo in bold;
   - with no order, «Acercate a {sede} para hacerte los estudios.», which writes nothing to LabWin (ADR 0060).
 
-  Both then list Estudios, Cobertura, Sede with address, the hours (or «Días y horario» when the studies' days narrow them; per-study days when they share none) and «Resultados: en N días hábiles» when every practice has a turnaround. After that comes the authorization note when the coverage requires it; the order's validity is not said (2026-10-06). No preparation (ADR 0077); never «turno» (ADR 0054).
+  Both then list Estudios, Cobertura, Sede with address, the hours (or «Días y horario» when the studies' days narrow them; per-study days when they share none) and «Resultados: en N días hábiles» when every practice has a turnaround. After that comes the authorization note when the coverage requires it; the order's validity is not said (2026-10-06). No preparation (ADR 0077); never «turno».
 
 ## Conversation states
 
