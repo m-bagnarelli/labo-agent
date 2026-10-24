@@ -704,9 +704,7 @@ class DeskEngine:
                 # The brake (ADR 0101): a person takes over and says so; the
                 # patient is not left waiting for a load nobody scheduled.
                 log.warning("desk.writes_paused", conversation_id=str(conversation_id))
-                await derive_to_human(
-                    session, conversation, reason="writes paused", notify=True
-                )
+                await derive_to_human(session, conversation, reason="writes paused", notify=True)
             elif ok:
                 # Preingreso: nothing was written, so the case waits for reception
                 # in its own queue (ADR 0100); «Finalizar → cargada a mano +
