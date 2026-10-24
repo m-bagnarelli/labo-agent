@@ -1,6 +1,6 @@
 import type { ConversationOut, QueueFilter } from "./types";
 
-export type QueueGroupId = "human" | "labwin" | "mine" | "others" | "open" | "closed";
+export type QueueGroupId = "human" | "preingreso" | "labwin" | "mine" | "others" | "open" | "closed";
 
 export type QueueGroup = {
   id: QueueGroupId;
@@ -10,11 +10,13 @@ export type QueueGroup = {
 };
 
 const HUMAN_TITLE = "Necesitan persona";
+const PREINGRESO_TITLE = "Para cargar en LabWin";
 const OPEN_TITLE = "En curso";
 const CLOSED_TITLE = "Cerradas";
 
 /** «Estado» options: the queue's groups, by what a person does — not the FSM step (seconds-long steps filtered to nothing). */
 export const QUEUE_FILTER_OPTIONS: { value: QueueFilter; label: string }[] = [
+  { value: "preingreso", label: PREINGRESO_TITLE },
   { value: "human", label: HUMAN_TITLE },
   { value: "taken", label: "Tomadas" },
   { value: "open", label: OPEN_TITLE },
@@ -39,6 +41,7 @@ function newestClosedFirst(rows: ConversationOut[]): ConversationOut[] {
 /** `myId`: the logged-in operator, to split taken conversations into theirs and others' (ADR 0085). */
 export function groupQueue(rows: ConversationOut[], myId: string | null): QueueGroup[] {
   const human: ConversationOut[] = [];
+  const preingreso: ConversationOut[] = [];
   const labwin: ConversationOut[] = [];
   const mine: ConversationOut[] = [];
   const others: ConversationOut[] = [];
@@ -46,7 +49,9 @@ export function groupQueue(rows: ConversationOut[], myId: string | null): QueueG
   const open: ConversationOut[] = [];
 
   for (const row of rows) {
-    if (row.state === "DERIVADO_HUMANO" && row.labwin_failed) labwin.push(row);
+    // Nothing was written: the laboratory has no API and reception loads it (ADR 0100).
+    if (row.state === "PREINGRESO") preingreso.push(row);
+    else if (row.state === "DERIVADO_HUMANO" && row.labwin_failed) labwin.push(row);
     else if (row.state === "DERIVADO_HUMANO") human.push(row);
     else if (row.state === "CONTROLADO_POR_HUMANO" && myId && row.controlled_by?.id === myId) mine.push(row);
     else if (row.state === "CONTROLADO_POR_HUMANO") others.push(row);
@@ -56,6 +61,12 @@ export function groupQueue(rows: ConversationOut[], myId: string | null): QueueG
   }
 
   const groups: QueueGroup[] = [
+    {
+      id: "preingreso",
+      title: PREINGRESO_TITLE,
+      hint: "El laboratorio no tiene la API: recepción carga la orden a mano y pone el protocolo.",
+      rows: sortByWait(preingreso),
+    },
     {
       id: "human",
       title: HUMAN_TITLE,

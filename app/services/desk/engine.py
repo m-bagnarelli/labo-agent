@@ -690,10 +690,13 @@ class DeskEngine:
                     conversation, ConversationState.DONE.value
                 )
             elif ok:
-                # Preingreso: reception sees the case and closes it with the
-                # existing «Finalizar → cargada a mano + protocolo» (ADR 0100/0065).
-                await derive_to_human(
-                    session, conversation, reason="preingreso: manual LabWin load", notify=False
+                # Preingreso: nothing was written, so the case waits for reception
+                # in its own queue (ADR 0100); «Finalizar → cargada a mano +
+                # protocolo» closes it (ADR 0065). No notice to the patient: the
+                # closing is already on its way.
+                log.info("desk.preingreso_ready", conversation_id=str(conversation_id))
+                await ConversationRepository(session).set_state(
+                    conversation, ConversationState.PREINGRESO.value
                 )
             else:
                 await derive_to_human(

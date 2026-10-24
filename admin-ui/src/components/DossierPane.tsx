@@ -16,7 +16,8 @@ import { DossierPractices } from "./DossierPractices";
 import { DossierStudies } from "./DossierStudies";
 
 // A close shown on a case that is handed off again would read as current.
-const HANDED_OFF = new Set(["DERIVADO_HUMANO", "CONTROLADO_POR_HUMANO"]);
+// PREINGRESO waits for reception, like the other human cases (ADR 0100).
+const HANDED_OFF = new Set(["DERIVADO_HUMANO", "CONTROLADO_POR_HUMANO", "PREINGRESO"]);
 
 type Props = {
   detail: ConversationDetailOut | null;

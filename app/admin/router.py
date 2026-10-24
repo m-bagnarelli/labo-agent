@@ -932,8 +932,8 @@ async def finalize_endpoint(
     conversation_id: uuid.UUID, body: FinalizeIn, request: Request, principal: AdminUser
 ) -> ConversationStateOut:
     """Close a handed-off case with an outcome (ADR 0065). 409 unless the
-    conversation is DERIVADO_HUMANO or CONTROLADO_POR_HUMANO; 422 when a
-    hand-loaded order comes without a protocol. Sends nothing to the patient."""
+    conversation is DERIVADO_HUMANO, CONTROLADO_POR_HUMANO or PREINGRESO; 422
+    when a hand-loaded order comes without a protocol. Sends nothing to the patient."""
     sessionmaker = request.app.state.sessionmaker
     async with sessionmaker() as session, session.begin():
         conversations = ConversationRepository(session)

@@ -40,6 +40,7 @@ const ALL = "__all__";
 
 const GROUP_TONE: Record<QueueGroupId, string> = {
   human: "text-human",
+  preingreso: "text-human",
   labwin: "text-destructive",
   mine: "text-muted-foreground",
   others: "text-muted-foreground",
@@ -49,6 +50,7 @@ const GROUP_TONE: Record<QueueGroupId, string> = {
 
 const GROUP_DOT: Record<QueueGroupId, string> = {
   human: "bg-human",
+  preingreso: "bg-human",
   labwin: "bg-destructive",
   mine: "bg-foreground",
   others: "bg-muted-foreground",
@@ -58,6 +60,7 @@ const GROUP_DOT: Record<QueueGroupId, string> = {
 
 const WAIT_TONE: Record<QueueGroupId, string> = {
   human: "text-human",
+  preingreso: "text-human",
   labwin: "text-destructive",
   mine: "text-muted-foreground",
   others: "text-muted-foreground",

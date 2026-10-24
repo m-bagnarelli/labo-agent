@@ -38,8 +38,10 @@ write. Roadmap track «Preingreso without LabWin's API» (roadmap.md:54-58). ADR
   re-sent to the patient when reception later enters the protocol.
 
 - **S5** (manual-intake queue + panel). The preingreso case routes to a distinct
-  panel group «Para cargar en LabWin»; reception closes each with the existing
+  conversation state `PREINGRESO` and a distinct panel group «Para cargar en
+  LabWin» (`QueueGroup.PREINGRESO`); reception closes each with the existing
   «Finalizar → cargada a mano + protocolo» (ADR 0065 `CaseOutcome.LOADED_BY_HAND`).
+  Backend (FSM transitions, take-control, admin router) and the admin-ui queue.
 
 - **S6** (docs + ADR). ADR 0100 records the decision; architecture.md «How it
   works today», roadmap checkboxes, changelog, ADR index, glossary updated.
@@ -55,7 +57,11 @@ write. Roadmap track «Preingreso without LabWin's API» (roadmap.md:54-58). ADR
 - **T3** · S4 · inline · `templates.closing_preingreso` (copy A, no protocol) +
   the no-write branch in `process_write` that sends it and routes to manual
   intake instead of the fake closing. Unit test: closing output. Selector keys on
-  `will_write`, not `protocol`. _(commit: T3 below)_
+  `will_write`, not `protocol`. _(commit: ded5984)_
+
+_Slice boundary: T1\u2013T3 = commits ad8705e, 68139cb, ded5984 (~505 lines). The
+audit CRITICAL #1 (DRY_RUN fake closing) is fixed as of ded5984. T4 (panel) and
+T5 (docs) are the next slice._
 - **T4** · S5 · inline · «Para cargar en LabWin» queue group (backend
   `domain/conversation.py` + `admin/router.py`) and the admin-ui group; reuse
   the existing Finalizar `loaded_by_hand`. _(commit: )_

@@ -9,6 +9,8 @@ export const STATE_LABELS: Record<string, string> = {
   READY: "Confirmando",
   WRITING: "Registrando",
   DONE: "Confirmada",
+  // Prepared for a manual LabWin load: the laboratory has no API (ADR 0100).
+  PREINGRESO: "Para cargar en LabWin",
   DERIVADO_HUMANO: "Derivada",
   CONTROLADO_POR_HUMANO: "Tomada",
   ESPERANDO_PAGO: "Esperando pago",
@@ -22,6 +24,8 @@ const WRITE_STATUS_LABELS: Record<string, string> = {
   success: "Registrada",
   failed: "Alta falló",
   dry_run: "Simulado",
+  // Nothing written: the laboratory has no LabWin API (ADR 0100).
+  preingreso: "Preingreso, se carga a mano",
 };
 
 export function writeStatusLabel(status: string): string {

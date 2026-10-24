@@ -251,7 +251,11 @@ export function Console({ onLeave, onSessionLost }: Props) {
 
   useEffect(() => {
     if (rows.length === 0 || selectedId) return;
-    const firstHuman = rows.find((row) => row.state === "DERIVADO_HUMANO" && !row.labwin_failed);
+    const firstHuman = rows.find(
+      (row) =>
+        (row.state === "PREINGRESO" ||
+          (row.state === "DERIVADO_HUMANO" && !row.labwin_failed)),
+    );
     setSelectedId((firstHuman ?? rows[0])?.id ?? null);
   }, [rows, selectedId]);
 

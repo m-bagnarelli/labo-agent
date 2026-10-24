@@ -256,6 +256,12 @@ class InvalidResolution(ValueError):
     """The finalize request itself is malformed (e.g. no protocol)."""
 
 
+def _is_human_case(state: ConversationState) -> bool:
+    """States an operator closes with «Finalizar»: a handed-off case, a taken
+    one, or a preingreso waiting for the manual LabWin load (ADR 0065/0100)."""
+    return state in CROSS_CUTTING_STATES or state is ConversationState.PREINGRESO
+
+
 async def finalize_case(
     session: AsyncSession,
     conversation: Conversation,
@@ -267,8 +273,8 @@ async def finalize_case(
     """Operator closes a handed-off case (ADR 0065). The caller holds the
     conversation lock.
 
-    Allowed from DERIVADO_HUMANO or CONTROLADO_POR_HUMANO. Closes any open
-    request (DONE for a hand-loaded order, HUMAN otherwise) so the agent does
+    Allowed from DERIVADO_HUMANO, CONTROLADO_POR_HUMANO or PREINGRESO. Closes
+    any open request (DONE for a hand-loaded order, HUMAN otherwise) so the agent does
     not resume it; a hand-loaded order is stamped `loaded` with the protocol,
     found through the case's request (never "the latest order"). Nothing is
     written to LabWin or `labwin_writes`, and no message goes to the patient:
@@ -280,7 +286,7 @@ async def finalize_case(
         raise InvalidResolution("abandoned is not an operator outcome")
     current = ConversationState(conversation.state)
     target = state_after(outcome)
-    if current not in CROSS_CUTTING_STATES or not can_transition(current, target):
+    if not _is_human_case(current) or not can_transition(current, target):
         raise InvalidTransition(f"finalize from {current}")
     protocol = (protocol or "").strip() or None
     if outcome is CaseOutcome.LOADED_BY_HAND:
