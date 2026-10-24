@@ -90,3 +90,9 @@ the write happens — and the audit status, the closing and the transition all r
 that one value. Behaviour unchanged; 128 passed, with two new tests pinning the
 reason and asserting the write and its block are never both true.
 `assess` over `48e8f7e..7cd1b20`: 52 lines, `reviewDue: false` (`under_budget`).
+
+The delta was then reviewed anyway, on its own range (`review-45e0ef81ad37e3a3`,
+base `48e8f7e`, 68 lines, lenses risk/readability/reliability, 3 runs): **approved
+with no findings at all**. Three lenses had flagged that block across the two
+previous reviews; after the refactor none did. Same model, so this is a signal,
+not a proof — but it is the evidence the refactor was aimed at.
