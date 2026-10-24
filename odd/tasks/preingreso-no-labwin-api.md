@@ -51,10 +51,11 @@ write. Roadmap track «Preingreso without LabWin's API» (roadmap.md:54-58). ADR
   `services/desk/engine.py::process_write`. Unit test: the write decision. _(commit: ad8705e; process_write wiring deferred to T3 to avoid a broken intermediate)_
 - **T2** · S3 · inline · Postgres-sourced `GateTables` for no-API tenants
   (`services/labwin_tables.py`, `ObraSoc` synthesis from coverage config). Unit
-  tests: table building + ObraSoc synthesis. _(commit: T2 below)_
+  tests: table building + ObraSoc synthesis. _(commit: 68139cb)_
 - **T3** · S4 · inline · `templates.closing_preingreso` (copy A, no protocol) +
   the no-write branch in `process_write` that sends it and routes to manual
-  intake instead of the fake closing. Unit test: closing output. _(commit: )_
+  intake instead of the fake closing. Unit test: closing output. Selector keys on
+  `will_write`, not `protocol`. _(commit: T3 below)_
 - **T4** · S5 · inline · «Para cargar en LabWin» queue group (backend
   `domain/conversation.py` + `admin/router.py`) and the admin-ui group; reuse
   the existing Finalizar `loaded_by_hand`. _(commit: )_

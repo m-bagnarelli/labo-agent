@@ -202,6 +202,32 @@ def closing_registered(
     )
 
 
+def closing_preingreso(
+    *,
+    sede: Sede,
+    practices: list[str],
+    coverage: str | None,
+    requires_authorization: bool = False,
+    visit: Visit | None = None,
+) -> str:
+    """Preingreso mode: nothing was written to LabWin (the lab has no API, or
+    the write is suppressed), so reception loads it by hand. Never «quedó
+    registrada» and no protocol line, since there is no protocol yet (ADR 0100)."""
+    rows: list[str] = []
+    if practices:
+        rows.append(studies_row(practices))
+    if coverage:
+        rows.append(f"Cobertura: {coverage}")
+    return _closing(
+        f"Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede.name}, "
+        "en recepción lo terminan de cargar y te hacen los estudios.",
+        rows,
+        sede,
+        _coverage_notes(requires_authorization),
+        visit,
+    )
+
+
 def closing_walk_in(
     *,
     sede: Sede,

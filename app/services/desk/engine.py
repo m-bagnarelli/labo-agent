@@ -574,12 +574,15 @@ class DeskEngine:
             "payload": body,
             "response": None,
             "status_code": None,
-            "status": "dry_run",
+            # Why nothing was written: the DRY_RUN flag on an API lab, or the
+            # lab having no API at all (preingreso, ADR 0100).
+            "status": "preingreso" if not tenant.has_labwin_api else "dry_run",
         }
         protocol = None
         ok = True
         audit_id = None
-        if not dry_run:
+        will_write = tenant.will_write(dry_run)
+        if will_write:
             # Commit "started" before the POST: a run that dies after LabWin
             # answered leaves this row, and the next run verifies before
             # creating instead of writing a second protocol (ADR 0018).
@@ -627,14 +630,25 @@ class DeskEngine:
                 study_practices(order.validated_data, form),
                 await self._timing(payload["tenant_slug"]),
             )
-            reply = templates.closing_registered(
-                sede=sede,
-                protocol_number=protocol,
-                practices=practice_names(order.validated_data, form),
-                coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
-                requires_authorization=bool(entry and entry.requires_authorization),
-                visit=visit,
-            )
+            if will_write:
+                reply = templates.closing_registered(
+                    sede=sede,
+                    protocol_number=protocol,
+                    practices=practice_names(order.validated_data, form),
+                    coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
+                    requires_authorization=bool(entry and entry.requires_authorization),
+                    visit=visit,
+                )
+            else:
+                # Preingreso: nothing was written, so no "quedó registrada" and no
+                # protocol — reception loads it by hand (ADR 0100).
+                reply = templates.closing_preingreso(
+                    sede=sede,
+                    practices=practice_names(order.validated_data, form),
+                    coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
+                    requires_authorization=bool(entry and entry.requires_authorization),
+                    visit=visit,
+                )
         else:
             reply = templates.HANDOFF
 
@@ -657,7 +671,7 @@ class DeskEngine:
                 stored.labwin_sucursal = (audit["response"] or {}).get("Sucursal")
             else:
                 stored.status = OrderStatus.FAILED.value
-            form.status = FormStatus.DONE if ok else FormStatus.HUMAN
+            form.status = FormStatus.DONE if (ok and will_write) else FormStatus.HUMAN
             await RequestRepository(session).save_form(form)
             conversation.version += 1
             # The outcome is here: a notice still waiting would only delay it.
@@ -671,9 +685,15 @@ class DeskEngine:
                 log.info("desk.write_outcome_to_operator", conversation_id=str(conversation_id))
                 return
             await enqueue_reply(session, conversation, reply)
-            if ok:
+            if ok and will_write:
                 await ConversationRepository(session).set_state(
                     conversation, ConversationState.DONE.value
+                )
+            elif ok:
+                # Preingreso: reception sees the case and closes it with the
+                # existing «Finalizar → cargada a mano + protocolo» (ADR 0100/0065).
+                await derive_to_human(
+                    session, conversation, reason="preingreso: manual LabWin load", notify=False
                 )
             else:
                 await derive_to_human(
