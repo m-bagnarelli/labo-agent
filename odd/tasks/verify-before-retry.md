@@ -11,7 +11,7 @@ Scope: retry verification for non-idempotent `POST /Pacientes`; no unrelated Lab
 
 ## Tasks
 
-- **T1** · S1-S4 · inline · Tests first, then align the POST identity, validate and exactly compare retry candidates, update mock dates, and document the rule; run focused/full checks and the applicable differential check. _(commit: pending)_
+- **T1** · S1-S4 · inline · Tests first, then align the POST identity, validate and exactly compare retry candidates, update mock dates, and document the rule; run focused/full checks and the applicable differential check. _(commit: `278de2f`; one 427-line slice; `ask-on-risk` before any PR)_
 - **T2 (dropped)** · S4 · inline · Separate documentation slice dropped; docs ship with the behavior in T1 to keep tests and docs alongside the same work unit. _(no commit)_
 
 ## Log
@@ -24,7 +24,10 @@ Scope: retry verification for non-idempotent `POST /Pacientes`; no unrelated Lab
 - **L6 (documentation scope):** The API contract example omits `TipoDoc` and assumption #2 keeps POST behavior undocumented, so S4 also updates `labwin-api.md` and `assumptions.md` without claiming real-LabWin verification.
 - **L7 (documentation evidence):** Added ADR 0102 and updated the ADR index, architecture, roadmap, changelog, LabWin API contract note, and assumption #2. The roadmap marks CRITICAL #2 fixed while real endpoint acceptance/idempotency stay pending.
 - **L8 (verification evidence):** Focused tests: 12 passed. Full suite: 139 passed, one Pillow `DecompressionBombWarning` on the existing oversized-image test. `ruff check .`, `ruff format --check .`, and `git diff --check` pass. Baseline/current first-attempt behavior outputs match exactly: exit 0, `{"calls": ["POST"], "numero": "733"}`, empty stderr. A pytest-runner comparison first varied only its elapsed-time text; the deterministic direct comparison passed.
+- **L9 (commit evidence):** Work-unit commit `278de2f` (`fix(labwin): verify exact order before retry`), 427 authored changed lines. It is the only behavior slice; any PR/chain decision remains with Mariano (`ask-on-risk`).
+- **L10 (native gate):** `gentle-ai review mode status` reports RDD globally on. The exposed `gentle_review` schema sends inspect-only `intendedUntracked` to assess, which the controller rejects. No review authority was bypassed; native assessment is unavailable until the facade contract is corrected or the candidate is explicitly left unreviewed.
+- **L11 (work-unit boundary):** Rollback is `git revert 278de2f`: only the LabWin retry decision, matching logic, mock date, tests, and related docs; no schema/environment changes. Real LabWin runtime verification is unavailable (current first production tenant has no API); the mock's public POST→GET date-window path is exercised by the focused test. Any PR/chain plan remains Mariano's decision because this high-risk slice is 427 lines.
 
 ## Status
 
-In progress. T1's code, docs, and verification are complete. Native assessment remains unresolved because the controller rejects the inspect-only scope fields in the exposed assess call; no review authority has been bypassed.
+Implementation and verification are complete in `278de2f`. Closeout is blocked on native assessment: RDD is on, but the controller rejects inspect-only scope fields sent by the exposed assess schema. No review authority was bypassed.
