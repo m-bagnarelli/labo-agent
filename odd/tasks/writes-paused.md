@@ -74,3 +74,19 @@ writer's self-verification stands.
 updated to `writes_paused=False`, which keeps the written path it exercises.
 
 **Delivery:** branch `feat/preingreso-no-labwin-api`, not pushed.
+
+### Follow-up: the blocked-reason refactor (`7cd1b20`)
+
+The branch-wide native review (`review-09a976414050f044`, 4/4 lenses, approved and
+burned) raised three informational findings — R2-001 readability, R3-001 and
+R3-002 reliability — all inside `process_write`. They are the third review in a row
+to flag that area, so the cause was treated as real even without the finding text:
+the write predicate was spelled twice (`has_labwin_api` in both `paused` and
+`will_write`) and `paused` meant two things depending on the reader.
+
+`Tenant.writes_blocked_reason(paused)` now names it once — `preingreso` for a
+laboratory without the API (even while paused), `paused` for the brake, `None` when
+the write happens — and the audit status, the closing and the transition all read
+that one value. Behaviour unchanged; 128 passed, with two new tests pinning the
+reason and asserting the write and its block are never both true.
+`assess` over `48e8f7e..7cd1b20`: 52 lines, `reviewDue: false` (`under_budget`).
