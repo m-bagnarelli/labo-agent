@@ -1,0 +1,55 @@
+# Replace DRY_RUN with an explicit `writes_paused` brake
+
+`DRY_RUN` mixed three things: suppressing writes, turning the pre-write gates
+report-only, and (after ADR 0100) deciding the patient's closing. It has no
+legitimate remaining use — staging writes to the mock, a laboratory without the
+API is `has_labwin_api: false`, and production never wants writes suppressed —
+and it can silently reach a state that tells a patient «recepción lo termina de
+cargar» in a laboratory that does have the API. ADR 0101.
+
+## Specs
+
+- **S1** (the brake exists and is explicit). Mariano 2026-10-24: «Prefiero que lo
+  reformulemos a un writes_paused que funcione como un flag de emergencia.» Two
+  environment variables, no deploy and no `tenants*.json` edit to flip them:
+  `WRITES_PAUSED=true` pauses every laboratory, `WRITES_PAUSED_TENANTS=slug1,slug2`
+  pauses the named ones. Chosen scope: «Global + por laboratorio».
+
+- **S2** (what it suppresses). A paused laboratory performs **no** LabWin write.
+  The order is still validated and prepared: the case ends in `DERIVADO_HUMANO`
+  (the universal net, AGENTS.md principle 3), with the patient told a person will
+  take over (`derive_to_human(notify=True)`), never the preingreso copy and never
+  «quedó registrada». Its audit row records status `paused` — not a failure.
+
+- **S3** (gates always block). `gates_report_only` disappears with `DRY_RUN`:
+  a critical finding, or tables that cannot be read, always derive. Principle 2:
+  if something does not validate, derive — never a doubtful write.
+
+- **S4** (one source of truth for writing). `Tenant.will_write(paused)` is
+  `has_labwin_api and not paused`; the pause predicate lives in `Settings`
+  (`writes_paused_for(slug)`), so the rule is written once.
+
+- **S5** (docs and ADR). ADR 0101 records the decision (amends 0018); `.env.example`,
+  README, architecture, runbook, changelog, roadmap, ADR index and AGENTS.md
+  follow.
+
+## Tasks
+
+- **T1** · S1,S4 · config + tenant predicate + pure tests + ADR 0101.
+- **T2** · S2,S3 · wiring: `process_write` paused branch, remove
+  `gates_report_only` from engine/tools/main, outbox passes the settings.
+- **T3** · S5 · docs.
+
+## Log
+
+- **L1** (Mariano, verbatim): «Es que funcionalmente, lo necesitamos en verdad? En
+  staging nunca vamos a escribir en el labwin real, es al mock. y en produccion
+  diria que jamas vamos a querer "apagarlo". Entonces no veo la utilidad, a menos
+  que este obviando algo.»
+- **L2** (Mariano, verbatim): «Prefiero que lo reformulemos a un writes_paused que
+  funcione como un flag de emergencia.»
+- **L3** (decision): scope global + per-laboratory via environment variables
+  (a `tenants*.json` field would need a commit and a deploy, which is not a brake).
+- **L4** (decision): the patient is told the truth through the universal net, not
+  the preingreso copy — a paused laboratory with the API has no reception flow
+  expecting a manual load.

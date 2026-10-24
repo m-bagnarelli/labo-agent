@@ -35,7 +35,6 @@ def signed_app(database_url, sessionmaker):
         environment="staging",
         wa_app_secret=APP_SECRET,
         wa_verify_token=VERIFY_TOKEN,
-        dry_run=True,
         _env_file=None,
     )
     application = create_app(settings)

@@ -112,11 +112,11 @@ class Tenant(BaseModel):
     def get_sede(self, sede_id: str) -> Sede | None:
         return next((s for s in self.sedes if s.id == sede_id), None)
 
-    def will_write(self, dry_run: bool) -> bool:
-        """Whether an order for this lab is written to LabWin (ADR 0100): only
-        when the lab has the API and writes are not suppressed. False takes the
+    def will_write(self, paused: bool) -> bool:
+        """Whether an order for this lab is written to LabWin (ADR 0100/0101):
+        only when the lab has the API and writes are not paused. False takes the
         preingreso path \u2014 validate, prepare, and let reception load by hand."""
-        return self.has_labwin_api and not dry_run
+        return self.has_labwin_api and not paused
 
     @property
     def sole_sede(self) -> Sede | None:

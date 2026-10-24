@@ -111,7 +111,6 @@ def app(database_url, sessionmaker):
         database_url=database_url,
         admin_api_token=ADMIN_TOKEN,
         environment="test",
-        dry_run=True,
         _env_file=None,
     )
     application = create_app(settings)
