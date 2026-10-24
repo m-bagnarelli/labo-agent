@@ -9,6 +9,12 @@ A failed refresh serves the last good copy (these tables change on the order
 of weeks) and logs it. With no copy at all the read raises, and the caller
 treats the tables as unavailable — validation is never skipped silently.
 
+A laboratory without LabWin's API module (``Tenant.has_labwin_api`` false,
+ADR 0100) has no provider to read: its tables come entirely from Postgres —
+the imported catalog is the Nomen, the coverage config is the ObraSoc, Medicos
+is empty — with no HTTP. The gates (pure functions over these rows) are the
+same in both modes; only the source differs.
+
 Outside production, the laboratory's practice catalog (ADR 0071) is the
 Nomen — only while the sede's LabWin answers as `mock_labwin` and the catalog
 has rows, so a real LabWin's nomenclator is never replaced, and a tenant that
@@ -48,6 +54,9 @@ class LabwinTables:
         clock: Callable[[], float] = time.monotonic,
         # tenant slug → its practice catalog as Nomen rows (empty: none).
         catalog_nomen: Callable[[str], Awaitable[list[dict]]] | None = None,
+        # tenant slug → ObraSoc rows synthesized from the Postgres coverage
+        # config, for a lab without LabWin's API (ADR 0100). Empty: none.
+        coverage_obrasoc: Callable[[str], Awaitable[list[dict]]] | None = None,
         # tenant slug → names an operator resolved for good (ADR 0073).
         practice_aliases: Callable[[str], Awaitable[dict[str, tuple[str, ...]]]] | None = None,
         # tenant slug → names that only hold next to others in the order (ADR 0091).
@@ -65,6 +74,7 @@ class LabwinTables:
         self._cache: dict[str, tuple[float, GateTables]] = {}
         self._locks: dict[str, asyncio.Lock] = {}
         self._catalog_nomen = catalog_nomen
+        self._coverage_obrasoc = coverage_obrasoc
         self._practice_aliases = practice_aliases
         self._context_aliases = context_aliases
         self._practice_timing = practice_timing
@@ -102,6 +112,20 @@ class LabwinTables:
         return self._provider_factory(sede.labwin_base_url, sede.labwin_token())
 
     async def _fetch(self, tenant_slug: str) -> GateTables:
+        tenant = self._tenants.get(tenant_slug)
+        if tenant is not None and not tenant.has_labwin_api:
+            return await self._fetch_from_postgres(tenant_slug)
+        return await self._fetch_from_provider(tenant_slug)
+
+    async def _fetch_from_postgres(self, tenant_slug: str) -> GateTables:
+        """A lab without LabWin's API (ADR 0100): the gate tables come entirely
+        from Postgres — the imported catalog is the Nomen, the coverage config is
+        the ObraSoc, Medicos is empty — with no provider and no HTTP."""
+        nomen = await self._catalog_nomen(tenant_slug) if self._catalog_nomen else []
+        obrasoc = await self._coverage_obrasoc(tenant_slug) if self._coverage_obrasoc else []
+        return await self._build(tenant_slug, nomen=nomen, obrasoc=obrasoc, medicos=[])
+
+    async def _fetch_from_provider(self, tenant_slug: str) -> GateTables:
         provider = self._provider(tenant_slug)
         if provider is None:
             raise TablesUnavailable(f"tenant {tenant_slug} has no LabWin sede")
@@ -114,6 +138,11 @@ class LabwinTables:
             catalog = await self._catalog_nomen(tenant_slug)
             if catalog:
                 nomen = catalog
+        return await self._build(tenant_slug, nomen=nomen, obrasoc=obrasoc, medicos=medicos)
+
+    async def _build(
+        self, tenant_slug: str, *, nomen: list[dict], obrasoc: list[dict], medicos: list[dict]
+    ) -> GateTables:
         aliases = await self._practice_aliases(tenant_slug) if self._practice_aliases else {}
         context = await self._context_aliases(tenant_slug) if self._context_aliases else {}
         timing = await self._practice_timing(tenant_slug) if self._practice_timing else {}

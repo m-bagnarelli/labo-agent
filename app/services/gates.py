@@ -488,6 +488,21 @@ def resolve_nomen(
     return NomenMatch(None, "unknown")
 
 
+def obrasoc_from_coverage(entries: list[CoverageEntry]) -> list[dict]:
+    """Synthesize ObraSoc rows from the Postgres coverage config, for a lab
+    without LabWin's API (ADR 0100). The row carries the coverage's
+    `obrasoc_code` as `Numero` — the exact key `match_obrasoc` matches on — its
+    name as `Nombre` (so the particular-by-name lookup still works) and its
+    acronym as `Sigla`, mirroring a real ObraSoc row's shape. Entries without a
+    code keep an empty `Numero`: `match_obrasoc` never matches them (a coverage
+    with no code is critical regardless), but their `Nombre` stays reachable.
+    """
+    return [
+        {"Numero": entry.obrasoc_code, "Nombre": entry.name, "Sigla": entry.acronym}
+        for entry in entries
+    ]
+
+
 def match_obrasoc(coverage_entry: CoverageEntry, obrasoc_rows: list[dict]):
     """Coverage → ObraSoc row via the sheet's `labwin_code` (the `Numero` in
     LabWin's ObraSoc table). No code or no row = critical."""
