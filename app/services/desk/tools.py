@@ -88,7 +88,6 @@ class DeskTurn:
     # The form was already READY when this turn began: the summary was
     # committed in an earlier turn.
     ready_at_start: bool = False
-    gates_report_only: bool = False
     # outputs
     citations: list[str] = field(default_factory=list)
     terminal: Terminal | None = None
@@ -815,16 +814,13 @@ class DeskTools:
         return practice_names(self.turn.validated_data, self.form)
 
     async def _run_gates(self, entry: CoverageEntry | None) -> tuple[dict, bool] | None:
-        """Pre-write gates (ADR 0012/0018). None = proceed."""
-        report_only = self.turn.gates_report_only
+        """Pre-write gates (ADR 0012/0018). None = proceed; a critical finding
+        always derives (ADR 0101: nothing relaxes the gates)."""
         try:
             if self.turn.tables is None:
                 raise TablesUnavailable("no tables reader")
             tables = await self.turn.tables.get(self.turn.tenant.id)
         except TablesUnavailable as exc:
-            if report_only:
-                log.warning("desk.gates_unavailable_report_only", error=str(exc))
-                return None
             self.turn.end("handoff", templates.HANDOFF, reason=f"gates unavailable: {exc}")
             return {"ok": False, "error": "gates_unavailable", "handed_off": True}, True
         particular = self.form.is_particular()
@@ -842,7 +838,7 @@ class DeskTools:
             context_aliases={k: v for k, v in tables.context_aliases.items() if k not in chosen},
         )
         self.turn.validated_data = report.validated_data
-        if report.critical and not report_only:
+        if report.critical:
             self.turn.end("handoff", templates.HANDOFF, reason="gates failed")
             return {"ok": False, "error": "gates_failed", "handed_off": True}, True
         return None

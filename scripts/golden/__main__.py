@@ -301,7 +301,7 @@ async def drain(sm, desk, conversation_id, run: Run) -> None:
                 await desk.process_extraction(payload, outbox_item_id=item_id)
             elif item_type == OUTBOX_TYPE_LABWIN_CREATE:
                 await desk.process_write(
-                    payload, outbox_item_id=item_id, dry_run=False, attempts=0, max_attempts=1
+                    payload, outbox_item_id=item_id, writes_paused=False, attempts=0, max_attempts=1
                 )
             else:
                 await desk.process_turn(payload, attempts=0, max_attempts=1)

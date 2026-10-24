@@ -23,7 +23,7 @@ Puntero grueso (ADR 0001). Cambios: `docs/changelog.md`. Estado fino: roadmap. A
 4. **Heredar, no regenerar:** el contenido curado (condiciones de cobertura, textos institucionales) se cita textual; el LLM no lo reescribe.
 5. **Idempotencia en las fronteras:** dedupe por `wa_message_id`, auditoría en `labwin_writes`, `POST /Pacientes` tratado como no-idempotente (verificar antes de reintentar).
 6. **Multi-tenant en el modelo; un tenant por sesión de operador.** La cookie del panel queda scoped a un laboratorio (ADR 0028); el bearer `ADMIN_API_TOKEN` es break-glass y ve todos los tenants.
-7. **Nunca se escribe en el sistema de un laboratorio real sin habilitarlo a propósito.** `DRY_RUN=true` es el default y lo que corre producción: las escrituras externas se loguean, no se ejecutan. **Staging corre `DRY_RUN=false` desde el 2026-08-22**, y no viola esto: escribe contra `mock_labwin`, no contra LabWin del laboratorio (ADR 0021). El flag mueve dos cosas juntas a propósito — habilita escrituras reales **y** hace que las compuertas bloqueen en vez de solo reportar (ADR 0018).
+7. **Nunca se escribe en el sistema de un laboratorio real sin habilitarlo a propósito.** La escritura se decide por laboratorio (`has_labwin_api`, ADR 0100) y no por un flag de proceso: sin API no se escribe (preingreso), y `WRITES_PAUSED` es el freno de emergencia que para todo o algunos laboratorios sin deploy (ADR 0101). **Staging escribe contra `mock_labwin`, nunca contra el LabWin del laboratorio** (ADR 0021). Las compuertas siempre bloquean (ADR 0012/0018): si algo no valida, se deriva.
 
 ## Stack (decisiones cerradas)
 
