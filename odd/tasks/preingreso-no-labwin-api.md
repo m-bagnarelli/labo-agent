@@ -62,11 +62,11 @@ write. Roadmap track «Preingreso without LabWin's API» (roadmap.md:54-58). ADR
 _Slice boundary: T1\u2013T3 = commits ad8705e, 68139cb, ded5984 (~505 lines). The
 audit CRITICAL #1 (DRY_RUN fake closing) is fixed as of ded5984. T4 (panel) and
 T5 (docs) are the next slice._
-- **T4** · S5 · inline · «Para cargar en LabWin» queue group (backend
-  `domain/conversation.py` + `admin/router.py`) and the admin-ui group; reuse
-  the existing Finalizar `loaded_by_hand`. _(commit: )_
+- **T4** · S5 · inline · `ConversationState.PREINGRESO` + `QueueGroup.PREINGRESO`
+  (backend) and the admin-ui group «Para cargar en LabWin»; reuse the existing
+  Finalizar `loaded_by_hand`. _(commit: c20cac5)_
 - **T5** · S6 · inline · docs (architecture, roadmap, changelog, ADR index,
-  glossary) + propose golden `--only` for the preingreso scenario (needs OK). _(commit: )_
+  glossary, README, AGENTS.md) + propose golden `--only` (needs OK). _(commit: T5 below)_
 
 ## Log
 
@@ -75,6 +75,9 @@ T5 (docs) are the next slice._
 - **L2**: triage → started with external-audit CRITICAL #1 (DRY_RUN fake closing),
   which is the roadmap track «Preingreso without LabWin's API». Mariano chose the
   full feature; RDD re-enabled for these fixes.
+- **L4** (T4 decisions): the panel group is a first-class FSM state
+  `PREINGRESO` + `QueueGroup.PREINGRESO` (not a filter over `DERIVADO_HUMANO`);
+  backend and admin-ui done together. The SPA is in scope.
 - **L3** (decisions): per-tenant mode (S1); validation homologated, source by mode
   (S3); closing without protocol, no re-send (S4); copy A (S4); `will_write =
   has_labwin_api AND NOT dry_run` unifies the DRY_RUN fix with the feature (S2).

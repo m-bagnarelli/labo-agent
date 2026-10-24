@@ -9,6 +9,7 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | **mostrador** | The front desk the bot plays; the current engine | `app/services/desk/` (`DeskEngine`, `app/prompts/desk.py`). The older «mostrador pipeline» (ADR 0029–0060) is gone |
 | **orden** (médica) | The doctor's order, sent as a photo or PDF | `orders` table, `OrderExtraction` (`app/domain/order.py`), outbox `order_extract`, `app/services/extraction.py` |
 | **pedido**, solicitud | One intake in flight (with or without an order) | `requests` table = `IntakeForm` (`app/domain/form.py`); `kind` `order_photo` or `estudio_sin_orden` (walk-in) |
+| **preingreso** | The order is prepared but not written: the laboratory has no LabWin API, so reception loads it by hand and enters the protocol | `Tenant.has_labwin_api = false` + `Tenant.will_write()` (`app/domain/tenant.py`), `ConversationState.PREINGRESO`, `QueueGroup.PREINGRESO` («Para cargar en LabWin»), `templates.closing_preingreso`; ADR 0100 |
 | **sin orden** | The patient has no order: told to come to the sede, no LabWin write (ADR 0060) | `RequestKind.WALK_IN` = `estudio_sin_orden` |
 | **estudio** | What the patient or the doctor writes («hemograma», «UROCULTIVO») | form slot `practices`, each with `as_written` |
 | **práctica** | A row of LabWin's nomenclator; an estudio resolves to one or several (ADR 0079) | `practice_catalog` table, `Practice` (`app/domain/form.py`), `Abrev` sent to LabWin |

@@ -21,7 +21,7 @@ On 2026-10-24 the superseded and mostrador-era ADRs (34 files whose mechanism th
 | 0015 | Git-triggered deploys, config as code | |
 | 0016 | `/reset` dev command | Ack amended by 0046 |
 | 0017 | Transitions fail closed | Boot gate part gone with the pipeline; `VALID_TRANSITIONS` still checked |
-| 0018 | Absence is not prohibition; report-only gates; first-attempt writes | |
+| 0018 | Absence is not prohibition; report-only gates; first-attempt writes | Amended by 0100: the write also keys on the per-tenant `has_labwin_api`, and the closing follows the write |
 | 0020 | Stop giving up on the patient | Shortlist part amended by 0050, then 0078 — revisar |
 | 0021 | `mock_labwin` is staging's LabWin | |
 | 0023 | Demo happy path against `mock_labwin` | Coverage codes now in Postgres (0067) |

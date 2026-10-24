@@ -1,6 +1,6 @@
 # ADR 0100 — Preingreso mode: a laboratory without LabWin's API
 
-**Date:** 2026-10-24 · **Status:** accepted (in progress)
+**Date:** 2026-10-24 · **Status:** accepted (implemented)
 **Amends:** ADR 0018 (the write/gate behavior now also keys on a per-tenant flag, not only `DRY_RUN`) ·
 **Does not change:** how a lab *with* the API writes and validates (live LabWin tables, ADR 0012/0018), the matcher
 (ADR 0068/0071/0079), the Finalizar outcomes (ADR 0065)
