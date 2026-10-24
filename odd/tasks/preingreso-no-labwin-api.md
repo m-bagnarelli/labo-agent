@@ -96,10 +96,20 @@ write. Roadmap track «Preingreso without LabWin's API» (roadmap.md:54-58). ADR
 `admin-ui/`; `assess` medium on every slice (self-verification, no separate
 verifier: no high-risk item escalated).
 
-**Pending (needs Mariano's OK — costs credits):** golden `--only
-pdf_order_happy_path question_after_closing_does_not_reopen` to confirm the
-written path and its closing are unchanged (those tenants keep
-`has_labwin_api: true`). A golden for the preingreso path itself needs a staging
-tenant with `has_labwin_api: false`, which is a config decision.
+**Golden — declined (Mariano, 2026-10-24):** not run, it costs credits. The
+written path is therefore not re-checked by a golden; the full suite (123
+passed), the pure template test and the sections' `assess` are what covers it.
+A golden for the preingreso path itself would also need a staging tenant with
+`has_labwin_api: false` (config decision).
+
+**Delivery — waiting (Mariano, 2026-10-24):** the branch stays local; no push and
+no PR yet.
+
+**Native review (RDD): approved and burned** — lineage `review-2c974389ebf1c8c6`,
+4/4 lenses. Two informational findings (R3-001 reliability, R4-001 resilience)
+both on the audit-status default at `app/services/desk/engine.py:574-578`: the
+status is derived from `has_labwin_api` before `will_write` is computed, and the
+`labwin_writes` row still records the `/Pacientes` payload when nothing was
+written. Non-blocking; not fixed.
 
 **Next from the audit:** CRITICAL #2 (verify-before-retry) as its own feature.
