@@ -125,7 +125,7 @@ Project `labo-agent`; each environment has its own app service and Postgres inst
 | `staging` | `api` | https://api-staging-abb9.up.railway.app (Meta's webhook, Slack links); panel per laboratory: https://dralorenzatti-staging.up.railway.app/admin-ui/, https://labdemo-staging.up.railway.app/admin-ui/ | Private network only since 2026-10-22 (the public TCP proxy was removed after Railway's credentials incident; laptops use local Postgres, ADR 0062; reads go through `railway ssh`, see [docs/runbook.md](docs/runbook.md)) |
 | `production` | `api-production` | https://api-production-production-192d.up.railway.app | Private network only |
 
-**Staging runs `DRY_RUN=false`** since 2026-08-22, writing for real against `mock_labwin` (see below). Production is still `DRY_RUN=true`, and flipping it stays a manual F3-prep step. That flag does two things, not one: it enables real LabWin writes **and** it turns the pre-write gates from report-only into blocking ([ADR 0018](docs/adr/0018-gates-report-only-and-first-attempt-writes.md)). They are tied to a single setting on purpose — gates must block exactly when a real write can happen, and two flags could be set to disagree. Build and deploy settings — builder, the migrate-then-seed pre-deploy, the uvicorn start command and the `/health` check — live in [railway.json](railway.json), not in the dashboard, so a commit fully describes its own deployment. Config in that file overrides the dashboard per deploy without rewriting it (a dashboard-only seed command therefore never ran on GitHub deploys).
+**Staging writes for real against `mock_labwin`** since 2026-08-22 (see below), and production writes when its laboratories have the API. Whether an order is written is per laboratory (`has_labwin_api`, [ADR 0100](docs/adr/0100-preingreso-without-labwin-api.md)) plus the emergency brake `WRITES_PAUSED` ([ADR 0101](docs/adr/0101-writes-paused-instead-of-dry-run.md)); the pre-write gates always block. Build and deploy settings — builder, the migrate-then-seed pre-deploy, the uvicorn start command and the `/health` check — live in [railway.json](railway.json), not in the dashboard, so a commit fully describes its own deployment. Config in that file overrides the dashboard per deploy without rewriting it (a dashboard-only seed command therefore never ran on GitHub deploys).
 
 Secrets live in Railway variables, never in the repo. `.env` is gitignored; `.env.example` is the template. `DATABASE_URL` is a Railway *reference* variable (`${{Postgres-d8UD.DATABASE_URL}}`) rather than a copied connection string; `Settings` rewrites Railway's `postgresql://` onto the asyncpg driver.
 
@@ -140,7 +140,7 @@ Two variables on the `api` service wire it up:
 | variable | staging value | why |
 |---|---|---|
 | `TENANTS_CONFIG_PATH` | `tenants.staging.json` | every laboratory with the slug and sede slugs it has (or will have) in production, plus `labdemo` (staging only); `labwin_base_url` points at the mock and the numbers are ours (ADR 0089). Each laboratory also declares `has_labwin_api` (default `true`; `false` is the preingreso mode, ADR 0100). Never change a slug: `conversations.sede_id` and `labwin_writes.sede_id` reference them. |
-| `DRY_RUN` | `false` | writes for real against the mock **and** makes the gates block. The two go together on purpose (ADR 0018). A laboratory with `has_labwin_api: false` never writes whatever this says; with nothing written the closing is the preingreso one (ADR 0100). |
+| `WRITES_PAUSED` / `WRITES_PAUSED_TENANTS` | `false` / empty | the emergency brake (ADR 0101). `WRITES_PAUSED=true` pauses every laboratory; `WRITES_PAUSED_TENANTS=dralorenzatti,labdemo` pauses only those. A paused laboratory writes nothing: the order is prepared, the patient is told a person will take over, and the case lands in «Necesitan persona». It never relaxes the gates and never changes what is validated. There is no `DRY_RUN` any more — a laboratory without LabWin's API is `has_labwin_api: false` (ADR 0100). |
 
 A deploy already syncs tenant rows from that file. To sync by hand (local `.env`, or a one-off against staging without waiting for a deploy):
 
@@ -148,13 +148,13 @@ A deploy already syncs tenant rows from that file. To sync by hand (local `.env`
 TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.seed_tenants
 ```
 
-Production keeps `tenants.json` and `DRY_RUN=true`, and must not inherit `TENANTS_CONFIG_PATH`.
+Production keeps `tenants.json` and must not inherit `TENANTS_CONFIG_PATH`; its brake variables stay at their defaults unless an incident needs them.
 
 The happy-path mapping (sheet `Código Mutual` → mock `ObraSoc`, dossier
 `labwin_backend=mock`, protocols from 990001) is in [ADR 0023](docs/adr/0023-demo-happy-path-against-mock.md).
 Verified live on staging: the api reaches `mock-labwin` over the private network
 and a WhatsApp order ends with a `labwin_numero` and `labwin_writes.status=success`.
-Do not flip production `DRY_RUN`.
+Production writes because its laboratories have `has_labwin_api: true`; to stop the writes, use the brake — not a code change.
 
 ### Deploying
 

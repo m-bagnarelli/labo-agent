@@ -77,7 +77,7 @@ class DossierDoctorOut(BaseModel):
 class DossierAltaOut(BaseModel):
     protocol: str | None = None
     sede: str | None = None
-    # success | failed | dry_run; null while nothing was written.
+    # success | failed | preingreso | paused; null while nothing was written.
     write_status: str | None = None
     doctor: DossierDoctorOut | None = None
     order_date: str | None = None

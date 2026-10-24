@@ -26,7 +26,8 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | **«¿Confirmás el alta?»**, resumen | The summary the patient confirms before the alta | `app/services/desk/templates.py`; guarded by `requests.confirmation_hash` |
 | **protocolo** | The number LabWin assigns to the order | `orders.labwin_numero`, `case_resolutions.protocol` |
 | **cierre** («quedó registrada» / «Acercate a») | The closing message after the alta or a walk-in | `app/services/desk/templates.py` |
-| **compuertas** | Pre-write checks against LabWin's tables | `app/services/gates.py`; report-only while `DRY_RUN=true` (ADR 0018) |
+| **compuertas** | Pre-write checks against LabWin's tables | `app/services/gates.py`; they always block — a critical finding derives (ADR 0012/0018, tightened by 0101) |
+| **freno de escrituras**, `writes_paused` | Emergency stop: a paused laboratory writes nothing and the case goes to a person | `WRITES_PAUSED` / `WRITES_PAUSED_TENANTS`, `Settings.writes_paused_for(slug)`, `labwin_writes.status=paused` (ADR 0101) |
 | **derivar**, derivado | Hand the conversation to a person | tool `hand_off`, `derive_to_human` (`app/services/handoff.py`), state `DERIVADO_HUMANO`; dead-lettered work calls `give_up` (`app/services/handoff.py`) |
 | **tomar / devolver** (el control), «Tomada por vos / por Ana», «Quitarle la conversación», «Tomadas por vos / por otros» | An operator takes over the thread or gives it back. A taken conversation is one operator's; another takes it from them after a warning; the queue splits taken conversations by holder | `take_control` / `return_control` (`app/services/handoff.py`), state `CONTROLADO_POR_HUMANO`, `conversations.controlled_by_operator_id` (ADR 0085) |
 | **Finalizar** | An operator closes a handed-off case with an outcome | `finalize_case` (`app/services/handoff.py`), `case_resolutions` (ADR 0065), `FinalizeDialog.tsx` |

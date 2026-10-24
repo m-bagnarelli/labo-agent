@@ -499,9 +499,9 @@ class LabwinWrite(Base):
     payload: Mapped[dict] = mapped_column(JSONB)
     response: Mapped[dict | None] = mapped_column(JSONB)
     status_code: Mapped[int | None] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(
-        String(16)
-    )  # started | success | failed | dry_run | preingreso
+    # started | success | failed | preingreso (no API, ADR 0100) | paused (ADR 0101).
+    # `dry_run` is history: rows written before ADR 0101 still carry it.
+    status: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = _created_at()
 
 

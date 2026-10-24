@@ -1,8 +1,8 @@
 """Application settings loaded from environment variables (and .env locally).
 
-Secrets never live in code. DRY_RUN defaults to true: external writes
-(LabWin, and later payments) are logged but not executed unless explicitly
-enabled (AGENTS.md principle 7).
+Secrets never live in code. Nothing here decides whether a laboratory is written
+to: that is per-tenant configuration (`has_labwin_api`, ADR 0100) plus the
+`writes_paused` brake below (ADR 0101).
 """
 
 import json
@@ -19,7 +19,14 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     environment: str = "local"  # local | staging | production
-    dry_run: bool = True
+    # The emergency brake (ADR 0101): a paused laboratory performs no external
+    # write at all. It suppresses the write only — never validation, and never a
+    # patient told their order was registered. `writes_paused` stops every
+    # laboratory; `writes_paused_tenants` names specific slugs, so one laboratory
+    # can be stopped while the others keep working. Both are environment variables
+    # on purpose: a brake that needs a commit and a deploy is not a brake.
+    writes_paused: bool = False
+    writes_paused_tenants: str = ""
 
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/labo_agent"
 
@@ -182,6 +189,15 @@ class Settings(BaseSettings):
         """Load the tenant/sede hierarchy from the configured JSON file."""
         raw = json.loads(self.tenants_config_path.read_text(encoding="utf-8"))
         return [Tenant.model_validate(item) for item in raw]
+
+    def writes_paused_for(self, tenant_slug: str) -> bool:
+        """Whether no write goes out for this laboratory (ADR 0101). The global
+        brake wins; the per-laboratory list holds slugs, spaces and empty items
+        tolerated because an operator types it during an incident."""
+        if self.writes_paused:
+            return True
+        named = {item.strip() for item in self.writes_paused_tenants.split(",")}
+        return tenant_slug in named - {""}
 
 
 @lru_cache
