@@ -59,14 +59,11 @@ write. Roadmap track «Preingreso without LabWin's API» (roadmap.md:54-58). ADR
   intake instead of the fake closing. Unit test: closing output. Selector keys on
   `will_write`, not `protocol`. _(commit: ded5984)_
 
-_Slice boundary: T1\u2013T3 = commits ad8705e, 68139cb, ded5984 (~505 lines). The
-audit CRITICAL #1 (DRY_RUN fake closing) is fixed as of ded5984. T4 (panel) and
-T5 (docs) are the next slice._
 - **T4** · S5 · inline · `ConversationState.PREINGRESO` + `QueueGroup.PREINGRESO`
   (backend) and the admin-ui group «Para cargar en LabWin»; reuse the existing
   Finalizar `loaded_by_hand`. _(commit: c20cac5)_
 - **T5** · S6 · inline · docs (architecture, roadmap, changelog, ADR index,
-  glossary, README, AGENTS.md) + propose golden `--only` (needs OK). _(commit: T5 below)_
+  glossary, README, AGENTS.md) + propose golden `--only` (needs OK). _(commit: 5cdd7fb; golden proposed, not run — costs credits)_
 
 ## Log
 
@@ -81,3 +78,28 @@ T5 (docs) are the next slice._
 - **L3** (decisions): per-tenant mode (S1); validation homologated, source by mode
   (S3); closing without protocol, no re-send (S4); copy A (S4); `will_write =
   has_labwin_api AND NOT dry_run` unifies the DRY_RUN fix with the feature (S2).
+
+## Status
+
+**All five tasks done (2026-10-24).** Commits on `feat/preingreso-no-labwin-api`
+(not pushed, no PR — delivery is Mariano's call):
+
+| Slice | Tasks | Commit |
+|---|---|---|
+| 1 | T1 flag + ADR 0100 | `ad8705e` |
+| 1 | T2 gate tables from Postgres | `68139cb` |
+| 1 | T3 preingreso closing (audit CRITICAL #1 fixed) | `ded5984` |
+| 2 | T4 `PREINGRESO` state + panel group | `c20cac5` |
+| 2 | T5 docs | `5cdd7fb` |
+
+**Checks:** full suite 123 passed; `ruff check` clean; `tsc --noEmit` clean on
+`admin-ui/`; `assess` medium on every slice (self-verification, no separate
+verifier: no high-risk item escalated).
+
+**Pending (needs Mariano's OK — costs credits):** golden `--only
+pdf_order_happy_path question_after_closing_does_not_reopen` to confirm the
+written path and its closing are unchanged (those tenants keep
+`has_labwin_api: true`). A golden for the preingreso path itself needs a staging
+tenant with `has_labwin_api: false`, which is a config decision.
+
+**Next from the audit:** CRITICAL #2 (verify-before-retry) as its own feature.
