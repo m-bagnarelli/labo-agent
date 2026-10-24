@@ -118,6 +118,18 @@ class Tenant(BaseModel):
         preingreso path \u2014 validate, prepare, and let reception load by hand."""
         return self.has_labwin_api and not paused
 
+    def writes_blocked_reason(self, paused: bool) -> str | None:
+        """Why no write goes out, or None when one does (ADR 0100/0101). The one
+        place that names it, so the audit status, the closing and the transition
+        cannot drift apart: `preingreso` wins over `paused` because a laboratory
+        without the API prepares the order for reception whether or not the brake
+        is on."""
+        if not self.has_labwin_api:
+            return "preingreso"
+        if paused:
+            return "paused"
+        return None
+
     @property
     def sole_sede(self) -> Sede | None:
         """The sede, when the lab has only one: a request takes it unasked."""

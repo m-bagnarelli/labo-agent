@@ -56,3 +56,24 @@ def test_per_laboratory_pause_names_exactly_those() -> None:
     assert settings.writes_paused_for("dralorenzatti") is True
     assert settings.writes_paused_for("labdemo") is True
     assert settings.writes_paused_for("otro") is False
+
+
+def test_writes_blocked_reason_names_the_one_reason() -> None:
+    # One place names why nothing goes out (ADR 0100/0101): a laboratory without
+    # the API is a preingreso even while paused, and a brake on a laboratory with
+    # the API is `paused`. None means the write happens.
+    with_api = _tenant(has_labwin_api=True)
+    no_api = _tenant(has_labwin_api=False)
+    assert with_api.writes_blocked_reason(paused=False) is None
+    assert with_api.writes_blocked_reason(paused=True) == "paused"
+    assert no_api.writes_blocked_reason(paused=False) == "preingreso"
+    assert no_api.writes_blocked_reason(paused=True) == "preingreso"
+
+
+def test_the_write_and_its_block_are_never_both_true() -> None:
+    # The predicate and the reason must agree in every combination, which is what
+    # the two-expression version made a reader verify by hand.
+    for has_api in (True, False):
+        for paused in (True, False):
+            tenant = _tenant(has_labwin_api=has_api)
+            assert tenant.will_write(paused) != (tenant.writes_blocked_reason(paused) is not None)

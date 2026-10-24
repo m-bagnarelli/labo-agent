@@ -560,9 +560,11 @@ class DeskEngine:
             return
         extraction = OrderExtraction.model_validate(order.extraction)
         dni = form.value("dni")
-        # One rule, evaluated once: the brake pauses this laboratory and the lab
-        # must have the API for a write to be possible at all (ADR 0100/0101).
-        paused = writes_paused and tenant.has_labwin_api
+        # One rule, named once (ADR 0100/0101): `blocked` is why no write goes out,
+        # or None when one does. The audit status, the closing and the transition
+        # all read it, so they cannot drift apart.
+        will_write = tenant.will_write(writes_paused)
+        blocked = None if will_write else tenant.writes_blocked_reason(writes_paused)
         body = build_pacientes_payload(
             extraction=extraction,
             validated_data=order.validated_data or {},
@@ -576,14 +578,13 @@ class DeskEngine:
             "payload": body,
             "response": None,
             "status_code": None,
-            # Why nothing was written: the brake (ADR 0101), or the lab having no
-            # API at all (preingreso, ADR 0100). A write overwrites this below.
-            "status": "paused" if paused else "preingreso",
+            # Why nothing was written (`preingreso`, ADR 0100; `paused`, ADR 0101);
+            # `started` is the write path's placeholder, overwritten right below.
+            "status": blocked or "started",
         }
         protocol = None
         ok = True
         audit_id = None
-        will_write = tenant.will_write(paused)
         if will_write:
             # Commit "started" before the POST: a run that dies after LabWin
             # answered leaves this row, and the next run verifies before
@@ -641,7 +642,7 @@ class DeskEngine:
                     requires_authorization=bool(entry and entry.requires_authorization),
                     visit=visit,
                 )
-            elif paused:
+            elif blocked == "paused":
                 # The brake (ADR 0101): the order is prepared, nothing goes out,
                 # and a person takes over. No closing at all — the derivation
                 # notice is what the patient reads, so the agent never claims an
@@ -699,7 +700,7 @@ class DeskEngine:
                 await ConversationRepository(session).set_state(
                     conversation, ConversationState.DONE.value
                 )
-            elif ok and paused:
+            elif ok and blocked == "paused":
                 # The brake (ADR 0101): a person takes over and says so; the
                 # patient is not left waiting for a load nobody scheduled.
                 log.warning("desk.writes_paused", conversation_id=str(conversation_id))
