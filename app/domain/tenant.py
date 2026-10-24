@@ -90,6 +90,11 @@ class Tenant(BaseModel):
     portal_logo: str = ""
     wa_numbers: list[WhatsAppNumber] = []
     sedes: list[Sede] = []
+    # Whether the laboratory has LabWin's API module (ADR 0100). True (the
+    # default) keeps today's behavior: the bot writes the order over the API.
+    # False is the preingreso mode: the bot validates and prepares the order but
+    # never writes it, and reception loads it in LabWin by hand.
+    has_labwin_api: bool = True
 
     @field_validator("portal_logo")
     @classmethod
@@ -106,6 +111,12 @@ class Tenant(BaseModel):
 
     def get_sede(self, sede_id: str) -> Sede | None:
         return next((s for s in self.sedes if s.id == sede_id), None)
+
+    def will_write(self, dry_run: bool) -> bool:
+        """Whether an order for this lab is written to LabWin (ADR 0100): only
+        when the lab has the API and writes are not suppressed. False takes the
+        preingreso path \u2014 validate, prepare, and let reception load by hand."""
+        return self.has_labwin_api and not dry_run
 
     @property
     def sole_sede(self) -> Sede | None:

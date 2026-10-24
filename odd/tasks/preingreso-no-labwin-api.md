@@ -1,0 +1,73 @@
+# Preingreso mode (lab without LabWin's API)
+
+A per-tenant "no LabWin API" mode: the bot validates and prepares the order but
+does not write to LabWin; reception loads it by hand. Closes the external-audit
+CRITICAL #1 (DRY_RUN fake closing) by making "quedó registrada" depend on a real
+write. Roadmap track «Preingreso without LabWin's API» (roadmap.md:54-58). ADR 0100.
+
+## Specs
+
+- **S1** (per-tenant mode). Mariano: «El agente ... va a tener la capacidad de
+  cargar la orden en el sistema de gestion de Labwin. ... hay algunos
+  laboratorios ... que no tienen el modulo de Labwin que viene con su API, por lo
+  que, para esos laboratorios, no se hara la carga de la orden en el sistema sino
+  que se dejara todo listo para que un operador del laboratorio haga el ingreso
+  manual en Labwin con toda la informacion que necesita y que levanto el agente en
+  la conversacion con el paciente.» → the mode lives **per-tenant** in
+  `tenants*.json` (decision: "Per-tenant (laboratorio entero)").
+
+- **S2** (write decision). The write happens only when the lab has the API **and**
+  writes are not suppressed: `will_write = tenant.has_labwin_api AND NOT dry_run`.
+  When `will_write` is false, nothing is written to LabWin.
+
+- **S3** (validation source, homologated). Same gate logic (`gates.py` pure
+  functions) in both modes; only the table source differs by mode (decision:
+  "Live API con write ON, Postgres sin API"):
+  - has API → live LabWin tables over the API (ADR 0018 guarantee intact: the
+    write validates against the live nomenclator LabWin must accept).
+  - no API → `GateTables` built from Postgres (imported catalog as `Nomen`,
+    `ObraSoc` synthesized from the Postgres coverage config, `Medicos`
+    best-effort/empty), no HTTP `fetch_table`.
+
+- **S4** (preingreso closing, no fake "registrada"). When `will_write` is false,
+  the patient never hears «quedó registrada». The closing head is **verbatim**:
+  «Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede}, en
+  recepción lo terminan de cargar y te hacen los estudios.» (decision: copy A).
+  The usual bullets (estudios, cobertura, sede, horario) follow; **no Protocolo
+  line** (decision: "Cierre sin protocolo (se carga después)"); nothing is
+  re-sent to the patient when reception later enters the protocol.
+
+- **S5** (manual-intake queue + panel). The preingreso case routes to a distinct
+  panel group «Para cargar en LabWin»; reception closes each with the existing
+  «Finalizar → cargada a mano + protocolo» (ADR 0065 `CaseOutcome.LOADED_BY_HAND`).
+
+- **S6** (docs + ADR). ADR 0100 records the decision; architecture.md «How it
+  works today», roadmap checkboxes, changelog, ADR index, glossary updated.
+
+## Tasks
+
+- **T1** · S1,S2,S6 · inline · ADR 0100 + per-tenant `has_labwin_api` flag
+  (`domain/tenant.py`), threaded into the write decision in
+  `services/desk/engine.py::process_write`. Unit test: the write decision. _(commit: )_
+- **T2** · S3 · inline · Postgres-sourced `GateTables` for no-API tenants
+  (`services/labwin_tables.py`, `ObraSoc` synthesis from coverage config). Unit
+  tests: table building + ObraSoc synthesis. _(commit: )_
+- **T3** · S4 · inline · `templates.closing_preingreso` (copy A, no protocol) +
+  the no-write branch in `process_write` that sends it and routes to manual
+  intake instead of the fake closing. Unit test: closing output. _(commit: )_
+- **T4** · S5 · inline · «Para cargar en LabWin» queue group (backend
+  `domain/conversation.py` + `admin/router.py`) and the admin-ui group; reuse
+  the existing Finalizar `loaded_by_hand`. _(commit: )_
+- **T5** · S6 · inline · docs (architecture, roadmap, changelog, ADR index,
+  glossary) + propose golden `--only` for the preingreso scenario (needs OK). _(commit: )_
+
+## Log
+
+- **L1** (original request, verbatim): «Quiero empezar a atacar los issues de la
+  auditoria que hicimos.»
+- **L2**: triage → started with external-audit CRITICAL #1 (DRY_RUN fake closing),
+  which is the roadmap track «Preingreso without LabWin's API». Mariano chose the
+  full feature; RDD re-enabled for these fixes.
+- **L3** (decisions): per-tenant mode (S1); validation homologated, source by mode
+  (S3); closing without protocol, no re-send (S4); copy A (S4); `will_write =
+  has_labwin_api AND NOT dry_run` unifies the DRY_RUN fix with the feature (S2).

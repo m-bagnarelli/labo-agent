@@ -73,6 +73,7 @@ On 2026-10-24 the superseded and mostrador-era ADRs (34 files whose mechanism th
 | 0097 | Particular prices in the panel, the whole list in the table | Configuración → Precios: every operator reads, an admin edits a price and its practices; no file upload, no history; amended 2026-10-23: the CSV loads only the first list |
 | 0098 | The synonym file never undoes the panel | `practice_aliases.origin` + removal mark; the script updates only its own rows and reports the rest; amends the 0079 amendment |
 | 0099 | A message that lands mid-turn supersedes the turn | `StaleTurn` before anything is sent; folded into the newer turn; capped by `TURN_SUPERSEDE_SECONDS` (20 s) |
+| 0100 | Preingreso mode: a laboratory without LabWin's API | Per-tenant `has_labwin_api`; `will_write = has_labwin_api and not dry_run`; gates from Postgres when no API; preingreso closing, no «registrada»; «Para cargar en LabWin» group; amends 0018; folds external-audit CRITICAL #1 |
 
 ## Superseded
 
