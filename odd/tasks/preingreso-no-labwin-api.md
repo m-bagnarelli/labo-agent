@@ -81,8 +81,8 @@ write. Roadmap track «Preingreso without LabWin's API» (roadmap.md:54-58). ADR
 
 ## Status
 
-**All five tasks done (2026-10-24).** Commits on `feat/preingreso-no-labwin-api`
-(not pushed, no PR — delivery is Mariano's call):
+**All five tasks done and delivered (2026-10-24).** Commits on
+`feat/preingreso-no-labwin-api`, merged to `main` as `4899c93` through PR #205:
 
 | Slice | Tasks | Commit |
 |---|---|---|
@@ -102,8 +102,10 @@ passed), the pure template test and the sections' `assess` are what covers it.
 A golden for the preingreso path itself would also need a staging tenant with
 `has_labwin_api: false` (config decision).
 
-**Delivery — waiting (Mariano, 2026-10-24):** the branch stays local; no push and
-no PR yet.
+**Delivery — done (2026-10-24):** PR #205 merged into `main` (`4899c93`), and the
+production configuration carries `has_labwin_api: false` for `dralorenzatti`.
+The `DRY_RUN` variables were deleted from Railway in both environments once the
+code that ignores them was on `main`.
 
 **Native review (RDD): approved and burned** — lineage `review-2c974389ebf1c8c6`,
 4/4 lenses. Two informational findings (R3-001 reliability, R4-001 resilience)
