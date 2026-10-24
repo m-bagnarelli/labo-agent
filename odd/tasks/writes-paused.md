@@ -53,3 +53,24 @@ cargar» in a laboratory that does have the API. ADR 0101.
 - **L4** (decision): the patient is told the truth through the universal net, not
   the preingreso copy — a paused laboratory with the API has no reception flow
   expecting a manual load.
+
+## Status
+
+**All three tasks done (2026-10-24), one commit: `a339f1a`.**
+
+- W1 settings + `Tenant.will_write(paused)` + `Settings.writes_paused_for` + ADR 0101
+- W2 wiring: paused branch in `process_write` (no closing, derives with the notice,
+  audits `paused`), `gates_report_only` removed from engine/tools/main, outbox
+  passes the settings; `golden` and the test settings drop the flag
+- W3 docs: `.env.example`, README, architecture, glossary, database, changelog,
+  roadmap, ADR index (amends 0018), AGENTS.md principle 7
+
+**Checks:** 126 passed; `ruff` clean on `app/`, `tests/` and `scripts/`.
+`assess` over `f7fa582..a339f1a`: risk medium, nativeRisk medium,
+**reviewDue false** (`under_budget`) — no native review for this candidate; the
+writer's self-verification stands.
+
+**Not run:** golden (costs credits, declined 2026-10-24). Its script call was
+updated to `writes_paused=False`, which keeps the written path it exercises.
+
+**Delivery:** branch `feat/preingreso-no-labwin-api`, not pushed.
