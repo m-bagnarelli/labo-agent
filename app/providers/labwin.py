@@ -134,35 +134,44 @@ class LabWinProvider:
     async def create_order_if_missing(
         self, payload: dict, tipo_doc: str, hclin: str, *, verify_first: bool
     ) -> dict:
-        """Create a protocol, optionally verifying first that a previous
-        attempt did not already create it.
+        """Create a protocol, verifying an exact prior write on retries.
 
-        `verify_first` is **retry-only** and has no default on purpose. The
-        check asks "does this patient have a protocol from the last day?" —
-        which on a first attempt answers yes for anyone the laboratory served
-        at the counter this morning, or who sent another order hours ago. This
-        method would then reuse that unrelated number and report success, and
-        the practices on the new order would never reach LabWin while the
-        patient is told it was registered.
-
-        On a retry the same question is the right one: POST /Pacientes is
-        non-idempotent (AGENTS.md principle 5), a previous attempt may have landed
-        before the connection dropped, and reusing its numero is what stops a
-        duplicate. The looseness that makes it wrong on the first attempt is
-        acceptable on a retry, where a protocol from minutes ago is far more
-        likely ours than a coincidence.
+        `verify_first` is retry-only and has no default. POST /Pacientes is
+        non-idempotent, so a retry may reuse a protocol only when one result
+        proves the same patient and the same complete determination set. An
+        absent, ambiguous, malformed, or failed verification is not evidence
+        that the previous POST did not land; it raises instead of posting a
+        possible duplicate. The caller hands that failure to a person.
         """
+        if str(payload.get("TipoDoc")) != str(tipo_doc) or str(payload.get("HClin")) != str(hclin):
+            raise LabWinError("labwin write and verification patient identity do not match")
+
         if verify_first:
-            existing = await self.find_latest_order(tipo_doc, hclin)
-            if existing is not None:
-                log.info("labwin.order_reused", numero=existing)
-                return {"Numero": existing, "Sucursal": "0", "Suc_Numero": "0", "reused": True}
+            existing = await self.find_matching_order(
+                tipo_doc,
+                hclin,
+                [str(row.get("Abrev") or "") for row in payload.get("Determinaciones") or []],
+            )
+            log.info("labwin.order_reused", numero=existing["Numero"])
+            sucursal = str(existing.get("Sucursal") or "0")
+            suc_numero = str(existing.get("Suc_Numero") or sucursal)
+            return {
+                "Numero": str(existing["Numero"]),
+                "Sucursal": sucursal,
+                "Suc_Numero": suc_numero,
+                "reused": True,
+            }
         return await self.create_order(payload)
 
-    async def find_latest_order(self, tipo_doc: str, hclin: str) -> str | None:
-        """The most recent protocol number for a patient within the retry
-        verification window, or None. Used to detect that a previous
-        POST /Pacientes actually landed before retrying (no blind retry)."""
+    async def find_matching_order(
+        self, tipo_doc: str, hclin: str, determinaciones: list[str]
+    ) -> dict:
+        """Find exactly one prior protocol matching patient and all practices.
+
+        A successful `State: Ok` envelope is required. A missing result is
+        ambiguous after a non-idempotent POST: it cannot prove the write was
+        rejected, so callers must not create again.
+        """
         end = datetime.now(UTC).date()
         begin = end - timedelta(days=WRITE_RETRY_VERIFY_DAYS)
         data = await self._get(
@@ -174,15 +183,47 @@ class LabWinProvider:
                 "FechaEnd": end.strftime("%Y%m%d"),
             }
         )
-        rows = data.get("RecordSet") or []
+        if data.get("State") != "Ok":
+            message = data.get("Message") or data.get("State") or "missing State"
+            raise LabWinError(f"labwin order verification failed: {message}")
+
+        rows = data.get("RecordSet")
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise LabWinError("labwin returned a malformed RecordSet during order verification")
+
+        expected = sorted(determinaciones)
+        if not expected or any(not abbreviation for abbreviation in expected):
+            raise LabWinError(
+                "labwin order verification requires complete determination abbreviations"
+            )
+
+        matches = []
+        for row in rows:
+            if row.get("TipoDoc") != tipo_doc or row.get("HClin") != hclin:
+                continue
+            entries = row.get("Determinaciones")
+            if not isinstance(entries, list):
+                continue
+            abbreviations = [
+                entry.get("Abrev")
+                for entry in entries
+                if isinstance(entry, dict) and isinstance(entry.get("Abrev"), str)
+            ]
+            if len(abbreviations) != len(entries) or sorted(abbreviations) != expected:
+                continue
+            matches.append(row)
+
+        if len(matches) != 1:
+            raise LabWinError(
+                "labwin could not uniquely verify a prior order with the same patient and determinations"
+            )
+
+        match = matches[0]
         try:
-            numeros = [int(r["Numero"]) for r in rows if r.get("Numero")]
-        except (AttributeError, TypeError, ValueError) as exc:
-            # Retrying reads the same rows: no number to reuse, so no write.
+            int(match["Numero"])
+        except (KeyError, TypeError, ValueError) as exc:
             raise LabWinError(f"labwin returned a non-numeric Numero: {exc}") from exc
-        if not numeros:
-            return None
-        return str(max(numeros))
+        return match
 
 
 def _json_object(response: httpx.Response) -> dict:

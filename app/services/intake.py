@@ -69,6 +69,7 @@ def build_pacientes_payload(
     dni = dni or extraction.document_number
     payload = {
         "Table": "Pacientes",
+        "TipoDoc": "0",
         "HClin": dni,
         "Nombre": extraction.patient_full_name,
         "FNacim": extraction.birth_date,

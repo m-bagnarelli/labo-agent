@@ -27,6 +27,7 @@ import base64
 import json
 import os
 from copy import deepcopy
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -373,7 +374,7 @@ def create_protocol(store: MockLabWin, table: str, payload: dict[str, Any]) -> d
     }
     row["Numero"] = numero
     row["Sucursal"] = sucursal
-    row.setdefault("Fecha", "08-08-2026")
+    row.setdefault("Fecha", datetime.now(UTC).strftime("%d-%m-%Y"))
     row.setdefault("Hora", "09:00")
 
     determinaciones = []

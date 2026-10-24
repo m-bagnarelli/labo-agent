@@ -304,8 +304,22 @@ async def test_a_non_json_200_is_a_retryable_labwin_error():
 
 async def test_a_non_numeric_numero_is_a_labwin_error():
     provider = _labwin(
-        lambda request: httpx.Response(200, json={"State": "Ok", "RecordSet": [{"Numero": "A1"}]})
+        lambda request: httpx.Response(
+            200,
+            json={
+                "State": "Ok",
+                "RecordSet": [
+                    {
+                        "Numero": "A1",
+                        "TipoDoc": "0",
+                        "HClin": "30111222",
+                        "Determinaciones": [{"Abrev": "GLU"}],
+                    }
+                ],
+            },
+        )
     )
     with pytest.raises(LabWinError) as caught:
-        await provider.find_latest_order("0", "30111222")
+        await provider.find_matching_order("0", "30111222", ["GLU"])
     assert not caught.value.retryable
+    assert "non-numeric Numero" in str(caught.value)
