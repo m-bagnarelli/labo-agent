@@ -73,7 +73,19 @@ writer's self-verification stands.
 **Not run:** golden (costs credits, declined 2026-10-24). Its script call was
 updated to `writes_paused=False`, which keeps the written path it exercises.
 
-**Delivery:** branch `feat/preingreso-no-labwin-api`, not pushed.
+**Delivery — done (2026-10-24), after one incident.** PR #206 was merged 30 seconds
+after #205, and it landed **on its own base branch** (`feat/preingreso-no-labwin-api`),
+which had already entered `main` as a squash: `main` did not contain ADR 0101.
+Verified with `git merge-base --is-ancestor` rather than trusting the PR state, and
+recovered with PR #207 — a cherry-pick of the merged content (`f9e167a`) onto `main`,
+one commit, same content. `main` is `99f789f`; `git` confirms ADR 0101,
+`Tenant.writes_blocked_reason` and `Settings.writes_paused` are there and `dry_run`
+is gone. `DRY_RUN` was then deleted from Railway in both environments.
+
+**Merge-order lesson:** a stacked PR must wait for its base to reach `main` (or the
+base branch must be deleted) before it is merged; merging both back to back races
+the retarget. From now on: delivery is verified with `git merge-base`, never by the
+PR's `MERGED` badge.
 
 ### Follow-up: the blocked-reason refactor (`7cd1b20`)
 
