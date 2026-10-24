@@ -17,7 +17,7 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | **sinónimos** (antes «nombres recordados»), «Guardar como sinónimo para próximas órdenes (todos los laboratorios)» (antes «Recordar para próximas órdenes», «Usar siempre esta») | How a study is written → its LabWin practices, for good: saved by an operator, added by an admin, or loaded from the laboratory's list (`scripts.seed_practice_aliases`) | `practice_aliases` table, `app/repositories/practice_aliases.py` (ADR 0073/0079) |
 | **Elegí la práctica** (was «Resolver prácticas») | Panel picker at the top of the dossier where an operator settles ambiguous lines | `app/services/practice_resolution.py`, `app/admin/practice_choice.py`, `DossierPractices.tsx` / `NomenPicker.tsx` |
 | **obra social**, cobertura, prepaga | The patient's health insurer | `coverage_entries` (`CoverageEntry`), `app/services/coverage.py` (`chat_insurer`), tool `lookup_coverage`, form slot `coverage` |
-| **particular** | Pays out of pocket, no insurer | form slot `particular`; written «Particular» in summary and closing (ADR 0059) |
+| **particular** | Pays out of pocket, no insurer | form slot `particular`; written «Particular» in summary and closing |
 | **condiciones de atención** | Curated per-insurer text, quoted verbatim, never rewritten | `coverage_entries.conditions_text` |
 | **ObraSoc**, código Mutual | LabWin's insurer table and code | `coverage_entries.labwin_code` / `mutual_code`; gates in `app/services/gates.py` |
 | **DNI**, documento | The patient's ID; LabWin identity is `TipoDoc` + `HClin` | form slot `dni`; the model only sees `dni_last4` |
@@ -46,7 +46,7 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | **falta confirmar** (precio) | A study on the price list whose practices the laboratory has not confirmed: listed in the panel, never quoted (ADR 0097) | `practice_prices` row with empty `abbreviations` and null `practices_key`; `status: "pending"` |
 | **Configuración** | Panel section behind the header gear: obras sociales, prácticas, sinónimos (admin-only writes; ADR 0082) | `app/admin/config.py`, `app/admin/practices.py`; `SettingsLayout.tsx`, `CoverageConfig.tsx`, `PracticesConfig.tsx`, `PracticeAliases.tsx` |
 | **«Probar»** | Panel probe: what the bot does with an insurer name | `chat_insurer` via `app/admin/config.py`; `CoverageProbe.tsx` |
-| **turno** (del motor) | One model run over the unhandled messages of a conversation | outbox `conversation_turn`, `DeskEngine.process_turn`. Not a medical appointment: the bot never promises a «turno» (ADR 0054) |
+| **turno** (del motor) | One model run over the unhandled messages of a conversation | outbox `conversation_turn`, `DeskEngine.process_turn`. Not a medical appointment: the bot never promises a «turno» |
 | **bienvenida** | Code-owned first message: the assistant by its name, or the laboratory's unnamed assistant (ADR 0072) | `app/services/desk/templates.py`, `assistant_name` in `tenants*.json` |
 | **número de WhatsApp**, línea de sede / central, prestar el número | A number a laboratory is reached on; it may belong to a sede. In staging a number is lent to the laboratory under test (ADR 0089) | `whatsapp_numbers`, `wa_numbers` in `tenants*.json`, `conversations.whatsapp_number_id` |
 | **coexistencia** | The same number in the reception's WhatsApp Business app and on the Cloud API (ADR 0089; not built yet) | Embedded Signup, `smb_message_echoes` |
