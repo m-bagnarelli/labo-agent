@@ -1,0 +1,56 @@
+# ADR 0100 — Preingreso mode: a laboratory without LabWin's API
+
+**Date:** 2026-10-24 · **Status:** accepted (implemented)
+**Amends:** ADR 0018 (the write/gate behavior now also keys on a per-tenant flag, not only `DRY_RUN`) ·
+**Does not change:** how a lab *with* the API writes and validates (live LabWin tables, ADR 0012/0018), the matcher
+(ADR 0068/0071/0079), the Finalizar outcomes (ADR 0065)
+
+## Context
+
+The agent's job ends by loading the order in LabWin over its REST API. But the first production laboratory
+(`dralorenzatti`) runs LabWin **without the API module**, and other prospects are in the same position. For those
+laboratories the bot must not read or write LabWin at all: it does the «preingreso» — interprets the order, verifies
+coverage, gathers the data — and reception loads the order in LabWin by hand with everything the agent collected.
+
+Today the only switch is the process-wide `DRY_RUN` (ADR 0018), which moves two things together: it suppresses external
+writes **and** turns the gates report-only. That flag cannot express «this laboratory has no API» (it is per-process, not
+per-laboratory), and it hides a bug: with `DRY_RUN=true` and nothing written, `process_write` still closes with «Listo, tu
+orden quedó registrada» and sends the conversation to `DONE` with no staff signal (external audit 2026-10, CRITICAL #1).
+In production (`DRY_RUN=true` by default) that is a patient told a lie.
+
+Validation is not the obstacle. The gates (`services/gates.py`) are pure functions over three tables (`Nomen`, `ObraSoc`,
+`Medicos`); they never call LabWin themselves. Only the *source* of those tables is LabWin today (`services/labwin_tables.py`
+via the API, with the imported catalog replacing `Nomen` only against the mock).
+
+## Decision
+
+1. **Per-tenant mode.** `tenants*.json` gains `has_labwin_api` (default `true`, so existing configs and staging are
+   unchanged). `dralorenzatti` is `false` in production.
+
+2. **The write keys on the lab, not only `DRY_RUN`.** `Tenant.will_write(dry_run) = has_labwin_api and not dry_run`.
+   When it is false nothing is written to LabWin — whether because the lab has no API or because `DRY_RUN` suppresses the
+   write. This folds the audit's CRITICAL #1 fix into the feature: «quedó registrada» is said only when a real protocol
+   came back.
+
+3. **Same validation, source by mode.** The gate logic is identical in both modes; only the table source differs:
+   - **has API:** the live LabWin tables over the API (ADR 0018's guarantee intact — the write is validated against the
+     nomenclator LabWin must accept, which drifts from any import).
+   - **no API:** `GateTables` built from Postgres (the imported catalog as `Nomen`, `ObraSoc` synthesized from the
+     Postgres coverage config, `Medicos` best-effort/empty), with no HTTP read. A human re-keys the order, so a stale
+     snapshot is acceptable; validation is for a complete preingreso, not for a machine write LabWin must accept.
+
+4. **Preingreso closing, no protocol.** When `will_write` is false the patient hears, verbatim:
+   «Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede}, en recepción lo terminan de cargar y te
+   hacen los estudios.» The usual bullets (estudios, cobertura, sede, horario) follow; there is **no Protocolo line**, and
+   nothing is re-sent to the patient when reception later enters the protocol.
+
+5. **Manual-intake queue.** The case routes to a panel group «Para cargar en LabWin», and reception closes each with the
+   existing «Finalizar → cargada a mano + protocolo» (`CaseOutcome.LOADED_BY_HAND`, ADR 0065).
+
+## Consequences
+
+- `DRY_RUN` stays the dev/safety switch; it no longer decides the patient-facing closing alone.
+- A laboratory can go live without the API module: Postgres is its nomenclator and coverage source, and reception owns the
+  LabWin write.
+- When a laboratory later gets the API, flipping `has_labwin_api` to `true` restores the full write path with no code
+  change.

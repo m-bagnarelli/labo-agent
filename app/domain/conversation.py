@@ -27,6 +27,9 @@ class ConversationState(StrEnum):
     READY = "READY"
     WRITING = "WRITING"
     DONE = "DONE"
+    # Prepared for a manual LabWin load (ADR 0100): the laboratory has no API,
+    # so nothing was written and reception loads the order by hand.
+    PREINGRESO = "PREINGRESO"
     # Reserved for F4 (payments) — defined so adding payments never touches this FSM.
     ESPERANDO_PAGO = "ESPERANDO_PAGO"
     PAGO_CONFIRMADO = "PAGO_CONFIRMADO"
@@ -94,8 +97,18 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
     ConversationState.WRITING: frozenset(
         {
             ConversationState.DONE,
+            ConversationState.PREINGRESO,
             ConversationState.EXTRACTING,
             ConversationState.INICIO,
+        }
+    ),
+    # DONE when reception closes the case with the hand-loaded order and its
+    # protocol (ADR 0065); INICIO when it is resolved without an alta.
+    ConversationState.PREINGRESO: frozenset(
+        {
+            ConversationState.DONE,
+            ConversationState.INICIO,
+            ConversationState.COLLECTING,
         }
     ),
     ConversationState.DONE: frozenset(
@@ -137,6 +150,8 @@ class QueueGroup(StrEnum):
 
     HUMAN = "human"
     TAKEN = "taken"
+    # Prepared but not written: the laboratory has no LabWin API (ADR 0100).
+    PREINGRESO = "preingreso"
     OPEN = "open"
     CLOSED = "closed"
 
@@ -148,6 +163,7 @@ class QueueGroup(StrEnum):
 QUEUE_GROUP_STATES: dict[QueueGroup, frozenset[ConversationState]] = {
     QueueGroup.HUMAN: frozenset({ConversationState.DERIVADO_HUMANO}),
     QueueGroup.TAKEN: frozenset({ConversationState.CONTROLADO_POR_HUMANO}),
+    QueueGroup.PREINGRESO: frozenset({ConversationState.PREINGRESO}),
 }
 HELD_STATES: frozenset[ConversationState] = frozenset().union(*QUEUE_GROUP_STATES.values())
 
@@ -157,7 +173,9 @@ def state_for_form(form: IntakeForm | None, current: ConversationState) -> Conve
 
     An open request maps 1:1; a finished one is DONE; a handed-off one is
     DERIVADO_HUMANO. With no request the conversation stays in general chat
-    (INICIO, or DONE after an alta).
+    (INICIO, or DONE after an alta). A PREINGRESO case keeps its state: its
+    request is HUMAN (waiting for reception) but it is not a generic handoff
+    (ADR 0100).
     """
     if form is None or form.status in (FormStatus.NONE, FormStatus.ABANDONED):
         return (
@@ -166,5 +184,7 @@ def state_for_form(form: IntakeForm | None, current: ConversationState) -> Conve
             else (ConversationState.INICIO)
         )
     if form.status is FormStatus.HUMAN:
+        if current is ConversationState.PREINGRESO:
+            return ConversationState.PREINGRESO
         return ConversationState.DERIVADO_HUMANO
     return ConversationState(form.status.value)

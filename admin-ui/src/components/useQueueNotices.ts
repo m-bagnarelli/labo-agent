@@ -15,6 +15,8 @@ export function useQueueNotices(
 ): (list: ConversationOut[], filter: QueueFilter | null) => void {
   // null: no baseline yet.
   const knownHuman = useRef<Set<string> | null>(null);
+  // Prepared for a manual LabWin load, waiting on reception (ADR 0100).
+  const knownPreingreso = useRef<Set<string> | null>(null);
   // Taken by me and waiting on the patient: id → when their message arrived.
   const knownWaiting = useRef<Map<string, string> | null>(null);
   const lastFilter = useRef<QueueFilter | null>(null);
@@ -23,6 +25,7 @@ export function useQueueNotices(
   // Until the session says who I am, mine look like nobody's: re-baseline when it does, so they do not all ring.
   useEffect(() => {
     knownHuman.current = null;
+    knownPreingreso.current = null;
     knownWaiting.current = null;
   }, [myId]);
 
@@ -42,6 +45,7 @@ export function useQueueNotices(
     (list: ConversationOut[], filter: QueueFilter | null) => {
       if (filter !== lastFilter.current) {
         knownHuman.current = null;
+        knownPreingreso.current = null;
         knownWaiting.current = null;
         lastFilter.current = filter;
       }
@@ -51,6 +55,13 @@ export function useQueueNotices(
         const known = knownHuman.current;
         if (known) notifyId = humanIds.find((id) => !known.has(id));
         knownHuman.current = new Set(humanIds);
+      }
+      // A preingreso is work for reception too: a new one must notify (ADR 0100).
+      if (filter === null || filter === "preingreso") {
+        const preIds = list.filter((row) => row.state === "PREINGRESO").map((row) => row.id);
+        const known = knownPreingreso.current;
+        if (known) notifyId ??= preIds.find((id) => !known.has(id));
+        knownPreingreso.current = new Set(preIds);
       }
       if (filter === null || filter === "taken") {
         const waiting = waitingOnMe(list, myId);

@@ -51,13 +51,10 @@ Each laboratory owns its number and shares it with our app as a Meta Tech Provid
 - ☐ Embedded Signup v4, per-laboratory token storage (#3).
 - ☐ The first laboratory's real number onboarded to production (#4).
 
-### ☐ Preingreso without LabWin's API (pending Mariano; needs its own ADR)
-The first production laboratory (`dralorenzatti`) has LabWin without the API module, so production may start without reading or writing LabWin: the bot does the «preingreso» and reception loads the order by hand. `DRY_RUN` alone is not enough (production validates every practice against LabWin's Nomen over the API, and the closing says «quedó registrada»).
-- ☐ A per-laboratory "no LabWin API" mode in `tenants*.json`: the imported catalog is the Nomen in production too, coverage from Postgres, no pre-write gates and no write.
-- ☐ A preingreso closing instead of «quedó registrada» (copy from Mariano).
-- ☐ Panel «Para cargar en LabWin» group; reception closes each with «Finalizar → cargada a mano + protocolo» (ADR 0065).
-- ☐ Later: when the laboratory gets the API module, switch the mode.
-- **Open questions (Mariano):** what the patient is told on confirming (just come to the sede, or reception confirms later over WhatsApp?); when reception loads the order (on reaching the panel, or when the patient shows up?).
+### ✓ Preingreso without LabWin's API (ADR 0100, 2026-10-24)
+`tenants*.json` carries `has_labwin_api` (production `dralorenzatti`: `false`); the write is `has_labwin_api and not dry_run`. A laboratory without the API gets the gate tables from Postgres (imported catalog as `Nomen`, `ObraSoc` from the coverage config, empty `Medicos`), a preingreso closing instead of «quedó registrada», and a `PREINGRESO` case in the panel group «Para cargar en LabWin», closed with «Finalizar → cargada a mano + protocolo» (ADR 0065).
+- ☐ Later: when the laboratory gets the API module, flip `has_labwin_api` to `true` (no code change).
+- **Open operational question (Mariano):** when reception loads the order (on reaching the panel, or when the patient shows up?). The patient is told to come to the sede; nothing is re-sent when the protocol is entered.
 
 ---
 
@@ -73,7 +70,7 @@ The first production laboratory (`dralorenzatti`) has LabWin without the API mod
 From the read-only external audit at e6c7899 (8 zone auditors + adversarial refuters; Engram topic `audit/external-2026-10`). Second-agent verified; not yet fixed. Confirm each before fixing.
 
 **Critical**
-- ☐ **DRY_RUN fake closing:** the closing says «quedó registrada · Protocolo N» with nothing written, order CONFIRMED / conv DONE, no staff signal (`engine.py:579-637`, `templates.py:197`). Latent in prod (`wa_numbers []`); the go-live gate is in Production blockers.
+- ☑ **DRY_RUN fake closing** (fixed 2026-10-24, ADR 0100): the closing now follows the write (`will_write = has_labwin_api and not dry_run`); with nothing written the patient gets the preingreso closing, never «quedó registrada», and the case waits for reception in `PREINGRESO`.
 - ☐ **verify-before-retry broken:** the POST lacks `TipoDoc` (`intake.py:68-77`) but verify queries `TipoDoc "0"`; no `State` check (`labwin.py:177`); the mock pins `Fecha 08-08-2026` so reuse is never exercised; the opposite branch reuses an unrelated protocol (ADR 0018).
 - ☐ **Vision abbreviation beats name:** a read abbreviation is matched as a LabWin `Abrev` before the name (`gates.py:405-409`); HCG collision (named in ADR 0071).
 - ☐ **confirm_order has no code-side affirmative check** (`tools.py:850-897`, model-dependent); a `[confirm_order, record_field]` order writes the old DNI.
@@ -100,7 +97,7 @@ From the read-only external audit at e6c7899 (8 zone auditors + adversarial refu
 - ☐ **Slack** production channel + variables (reports and alerts).
 - ☐ **Particular prices** production load.
 - ☐ **T7 watchdog** and **out-of-hours (0.5)**.
-- ☐ **`DRY_RUN` closing gate:** production runs `DRY_RUN=true` by default; the closing must not tell a patient «quedó registrada» when nothing was written (see the external-audit finding, topic `audit/external-2026-10`).
+- ☑ **`DRY_RUN` closing gate:** fixed 2026-10-24 (ADR 0100) — the closing follows the write, and a laboratory without the API takes the preingreso path, so a go-live with `DRY_RUN=true` is honest.
 
 ---
 

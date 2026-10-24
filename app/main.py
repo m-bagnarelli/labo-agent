@@ -40,6 +40,7 @@ from app.providers.llm import LLMProvider
 from app.providers.slack import SlackNotifier
 from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
+from app.repositories.coverage import CoverageRepository
 from app.repositories.practice_aliases import PracticeAliasRepository
 from app.repositories.practice_prices import PracticePriceRepository
 from app.repositories.practices import PracticeRepository
@@ -47,7 +48,7 @@ from app.services.alerts import Alerts, QueueWatch
 from app.services.case_expiry import CaseSweeper
 from app.services.desk.engine import DeskEngine
 from app.services.extraction import ExtractionService
-from app.services.gates import ContextAliases
+from app.services.gates import ContextAliases, obrasoc_from_coverage
 from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
 from app.services.practice_catalog import as_nomen_row
@@ -187,11 +188,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 entries = await PracticeRepository(session).list_by_slug(tenant_slug)
             return [as_nomen_row(entry) for entry in entries]
 
+        async def coverage_obrasoc(tenant_slug: str) -> list[dict]:
+            async with sessionmaker() as session:
+                entries = await CoverageRepository(session).list_entries_by_slug(tenant_slug)
+            return obrasoc_from_coverage(entries)
+
         tables = LabwinTables(
             tenants_by_slug,
             provider_factory=labwin_factory,
-            # The practice catalog as the mock's Nomen, never a real LabWin's (ADR 0071).
-            catalog_nomen=catalog_nomen if settings.environment != "production" else None,
+            # The catalog is the Nomen only for the mock (ADR 0071, guarded by
+            # `provider.is_mock()`) and for a lab without LabWin's API, which has
+            # no provider at all (ADR 0100) \u2014 so it is wired in every environment.
+            catalog_nomen=catalog_nomen,
+            # The coverage config as the ObraSoc for a lab without LabWin's API (ADR 0100).
+            coverage_obrasoc=coverage_obrasoc,
             practice_aliases=practice_aliases,
             context_aliases=context_aliases,
             practice_timing=practice_timing,

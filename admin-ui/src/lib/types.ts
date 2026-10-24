@@ -261,7 +261,7 @@ export class ApiError extends Error {
 }
 
 /** The queue's «Estado» filter; `open` is everything not handed off, taken or confirmed. */
-export type QueueFilter = "human" | "taken" | "open" | "closed";
+export type QueueFilter = "human" | "preingreso" | "taken" | "open" | "closed";
 
 export type AdminClient = {
   getSession: () => Promise<SessionOut>;

@@ -121,6 +121,8 @@ function takenLabel(holder: OperatorRef | null, myId: string | null): string {
 
 function stateChip(state: string | undefined, labwinFailed: boolean, taken: string, closed: boolean): Chip | null {
   if (!state) return null;
+  // Prepared, not written: reception loads it in LabWin by hand (ADR 0100).
+  if (state === "PREINGRESO") return { label: "Para cargar en LabWin", variant: "human" };
   if (state === "DERIVADO_HUMANO") {
     return labwinFailed ? { label: "Cargar el alta a mano", variant: "destructive" } : { label: "Necesita persona", variant: "human" };
   }
@@ -154,7 +156,8 @@ function controlOf(
   const heldByOther = holder !== null && !mine;
   // The server refuses while the alta is in flight (ADR 0065): its outcome comes first.
   const canFinalize =
-    ((taken && !heldByOther) || state === "DERIVADO_HUMANO") && detail?.request?.status !== "WRITING";
+    ((taken && !heldByOther) || state === "DERIVADO_HUMANO" || state === "PREINGRESO") &&
+    detail?.request?.status !== "WRITING";
   return { taken, holder, mine, heldByOther, canFinalize };
 }
 
@@ -449,7 +452,8 @@ const SHOW_COUNT_FROM = MAX_MESSAGE_LENGTH - 500;
 
 /** A person's case whose patient last wrote over a day ago (ADR 0090): free text would bounce. */
 function windowClosed(conversation: ConversationOut, state: string | undefined): boolean {
-  if (state !== "DERIVADO_HUMANO" && state !== "CONTROLADO_POR_HUMANO") return false;
+  if (state !== "DERIVADO_HUMANO" && state !== "CONTROLADO_POR_HUMANO" && state !== "PREINGRESO")
+    return false;
   const last = conversation.last_inbound_at ? Date.parse(conversation.last_inbound_at) : Number.NaN;
   return !Number.isNaN(last) && Date.now() - last > WHATSAPP_WINDOW_MS;
 }
