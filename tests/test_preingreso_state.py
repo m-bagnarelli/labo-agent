@@ -48,6 +48,4 @@ def test_state_for_form_keeps_preingreso() -> None:
     form.status = FormStatus.HUMAN
     assert state_for_form(form, ConversationState.PREINGRESO) is ConversationState.PREINGRESO
     # From any other state a HUMAN request is still a handoff.
-    assert (
-        state_for_form(form, ConversationState.READY) is ConversationState.DERIVADO_HUMANO
-    )
+    assert state_for_form(form, ConversationState.READY) is ConversationState.DERIVADO_HUMANO

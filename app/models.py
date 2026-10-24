@@ -499,7 +499,9 @@ class LabwinWrite(Base):
     payload: Mapped[dict] = mapped_column(JSONB)
     response: Mapped[dict | None] = mapped_column(JSONB)
     status_code: Mapped[int | None] = mapped_column(Integer)
-    status: Mapped[str] = mapped_column(String(16))  # started | success | failed | dry_run | preingreso
+    status: Mapped[str] = mapped_column(
+        String(16)
+    )  # started | success | failed | dry_run | preingreso
     created_at: Mapped[datetime] = _created_at()
 
 
