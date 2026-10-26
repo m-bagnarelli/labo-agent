@@ -309,6 +309,16 @@ def particular_total(rows: list[tuple[str, int]]) -> str:
     return f"Precio particular de los {len(rows)} estudios: {pesos(total)}"
 
 
+def not_offered(kinds: list[str]) -> str | None:
+    """What the laboratory does not do, named by kind («ecografías») or by
+    the practice («PPD»): the biochemist, 2026-10-24."""
+    kinds = list(dict.fromkeys(k for k in kinds if k))
+    if not kinds:
+        return None
+    named = kinds[0] if len(kinds) == 1 else f"{', '.join(kinds[:-1])} ni {kinds[-1]}"
+    return f"En el laboratorio no hacemos {named}."
+
+
 def sede_card(sede: Sede) -> str:
     """Name, address and hours of one sede, as curated (ADR 0052)."""
     lines = [sede.name]

@@ -167,6 +167,7 @@ export type DossierStudyStatus =
   | "not_in_nomen"
   | "removed"
   | "administrative"
+  | "not_offered"
   | "unchecked";
 
 export type DossierPractice = { abbreviation: string | null; name: string | null };

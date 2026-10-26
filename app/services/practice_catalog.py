@@ -41,6 +41,9 @@ class PracticeEntry(BaseModel):
     nombre: str = Field(min_length=1, max_length=255)
     realization_days: list[int] = Field(default_factory=list)
     turnaround_days: int = Field(default=0, ge=0, le=365)
+    # The laboratory does not do it (ADR 0103). LabWin's export has no such
+    # column: set in the panel, kept across imports.
+    not_done: bool = False
 
     @field_validator("abrev", "nombre")
     @classmethod
@@ -171,7 +174,13 @@ def diff(current: list[PracticeEntry], incoming: list[PracticeEntry]) -> Catalog
     after = {e.abrev: e for e in incoming}
     added = [a for a in after if a not in before]
     removed = [a for a in before if a not in after]
-    changed = [a for a in after if a in before and after[a] != before[a]]
+    # `not_done` is the panel's, not the file's: an import keeps it.
+    changed = [
+        a
+        for a in after
+        if a in before
+        and after[a].model_dump(exclude={"not_done"}) != before[a].model_dump(exclude={"not_done"})
+    ]
     return CatalogDiff(
         added=added,
         changed=changed,

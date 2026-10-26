@@ -66,6 +66,8 @@ class LabwinTables:
         | None = None,
         # tenant slug → its particular prices by `prices_key` (ADR 0096).
         practice_prices: Callable[[str], Awaitable[dict[str, ParticularPrice]]] | None = None,
+        # tenant slug → the abbreviations it does not do (ADR 0103).
+        practice_not_done: Callable[[str], Awaitable[frozenset[str]]] | None = None,
     ):
         self._tenants = tenants_by_slug
         self._ttl = ttl_seconds
@@ -79,6 +81,7 @@ class LabwinTables:
         self._context_aliases = context_aliases
         self._practice_timing = practice_timing
         self._practice_prices = practice_prices
+        self._practice_not_done = practice_not_done
 
     def invalidate(self, tenant_slug: str) -> None:
         """Drop the tenant's copy: the next read fetches again."""
@@ -147,6 +150,9 @@ class LabwinTables:
         context = await self._context_aliases(tenant_slug) if self._context_aliases else {}
         timing = await self._practice_timing(tenant_slug) if self._practice_timing else {}
         prices = await self._practice_prices(tenant_slug) if self._practice_prices else {}
+        not_done = (
+            await self._practice_not_done(tenant_slug) if self._practice_not_done else frozenset()
+        )
         tables = GateTables(
             nomen=nomen,
             obrasoc=obrasoc,
@@ -155,6 +161,7 @@ class LabwinTables:
             context_aliases=context,
             timing=timing,
             prices=prices,
+            not_done=not_done,
         )
         if not tables.usable():
             raise TablesUnavailable(f"tenant {tenant_slug}: Nomen or ObraSoc came back empty")

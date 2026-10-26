@@ -216,6 +216,11 @@ class PracticeRecord(Base):
     realization_days: Mapped[list[int]] = mapped_column(ARRAY(Integer), default=list)
     # Working days until the result; 0 = not known.
     turnaround_days: Mapped[int] = mapped_column(Integer, default=0)
+    # The laboratory does not do it (PPD, ADR 0103): never loaded, the bot
+    # says so. Set in the panel; a re-import keeps it.
+    not_done: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
     # The row's place in the imported file, 0-based.
     position: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(

@@ -30,6 +30,7 @@ from functools import lru_cache
 
 from app.domain.order import OrderExtraction
 from app.providers.knowledge import CoverageEntry, normalize
+from app.services.not_offered import outside_the_lab
 from app.services.practice_prices import ParticularPrice
 
 # Studies that only mean their practices next to others in the same order
@@ -61,6 +62,8 @@ class GateTables:
     timing: dict[str, tuple[tuple[int, ...], int]] = field(default_factory=dict)
     # The laboratory's particular prices: `prices_key` → price (ADR 0096).
     prices: dict[str, ParticularPrice] = field(default_factory=dict)
+    # Abbreviations the laboratory does not do (ADR 0103): marked in its catalog.
+    not_done: frozenset[str] = frozenset()
 
     def usable(self) -> bool:
         """Whether these tables can validate anything.
@@ -553,6 +556,13 @@ class PracticesCheck:
         LabWin does not know them, or knows several that fit (ADR 0071)."""
         return [p["as_written"] for p in self.practices if p["status"] in ("unknown", "ambiguous")]
 
+    def not_offered(self) -> list[str]:
+        """What the order asks for that the laboratory does not do, by kind
+        («ecografías»), once each: the line never reaches LabWin."""
+        return list(
+            dict.fromkeys(p["kind"] for p in self.practices if p["status"] == "not_offered")
+        )
+
 
 def covered_by(candidates: list[dict], present: set[str]) -> dict | None:
     """The one candidate of an ambiguous study that the same request already
@@ -568,6 +578,7 @@ def check_practices(
     nomen_rows: list[dict],
     aliases: dict[str, tuple[str, ...]] | None = None,
     context_aliases: ContextAliases | None = None,
+    not_done: frozenset[str] = frozenset(),
 ) -> PracticesCheck:
     """The practice half of the gates. Public because the desk runs it as soon
     as an order photo is read: a study the nomenclator does not know hands the
@@ -590,6 +601,20 @@ def check_practices(
                     "codigo": None,
                     "name": None,
                     "status": "skipped",
+                }
+            )
+            continue
+        kind = outside_the_lab(practice.name)
+        if kind is not None:
+            # Before Nomen: «ECO» there is another practice.
+            practices_out.append(
+                {
+                    "as_written": practice.name,
+                    "abbreviation": None,
+                    "codigo": None,
+                    "name": None,
+                    "status": "not_offered",
+                    "kind": kind,
                 }
             )
             continue
@@ -639,6 +664,8 @@ def check_practices(
             }
     if context_aliases:
         practices_out = _with_context(practices_out, present, nomen_rows, context_aliases)
+    if not_done:
+        practices_out = _without_not_done(practices_out, not_done)
 
     findings: list[dict] = [
         {
@@ -653,15 +680,54 @@ def check_practices(
         for p in practices_out
         if p["status"] in ("ambiguous", "unknown")
     ]
-    if practices_out and all(p["status"] == "skipped" for p in practices_out):
+    if practices_out and all(p["status"] in ("skipped", "not_offered") for p in practices_out):
         findings.append(
             {
                 "item": "practice",
                 "level": "critical",
-                "detail": "no LabWin studies left after omitting administrative lines",
+                "detail": "no LabWin studies left after omitting administrative lines "
+                "and studies the laboratory does not do",
             }
         )
     return PracticesCheck(practices=practices_out, findings=findings)
+
+
+def _without_not_done(lines: list[dict], not_done: frozenset[str]) -> list[dict]:
+    """Practices the laboratory does not do (ADR 0103), however the line
+    resolved: a line made only of them is `not_offered`, named as written;
+    a line with others keeps the others, and a candidate list keeps the
+    other candidates (a person still picks)."""
+
+    def marked(abbreviation: object) -> bool:
+        return str(abbreviation or "").strip() in not_done
+
+    def flagged(line: dict) -> bool:
+        if line["status"] == "ambiguous":
+            return all(marked(c.get("abbreviation")) for c in line.get("candidates") or [{}])
+        return line["status"] == "matched" and marked(line.get("abbreviation"))
+
+    done = {
+        line["as_written"] for line in lines if line["status"] == "matched" and not flagged(line)
+    }
+    out: list[dict] = []
+    for line in lines:
+        if line["status"] == "ambiguous" and not flagged(line):
+            left = [c for c in line.get("candidates") or [] if not marked(c.get("abbreviation"))]
+            out.append({**line, "candidates": left})
+        elif not flagged(line):
+            out.append(line)
+        elif line["as_written"] not in done:
+            gone = {
+                "as_written": line["as_written"],
+                "abbreviation": None,
+                "codigo": None,
+                "name": None,
+                "status": "not_offered",
+                "kind": line["as_written"],
+            }
+            if gone not in out:
+                out.append(gone)
+    return out
 
 
 def _with_context(
@@ -710,6 +776,7 @@ def run_gates(
     aliases: dict[str, tuple[str, ...]] | None = None,
     context_aliases: ContextAliases | None = None,
     needs_insurer_code: bool = True,
+    not_done: frozenset[str] = frozenset(),
 ) -> GatesReport:
     """Validate an interpreted order against the LabWin tables. `critical`
     means the flow must not write (or continue toward a write): the conversation
@@ -722,7 +789,7 @@ def run_gates(
     `needs_insurer_code=False` is a laboratory without LabWin's API (ADR 0100):
     nothing is written, so an insurer without a LabWin code is no finding.
     """
-    checked = check_practices(extraction.practices, nomen_rows, aliases, context_aliases)
+    checked = check_practices(extraction.practices, nomen_rows, aliases, context_aliases, not_done)
     practices_out = checked.practices
     findings: list[dict] = list(checked.findings)
     critical = checked.critical

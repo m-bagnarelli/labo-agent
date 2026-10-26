@@ -60,7 +60,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Badge } from "@/components/ui/badge";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import {
@@ -74,7 +83,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-const EMPTY: Practice = { abrev: "", nombre: "", realization_days: [0, 1, 2, 3, 4], turnaround_days: 0 };
+const EMPTY: Practice = {
+  abrev: "",
+  nombre: "",
+  realization_days: [0, 1, 2, 3, 4],
+  turnaround_days: 0,
+  not_done: false,
+};
 
 // 1500 rows at once make typing in the search lag; pages keep the table short.
 const PAGE_SIZE = 25;
@@ -475,6 +490,11 @@ export function PracticesConfig({ onSessionLost }: Props) {
                       >
                         {row.nombre}
                       </button>
+                      {row.not_done ? (
+                        <Badge variant="outline" className="ml-2 align-middle">
+                          No se hace
+                        </Badge>
+                      ) : null}
                     </TableCell>
                     <TableCell className="px-3.5 font-mono text-xs text-muted-foreground">{row.abrev}</TableCell>
                     <TableCell className="px-3.5">
@@ -623,6 +643,20 @@ export function PracticesConfig({ onSessionLost }: Props) {
                   ))}
                 </div>
               </FieldSet>
+              <Field orientation="horizontal">
+                <Checkbox
+                  id="practice-not-done"
+                  checked={draft.not_done}
+                  onCheckedChange={(checked) => setDraft((current) => ({ ...current, not_done: checked === true }))}
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor="practice-not-done">El laboratorio no la hace</FieldLabel>
+                  <FieldDescription>
+                    El asistente responde «En el laboratorio no hacemos …» y nunca la carga. Se mantiene al importar el
+                    nomenclador.
+                  </FieldDescription>
+                </FieldContent>
+              </Field>
             </FieldGroup>
             {notice?.tone === "error" ? (
               <p role="alert" className="text-sm text-destructive">

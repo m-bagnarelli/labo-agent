@@ -11,6 +11,8 @@ export type Practice = {
   realization_days: number[];
   /** Working days until the result; 0 = not known. */
   turnaround_days: number;
+  /** The laboratory does not do it (ADR 0103): the bot says so and never loads it. Kept across imports. */
+  not_done: boolean;
 };
 
 export type Catalog = {
