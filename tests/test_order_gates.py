@@ -12,6 +12,7 @@ from app.domain.order import ExtractedPractice, OrderExtraction
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
 from app.providers.knowledge import CoverageEntry
+from app.services.desk.engine import order_dni_note
 from app.services.desk.tools import DeskTools, DeskTurn
 from app.services.gates import GateTables
 from app.services.practice_prices import ParticularPrice, prices_key
@@ -203,3 +204,58 @@ async def test_a_lab_with_the_api_still_hands_off_an_insurer_without_a_code():
     assert [f["level"] for f in turn.validated_data["report"] if f["item"] == "insurer"] == [
         "critical"
     ]
+
+
+# --- No DNI without the API (2026-10-26) ---------------------------------------
+# The DNI is the `HClin` a LabWin write sends. Without the API nothing is
+# written and reception identifies the patient at the desk, so the request no
+# longer waits for it. A DNI the order carries is still read and shown.
+
+
+def _read_order_without_dni(*, dni_required: bool) -> IntakeForm:
+    form = IntakeForm()
+    form.require_dni(dni_required)
+    form.status = FormStatus.COLLECTING
+    form.record("has_order", True, FactSource.FROM_ORDER)
+    form.record("practices", [], FactSource.FROM_ORDER)
+    form.record("particular", True)
+    form.record("sede_id", "centro")
+    form.order_id = uuid.uuid4()
+    return form
+
+
+def test_a_lab_without_the_api_does_not_need_the_dni():
+    assert "dni" not in _read_order_without_dni(dni_required=False).missing()
+
+
+def test_a_lab_with_the_api_still_needs_the_dni():
+    assert _read_order_without_dni(dni_required=True).missing() == ["dni"]
+
+
+async def test_a_lab_without_the_api_reaches_the_summary_without_a_dni():
+    turn = _turn(_as_read())
+    turn.form.dni = None
+    turn.form.require_dni(False)
+
+    result, is_error = await DeskTools(turn).run("complete_request", {})
+
+    assert (result, is_error) == ({"ok": True, "summary_sent": True}, False)
+    assert turn.terminal.kind == "summary"
+    assert "DNI" not in turn.terminal.message
+
+
+async def test_a_lab_with_the_api_still_asks_for_the_dni_before_the_summary():
+    turn = _turn(_as_read())
+    turn.form.dni = None
+
+    result, is_error = await DeskTools(turn).run("complete_request", {})
+
+    assert result == {"ok": False, "error": "incomplete", "missing": ["dni"]}
+    assert is_error is True
+
+
+def test_the_order_read_note_never_asks_for_the_dni_without_the_api():
+    assert "pedíselo" not in order_dni_note(None, required=False)
+    assert "no se lo pidas" in order_dni_note(None, required=False)
+    assert order_dni_note(None, required=True) == "El DNI no se pudo leer de la orden: pedíselo."
+    assert order_dni_note("30111222", required=False) == "El DNI se leyó de la orden."

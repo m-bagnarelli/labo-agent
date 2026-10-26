@@ -55,6 +55,14 @@ via the API, with the imported catalog replacing `Nomen` only against the mock).
 - When a laboratory later gets the API, flipping `has_labwin_api` to `true` restores the full write path with no code
   change.
 
+## Amendment 2026-10-26 — no DNI asked without the API
+
+The DNI is the `HClin` `POST /Pacientes` sends; without the API there is no write and reception identifies the patient
+at the desk. Mariano asked to stop asking for it there: an order no longer waits for the DNI
+(`IntakeForm.require_dni(has_labwin_api)`, set on load like the sole sede), and the order-read note tells the model not
+to ask. A DNI the order carries is still read and shown in the summary, which helps reception. With the API the DNI is
+still required.
+
 ## Amendment 2026-10-26 — no insurer code needed without the API
 
 Decision 3 kept the gate logic identical in both modes, and one gate only makes sense for a write: a coverage row without
