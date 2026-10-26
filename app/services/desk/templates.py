@@ -157,6 +157,11 @@ def _coverage_notes(requires_authorization: bool) -> list[str]:
     return []
 
 
+def _the_studies(practices: list[str]) -> str:
+    """«el estudio» for one, «los estudios» otherwise (2026-10-26)."""
+    return "el estudio" if len(practices) == 1 else "los estudios"
+
+
 def _closing(
     head: str,
     rows: list[str],
@@ -229,7 +234,7 @@ def closing_preingreso(
         rows.append(f"Cobertura: {coverage}")
     return _closing(
         f"Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede.name}, "
-        "en recepción lo terminan de cargar y te hacen los estudios.",
+        f"en recepción lo terminan de cargar y te hacen {_the_studies(practices)}.",
         rows,
         sede,
         _coverage_notes(requires_authorization),
@@ -252,7 +257,7 @@ def closing_walk_in(
     if coverage:
         rows.append(f"Cobertura: {coverage}")
     return _closing(
-        f"Acercate a {sede.name} para hacerte los estudios.",
+        f"Acercate a {sede.name} para hacerte {_the_studies(practices)}.",
         rows,
         sede,
         _coverage_notes(requires_authorization),
@@ -298,15 +303,18 @@ def particular_bonus(rows: list[tuple[str, int]]) -> str:
     return f"{particular_total(rows)}\n\n{PARTICULAR_BONUS}"
 
 
+PRICE_PREFIX = "Precio particular de "
+
+
 def particular_total(rows: list[tuple[str, int]]) -> str:
     """The particular price of what was asked, from the laboratory's list:
     one total, no breakdown (ADR 0096 amendment). Code's text and sum; the
     model never writes an amount."""
     if len(rows) == 1:
         name, amount = rows[0]
-        return f"Precio particular de {readable_study(name)}: {pesos(amount)}"
+        return f"{PRICE_PREFIX}{readable_study(name)}: {pesos(amount)}"
     total = sum(amount for _, amount in rows)
-    return f"Precio particular de los {len(rows)} estudios: {pesos(total)}"
+    return f"{PRICE_PREFIX}los {len(rows)} estudios: {pesos(total)}"
 
 
 def not_offered(kinds: list[str]) -> str | None:

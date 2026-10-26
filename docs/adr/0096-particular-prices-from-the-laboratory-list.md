@@ -99,3 +99,15 @@ threshold is per laboratory, `particular_bonus_from` in the tenant config (whole
 «Por el monto, el laboratorio te puede hacer una bonificación: le paso tu consulta a una persona para que te atienda.
 Te van a contactar por este medio.» and the conversation hands off; the amount of the bonificación is the person's.
 The model still never writes an amount or promises a discount (the prompt is unchanged); the text is code's.
+
+## Amendment 2026-10-26 — a particular walk-in hears its price unasked
+
+A staging conversation in `dralorenzatti`: a patient without an order chose «Particular» for an orina completa and was
+sent to the sede with no amount, although ORI is $9.000 on the list. Mariano: when the patient goes particular, the
+closing carries the price even if they did not ask. When a walk-in closes as particular, `complete_request` prices its
+listed studies with the same rule as `lookup_price` (each exactly a priced set) and appends the one-total line after
+the closing, replacing one already cited in the turn. Differences from a question, because nobody asked: a study
+without a price only leaves the line out, never hands off. A total above `particular_bonus_from` is the same as a
+question: the bonificación hand-off replaces the closing. Requests with an order (summary, registered and preingreso
+closings) still quote a price only when asked: their studies come from the order's lines, which can carry several
+practices per line, and pricing them is a separate step.

@@ -40,7 +40,7 @@ from app.services.gates import GateTables, alias_key, is_administrative_practice
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
 from app.services.not_offered import outside_the_lab
 from app.services.opening_hours import hours_clause_for_day
-from app.services.practice_prices import prices_key
+from app.services.practice_prices import ParticularPrice, prices_key
 from app.services.practice_schedule import Visit, timings, visit
 from app.services.validators import (
     Ambiguous,
@@ -738,19 +738,25 @@ class DeskTools:
             )
             return {"ok": True, "without_price": without_price, "handed_off": True}, False
         labels = [label for label, _ in priced]
-        total = sum(amount for _, amount in priced)
-        bonus_from = self.turn.tenant.particular_bonus_from
-        if bonus_from is not None and total > bonus_from:
-            # «Cuando la suma es mayor a $150.000 … derivar a humano» (the
-            # biochemist): a person decides the bonificación.
-            self.turn.end(
-                "handoff",
-                templates.particular_bonus(priced),
-                reason=f"particular total {total} above bonus threshold {bonus_from}",
-            )
+        if self._bonus_hand_off(priced):
             return {"ok": True, "priced": labels, "handed_off": True}, False
         self.turn.cite(templates.particular_total(priced))
         return {"ok": True, "priced": labels, "cited": True}, False
+
+    def _bonus_hand_off(self, priced: list[tuple[str, int]]) -> bool:
+        """«Cuando la suma es mayor a $150.000 … derivar a humano» (the
+        biochemist): above the laboratory's threshold the total comes with the
+        bonificación and a person decides it. True when it handed off."""
+        total = sum(amount for _, amount in priced)
+        bonus_from = self.turn.tenant.particular_bonus_from
+        if bonus_from is None or total <= bonus_from:
+            return False
+        self.turn.end(
+            "handoff",
+            templates.particular_bonus(priced),
+            reason=f"particular total {total} above bonus threshold {bonus_from}",
+        )
+        return True
 
     async def _opening_hours(
         self, sede: str | None, weekday: str | None, practices: list[str] | None = None
@@ -849,6 +855,18 @@ class DeskTools:
                 for c in self.turn.citations
                 if c not in repeated and not c.startswith(templates.RESULTS_PREFIX)
             ]
+            if form.is_particular() and tables is not None:
+                # Particular hears what it costs, asked or not, under the same
+                # rules as `lookup_price` (ADR 0096 amendment 2026-10-26): the
+                # closing's price replaces one already cited.
+                priced = particular_prices(form, tables.prices)
+                if priced and self._bonus_hand_off(priced):
+                    return {"ok": True, "handed_off": True}, False
+                if priced:
+                    self.turn.citations = [
+                        c for c in self.turn.citations if not c.startswith(templates.PRICE_PREFIX)
+                    ]
+                    self.turn.citations.append(templates.particular_total(priced))
             form.status = FormStatus.DONE
             self.turn.end(
                 "closing_walk_in",
@@ -1109,6 +1127,26 @@ def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
     earlier line already brought (RTO DE COLONIAS under UROCULTIVO) is not
     listed again, and the alta sends each abbreviation once too."""
     return list(dict.fromkeys(label for label, _ in _study_lines(validated_data, form)))
+
+
+def particular_prices(
+    form: IntakeForm, prices: dict[str, ParticularPrice]
+) -> list[tuple[str, int]] | None:
+    """A walk-in's studies as (list name, amount) when every one is exactly a
+    priced set (ADR 0096 amendment 2026-10-26); None when one has no price,
+    and the closing just leaves it out: the patient did not ask, so no
+    hand-off."""
+    priced: dict[str, tuple[str, int]] = {}
+    for _, abbreviations in _study_lines(None, form):
+        if not abbreviations or None in abbreviations:
+            return None
+        key = prices_key(a for a in abbreviations if a)
+        price = prices.get(key)
+        if price is None:
+            return None
+        # «TSH» and «tirotrofina» are one study, quoted once.
+        priced.setdefault(key, (price.written, price.amount))
+    return list(priced.values()) or None
 
 
 def study_practices(validated_data: dict | None, form: IntakeForm) -> list[tuple[str, str | None]]:
