@@ -40,6 +40,7 @@ from app.services.gates import GateTables, alias_key, is_administrative_practice
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
 from app.services.not_offered import outside_the_lab
 from app.services.opening_hours import hours_clause_for_day
+from app.services.order_date import local_date
 from app.services.practice_prices import ParticularPrice, prices_key
 from app.services.practice_schedule import Visit, timings, visit
 from app.services.validators import (
@@ -938,6 +939,7 @@ class DeskTools:
             context_aliases={k: v for k, v in tables.context_aliases.items() if k not in chosen},
             needs_insurer_code=self.turn.tenant.has_labwin_api,
             not_done=tables.not_done,
+            today=local_date(self.turn.now),
         )
         self.turn.validated_data = report.validated_data
         if report.critical:

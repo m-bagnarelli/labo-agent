@@ -26,11 +26,13 @@ and must not block.
 
 import re
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from functools import lru_cache
 
 from app.domain.order import OrderExtraction
 from app.providers.knowledge import CoverageEntry, normalize
 from app.services.not_offered import outside_the_lab
+from app.services.order_date import parse_order_date
 from app.services.practice_prices import ParticularPrice
 
 # Studies that only mean their practices next to others in the same order
@@ -763,6 +765,30 @@ def _with_context(
     return out
 
 
+def _check_order_date(
+    as_written: str | None, coverage_entry: CoverageEntry | None, today: date | None
+) -> dict:
+    """The order's date against its insurer's validity days (ADR 0104). Only
+    an insurer with days is checked (none = the date does not matter, e.g.
+    OSDE), and only a date read in full: a misread never turns an order away."""
+    days = coverage_entry.order_validity_days if coverage_entry is not None else None
+    read = parse_order_date(as_written, today) if today is not None else None
+    if days is None or today is None:
+        status = "not_checked"
+    elif read is None:
+        status = "unread"
+    elif today > read + timedelta(days=days):
+        status = "expired"
+    else:
+        status = "valid"
+    return {
+        "as_written": as_written,
+        "date": read.isoformat() if read is not None else None,
+        "valid_days": days,
+        "status": status,
+    }
+
+
 def run_gates(
     extraction: OrderExtraction,
     coverage_entry: CoverageEntry | None,
@@ -777,6 +803,7 @@ def run_gates(
     context_aliases: ContextAliases | None = None,
     needs_insurer_code: bool = True,
     not_done: frozenset[str] = frozenset(),
+    today: date | None = None,
 ) -> GatesReport:
     """Validate an interpreted order against the LabWin tables. `critical`
     means the flow must not write (or continue toward a write): the conversation
@@ -788,6 +815,8 @@ def run_gates(
     skips the sheet's "acepta foto" check (sin-orden and particular writes).
     `needs_insurer_code=False` is a laboratory without LabWin's API (ADR 0100):
     nothing is written, so an insurer without a LabWin code is no finding.
+    `today` (the laboratory's calendar day) turns on the order's validity
+    check (ADR 0104).
     """
     checked = check_practices(extraction.practices, nomen_rows, aliases, context_aliases, not_done)
     practices_out = checked.practices
@@ -870,6 +899,22 @@ def run_gates(
                 }
             )
 
+    order_date = _check_order_date(
+        extraction.order_date, None if particular else coverage_entry, today
+    )
+    if order_date["status"] == "expired":
+        critical = True
+        findings.append(
+            {
+                "item": "order_date",
+                "level": "critical",
+                "detail": (
+                    f"order dated {order_date['date']} is past "
+                    f"{coverage_entry.name}'s {order_date['valid_days']} days"
+                ),
+            }
+        )
+
     if skip_doctor:
         doctor = None
         doctor_status = "skipped"
@@ -905,6 +950,7 @@ def run_gates(
             "status": doctor_status,
         },
         "photo_order_accepted": photo_accepted,
+        "order_date": order_date,
         "particular": particular,
         "report": findings,
     }
