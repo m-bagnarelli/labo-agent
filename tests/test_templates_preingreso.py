@@ -34,4 +34,36 @@ def test_closing_preingreso_head_coverage_studies_sede_no_protocol():
     assert "registrada" not in text
     assert "Estudios: Urocultivo" in text
     assert "Cobertura: OSDE" in text
-    assert f"Sede: {sede.name}, {sede.address}" in text
+    assert f"Dirección: {sede.address}" in text
+    assert "Sede:" not in text
+
+
+# --- The sede's line in every closing (2026-10-26) ----------------------------
+# «Sede: Sede Quilmes Oeste, Av. Calchaquí 4666, Quilmes Oeste» read oddly:
+# every closing shows «Dirección:» and the address, one sede or several.
+
+
+def test_the_registered_closing_shows_the_address_not_the_sede_name():
+    sede = _sede()
+    text = templates.closing_registered(
+        sede=sede, protocol_number="990001", practices=["glucemia"], coverage="OSDE"
+    )
+
+    assert f"• Dirección: {sede.address}" in text
+    assert "Sede:" not in text
+
+
+def test_the_walk_in_closing_shows_the_address_not_the_sede_name():
+    sede = _sede()
+    text = templates.closing_walk_in(sede=sede, practices=["glucemia"], coverage="OSDE")
+
+    assert f"• Dirección: {sede.address}" in text
+    assert "Sede:" not in text
+
+
+def test_a_sede_without_an_address_still_names_the_sede():
+    sede = _sede().model_copy(update={"address": "  "})
+    text = templates.closing_preingreso(sede=sede, practices=["glucemia"], coverage="OSDE")
+
+    assert f"• Sede: {sede.name}" in text
+    assert "Dirección" not in text

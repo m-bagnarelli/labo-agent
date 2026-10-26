@@ -162,7 +162,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
   - **preingreso** (ADR 0100): the laboratory has no API, so nothing was written — «Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede}, en recepción lo terminan de cargar y te hacen los estudios.», with **no Protocolo line**. Reception enters the protocol later; the patient is not told again.
   - **paused** (ADR 0101): the operator's brake stopped the write. There is no closing at all — the derivation notice is the patient's reply, so the agent claims no outcome it did not produce.
 
-  Both then list Estudios, Cobertura, Sede with address, the hours (or «Días y horario» when the studies' days narrow them; per-study days when they share none) and «Resultados: en N días hábiles» when every practice has a turnaround. After that comes the authorization note when the coverage requires it; the order's validity is not said (2026-10-06). No preparation (ADR 0077); never «turno».
+  Both then list Estudios, Cobertura, «Dirección:» with the sede's address (the sede's name only when it has none; 2026-10-26), the hours (or «Días y horario» when the studies' days narrow them; per-study days when they share none) and «Resultados: en N días hábiles» when every practice has a turnaround. After that comes the authorization note when the coverage requires it; the order's validity is not said (2026-10-06). No preparation (ADR 0077); never «turno».
 
 ## Conversation states
 

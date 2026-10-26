@@ -160,7 +160,9 @@ def _closing(
     of the sede's days apply (ADR 0074). No preparation until the laboratory
     gives its source (ADR 0077)."""
     address = sede.address.strip()
-    rows = [*rows, f"Sede: {sede.name}, {address}" if address else f"Sede: {sede.name}"]
+    # «Dirección: …», not «Sede: Sede X, address» (Mariano, 2026-10-26); the
+    # sede's name only when it has no address to show.
+    rows = [*rows, f"Dirección: {address}" if address else f"Sede: {sede.name}"]
     hours = present_opening_hours(sede.opening_hours.strip())
     if visit is not None and visit.days:
         rows.append(f"Días y horario: {visit.days}")
