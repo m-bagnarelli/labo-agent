@@ -43,6 +43,8 @@ def test_a_date_with_the_month_in_words_is_read():
     assert parse_order_date("12 de octubre de 2026", TODAY) == date(2026, 10, 12)
     assert parse_order_date("15 oct. 2026", TODAY) == date(2026, 10, 15)
     assert parse_order_date("1° de Septiembre del 2026", TODAY) == date(2026, 9, 1)
+    assert parse_order_date("26 octubre 2026", TODAY) == date(2026, 10, 26)
+    assert parse_order_date("1º de octubre de 2026", TODAY) == date(2026, 10, 1)
 
 
 def test_what_is_not_a_full_past_date_is_not_read():
