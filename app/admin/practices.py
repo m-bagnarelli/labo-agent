@@ -193,6 +193,10 @@ async def update_practice(
                 raise HTTPException(status_code=404, detail="practice not found")
             if body.abrev != abrev and await repo.get(principal.tenant_id, body.abrev):
                 raise _duplicate_error([body.abrev])
+            if "not_done" not in body.model_fields_set:
+                # A client that does not send the mark (an older panel, a
+                # script) leaves it as it was (ADR 0103).
+                body = body.model_copy(update={"not_done": record.not_done})
             fill(record, body)
             await session.flush()
     except IntegrityError as exc:

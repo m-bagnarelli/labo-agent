@@ -34,7 +34,9 @@ Doctors' written forms become synonyms (`practice_aliases`, panel «Sinónimos»
 - ☑ Biochemist answers of 2026-10-24: «CT» → COL validated, «CREATININA EN ORINA (PARA CLEARENCE)» → CDC (CSV; the panel row still to align, ADR 0098).
 - ☑ What is not a clinical analysis (ecografía, ECG, Holter, placas, mielograma…) answers «En el laboratorio no hacemos …» (2026-10-26, ADR 0103).
 - ☑ PPD and any LabWin practice the laboratory does not do: «El laboratorio no la hace» on the catalog row (2026-10-26, ADR 0103).
-- ☐ Staging: tick PPD in `dralorenzatti` and `labdemo`; ask the biochemist about HIV's turnaround (catalog 3 working days, she says next day).
+- ☑ Staging: PPD ticked in `dralorenzatti` and `labdemo` (2026-10-26). An edit that does not send the mark keeps it.
+- ☐ Ask the biochemist about HIV's turnaround (catalog 3 working days, she says next day).
+- ☐ Production: tick PPD once `dralorenzatti`'s catalog is there.
 - ☑ An abbreviation vision read no longer overrides a remembered study at the final gates (HbA1c → A1C failed after coverage and DNI, 2026-10-24).
 - ☐ Load the conditional-synonym rule (ADR 0091 `requires_any`, e.g. «TG» → TGL next to a lipid profile) in staging.
 - ☐ WhatsApp try: pick a practice + resume (catalog #2b) and «Quitar» a heading line (#4).
