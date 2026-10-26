@@ -100,6 +100,16 @@ HUMAN_STATES = frozenset(
 TOOL_MARKUP = re.compile(r"<\s*/?\s*(?:[a-z_]+:)?(?:invoke|function_calls|parameter)\b", re.I)
 
 
+def order_dni_note(dni: str | None, *, required: bool) -> str:
+    """What the model is told about the DNI once the order is read. A
+    laboratory without LabWin's API never asks for it (ADR 0100)."""
+    if dni:
+        return "El DNI se leyó de la orden."
+    if required:
+        return "El DNI no se pudo leer de la orden: pedíselo."
+    return "El laboratorio no necesita el DNI: no se lo pidas."
+
+
 class StaleTurn(RuntimeError):
     """The conversation changed while the turn ran. The worker requeues the
     turn without counting an attempt: the next run reads the new state."""
@@ -359,11 +369,7 @@ class DeskEngine:
                 f"{form.unread_practice_count} renglón(es) no se pudieron leer: los revisa el "
                 "laboratorio. No se lo menciones al paciente."
             )
-        parts.append(
-            "El DNI se leyó de la orden."
-            if dni
-            else "El DNI no se pudo leer de la orden: pedíselo."
-        )
+        parts.append(order_dni_note(dni, required=snap.tenant.has_labwin_api))
         insurer = (extraction.insurer_name or "").strip()
         # A coverage the patient already gave wins over the order (form.record).
         stated = templates.coverage_label(form.value("insurer"), form.is_particular())
@@ -752,6 +758,7 @@ class DeskEngine:
             requests = RequestRepository(session)
             form = await requests.load_open_form(conversation_id, conversation.tenant_id)
             form.assume_sole_sede(tenant.sole_sede.id if tenant.sole_sede else None)
+            form.require_dni(tenant.has_labwin_api)
             previous = None
             if form.id is None:
                 latest = await requests.latest_for_conversation(conversation_id)

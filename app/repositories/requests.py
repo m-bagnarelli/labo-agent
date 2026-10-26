@@ -30,6 +30,9 @@ _SLOT_KEYS = {
 _UNREAD_KEY = "unread_practice_count"
 _AWAITING_PHOTO_KEY = "_awaiting_photo"
 _RESUME_NOTE_KEY = "_resume_note"
+# Stored only when the DNI is waived (a laboratory without LabWin's API, ADR
+# 0100), so a reload outside the engine keeps it: absent means required.
+_DNI_WAIVED_KEY = "_dni_waived"
 
 CLOSED_STATUSES = (
     FormStatus.DONE.value,
@@ -113,7 +116,7 @@ def to_form(row: Request) -> IntakeForm:
         raw = slots.get(key)
         fields[field] = _fact(raw)
     unread = _fact(slots.get(_UNREAD_KEY))
-    return IntakeForm(
+    form = IntakeForm(
         id=row.id,
         conversation_id=row.conversation_id,
         tenant_id=row.tenant_id,
@@ -127,6 +130,8 @@ def to_form(row: Request) -> IntakeForm:
         resume_note=slots.get(_RESUME_NOTE_KEY),
         **fields,
     )
+    form.require_dni(slots.get(_DNI_WAIVED_KEY) is not True)
+    return form
 
 
 def _fact(raw) -> Fact | None:
@@ -152,4 +157,6 @@ def _slots(form: IntakeForm) -> dict:
         out[_AWAITING_PHOTO_KEY] = form.awaiting_photo
     if form.resume_note:
         out[_RESUME_NOTE_KEY] = form.resume_note
+    if not form.dni_required:
+        out[_DNI_WAIVED_KEY] = True
     return out
