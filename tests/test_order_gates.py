@@ -5,7 +5,7 @@ when the order was read (remembered study → A1C) and then failed the final
 gates, after the patient had answered for coverage and DNI."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from app.domain.form import FactSource, FormStatus, IntakeForm, Practice
 from app.domain.order import ExtractedPractice, OrderExtraction
@@ -13,6 +13,7 @@ from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
 from app.services.desk.tools import DeskTools, DeskTurn
 from app.services.gates import GateTables
+from app.services.practice_prices import ParticularPrice, prices_key
 
 NOMEN = [
     {"Abrev": "GLU", "Nombre": "GLUCEMIA", "Codigo": ""},
@@ -29,12 +30,15 @@ ALIASES = {"hba1c": ("A1C",), "rac": ("MIA",)}
 READ = (("Glucemia", "GLU"), ("HbA1c", "HbA1C"), ("RAC", None))
 
 
+PRICES = {prices_key(["A1C"]): ParticularPrice("HEMOGLOBINA GLICOSILADA", 9000, date(2026, 3, 7))}
+
+
 class FakeTables:
     async def get(self, tenant_slug: str) -> GateTables:
-        return GateTables(nomen=NOMEN, obrasoc=OBRASOC, medicos=[], aliases=ALIASES)
+        return GateTables(nomen=NOMEN, obrasoc=OBRASOC, medicos=[], aliases=ALIASES, prices=PRICES)
 
 
-def _turn(practices: list[Practice]) -> DeskTurn:
+def _turn(practices: list[Practice], read=READ) -> DeskTurn:
     form = IntakeForm()
     form.status = FormStatus.COLLECTING
     form.order_id = uuid.uuid4()
@@ -45,7 +49,7 @@ def _turn(practices: list[Practice]) -> DeskTurn:
     form.record("dni", "30111222")
     extraction = OrderExtraction(
         is_medical_order=True,
-        practices=[ExtractedPractice(name=n, abbreviation=a) for n, a in READ],
+        practices=[ExtractedPractice(name=n, abbreviation=a) for n, a in read],
     )
     return DeskTurn(
         tenant=TenantConfig(
@@ -62,9 +66,9 @@ def _turn(practices: list[Practice]) -> DeskTurn:
     )
 
 
-def _as_read() -> list[Practice]:
+def _as_read(read=READ) -> list[Practice]:
     """The form as `_read_order` leaves it: the reading, nothing chosen."""
-    return [Practice(as_written=n, abbreviation=a) for n, a in READ]
+    return [Practice(as_written=n, abbreviation=a) for n, a in read]
 
 
 def _matched(turn: DeskTurn) -> dict[str, list[str]]:
@@ -85,6 +89,32 @@ async def test_an_abbreviation_vision_printed_does_not_override_a_remembered_stu
     assert turn.form.status is FormStatus.READY
     assert _matched(turn) == {"Glucemia": ["GLU"], "HbA1c": ["A1C"], "RAC": ["MIA"]}
     assert not [f for f in turn.validated_data["report"] if f["level"] == "critical"]
+
+
+async def test_a_remembered_study_beats_a_real_code_vision_printed():
+    """Both gates follow one order (`resolve_nomen`): a remembered study
+    first, then the printed abbreviation — even one LabWin does use."""
+    read = (("Glucemia", "GLU"), ("HbA1c", "ALG"), ("RAC", None))
+    turn = _turn(_as_read(read), read)
+
+    result, is_error = await DeskTools(turn).run("complete_request", {})
+
+    assert (result, is_error) == ({"ok": True, "summary_sent": True}, False)
+    assert _matched(turn)["HbA1c"] == ["A1C"]
+
+
+async def test_a_price_asked_for_a_study_on_the_read_order_is_quoted():
+    """The same mistake reached the lookups: the bot said a study printed on
+    the patient's own order was not in the nomenclator."""
+    turn = _turn(_as_read())
+
+    result, is_error = await DeskTools(turn).run("lookup_price", {"practices": ["HbA1c"]})
+
+    assert (result, is_error) == (
+        {"ok": True, "priced": ["HEMOGLOBINA GLICOSILADA"], "cited": True},
+        False,
+    )
+    assert any("9.000" in c for c in turn.citations)
 
 
 async def test_an_operator_choice_still_beats_the_remembered_study():
