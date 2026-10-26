@@ -1361,7 +1361,7 @@ VITAMINA D25;VD25;VITAMINA D 25;validada por el laboratorio
 VitD3;VD25;VITAMINA D 25;validada por el laboratorio
 HEMOGLOBINA GLICOSILADA (HBA1C);A1C;HEMOGLOBINA GLICOSILADA;validada por el laboratorio
 COLESTEROLEMIA TOTAL;COL;COLESTEROL TOTAL;validada por el laboratorio
-CT;COL;Colesterol total;elegida en el panel
+CT;COL;COLESTEROL TOTAL;validada por el laboratorio
 TIROTROFINA SERICA;TSH;TIROTROFINA PLASMATICA - RIA;validada por el laboratorio
 TIROXINA LIBRE-T4L;T4L;T4 LIBRE;validada por el laboratorio
 Ac. Anti transglutaminasa;ATGLUTA;ANT TRANSGLUTAMINASA IgA;validada por el laboratorio
@@ -1376,7 +1376,7 @@ Mg;MGS;MAGNESIO EN SANGRE;validada por el laboratorio
 FOSFORO EN SANGRE;FOS;FOSFATEMIA;validada por el laboratorio
 CREATININA ORINA O SANGRE;ECRE;CREATININA;validada por el laboratorio
 CREATININA - SERICA O URINARIA;ECRE;CREATININA;validada por el laboratorio
-CREATININA EN ORINA (PARA CLEARENCE);ECRE;Creatinina;elegida en el panel
+CREATININA EN ORINA (PARA CLEARENCE);CDC;CREATININA CLEARENCE O DEPURAC.;validada por el laboratorio
 HEPATOGRAMA O HEPATOGRAMA COMPLETO;HEP;HEPATOGRAMA;validada por el laboratorio
 ESD;ERI;ERITROSEDIMENTACION.;validada por el laboratorio
 Sedimento;ORI;ORINA COMPLETA;validada por el laboratorio
