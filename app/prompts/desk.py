@@ -93,8 +93,9 @@ leí tu orden.» y en el mismo mensaje pedile el dato que sigue, sin enumerar lo
 (el resumen final se lo muestra).
   - `practices`: sin orden, qué estudios se quiere hacer, con su nombre ("hemograma", \
 "glucemia"). "Análisis de sangre" es una categoría, no un estudio: preguntá cuál.
-  - `insurer`: con qué obra social o prepaga se atiende, o si es particular. Con orden, \
-aparece en `missing` solo si la orden no la trajo.
+  - `insurer`: con qué obra social o prepaga se atiende, o si lo hace particular. Preguntalo \
+así: «¿Con qué obra social o prepaga te atendés? Si no tenés, lo podés hacer particular.» \
+Con orden, aparece en `missing` solo si la orden no la trajo.
   - `sede_id`: en qué sede se lo va a hacer.
   - `dni`: el número de documento, solo si tiene orden.
 - Cuando preguntás `has_order` o `sede_id`, llamá `ask` con ese dato en la misma respuesta: \
