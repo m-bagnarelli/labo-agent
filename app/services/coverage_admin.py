@@ -151,11 +151,15 @@ def field_changes(before: list[CoverageEntry], after: list[CoverageEntry]) -> li
     return out
 
 
-def labwin_status(entry: CoverageEntry, obrasoc_rows: list[dict] | None) -> str:
-    """`ok` | `missing` (no code: every order derives) | `unknown_code` (not
-    in LabWin's ObraSoc) | `unverified` (LabWin tables unreachable)."""
+def labwin_status(
+    entry: CoverageEntry, obrasoc_rows: list[dict] | None, *, needs_code: bool = True
+) -> str:
+    """`ok` | `missing` (no code: every order derives) | `not_needed` (no code,
+    and the laboratory has no LabWin API to send it to, ADR 0100) |
+    `unknown_code` (not in LabWin's ObraSoc) | `unverified` (LabWin tables
+    unreachable)."""
     if not entry.obrasoc_code:
-        return "missing"
+        return "missing" if needs_code else "not_needed"
     if obrasoc_rows is None:
         return "unverified"
     _, status = match_obrasoc(entry, obrasoc_rows)
@@ -166,6 +170,8 @@ def findings(
     before: list[CoverageEntry],
     after: list[CoverageEntry],
     obrasoc_rows: list[dict] | None,
+    *,
+    needs_code: bool = True,
 ) -> list[Finding]:
     """What a reviewer should see before (or right after) a list change.
 
@@ -178,7 +184,7 @@ def findings(
     touched = [e for e in after if old.get(normalize(e.name)) != e]
     out: list[Finding] = []
     for entry in touched:
-        status = labwin_status(entry, obrasoc_rows)
+        status = labwin_status(entry, obrasoc_rows, needs_code=needs_code)
         if status == "missing":
             out.append(
                 Finding(

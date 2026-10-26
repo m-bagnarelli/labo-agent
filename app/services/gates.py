@@ -494,8 +494,9 @@ def obrasoc_from_coverage(entries: list[CoverageEntry]) -> list[dict]:
     `obrasoc_code` as `Numero` — the exact key `match_obrasoc` matches on — its
     name as `Nombre` (so the particular-by-name lookup still works) and its
     acronym as `Sigla`, mirroring a real ObraSoc row's shape. Entries without a
-    code keep an empty `Numero`: `match_obrasoc` never matches them (a coverage
-    with no code is critical regardless), but their `Nombre` stays reachable.
+    code keep an empty `Numero`: `match_obrasoc` never matches them, and
+    `run_gates` with `needs_insurer_code=False` lets them through (reception
+    picks the insurer by hand), but their `Nombre` stays reachable.
     """
     return [
         {"Numero": entry.obrasoc_code, "Nombre": entry.name, "Sigla": entry.acronym}
@@ -708,6 +709,7 @@ def run_gates(
     skip_photo_order: bool = False,
     aliases: dict[str, tuple[str, ...]] | None = None,
     context_aliases: ContextAliases | None = None,
+    needs_insurer_code: bool = True,
 ) -> GatesReport:
     """Validate an interpreted order against the LabWin tables. `critical`
     means the flow must not write (or continue toward a write): the conversation
@@ -717,6 +719,8 @@ def run_gates(
     and looks up PARTICULAR by name instead. `skip_doctor=True` is the
     sin-orden path (ADR 0034): there is no stamp to match. `skip_photo_order`
     skips the sheet's "acepta foto" check (sin-orden and particular writes).
+    `needs_insurer_code=False` is a laboratory without LabWin's API (ADR 0100):
+    nothing is written, so an insurer without a LabWin code is no finding.
     """
     checked = check_practices(extraction.practices, nomen_rows, aliases, context_aliases)
     practices_out = checked.practices
@@ -754,7 +758,12 @@ def run_gates(
         }
     else:
         mutual, insurer_status = match_obrasoc(coverage_entry, obrasoc_rows)
-        if insurer_status == "missing_labwin_code":
+        # The code is the ObraSoc number a write sends; without the API there
+        # is no write, and reception picks the insurer in LabWin by hand.
+        code_waived = insurer_status == "missing_labwin_code" and not needs_insurer_code
+        if code_waived:
+            pass
+        elif insurer_status == "missing_labwin_code":
             critical = True
             findings.append(
                 {
@@ -777,7 +786,9 @@ def run_gates(
             )
         mutual_out = {
             "obrasoc_numero": mutual.get("Numero") if mutual is not None else None,
-            "name": mutual.get("Nombre") if mutual is not None else None,
+            "name": mutual.get("Nombre")
+            if mutual is not None
+            else (coverage_entry.name if code_waived else None),
             "labwin_code": coverage_entry.obrasoc_code,
             "status": insurer_status,
         }

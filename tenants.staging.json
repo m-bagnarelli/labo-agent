@@ -37,6 +37,7 @@
     "wa_numbers": [
       { "phone_number_id": "1385697831284957", "waba_id": "1098489773032378", "display_phone": "+54 9 11 6572-3152" }
     ],
+    "has_labwin_api": false,
     "sedes": [
       {
         "id": "quilmes-oeste",

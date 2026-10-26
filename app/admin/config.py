@@ -13,6 +13,7 @@ Rules live in `app.services.coverage_admin`; this router adapts HTTP to them.
 
 import asyncio
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Annotated, Literal
 
@@ -219,24 +220,47 @@ async def _tenant_slug(request: Request, tenant_id: uuid.UUID) -> str:
     return tenant.slug
 
 
-async def _obrasoc_rows(request: Request, tenant_slug: str) -> list[dict] | None:
+@dataclass(frozen=True)
+class _CodeCheck:
+    """What an insurer's LabWin code is checked against: LabWin's ObraSoc
+    table (None when unreachable), and whether the laboratory needs a code at
+    all — one without LabWin's API sends none (ADR 0100)."""
+
+    rows: list[dict] | None
+    needs_code: bool = True
+
+
+def _needs_code(request: Request, tenant_slug: str) -> bool:
+    tenant = getattr(request.app.state, "tenants", {}).get(tenant_slug)
+    return tenant is None or tenant.has_labwin_api
+
+
+async def _code_check(request: Request, tenant_slug: str) -> _CodeCheck:
     """LabWin's ObraSoc table (cached per tenant), or None when unreachable."""
+    needs_code = _needs_code(request, tenant_slug)
     tables = getattr(request.app.state, "tables", None)
     if tables is None:
-        return None
+        return _CodeCheck(None, needs_code)
     try:
-        return (await tables.get(tenant_slug)).obrasoc
+        return _CodeCheck((await tables.get(tenant_slug)).obrasoc, needs_code)
     except TablesUnavailable as exc:
         log.warning("admin.config.obrasoc_unavailable", tenant=tenant_slug, error=str(exc))
-        return None
+        return _CodeCheck(None, needs_code)
 
 
-def _entry_out(entry: CoverageEntry, obrasoc_rows: list[dict] | None) -> CoverageEntryOut:
+def _entry_out(entry: CoverageEntry, check: _CodeCheck) -> CoverageEntryOut:
     return CoverageEntryOut(
         key=normalize(entry.name),
         **entry.model_dump(),
-        labwin_status=labwin_status(entry, obrasoc_rows),
+        labwin_status=labwin_status(entry, check.rows, needs_code=check.needs_code),
     )
+
+
+def _findings_out(applied: Applied, check: _CodeCheck) -> list[FindingOut]:
+    return [
+        FindingOut(**f.__dict__)
+        for f in findings(applied.before, applied.after, check.rows, needs_code=check.needs_code)
+    ]
 
 
 def _revision_out(revision, username: str | None) -> RevisionOut:
@@ -269,7 +293,7 @@ async def _run(
     """
     slug = await _tenant_slug(request, principal.tenant_id)
     # LabWin is read before the transaction: never hold the tenant lock on HTTP.
-    obrasoc = await _obrasoc_rows(request, slug)
+    check = await _code_check(request, slug)
     try:
         async with request.app.state.sessionmaker() as session, session.begin():
             applied: Applied = await apply_change(
@@ -308,10 +332,10 @@ async def _run(
             operator=principal.username,
             summary=applied.revision.summary,
         )
-    return applied, obrasoc
+    return applied, check
 
 
-def _write_out(applied: Applied, obrasoc: list[dict] | None, *, dry_run: bool) -> WriteOut:
+def _write_out(applied: Applied, check: _CodeCheck, *, dry_run: bool) -> WriteOut:
     summary = applied.revision.summary
     return WriteOut(
         revision=None if dry_run else applied.revision.id,
@@ -319,9 +343,7 @@ def _write_out(applied: Applied, obrasoc: list[dict] | None, *, dry_run: bool) -
         changed=summary["changed"],
         removed=summary["removed"],
         reordered=summary["reordered"],
-        findings=[
-            FindingOut(**f.__dict__) for f in findings(applied.before, applied.after, obrasoc)
-        ],
+        findings=_findings_out(applied, check),
         confirm_removals_required=applied.confirm_removals_required,
     )
 
@@ -329,8 +351,8 @@ def _write_out(applied: Applied, obrasoc: list[dict] | None, *, dry_run: bool) -
 async def _write(
     request: Request, principal: AdminPrincipal, change, *, dry_run: bool, **kwargs
 ) -> WriteOut:
-    applied, obrasoc = await _run(request, principal, change, dry_run=dry_run, **kwargs)
-    return _write_out(applied, obrasoc, dry_run=dry_run)
+    applied, check = await _run(request, principal, change, dry_run=dry_run, **kwargs)
+    return _write_out(applied, check, dry_run=dry_run)
 
 
 def _require_imported(base_revision: int | None) -> None:
@@ -371,7 +393,7 @@ async def config_summary(request: Request, principal: TenantUser) -> SummaryOut:
 @router.get("/coverage", response_model=CoverageListOut)
 async def list_coverage(request: Request, principal: TenantUser) -> CoverageListOut:
     slug = await _tenant_slug(request, principal.tenant_id)
-    obrasoc = await _obrasoc_rows(request, slug)
+    check = await _code_check(request, slug)
     async with request.app.state.sessionmaker() as session:
         repo = CoverageRepository(session)
         revision = await repo.current_revision_id(principal.tenant_id)
@@ -379,8 +401,8 @@ async def list_coverage(request: Request, principal: TenantUser) -> CoverageList
     return CoverageListOut(
         revision=revision,
         can_edit=principal.role == "admin",
-        labwin_checked=obrasoc is not None,
-        entries=[_entry_out(e, obrasoc) for e in entries],
+        labwin_checked=check.rows is not None,
+        entries=[_entry_out(e, check) for e in entries],
     )
 
 
@@ -463,10 +485,11 @@ async def get_revision(
         )
     username = operator.username if operator is not None else None
     entries = [CoverageEntry(**item) for item in revision.snapshot]
+    # A past version is not re-checked against LabWin.
+    check = _CodeCheck(None, _needs_code(request, await _tenant_slug(request, principal.tenant_id)))
     return RevisionDetailOut(
         **_revision_out(revision, username).model_dump(),
-        # A past version is not re-checked against LabWin.
-        entries=[_entry_out(e, None) for e in entries],
+        entries=[_entry_out(e, check) for e in entries],
     )
 
 
@@ -629,7 +652,7 @@ async def _preview(
     async with request.app.state.sessionmaker() as session:
         base_revision = await CoverageRepository(session).current_revision_id(principal.tenant_id)
     present = parsed.present_fields
-    applied, obrasoc = await _run(
+    applied, check = await _run(
         request,
         principal,
         lambda current: combine(current, parsed.entries, present, mode),
@@ -666,9 +689,7 @@ async def _preview(
         removed=summary["removed"],
         unchanged=len(applied.after) - len(summary["added"]) - len(summary["changed"]),
         reordered=summary["reordered"],
-        findings=[
-            FindingOut(**f.__dict__) for f in findings(applied.before, applied.after, obrasoc)
-        ],
+        findings=_findings_out(applied, check),
         confirm_removals_required=applied.confirm_removals_required,
     )
 

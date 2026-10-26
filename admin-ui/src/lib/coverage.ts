@@ -2,7 +2,8 @@
 
 import { request } from "./api";
 
-export type LabwinStatus = "ok" | "missing" | "unknown_code" | "unverified";
+/** `not_needed`: no code, and the laboratory has no LabWin API to send it to (ADR 0100). */
+export type LabwinStatus = "ok" | "missing" | "not_needed" | "unknown_code" | "unverified";
 
 export type CoverageEntry = {
   name: string;

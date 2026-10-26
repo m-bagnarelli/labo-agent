@@ -836,6 +836,7 @@ class DeskTools:
             skip_photo_order=particular,
             aliases={k: v for k, v in tables.aliases.items() if k not in chosen},
             context_aliases={k: v for k, v in tables.context_aliases.items() if k not in chosen},
+            needs_insurer_code=self.turn.tenant.has_labwin_api,
         )
         self.turn.validated_data = report.validated_data
         if report.critical:
