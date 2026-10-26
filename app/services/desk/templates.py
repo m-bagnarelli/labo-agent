@@ -42,6 +42,9 @@ UNSUPPORTED_MEDIA = (
 )
 
 WRITING = "Perfecto, estoy registrando la orden. Te aviso en un momento."
+# The same delayed notice for a laboratory without LabWin's API, which skips the
+# summary and writes nothing (ADR 0100 amendment, 2026-10-26).
+PREPARING = "Estoy terminando de preparar tu pedido. Te aviso en un momento."
 
 CONFIRM_QUESTION = "¿Confirmás el alta?"  # ADR 0058
 
@@ -106,10 +109,17 @@ def dni_dotted(dni: str | None) -> str | None:
     return f"{int(digits):,}".replace(",", ".") if digits else None
 
 
+def _where(sede: Sede) -> str:
+    """«Dirección: …», not «Sede: Sede X, address» (Mariano, 2026-10-26); the
+    sede's name only when it has no address to show."""
+    address = sede.address.strip()
+    return f"Dirección: {address}" if address else f"Sede: {sede.name}"
+
+
 def confirmation_summary(
     *,
     practices: list[str],
-    sede_name: str,
+    sede: Sede,
     coverage: str | None,
     dni: str | None,
 ) -> str:
@@ -119,7 +129,7 @@ def confirmation_summary(
     lines = ["Antes de registrarla, revisá que esté todo bien:"]
     if practices:
         lines.append(f"• {studies_row(practices)}")
-    lines.append(f"• Sede: {sede_name}")
+    lines.append(f"• {_where(sede)}")
     if coverage:
         lines.append(f"• Cobertura: {coverage}")
     dotted = dni_dotted(dni)
@@ -159,10 +169,7 @@ def _closing(
     rewritten (ADR 0052/0055); the days the studies are done only narrow which
     of the sede's days apply (ADR 0074). No preparation until the laboratory
     gives its source (ADR 0077)."""
-    address = sede.address.strip()
-    # «Dirección: …», not «Sede: Sede X, address» (Mariano, 2026-10-26); the
-    # sede's name only when it has no address to show.
-    rows = [*rows, f"Dirección: {address}" if address else f"Sede: {sede.name}"]
+    rows = [*rows, _where(sede)]
     hours = present_opening_hours(sede.opening_hours.strip())
     if visit is not None and visit.days:
         rows.append(f"Días y horario: {visit.days}")

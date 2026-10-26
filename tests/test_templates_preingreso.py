@@ -67,3 +67,22 @@ def test_a_sede_without_an_address_still_names_the_sede():
 
     assert f"• Sede: {sede.name}" in text
     assert "Dirección" not in text
+
+
+def test_the_summary_shows_the_address_not_the_sede_name():
+    sede = _sede()
+    text = templates.confirmation_summary(
+        practices=["glucemia"], sede=sede, coverage="OSDE", dni=None
+    )
+
+    assert f"• Dirección: {sede.address}" in text
+    assert "Sede:" not in text
+
+
+def test_the_summary_names_a_sede_without_an_address():
+    sede = _sede().model_copy(update={"address": ""})
+    text = templates.confirmation_summary(
+        practices=["glucemia"], sede=sede, coverage="OSDE", dni=None
+    )
+
+    assert f"• Sede: {sede.name}" in text

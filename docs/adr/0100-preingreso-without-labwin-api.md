@@ -55,6 +55,15 @@ via the API, with the imported catalog replacing `Nomen` only against the mock).
 - When a laboratory later gets the API, flipping `has_labwin_api` to `true` restores the full write path with no code
   change.
 
+## Amendment 2026-10-26 — no summary to confirm without the API
+
+Mariano: without the API the patient confirms nothing; at most the laboratory's operator checks the studies. Once the
+request is complete and the gates pass, `complete_request` sets it `WRITING` and enqueues the write, whose preingreso
+branch (decision 4) sends the closing: no «¿Confirmás el alta?», no «Quiero cambiar algo». The delayed notice is
+«Estoy terminando de preparar tu pedido. Te aviso en un momento.» rather than «estoy registrando la orden». The
+conversation FSM gains `INICIO`/`COLLECTING`/`EXTRACTING`/`DONE` → `WRITING`; for a laboratory with the API the only way
+to `WRITING` is still `confirm_order` and its guards, so its confirmation is unchanged.
+
 ## Amendment 2026-10-26 — no DNI asked without the API
 
 The DNI is the `HClin` `POST /Pacientes` sends; without the API there is no write and reception identifies the patient

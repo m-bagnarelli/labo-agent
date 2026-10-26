@@ -65,6 +65,8 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
             ConversationState.COLLECTING,
             ConversationState.EXTRACTING,
             ConversationState.READY,
+            # A laboratory without LabWin's API skips READY (2026-10-26).
+            ConversationState.WRITING,
             ConversationState.DONE,
         }
     ),
@@ -73,6 +75,8 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
             ConversationState.COLLECTING,
             ConversationState.EXTRACTING,
             ConversationState.READY,
+            # A laboratory without LabWin's API skips READY (2026-10-26).
+            ConversationState.WRITING,
             ConversationState.INICIO,
             ConversationState.DONE,
         }
@@ -81,6 +85,8 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
         {
             ConversationState.COLLECTING,
             ConversationState.READY,
+            # A laboratory without LabWin's API skips READY (2026-10-26).
+            ConversationState.WRITING,
             ConversationState.INICIO,
             ConversationState.EXTRACTING,
         }
@@ -117,6 +123,8 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
             ConversationState.COLLECTING,
             ConversationState.EXTRACTING,
             ConversationState.READY,
+            # A laboratory without LabWin's API skips READY (2026-10-26).
+            ConversationState.WRITING,
             ConversationState.DONE,
         }
     ),

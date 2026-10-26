@@ -12,6 +12,7 @@ from app.domain.order import ExtractedPractice, OrderExtraction
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
 from app.providers.knowledge import CoverageEntry
+from app.services.desk import templates
 from app.services.desk.engine import order_dni_note
 from app.services.desk.tools import DeskTools, DeskTurn
 from app.services.gates import GateTables
@@ -185,9 +186,8 @@ async def test_a_lab_without_the_api_prepares_an_order_whose_insurer_has_no_code
 
     result, is_error = await DeskTools(turn).run("complete_request", {})
 
-    assert (result, is_error) == ({"ok": True, "summary_sent": True}, False)
-    assert turn.terminal.kind == "summary"
-    assert turn.form.status is FormStatus.READY
+    assert (result, is_error) == (PREINGRESO_RESULT, False)
+    assert turn.form.status is FormStatus.WRITING
     assert not [f for f in turn.validated_data["report"] if f["item"] == "insurer"]
     assert turn.validated_data["mutual"]["name"] == "OSDE"
 
@@ -232,16 +232,16 @@ def test_a_lab_with_the_api_still_needs_the_dni():
     assert _read_order_without_dni(dni_required=True).missing() == ["dni"]
 
 
-async def test_a_lab_without_the_api_reaches_the_summary_without_a_dni():
+async def test_a_lab_without_the_api_prepares_the_order_without_a_dni():
     turn = _turn(_as_read())
+    turn.tenant = turn.tenant.model_copy(update={"has_labwin_api": False})
     turn.form.dni = None
     turn.form.require_dni(False)
 
     result, is_error = await DeskTools(turn).run("complete_request", {})
 
-    assert (result, is_error) == ({"ok": True, "summary_sent": True}, False)
-    assert turn.terminal.kind == "summary"
-    assert "DNI" not in turn.terminal.message
+    assert (result, is_error) == (PREINGRESO_RESULT, False)
+    assert turn.form.status is FormStatus.WRITING
 
 
 async def test_a_lab_with_the_api_still_asks_for_the_dni_before_the_summary():
@@ -259,3 +259,39 @@ def test_the_order_read_note_never_asks_for_the_dni_without_the_api():
     assert "no se lo pidas" in order_dni_note(None, required=False)
     assert order_dni_note(None, required=True) == "El DNI no se pudo leer de la orden: pedíselo."
     assert order_dni_note("30111222", required=False) == "El DNI se leyó de la orden."
+
+
+# --- No confirmation without the API (2026-10-26) ------------------------------
+# Mariano: without the API the patient confirms nothing — at most the
+# laboratory's operator checks the studies. Once the request is complete and
+# the gates pass, it goes straight to the preingreso closing (the write path,
+# which writes nothing for such a laboratory). With the API the patient still
+# confirms the summary.
+
+PREINGRESO_RESULT = {"ok": True, "preingreso": True}
+
+
+async def test_a_lab_without_the_api_skips_the_summary_and_prepares_the_order():
+    turn = _turn(_as_read())
+    turn.tenant = turn.tenant.model_copy(update={"has_labwin_api": False})
+
+    result, is_error = await DeskTools(turn).run("complete_request", {})
+
+    assert (result, is_error) == (PREINGRESO_RESULT, False)
+    assert turn.terminal.kind == "writing"
+    assert turn.terminal.message == templates.PREPARING
+    assert turn.enqueue_write is True
+    assert turn.form.status is FormStatus.WRITING
+    assert "Confirmás" not in turn.terminal.message
+
+
+async def test_a_lab_with_the_api_still_asks_the_patient_to_confirm_the_summary():
+    turn = _turn(_as_read())
+
+    result, is_error = await DeskTools(turn).run("complete_request", {})
+
+    assert (result, is_error) == ({"ok": True, "summary_sent": True}, False)
+    assert turn.terminal.kind == "summary"
+    assert turn.form.status is FormStatus.READY
+    assert turn.enqueue_write is False
+    assert templates.CONFIRM_QUESTION in turn.terminal.message
