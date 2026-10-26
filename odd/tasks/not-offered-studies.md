@@ -25,8 +25,8 @@ Test runner: `uv run pytest` (tests only for console permissions and the webhook
 
 ## Tasks
 
-- T1 (S2, S4) code list + every path + dossier status + docs — inline — done (RED 7/8 on main, GREEN 8/8; suite 184+8)
-- T2 (S3, S4) catalog flag: migration, re-upload keeps it, panel toggle, gates — inline — pending
+- T1 (S2, S4) code list + every path + dossier status + docs — inline — done 8ed96fc (RED 7/8 on main, GREEN 8/8; suite 184)
+- T2 (S3, S4) catalog flag: migration, re-upload keeps it, panel toggle, gates — inline — done (RED 4/5 unit on T1, GREEN 6/6; suite 190; migration down/up OK)
 
 ## Log
 
@@ -36,3 +36,7 @@ Test runner: `uv run pytest` (tests only for console permissions and the webhook
   json tambien tenemos que validar sinonimos que puedan aparecer, etc etc»
 - L3: flag + panel-made entries proposed; Mariano: «No tanto, no me gusta la idea de mezclas en las practicas cosas que
   Labwin no tiene. investiguemos otra opcion.» Split S2/S3 approved.
+- L4: «PPD» alone is a LabWin abbreviation, so the matcher offers it as a candidate (ADR 0071): the mark also drops
+  candidates. Test expectations corrected to today's behavior for an unmarked PPD (`several_variants`).
+- L5: an order read and closed in one turn (dralorenzatti: one sede, no DNI) replaced the model's text with the
+  closing; the not-offered sentence now goes before any closing, so a summary still ends on its question.

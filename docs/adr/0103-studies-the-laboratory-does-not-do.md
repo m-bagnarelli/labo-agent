@@ -1,6 +1,6 @@
 # ADR 0103 — Studies the laboratory does not do
 
-**Date:** 2026-10-26 · **Status:** accepted (part 1 implemented; part 2 in its own PR)
+**Date:** 2026-10-26 · **Status:** accepted (implemented)
 **Builds on:** ADR 0037 (categories are not studies), ADR 0071 (one matcher for chat and orders)
 
 ## Context
@@ -29,8 +29,10 @@ mezclas en las practicas cosas que Labwin no tiene»). The model deciding from a
    `electrocardiogra`, `holter`, `radiograf`, `mielogra`, `tomograf`, `resonancia`, `mamograf`) and whole words
    (`eco`, `ecg`, `ekg`, `rx`, `placa`). Variants («eco abdominal», «Rx de tórax») need no synonyms. It is checked
    **before** Nomen, so «eco» is never LabWin's ECO.
-2. **A LabWin practice this laboratory does not do carries a flag on its catalog row** (part 2). Its synonyms inherit
-   it, and a catalog re-upload keeps it.
+2. **A LabWin practice this laboratory does not do carries a flag on its catalog row** (`practice_catalog.not_done`,
+   «Configuración → Prácticas» → «El laboratorio no la hace»). Its synonyms inherit it; a candidate list drops it; a
+   catalog import keeps it, since LabWin's export has no such column (the import preview does not count it as a
+   change). The patient hears the study named as written: «En el laboratorio no hacemos PPD.»
 3. **What the patient hears is code's text**, appended after the model's message: «En el laboratorio no hacemos
    ecografías.» (several: «… ecografías ni electrocardiogramas.»). Every path where a study is named says it:
    `lookup_coverage`, `lookup_price` (the rest is still priced), `record_practices` (the rest is still recorded; with

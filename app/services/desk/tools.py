@@ -21,7 +21,7 @@ talking to a patient in Spanish; names and codes are English.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal, Protocol
 
@@ -372,10 +372,12 @@ class DeskTools:
             count=False,
         )
 
-    def _not_offered(self, claimed: list[str]) -> tuple[list[str], list[str]]:
-        """What the laboratory does not do, by kind, cited for the patient
-        (the biochemist, 2026-10-24); and the rest, still to match. Checked
-        before Nomen: «eco» is no ECO there."""
+    async def _offered(self, claimed: list[str]) -> tuple[list[str], PracticeMatches | None]:
+        """What the laboratory does not do, cited for the patient (ADR 0103),
+        and the rest matched against Nomen (None: Nomen unreadable). Not a
+        clinical analysis is checked first, by name: «eco» is no ECO there;
+        then a practice the catalog marks as not done (PPD), with its
+        synonyms. A study only partly not done keeps the rest."""
         kinds: list[str] = []
         rest: list[str] = []
         for name in claimed:
@@ -384,8 +386,14 @@ class DeskTools:
                 rest.append(name)
             elif kind not in kinds:
                 kinds.append(kind)
+        matches: PracticeMatches | None = PracticeMatches()
+        if rest:
+            matches = await self._match(rest)
+            tables = await self._gate_tables()
+            if matches is not None and tables is not None and tables.not_done:
+                matches = _without_not_done(matches, tables.not_done, kinds)
         self.turn.cite(templates.not_offered(kinds))
-        return kinds, rest
+        return kinds, matches
 
     def _sede(self, mention: str | None) -> Sede | Ambiguous | None:
         if not mention:
@@ -488,8 +496,10 @@ class DeskTools:
                 "not_a_study",
                 "Eso no es el nombre de un estudio. Preguntale qué estudio se quiere hacer.",
             )
-        kinds, claimed = self._not_offered(claimed)
-        if not claimed:
+        kinds, matches = await self._offered(claimed)
+        if matches is None:
+            return self._nomen_unavailable()
+        if kinds and not matches.matched and not matches.unmatched:
             return self._fail(
                 None,
                 "not_offered",
@@ -497,16 +507,13 @@ class DeskTools:
                 count=False,
                 not_offered=kinds,
             )
-        result, is_error = await self._record_claimed(claimed)
+        result, is_error = self._record_matches(matches)
         if kinds:
             result["not_offered"] = kinds
             result["not_offered_hint"] = NOT_OFFERED_HINT
         return result, is_error
 
-    async def _record_claimed(self, claimed: list[str]) -> tuple[dict, bool]:
-        matches = await self._match(claimed)
-        if matches is None:
-            return self._nomen_unavailable()
+    def _record_matches(self, matches: PracticeMatches) -> tuple[dict, bool]:
         if matches.ambiguous:
             return self._several_practices(matches)
         if matches.unmatched:
@@ -635,19 +642,17 @@ class DeskTools:
                 "error": "not_a_study",
                 "hint": "Eso no es el nombre de un estudio. Preguntale cuál.",
             }, True
-        kinds, claimed = self._not_offered(claimed)
+        kinds, matches = await self._offered(claimed)
         if kinds:
             return {"ok": True, **_not_offered_result(kinds)}, False
-        matches = await self._match(claimed)
         if matches is None:
             return self._nomen_unavailable()
         return {"ok": True, **_practice_known(matches)}, False
 
     async def _practice_verdict(self, entry: CoverageEntry, practice: str) -> dict:
-        kinds, claimed = self._not_offered(claimed_practice_names([practice]))
+        kinds, matches = await self._offered(claimed_practice_names([practice]))
         if kinds:
             return _not_offered_result(kinds)
-        matches = await self._match(claimed)
         if matches is None:
             return {"practice_verdict": "unknown"}
         if not matches.matched:
@@ -669,16 +674,15 @@ class DeskTools:
                 "error": "not_a_study",
                 "hint": "Eso no es el nombre de un estudio. Preguntale cuál.",
             }, True
-        kinds, claimed = self._not_offered(claimed)
-        if not claimed:
+        kinds, matches = await self._offered(claimed)
+        if kinds and matches is not None and not matches.matched and not matches.unmatched:
             return {"ok": True, **_not_offered_result(kinds)}, False
-        result, is_error = await self._price(claimed)
+        result, is_error = await self._price(matches)
         if kinds:
             result.update(_not_offered_result(kinds))
         return result, is_error
 
-    async def _price(self, claimed: list[str]) -> tuple[dict, bool]:
-        matches = await self._match(claimed)
+    async def _price(self, matches: PracticeMatches | None) -> tuple[dict, bool]:
         tables = await self._gate_tables()
         if matches is None or tables is None:
             self.turn.end("handoff", templates.HANDOFF, reason="prices unavailable")
@@ -904,6 +908,7 @@ class DeskTools:
             aliases={k: v for k, v in tables.aliases.items() if k not in chosen},
             context_aliases={k: v for k, v in tables.context_aliases.items() if k not in chosen},
             needs_insurer_code=self.turn.tenant.has_labwin_api,
+            not_done=tables.not_done,
         )
         self.turn.validated_data = report.validated_data
         if report.critical:
@@ -1012,6 +1017,39 @@ def _chosen_keys(form: IntakeForm) -> dict[str, tuple[str, ...]]:
         if p.resolved and key and p.abbreviation not in chosen.get(key, ()):
             chosen[key] = (*chosen.get(key, ()), p.abbreviation)
     return chosen
+
+
+def _without_not_done(
+    matches: PracticeMatches, not_done: frozenset[str], kinds: list[str]
+) -> PracticeMatches:
+    """`matches` without the practices the laboratory does not do; a study
+    left with none goes to `kinds`, as written. A candidate list keeps the
+    others (a person still picks among them)."""
+
+    def gone(name: str) -> None:
+        if name not in kinds:
+            kinds.append(name)
+
+    done = [m for m in matches.matched if m.abbreviation not in not_done]
+    kept = {m.as_written for m in done}
+    for m in matches.matched:
+        if m.as_written not in kept:
+            gone(m.as_written)
+    ambiguous: list[tuple[str, tuple[dict, ...]]] = []
+    dropped: set[str] = set()
+    for name, candidates in matches.ambiguous:
+        left = tuple(c for c in candidates if c.get("abbreviation") not in not_done)
+        if left:
+            ambiguous.append((name, left))
+        else:
+            dropped.add(name)
+            gone(name)
+    return replace(
+        matches,
+        matched=tuple(done),
+        ambiguous=tuple(ambiguous),
+        unmatched=tuple(n for n in matches.unmatched if n not in dropped),
+    )
 
 
 NOT_OFFERED_HINT = (

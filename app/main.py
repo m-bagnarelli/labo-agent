@@ -183,6 +183,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             async with sessionmaker() as session:
                 return await PracticePriceRepository(session).by_slug(tenant_slug)
 
+        async def practice_not_done(tenant_slug: str) -> frozenset[str]:
+            async with sessionmaker() as session:
+                return await PracticeRepository(session).not_done_by_slug(tenant_slug)
+
         async def catalog_nomen(tenant_slug: str) -> list[dict]:
             async with sessionmaker() as session:
                 entries = await PracticeRepository(session).list_by_slug(tenant_slug)
@@ -206,6 +210,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             context_aliases=context_aliases,
             practice_timing=practice_timing,
             practice_prices=practice_prices,
+            practice_not_done=practice_not_done,
         )
         # Failure alerts for the developers in Slack (ADR 0095); off without a channel.
         alerts = Alerts(settings)

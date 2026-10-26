@@ -19,6 +19,7 @@ def to_entry(record: PracticeRecord) -> PracticeEntry:
         nombre=record.nombre,
         realization_days=list(record.realization_days or []),
         turnaround_days=record.turnaround_days,
+        not_done=record.not_done,
     )
 
 
@@ -28,6 +29,7 @@ def fill(record: PracticeRecord, entry: PracticeEntry) -> None:
     record.name_key = normalize(entry.nombre)
     record.realization_days = list(entry.realization_days)
     record.turnaround_days = entry.turnaround_days
+    record.not_done = entry.not_done
 
 
 class PracticeRepository:
@@ -64,6 +66,15 @@ class PracticeRepository:
         )
         return [to_entry(r) for r in rows.scalars().all()]
 
+    async def not_done_by_slug(self, tenant_slug: str) -> frozenset[str]:
+        """The abbreviations the laboratory does not do (ADR 0103)."""
+        rows = await self._session.execute(
+            select(PracticeRecord.abrev)
+            .join(Tenant, Tenant.id == PracticeRecord.tenant_id)
+            .where(Tenant.slug == tenant_slug, PracticeRecord.not_done.is_(True))
+        )
+        return frozenset(rows.scalars().all())
+
     async def get(self, tenant_id: uuid.UUID, abrev: str) -> PracticeRecord | None:
         row = await self._session.execute(
             select(PracticeRecord).where(
@@ -90,12 +101,24 @@ class PracticeRepository:
         return result.rowcount > 0
 
     async def replace_all(self, tenant_id: uuid.UUID, entries: list[PracticeEntry]) -> None:
-        """The catalog becomes `entries`, in their order."""
+        """The catalog becomes `entries`, in their order. A practice marked
+        «no se hace» in the panel stays marked: LabWin's export does not say
+        it (ADR 0103)."""
+        kept = set(
+            (
+                await self._session.execute(
+                    select(PracticeRecord.abrev).where(
+                        PracticeRecord.tenant_id == tenant_id, PracticeRecord.not_done.is_(True)
+                    )
+                )
+            ).scalars()
+        )
         await self._session.execute(
             delete(PracticeRecord).where(PracticeRecord.tenant_id == tenant_id)
         )
         for position, entry in enumerate(entries):
             record = PracticeRecord(tenant_id=tenant_id, position=position)
             fill(record, entry)
+            record.not_done = entry.not_done or entry.abrev in kept
             self._session.add(record)
         await self._session.flush()

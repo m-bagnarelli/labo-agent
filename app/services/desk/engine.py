@@ -434,7 +434,9 @@ class DeskEngine:
         except TablesUnavailable as exc:
             log.warning("desk.order_practices_unchecked", error=str(exc))
             return None, None
-        checked = check_practices(practices, tables.nomen, tables.aliases, tables.context_aliases)
+        checked = check_practices(
+            practices, tables.nomen, tables.aliases, tables.context_aliases, tables.not_done
+        )
         validated = {"practices": checked.practices, "report": checked.findings}
         if not checked.critical:
             return None, validated

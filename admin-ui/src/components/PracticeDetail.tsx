@@ -80,7 +80,11 @@ export function PracticeDetail({
                   <div className="grid grid-cols-[120px_1fr] items-center gap-3">
                     <dt className="text-muted-foreground">Se hace</dt>
                     <dd>
-                      <WeekdayLetters days={practice.realization_days} />
+                      {practice.not_done ? (
+                        "No la hace el laboratorio"
+                      ) : (
+                        <WeekdayLetters days={practice.realization_days} />
+                      )}
                     </dd>
                   </div>
                   <div className="grid grid-cols-[120px_1fr] items-center gap-3">
