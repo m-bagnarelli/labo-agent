@@ -794,6 +794,14 @@ class DeskTools:
         gated = await self._run_gates(entry)
         if gated is not None:
             return gated
+        if not self.turn.tenant.has_labwin_api:
+            # Nothing is written and reception checks the order: the patient
+            # confirms nothing (ADR 0100 amendment). The write path takes the
+            # preingreso branch and sends its closing.
+            form.status = FormStatus.WRITING
+            self.turn.enqueue_write = True
+            self.turn.end("writing", templates.PREPARING)
+            return {"ok": True, "preingreso": True}, False
         form.status = FormStatus.READY
         form.confirmation_hash = form.fingerprint()
         # Stamped with the database clock when the turn commits.
@@ -803,7 +811,7 @@ class DeskTools:
             "summary",
             templates.confirmation_summary(
                 practices=practices,
-                sede_name=sede.name,
+                sede=sede,
                 coverage=coverage,
                 dni=form.value("dni"),
             ),

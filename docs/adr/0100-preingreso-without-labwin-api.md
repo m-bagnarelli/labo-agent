@@ -55,13 +55,22 @@ via the API, with the imported catalog replacing `Nomen` only against the mock).
 - When a laboratory later gets the API, flipping `has_labwin_api` to `true` restores the full write path with no code
   change.
 
+## Amendment 2026-10-26 — no summary to confirm without the API
+
+Mariano: without the API the patient confirms nothing; at most the laboratory's operator checks the studies. Once the
+request is complete and the gates pass, `complete_request` sets it `WRITING` and enqueues the write, whose preingreso
+branch (decision 4) sends the closing: no «¿Confirmás el alta?», no «Quiero cambiar algo». The delayed notice is
+«Estoy terminando de preparar tu pedido. Te aviso en un momento.» rather than «estoy registrando la orden». The
+conversation FSM gains `INICIO`/`COLLECTING`/`EXTRACTING`/`DONE` → `WRITING`; for a laboratory with the API the only way
+to `WRITING` is still `confirm_order` and its guards, so its confirmation is unchanged.
+
 ## Amendment 2026-10-26 — no DNI asked without the API
 
 The DNI is the `HClin` `POST /Pacientes` sends; without the API there is no write and reception identifies the patient
 at the desk. Mariano asked to stop asking for it there: an order no longer waits for the DNI
 (`IntakeForm.require_dni(has_labwin_api)`, set on load like the sole sede, and kept on the request row as the optional
 `slots._dni_waived` so any reload sees it; absent means required, so older rows keep requiring it), and the order-read
-note tells the model not to ask. A DNI the order carries is still read and shown in the summary, which helps reception. With the API the DNI is
+note tells the model not to ask. A DNI the order carries is still read and kept for reception. With the API the DNI is
 still required.
 
 ## Amendment 2026-10-26 — no insurer code needed without the API
