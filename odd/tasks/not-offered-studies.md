@@ -52,3 +52,6 @@ Test runner: `uv run pytest` (tests only for console permissions and the webhook
 - L8 (2026-10-26, Mariano: «Dale. Luego tambien mostrame conversaciones de ejemplo»): golden 3/3 passed but the patient
   read the sentence twice (model + cited). Now the model says it (tool `not_offered` + hint); code's sentence only
   before a turn-ending message. Golden rerun 3/3, no duplicate, 12 model calls.
+- L9 (2026-10-26, Mariano: «Dale, ajustemos»): wording tightened — «No hacemos …» only, no «no la vamos a poder
+  tomar», and the next question written in the same message even when `ask` adds buttons (the walk-in turn had
+  called `ask` with no question text). Golden 3/3 twice more (11 and 12 model calls).

@@ -1064,8 +1064,9 @@ def _without_not_done(
 
 
 NOT_OFFERED_HINT = (
-    "Los de not_offered no los hace el laboratorio: decíselo una sola vez, en una oración corta "
-    "que los nombre («No hacemos ecografías.»), sin disculparte ni sugerir otro lugar."
+    "Los de not_offered no los hace el laboratorio: decí solo «No hacemos …», nombrándolos, sin "
+    "explicar qué pasa con ese estudio, y en el mismo mensaje escribí la pregunta del dato que "
+    "falta, aunque llames ask."
 )
 
 

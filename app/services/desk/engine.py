@@ -412,7 +412,8 @@ class DeskEngine:
         if kinds:
             parts.append(
                 f"La orden también pide {', '.join(kinds)}, que el laboratorio no hace: "
-                "decíselo en una oración corta, sin disculparte ni sugerir otro lugar."
+                "decí solo «No hacemos …», nombrándolo, sin explicar qué pasa con ese estudio, y "
+                "en el mismo mensaje escribí la pregunta del dato que falta."
             )
             snap.read_not_offered = [templates.not_offered(kinds)]
         return None, [" ".join(parts)]
