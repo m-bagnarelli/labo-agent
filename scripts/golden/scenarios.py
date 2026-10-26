@@ -226,6 +226,44 @@ SCENARIOS: list[Scenario] = [
         ),
         notes="ADR 0078: ADEF by name, but FATFA shares «farmacia»; the tap settles.",
     ),
+    # -- what the laboratory does not do (ADR 0103) ----------------------------
+    Scenario(
+        "not_offered_is_a_no",
+        ["hola, hacen ecografías?"],
+        Expect(
+            request_status="NONE",
+            reply_contains=("En el laboratorio no hacemos ecografías.",),
+            reply_excludes=("nombre exacto", "cómo figura"),
+            derived=False,
+        ),
+        tags=("not_offered",),
+    ),
+    Scenario(
+        "not_offered_walk_in_keeps_the_rest",
+        ["quiero hacerme un electrocardiograma y un hemograma sin orden, particular"],
+        Expect(
+            reply_contains=("En el laboratorio no hacemos electrocardiogramas.",),
+            reply_excludes=("nombre exacto",),
+            derived=False,
+        ),
+        tags=("not_offered",),
+    ),
+    Scenario(
+        "not_offered_on_an_order_loads_the_rest",
+        [
+            "hola, tengo una orden",
+            Photo(order(practices=(("Ecografía abdominal", None), ("Glucemia", "GLU")))),
+            "con OSDE, en la sede centro",
+            "Sí!",
+        ],
+        Expect(
+            request_status="DONE",
+            written=True,
+            reply_contains=("En el laboratorio no hacemos ecografías.", "quedó registrada"),
+            derived=False,
+        ),
+        tags=("not_offered",),
+    ),
     Scenario(
         "insurer_not_in_the_sheet_is_a_no",
         ["atienden por la obra social de pasteleros?"],

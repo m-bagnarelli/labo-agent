@@ -142,6 +142,9 @@ class _Snapshot:
     # The order's lines as checked on read, kept on the order when the turn
     # goes on: the dossier shows what each line became before the gates run.
     read_check: dict | None = None
+    # Code's text for this turn's reply, after the model's: what the order
+    # asks for that the laboratory does not do.
+    read_citations: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -405,6 +408,13 @@ class DeskEngine:
         handoff, snap.read_check = await self._unknown_practices(snap.tenant.id, practices)
         if handoff is not None:
             return handoff, []
+        kinds = _not_offered_kinds(snap.read_check)
+        if kinds:
+            parts.append(
+                f"La orden también pide {', '.join(kinds)}, que el laboratorio no hace: el "
+                "sistema se lo dice al paciente al final de tu mensaje. No lo repitas."
+            )
+            snap.read_citations = [templates.not_offered(kinds)]
         return None, [" ".join(parts)]
 
     async def _unknown_practices(
@@ -430,9 +440,11 @@ class DeskEngine:
             return None, validated
         unknown = checked.unknown()
         if not unknown:
-            # Only administrative lines: nothing to name, the generic notice.
+            # Only administrative lines, or studies the laboratory does not
+            # do: nothing to name, the generic notice.
+            said = templates.not_offered(checked.not_offered())
             return _Outcome(
-                reply=templates.HANDOFF,
+                reply=f"{said}\n\n{templates.HANDOFF}" if said else templates.HANDOFF,
                 derive=True,
                 reason="order has no LabWin studies",
                 validated_data=validated,
@@ -857,6 +869,8 @@ class DeskEngine:
             last_inbound_at=max((m.created_at for m in snap.pending), default=None),
             ready_at_start=snap.form.status is FormStatus.READY,
         )
+        for text in snap.read_citations:
+            turn.cite(text)
         tools = DeskTools(turn)
         messages = self._messages(snap, events or [], now=turn.now)
         system = build_desk_system(snap.tenant)
@@ -960,6 +974,11 @@ class DeskEngine:
             outcome.reply = turn.terminal.message
             if turn.terminal.kind == "closing_walk_in" and turn.citations:
                 outcome.reply += "\n\n" + "\n\n".join(turn.citations)
+            elif snap.read_citations:
+                # The order was read and closed in one turn: what it asks for
+                # that the laboratory does not do goes first, so a summary
+                # still ends on its question.
+                outcome.reply = "\n\n".join([*snap.read_citations, outcome.reply])
             outcome.derive = turn.terminal.kind == "handoff"
             outcome.summary_sent = turn.terminal.kind == "summary"
             if outcome.summary_sent:
@@ -1181,6 +1200,18 @@ class DeskEngine:
 
 
 _SENTENCE_BREAK = re.compile(r"[.!?]\s+|\n")
+
+
+def _not_offered_kinds(read_check: dict | None) -> list[str]:
+    """What an order's checked lines ask for that the laboratory does not do."""
+    rows = (read_check or {}).get("practices") or []
+    return list(
+        dict.fromkeys(
+            str(r.get("kind"))
+            for r in rows
+            if isinstance(r, dict) and r.get("status") == "not_offered"
+        )
+    )
 
 
 def _with_citations(reply: str, citations: list[str]) -> str:

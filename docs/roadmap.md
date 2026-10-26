@@ -32,6 +32,8 @@ One line each; the detail is in `docs/changelog.md` and the ADRs.
 Doctors' written forms become synonyms (`practice_aliases`, panel «Sinónimos»); generic reading rules live in the vision prompt; context-dependent acronyms go to an operator. Staging holds ~1,382 synonyms (draft, not validated) against the 1,551-row catalog. Bulk reads with `scripts.order_eval` (runbook); last batch of 50 portal orders: 31 go on alone.
 - ☐ **Blocker — laboratory validation:** the biochemist answers `~/Desktop/Validacion_laboratorio_LabDemo.docx` (synonyms, variants, TG, microbiology, missing insurers, every proposed code). Then fix the CSV, reload with `scripts.seed_practice_aliases`, read a new portal batch to measure.
 - ☑ Biochemist answers of 2026-10-24: «CT» → COL validated, «CREATININA EN ORINA (PARA CLEARENCE)» → CDC (CSV; the panel row still to align, ADR 0098).
+- ☑ What is not a clinical analysis (ecografía, ECG, Holter, placas, mielograma…) answers «En el laboratorio no hacemos …» (2026-10-26, ADR 0103).
+- ☐ PPD and any LabWin practice the laboratory does not do: «No se hace» flag on the catalog row (ADR 0103 part 2).
 - ☑ An abbreviation vision read no longer overrides a remembered study at the final gates (HbA1c → A1C failed after coverage and DNI, 2026-10-24).
 - ☐ Load the conditional-synonym rule (ADR 0091 `requires_any`, e.g. «TG» → TGL next to a lipid profile) in staging.
 - ☐ WhatsApp try: pick a practice + resume (catalog #2b) and «Quitar» a heading line (#4).

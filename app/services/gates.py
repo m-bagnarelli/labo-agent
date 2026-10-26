@@ -30,6 +30,7 @@ from functools import lru_cache
 
 from app.domain.order import OrderExtraction
 from app.providers.knowledge import CoverageEntry, normalize
+from app.services.not_offered import outside_the_lab
 from app.services.practice_prices import ParticularPrice
 
 # Studies that only mean their practices next to others in the same order
@@ -553,6 +554,13 @@ class PracticesCheck:
         LabWin does not know them, or knows several that fit (ADR 0071)."""
         return [p["as_written"] for p in self.practices if p["status"] in ("unknown", "ambiguous")]
 
+    def not_offered(self) -> list[str]:
+        """What the order asks for that the laboratory does not do, by kind
+        («ecografías»), once each: the line never reaches LabWin."""
+        return list(
+            dict.fromkeys(p["kind"] for p in self.practices if p["status"] == "not_offered")
+        )
+
 
 def covered_by(candidates: list[dict], present: set[str]) -> dict | None:
     """The one candidate of an ambiguous study that the same request already
@@ -590,6 +598,20 @@ def check_practices(
                     "codigo": None,
                     "name": None,
                     "status": "skipped",
+                }
+            )
+            continue
+        kind = outside_the_lab(practice.name)
+        if kind is not None:
+            # Before Nomen: «ECO» there is another practice.
+            practices_out.append(
+                {
+                    "as_written": practice.name,
+                    "abbreviation": None,
+                    "codigo": None,
+                    "name": None,
+                    "status": "not_offered",
+                    "kind": kind,
                 }
             )
             continue
@@ -653,12 +675,13 @@ def check_practices(
         for p in practices_out
         if p["status"] in ("ambiguous", "unknown")
     ]
-    if practices_out and all(p["status"] == "skipped" for p in practices_out):
+    if practices_out and all(p["status"] in ("skipped", "not_offered") for p in practices_out):
         findings.append(
             {
                 "item": "practice",
                 "level": "critical",
-                "detail": "no LabWin studies left after omitting administrative lines",
+                "detail": "no LabWin studies left after omitting administrative lines "
+                "and studies the laboratory does not do",
             }
         )
     return PracticesCheck(practices=practices_out, findings=findings)

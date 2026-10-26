@@ -1,0 +1,38 @@
+# Studies the laboratory does not do
+
+Objective: the bot says «no lo hacemos» for what the laboratory does not do, instead of «sí» (PPD) or «decime el
+nombre exacto» (ecografía). Branch `feat/not-offered-studies` (worktree `../labo-agent-not-offered`), two stacked PRs.
+Test runner: `uv run pytest` (tests only for console permissions and the webhook, ADR 0088); golden `--only` with OK.
+
+## Specs
+
+- **S1** (source). The biochemist, 2026-10-24 (`q-pac-no-hacen`): «No se hace ninguno de esos estudios. "test rapido
+  de HIV" no existe pero el laboratorio si hace estudio de HIV, que es de un dia para el otro.» The question listed
+  «ecografía, electrocardiograma, Holter, placas, PPD, mielograma y test rápido de HIV».
+- **S2** (what is not a clinical analysis — code list, every laboratory). Mariano 2026-10-26: «no me gusta la idea de
+  mezclas en las practicas cosas que Labwin no tiene». Ecografía, electrocardiograma, Holter, placas/radiografía,
+  mielograma, tomografía, resonancia, mamografía: a fixed list in code next to `_CATEGORY_PRACTICES` (ADR 0037),
+  matched by word family, checked before the catalog (LabWin's ECO and ECG are other practices).
+- **S3** (a LabWin practice this laboratory does not do). PPD is in the catalog: a «No se hace» flag on the catalog
+  practice, set in the panel; its synonyms inherit it. The flag survives a catalog re-upload. Approved: «Si, me parece
+  bien.»
+- **S4** (what the patient hears). Every path where a study is named — coverage, price, a walk-in's studies, an order
+  photo — says it with code's text: «En el laboratorio no hacemos ecografías.» A walk-in or order keeps its other
+  studies; the line never reaches LabWin. An order with nothing else hands off as an order with no studies.
+- **S5** (not in scope). HIV turnaround (catalog says 3 working days, she says next day) is the laboratory's LabWin
+  data: a question back to her, not code. «Cualquier estudio se puede hacer particular sin orden» is today's
+  behavior.
+
+## Tasks
+
+- T1 (S2, S4) code list + every path + dossier status + docs — inline — done (RED 7/8 on main, GREEN 8/8; suite 184+8)
+- T2 (S3, S4) catalog flag: migration, re-upload keeps it, panel toggle, gates — inline — pending
+
+## Log
+
+- L1 (2026-10-26, Mariano): «sigamos con la validación de la bioquímica»
+- L2: item 7 of the 2026-10-24 action plan. JSON list proposed; Mariano: «Y porque en el listado de practicas no
+  agregar un flag que se utilice para determinar que esa practica el laboratorio no la hace? [...] si hacemos lo del
+  json tambien tenemos que validar sinonimos que puedan aparecer, etc etc»
+- L3: flag + panel-made entries proposed; Mariano: «No tanto, no me gusta la idea de mezclas en las practicas cosas que
+  Labwin no tiene. investiguemos otra opcion.» Split S2/S3 approved.

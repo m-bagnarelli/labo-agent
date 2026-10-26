@@ -59,6 +59,7 @@ const STUDY_STATUS_LABELS: Record<DossierStudyStatus, string> = {
   not_in_nomen: "No está en el nomenclador",
   removed: "Quitada",
   administrative: "No es un estudio",
+  not_offered: "No lo hace el laboratorio",
   unchecked: "Sin validar todavía",
 };
 

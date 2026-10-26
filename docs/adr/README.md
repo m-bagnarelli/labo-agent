@@ -76,6 +76,7 @@ On 2026-10-24 the superseded and mostrador-era ADRs (34 files whose mechanism th
 | 0100 | Preingreso mode: a laboratory without LabWin's API | Per-tenant `has_labwin_api`; `will_write = has_labwin_api and not paused` (0101); gates from Postgres when no API; preingreso closing, no «registrada»; «Para cargar en LabWin» group; amends 0018; folds external-audit CRITICAL #1. Amended 2026-10-26: no insurer LabWin code, no DNI and no summary to confirm without the API |
 | 0101 | The write is decided per laboratory; `DRY_RUN` becomes an explicit brake | `WRITES_PAUSED` / `WRITES_PAUSED_TENANTS`; a paused case derives (the patient is told a person takes over) and audits `paused`; `gates_report_only` removed, gates always block; amends 0018 |
 | 0102 | Verify the same LabWin order before retrying | Reuse only one candidate matching `TipoDoc`, `HClin`, and all determination abbreviations; otherwise stop and hand off; amends 0018 |
+| 0103 | Studies the laboratory does not do | Code list (by word family, checked before Nomen) for what is not a clinical analysis: ecografía, ECG, Holter, placas, mielograma…; a catalog flag for a LabWin practice not done here (PPD); code's text «En el laboratorio no hacemos …»; order line `not_offered`, never loaded |
 
 ## Superseded
 

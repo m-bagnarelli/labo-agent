@@ -26,6 +26,7 @@ StudyStatus = Literal[
     "not_in_nomen",  # nothing in LabWin's nomenclator fits
     "removed",  # an operator took the line off the request (ADR 0073)
     "administrative",  # not a study (a diagnosis, a note); omitted by the gates
+    "not_offered",  # the laboratory does not do it (an ecografía); never loaded
     "unchecked",  # read, but the gates have not run yet
 ]
 
@@ -36,6 +37,7 @@ _GATE_STATUS: dict[str, StudyStatus] = {
     "ambiguous": "to_resolve",
     "unknown": "not_in_nomen",
     "skipped": "administrative",
+    "not_offered": "not_offered",
 }
 
 
@@ -228,7 +230,9 @@ def _from_gates(rows: list[dict]) -> list[DossierStudyOut]:
             sent |= abbrevs
             out.append(DossierStudyOut(as_written=as_written, status=status, practices=practices))
             continue
-        worst = next((s for s in ("unknown", "ambiguous", "skipped") if s in statuses), None)
+        worst = next(
+            (s for s in ("unknown", "ambiguous", "not_offered", "skipped") if s in statuses), None
+        )
         out.append(
             DossierStudyOut(
                 as_written=as_written,
