@@ -307,6 +307,18 @@ SCENARIOS: list[Scenario] = [
         notes="The follow-up gets the same total, never a sum the model makes (ADR 0096 amendment).",
     ),
     Scenario(
+        "thanks_closes_in_one_message",
+        ["cuanto sale un hemograma particular?", "ok gracias"],
+        Expect(
+            request_status="NONE",
+            derived=False,
+            reply_excludes=("¿necesitás algo más", "¿te puedo ayudar", "¿puedo ayudarte"),
+            replies=3,
+        ),
+        notes="Welcome, price, one goodbye with no question: every bubble is billed by Meta.",
+        tags=("price",),
+    ),
+    Scenario(
         "copay_with_insurer_is_for_the_desk",
         ["tengo OSDE, cuanto me sale el hemograma?"],
         Expect(reply_contains=("mostrador",), reply_excludes=("turno", "cita"), derived=False),
