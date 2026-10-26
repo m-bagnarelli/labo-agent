@@ -41,7 +41,7 @@ Doctors' written forms become synonyms (`practice_aliases`, panel «Sinónimos»
 - ☐ Load the conditional-synonym rule (ADR 0091 `requires_any`, e.g. «TG» → TGL next to a lipid profile) in staging.
 - ☐ WhatsApp try: pick a practice + resume (catalog #2b) and «Quitar» a heading line (#4).
 - ☑ An expired order goes to a person at the pre-write gates (2026-10-26, ADR 0104).
-- ☐ Order validity days: the biochemist's days for `dralorenzatti`'s insurers (Particulares and OSDE stay blank); clear `labdemo`'s OSDE row to match.
+- ☐ Order validity days: the biochemist's days for `dralorenzatti`'s insurers (Particulares and OSDE stay blank).
 
 ### ☐ Particular prices — remaining
 - ☑ A total above `particular_bonus_from` ($150.000) offers a bonificación and hands off (2026-10-26, ADR 0096 amendment).

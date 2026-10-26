@@ -12,8 +12,8 @@ The front desk would handle it.
 
 The biochemist, 2026-10-24: «En dos casos no importa la fecha, Particulares y OSDE. El resto si importa. la validez en
 dia de cada obra social lo tenemos creo en lab demo. habria que migrarlo tambien a lorenzatti.» Staging on 2026-10-26:
-`labdemo` has days on 85 of its 87 rows (OSDE 90 and PARTICULARES 60 among them, both of which she exempts);
-`dralorenzatti` has none. Cober, Activa, Unidad Coronaria, Apres and Medical have no days anywhere. Mariano,
+`dralorenzatti` has no days on any row. `labdemo` is a different laboratory with its own list: days on 85 of its 87 rows (OSDE 90
+among them), which stand as they are. Cober, Activa, Unidad Coronaria, Apres and Medical have no days anywhere. Mariano,
 2026-10-26: «asumamos que en algun momento vamos a tener la fecha de vencimientos en dias de las obras sociales que no
 estan excentas».
 
@@ -44,8 +44,7 @@ It does not run when the order is read.
 ## Consequences
 
 - `dralorenzatti` checks nothing until its rows get days (the biochemist was asked for them on the validation page,
-  `q-re-vigencia-dias`). `labdemo` checks from now on, with OSDE at 90 days until its row is cleared to match her
-  answer.
+  `q-re-vigencia-dias`). `labdemo` checks from now on with its own days.
 - Whether the days count from the date the doctor writes is still open with the biochemist. The check assumes they do.
 - A patient with an expired order answers the remaining questions before the hand-off. Moving the check to the order
   read would save those turns. It would also have to follow an insurer the patient changes. Left for later if the
