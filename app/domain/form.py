@@ -52,6 +52,13 @@ class Practice(BaseModel):
     def label(self) -> str:
         return (self.as_written or self.name or self.abbreviation or "").strip()
 
+    @property
+    def resolved(self) -> bool:
+        """Matched to a Nomen row — an operator's choice (ADR 0073) or a
+        lookup — which carries the row's name. An abbreviation alone is what
+        vision read on the order, not a choice."""
+        return bool(self.abbreviation and self.name)
+
 
 class FormStatus(StrEnum):
     """Mirrors `requests.status`. NONE: nothing recorded yet."""

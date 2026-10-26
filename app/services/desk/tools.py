@@ -912,10 +912,11 @@ def _with_chosen_practices(extraction: OrderExtraction, form: IntakeForm) -> Ord
     handed off for (ADR 0073): the gates match it exactly instead of finding
     the same several candidates again. A line resolved to several practices
     (ADR 0079) is checked once per practice; a line the operator removed is
-    not checked again."""
+    not checked again. The abbreviation vision read is not a choice: the
+    order keeps it, and the gates weigh it after a remembered study."""
     chosen: dict[str, list[str]] = {}
     for p in form.practice_list():
-        if p.abbreviation:
+        if p.resolved:
             chosen.setdefault(p.as_written, []).append(p.abbreviation)
     removed = {p.as_written for p in form.practice_list(include_removed=True) if p.removed}
     if not chosen and not removed:
@@ -934,11 +935,13 @@ def _with_chosen_practices(extraction: OrderExtraction, form: IntakeForm) -> Ord
 
 def _chosen_keys(form: IntakeForm) -> dict[str, tuple[str, ...]]:
     """What an operator chose for this request's studies (ADR 0073), shaped
-    like the studies remembered for good: `alias_key` → abbreviations."""
+    like the studies remembered for good: `alias_key` → abbreviations. Only
+    resolved lines: an abbreviation vision read must not hide a remembered
+    study (staging, 2026-10-24: «HbA1C» hid HbA1c → A1C)."""
     chosen: dict[str, tuple[str, ...]] = {}
     for p in form.practice_list():
         key = alias_key(p.as_written)
-        if p.abbreviation and key and p.abbreviation not in chosen.get(key, ()):
+        if p.resolved and key and p.abbreviation not in chosen.get(key, ()):
             chosen[key] = (*chosen.get(key, ()), p.abbreviation)
     return chosen
 

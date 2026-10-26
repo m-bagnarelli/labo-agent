@@ -6,6 +6,10 @@ Closing a change (ODD step 7): add a line here, tick `docs/roadmap.md`, update `
 
 This file keeps the current quarter; older entries move to `docs/changelog-archive/` (see its README for the convention).
 
+## 2026-10-25
+
+- **An abbreviation vision read no longer hides a remembered study at the final gates:** on 2026-10-24 a staging order read «HbA1c» with the abbreviation «HbA1C». The check run when the order is read matched it (remembered study HbA1c → A1C) and the bot asked for coverage and DNI; then the pre-write gates handed it off as «not found in Nomen», because `complete_request` took every abbreviation on the form for an operator's choice (ADR 0073), dropped the remembered study and forced «HbA1C», which the catalog does not use. Only a resolved line (`Practice.resolved`: an operator's choice or a study matched in chat, both carrying the Nomen name) counts as chosen now, so both gates read an order the same way. A line nothing resolves still hands off.
+
 ## 2026-10-24
 
 - **Anthropic refusing our account is no longer the photo's fault (ADR 0095 amendment):** on 2026-10-24 staging ran out of Anthropic credits and a patient's two order photos were answered «No pude leer bien la orden. ¿Me mandás otra foto…?» and then handed off as «unreadable after 2 tries» — vision had never read them: the 400 «credit balance is too low» counted as the photo refusing. `LLMError` now carries `account` (401, 403, 404, or a 400 about the credit balance); such a failure never rejects the photo. The patient hears the usual hand-off at once (no retake, no unreadable order stored), a turn that hits it hands off as before, and both raise the new `model_account` Slack alert («Anthropic rechaza la cuenta», grouped like the rest) plus an `error` log line (`desk.model_account_refused`) for Sentry.

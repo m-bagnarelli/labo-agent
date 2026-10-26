@@ -97,7 +97,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 - **One matcher for both paths.** `resolve_nomen` (`app/services/gates.py`) reads a line off an order (`check_practices`) and a study a patient typed (`match_practices` in `app/services/validators.py`), so the two cannot disagree. Its Nomen is LabWin's; outside production, with the mock and an imported catalog, it is `practice_catalog` (`app/services/labwin_tables.py`).
 - **Order of steps**, each only if the previous found nothing:
   1. a remembered study (`practice_aliases`, `alias_key` → one or several `Abrev`, all still in Nomen; words of up to five letters compare as written, so ASTO is not AST);
-  2. the abbreviation printed on the order;
+  2. the abbreviation printed on the order (what vision read: it never overrides step 1 — only a line an operator chose, or a study matched in chat, carries its Nomen name and wins over a remembered study, ADR 0073);
   3. the exact name;
   4. the same `spelling_key` (b/v, silent h, gender, plural, «rto» = recuento; short words, digits and Roman numerals kept), then the same words in another order;
   5. a single word that is a LabWin abbreviation is only a candidate, never a match («HCG» is hepatitis C genome in this LabWin, gonadotropin for doctors) — the acronyms doctors write are remembered studies (step 1);
