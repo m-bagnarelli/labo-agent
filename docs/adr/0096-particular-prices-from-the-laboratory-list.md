@@ -88,3 +88,14 @@ This replaces «no sums or totals» and «`without_price` goes to the front desk
 expect $33.000 and no $16.500), `price_not_on_the_list_is_for_the_desk` → `price_not_on_the_list_hands_off`. Until the
 laboratory confirms the practices of the 72 unmapped studies, a price question that includes one of them goes to a
 person.
+
+## Amendment 2026-10-26 — a bonificación above a total, decided by a person
+
+The laboratory's biochemist (validation, 2026-10-24): «cuando el monto total ya es considerable, el laboratorio prioriza
+realizar una bonificacion para no perder al cliente. Por lo general cuando la suma es mayor a $150.000. En esos casos,
+el agente debera informar al paciente que se le puede realizar una bonificacion, y va a derivar a humano». The
+threshold is per laboratory, `particular_bonus_from` in the tenant config (whole pesos; unset = never; `150000` for
+`dralorenzatti` and `labdemo`). When `lookup_price`'s total is strictly above it, the reply is the total followed by
+«Por el monto, el laboratorio te puede hacer una bonificación: le paso tu consulta a una persona para que te atienda.
+Te van a contactar por este medio.» and the conversation hands off; the amount of the bonificación is the person's.
+The model still never writes an amount or promises a discount (the prompt is unchanged); the text is code's.

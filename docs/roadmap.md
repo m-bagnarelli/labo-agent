@@ -37,6 +37,7 @@ Doctors' written forms become synonyms (`practice_aliases`, panel «Sinónimos»
 - ☐ WhatsApp try: pick a practice + resume (catalog #2b) and «Quitar» a heading line (#4).
 
 ### ☐ Particular prices — remaining
+- ☑ A total above `particular_bonus_from` ($150.000) offers a bonificación and hands off (2026-10-26, ADR 0096 amendment).
 - ☐ The biochemist confirms the 72 pending rows of `dralorenzatti`'s list, entered in «Configuración → Precios» (not the CSV, ADR 0097). The bot already quotes the 85 mapped rows; a consult including one of the 72 hands off (ADR 0096 amendment).
 - ☐ Production: first load with `scripts.seed_practice_prices` once the laboratory has a catalog there; afterwards the panel keeps it.
 
