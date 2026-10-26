@@ -295,3 +295,50 @@ async def test_a_lab_with_the_api_still_asks_the_patient_to_confirm_the_summary(
     assert turn.form.status is FormStatus.READY
     assert turn.enqueue_write is False
     assert templates.CONFIRM_QUESTION in turn.terminal.message
+
+
+# --- A bonificación above a total (2026-10-26) ----------------------------------
+# The biochemist: «cuando la suma es mayor a $150.000 … el agente debera informar
+# al paciente que se le puede realizar una bonificacion, y va a derivar a humano».
+
+
+def _priced_turn(bonus_from: int | None) -> DeskTurn:
+    turn = _turn(_as_read())
+    turn.tenant = turn.tenant.model_copy(update={"particular_bonus_from": bonus_from})
+    return turn
+
+
+async def test_a_total_above_the_laboratory_threshold_offers_a_bonus_and_hands_off():
+    turn = _priced_turn(8_000)
+
+    result, is_error = await DeskTools(turn).run("lookup_price", {"practices": ["HbA1c"]})
+
+    assert (result, is_error) == (
+        {"ok": True, "priced": ["HEMOGLOBINA GLICOSILADA"], "handed_off": True},
+        False,
+    )
+    assert turn.terminal.kind == "handoff"
+    assert "9.000" in turn.terminal.message
+    assert templates.PARTICULAR_BONUS in turn.terminal.message
+
+
+async def test_a_total_at_the_threshold_is_only_quoted():
+    turn = _priced_turn(9_000)
+
+    result, is_error = await DeskTools(turn).run("lookup_price", {"practices": ["HbA1c"]})
+
+    assert (result, is_error) == (
+        {"ok": True, "priced": ["HEMOGLOBINA GLICOSILADA"], "cited": True},
+        False,
+    )
+    assert turn.terminal is None
+    assert any("9.000" in c for c in turn.citations)
+
+
+async def test_a_laboratory_without_a_threshold_never_offers_a_bonus():
+    turn = _priced_turn(None)
+
+    result, _ = await DeskTools(turn).run("lookup_price", {"practices": ["HbA1c"]})
+
+    assert result["cited"] is True
+    assert turn.terminal is None

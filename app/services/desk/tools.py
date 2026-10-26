@@ -675,8 +675,20 @@ class DeskTools:
                 reason="no particular price for " + ", ".join(without_price),
             )
             return {"ok": True, "without_price": without_price, "handed_off": True}, False
+        labels = [label for label, _ in priced]
+        total = sum(amount for _, amount in priced)
+        bonus_from = self.turn.tenant.particular_bonus_from
+        if bonus_from is not None and total > bonus_from:
+            # «Cuando la suma es mayor a $150.000 … derivar a humano» (the
+            # biochemist): a person decides the bonificación.
+            self.turn.end(
+                "handoff",
+                templates.particular_bonus(priced),
+                reason=f"particular total {total} above bonus threshold {bonus_from}",
+            )
+            return {"ok": True, "priced": labels, "handed_off": True}, False
         self.turn.cite(templates.particular_total(priced))
-        return {"ok": True, "priced": [label for label, _ in priced], "cited": True}, False
+        return {"ok": True, "priced": labels, "cited": True}, False
 
     async def _opening_hours(
         self, sede: str | None, weekday: str | None, practices: list[str] | None = None

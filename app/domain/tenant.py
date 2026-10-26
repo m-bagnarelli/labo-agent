@@ -95,6 +95,9 @@ class Tenant(BaseModel):
     # False is the preingreso mode: the bot validates and prepares the order but
     # never writes it, and reception loads it in LabWin by hand.
     has_labwin_api: bool = True
+    # A particular total above this (whole pesos) may get a bonificación: the
+    # bot says so and hands off (the biochemist, 2026-10-24). None: never.
+    particular_bonus_from: int | None = None
 
     @field_validator("portal_logo")
     @classmethod

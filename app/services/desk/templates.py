@@ -286,6 +286,18 @@ def results_line(practices: list[str], days: int) -> str:
     return f"{RESULTS_PREFIX}{what} están {results_text(days)}."
 
 
+PARTICULAR_BONUS = (
+    "Por el monto, el laboratorio te puede hacer una bonificación: le paso tu consulta a una "
+    "persona para que te atienda. Te van a contactar por este medio."
+)
+
+
+def particular_bonus(rows: list[tuple[str, int]]) -> str:
+    """The total, then the bonificación and the hand-off: a total above the
+    laboratory's `particular_bonus_from` (the biochemist, 2026-10-24)."""
+    return f"{particular_total(rows)}\n\n{PARTICULAR_BONUS}"
+
+
 def particular_total(rows: list[tuple[str, int]]) -> str:
     """The particular price of what was asked, from the laboratory's list:
     one total, no breakdown (ADR 0096 amendment). Code's text and sum; the
