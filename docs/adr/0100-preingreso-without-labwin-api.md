@@ -54,3 +54,14 @@ via the API, with the imported catalog replacing `Nomen` only against the mock).
   LabWin write.
 - When a laboratory later gets the API, flipping `has_labwin_api` to `true` restores the full write path with no code
   change.
+
+## Amendment 2026-10-26 — no insurer code needed without the API
+
+Decision 3 kept the gate logic identical in both modes, and one gate only makes sense for a write: a coverage row without
+a LabWin code (`labwin_code`, else `mutual_code`) was critical, because the code is the `Mutual` number `POST /Pacientes`
+sends. In staging `dralorenzatti` (no API, 10 of 11 insurers without a code) that handed off every preingreso with an
+insurer. Without the API nothing is written and reception picks the insurer in LabWin by hand, so the check is skipped
+there (`run_gates(needs_insurer_code=False)`), and the coverage panel reports such a row as `not_needed` instead of
+warning that its orders hand off. Every other gate (studies, photo order) still applies in both modes. With the API the
+missing code still hands off: Mariano asked to drop it for every laboratory and kept it after seeing that it would
+write a protocol with no insurer into the laboratory's real system (principle 2).

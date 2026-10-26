@@ -11,6 +11,7 @@ from app.domain.form import FactSource, FormStatus, IntakeForm, Practice
 from app.domain.order import ExtractedPractice, OrderExtraction
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
+from app.providers.knowledge import CoverageEntry
 from app.services.desk.tools import DeskTools, DeskTurn
 from app.services.gates import GateTables
 from app.services.practice_prices import ParticularPrice, prices_key
@@ -153,3 +154,52 @@ class FakeTablesWithout(FakeTables):
     async def get(self, tenant_slug: str) -> GateTables:
         aliases = {k: v for k, v in ALIASES.items() if k != self._missing}
         return GateTables(nomen=NOMEN, obrasoc=OBRASOC, medicos=[], aliases=aliases)
+
+
+# --- An insurer without a LabWin code (2026-10-26) ----------------------------
+# The code is the ObraSoc number a LabWin write sends. A laboratory without the
+# API writes nothing: reception picks the insurer by hand, so a missing code
+# must not stop its preingreso. With the API it still does.
+
+
+class FakeKnowledge:
+    def __init__(self, entries: list[CoverageEntry]):
+        self._entries = entries
+
+    async def list_coverage(self) -> list[CoverageEntry]:
+        return self._entries
+
+
+def _insurer_turn(*, has_labwin_api: bool, labwin_code: str = "") -> DeskTurn:
+    turn = _turn(_as_read())
+    turn.form.record("particular", False)
+    turn.form.record("insurer", "OSDE")
+    turn.tenant = turn.tenant.model_copy(update={"has_labwin_api": has_labwin_api})
+    turn.knowledge = FakeKnowledge([CoverageEntry(name="OSDE", labwin_code=labwin_code)])
+    return turn
+
+
+async def test_a_lab_without_the_api_prepares_an_order_whose_insurer_has_no_code():
+    turn = _insurer_turn(has_labwin_api=False)
+
+    result, is_error = await DeskTools(turn).run("complete_request", {})
+
+    assert (result, is_error) == ({"ok": True, "summary_sent": True}, False)
+    assert turn.terminal.kind == "summary"
+    assert turn.form.status is FormStatus.READY
+    assert not [f for f in turn.validated_data["report"] if f["item"] == "insurer"]
+    assert turn.validated_data["mutual"]["name"] == "OSDE"
+
+
+async def test_a_lab_with_the_api_still_hands_off_an_insurer_without_a_code():
+    turn = _insurer_turn(has_labwin_api=True)
+
+    result, is_error = await DeskTools(turn).run("complete_request", {})
+
+    assert result == {"ok": False, "error": "gates_failed", "handed_off": True}
+    assert is_error is True
+    assert turn.terminal.kind == "handoff"
+    assert turn.form.status is not FormStatus.READY
+    assert [f["level"] for f in turn.validated_data["report"] if f["item"] == "insurer"] == [
+        "critical"
+    ]

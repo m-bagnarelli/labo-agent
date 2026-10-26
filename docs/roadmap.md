@@ -56,6 +56,7 @@ Each laboratory owns its number and shares it with our app as a Meta Tech Provid
 
 ### ✓ Preingreso without LabWin's API (ADR 0100, 2026-10-24)
 `tenants*.json` carries `has_labwin_api` (production `dralorenzatti`: `false`); the write is `has_labwin_api and not paused` (the brake, ADR 0101). A laboratory without the API gets the gate tables from Postgres (imported catalog as `Nomen`, `ObraSoc` from the coverage config, empty `Medicos`), a preingreso closing instead of «quedó registrada», and a `PREINGRESO` case in the panel group «Para cargar en LabWin», closed with «Finalizar → cargada a mano + protocolo» (ADR 0065).
+- ☑ An insurer without a LabWin code no longer hands off a preingreso (2026-10-26, ADR 0100 amendment); with the API it still does.
 - ☐ Later: when the laboratory gets the API module, flip `has_labwin_api` to `true` (no code change).
 - **Open operational question (Mariano):** when reception loads the order (on reaching the panel, or when the patient shows up?). The patient is told to come to the sede; nothing is re-sent when the protocol is entered.
 
