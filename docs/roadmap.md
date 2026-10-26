@@ -73,7 +73,7 @@ From the read-only external audit at e6c7899 (8 zone auditors + adversarial refu
 
 **Critical**
 - ☑ **DRY_RUN fake closing** (fixed 2026-10-24, ADR 0100): the closing now follows the write (`will_write = has_labwin_api and not paused`); with nothing written the patient gets the preingreso closing, never «quedó registrada», and the case waits for reception in `PREINGRESO`.
-- ☐ **verify-before-retry broken:** the POST lacks `TipoDoc` (`intake.py:68-77`) but verify queries `TipoDoc "0"`; no `State` check (`labwin.py:177`); the mock pins `Fecha 08-08-2026` so reuse is never exercised; the opposite branch reuses an unrelated protocol (ADR 0018).
+- ☑ **verify-before-retry** (fixed 2026-10-24, ADR 0102): the DNI POST and lookup use `TipoDoc "0"`; retries require `State: "Ok"` and exactly one protocol matching patient identity and the complete determination set. Missing, ambiguous, or malformed evidence stops before another POST and hands off. The mock now dates protocols in the current UTC window. Real-LabWin acceptance of POST `TipoDoc` and idempotency remain open assumptions.
 - ☐ **Vision abbreviation beats name:** a read abbreviation is matched as a LabWin `Abrev` before the name (`gates.py:405-409`); HCG collision (named in ADR 0071).
 - ☐ **confirm_order has no code-side affirmative check** (`tools.py:850-897`, model-dependent); a `[confirm_order, record_field]` order writes the old DNI.
 

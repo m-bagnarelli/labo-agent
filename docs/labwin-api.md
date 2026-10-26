@@ -70,6 +70,8 @@ Row shape (abridged; see PDF pp. 5–7 for the full field list): demographics (`
 
 Response: `{"Numero":"26127","Sucursal":"0","Suc_Numero":"0"}`.
 
+The agent's DNI create request includes `TipoDoc: "0"` to match the documented patient identity key used by retry verification. The published PDF example above omits `TipoDoc`; confirm that the real LabWin accepts it before enabling API writes for a laboratory (assumptions #2).
+
 **Idempotency is undocumented** → treat as non-idempotent: never blind-retry; verify whether the order already exists before retrying (AGENTS.md principle 5).
 
 ## /novedades
