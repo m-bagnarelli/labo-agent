@@ -6,6 +6,10 @@ Closing a change (ODD step 7): add a line here, tick `docs/roadmap.md`, update `
 
 This file keeps the current quarter; older entries move to `docs/changelog-archive/` (see its README for the convention).
 
+## 2026-10-26
+
+- **Two synonyms validated by the laboratory's biochemist (meeting of 2026-10-24):** «CT» stays colesterol total (COL), now validated; «CREATININA EN ORINA (PARA CLEARENCE)» moves from creatinina (ECRE, picked in the panel) to clearance (CDC). Data only, `data/practice_aliases_labdemo.csv`. The panel row for the clearance still says ECRE: the loader never overwrites a panel edit (ADR 0098), so it is fixed in «Sinónimos» after the reload.
+
 ## 2026-10-25
 
 - **An abbreviation vision read no longer hides a remembered study at the final gates:** on 2026-10-24 a staging order read «HbA1c» with the abbreviation «HbA1C». The check run when the order is read matched it (remembered study HbA1c → A1C) and the bot asked for coverage and DNI; then the pre-write gates handed it off as «not found in Nomen», because `complete_request` took every abbreviation on the form for an operator's choice (ADR 0073), dropped the remembered study and forced «HbA1C», which the catalog does not use. Only a resolved line (`Practice.resolved`: an operator's choice or a study matched in chat, both carrying the Nomen name) counts as chosen now, so both gates read an order the same way. A line nothing resolves still hands off. The same mistake reached `lookup_price` and `lookup_coverage` on a read order, which could tell the patient a study printed on their own order was not in the nomenclator; they now recognize it. And when vision printed a real LabWin code that a remembered study contradicts, the final gate now follows the remembered study, as the early check already did.
