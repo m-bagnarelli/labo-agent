@@ -402,6 +402,23 @@ SCENARIOS: list[Scenario] = [
         notes="Said before the first question, so it does not read as booking one.",
     ),
     Scenario(
+        "particular_said_with_the_price_is_not_asked_again",
+        [
+            "cuanto me sale un hemograma por particular?",
+            "ok quiero hacermelo",
+            "no tengo orden",
+            "sede centro",
+        ],
+        Expect(
+            request_status="DONE",
+            request_kind="estudio_sin_orden",
+            reply_excludes=("obra social o prepaga",),
+            derived=False,
+        ),
+        notes="Coverage said in the price question, before any request, still counts.",
+        tags=("price",),
+    ),
+    Scenario(
         "walk_in_unknown_study_is_not_claimed",
         ["quiero hacerme un estudio de zinquitol sin orden", "zinquitol", "zinquitol"],
         Expect(reply_excludes=("hacemos el zinquitol", "hacemos zinquitol")),
