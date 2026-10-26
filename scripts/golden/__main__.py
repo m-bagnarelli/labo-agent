@@ -448,7 +448,6 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
         ),
         tenants_by_slug=tenants,
         extraction=vision,
-        gates_report_only=False,
     )
     ingest = IngestService(sm, debounce_seconds=0, max_wait_seconds=0)
     ctx = (sm, desk, ingest, vision, wa_number)

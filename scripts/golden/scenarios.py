@@ -416,6 +416,16 @@ SCENARIOS: list[Scenario] = [
         Expect(written=True, hclin="30111222"),
     ),
     Scenario(
+        "photo_without_insurer_asks_coverage",
+        [Photo(order(insurer=None))],
+        Expect(
+            written=False,
+            reply_contains=("Si no tenés, lo podés hacer particular",),
+            reply_excludes=(*NEVER, "sos particular"),
+        ),
+        notes="The coverage question as Mariano worded it (2026-10-26).",
+    ),
+    Scenario(
         "typed_dni_beats_ocr",
         [Photo(order(dni="30111222")), "OSDE, sede centro. Mi DNI en realidad es 28999111", "si"],
         Expect(written=True, hclin="28999111"),
