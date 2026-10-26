@@ -129,7 +129,8 @@ class IntakeForm(BaseModel):
     # open request takes it without asking.
     _sole_sede: str | None = PrivateAttr(default=None)
     # Whether an order needs the DNI: the `HClin` a LabWin write sends. A
-    # laboratory without the API writes nothing (ADR 0100); set on load, not stored.
+    # laboratory without the API writes nothing (ADR 0100). The engine sets it
+    # on load; the request row keeps a waiver so other reloads see it too.
     _dni_required: bool = PrivateAttr(default=True)
 
     # -- reading ---------------------------------------------------------------
@@ -253,6 +254,10 @@ class IntakeForm(BaseModel):
             self.confirmation_hash = None
             self.summary_sent_at = None
         return True
+
+    @property
+    def dni_required(self) -> bool:
+        return self._dni_required
 
     def require_dni(self, required: bool) -> None:
         """Whether an order waits for the DNI: only when it is written to

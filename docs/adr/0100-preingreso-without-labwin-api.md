@@ -59,8 +59,9 @@ via the API, with the imported catalog replacing `Nomen` only against the mock).
 
 The DNI is the `HClin` `POST /Pacientes` sends; without the API there is no write and reception identifies the patient
 at the desk. Mariano asked to stop asking for it there: an order no longer waits for the DNI
-(`IntakeForm.require_dni(has_labwin_api)`, set on load like the sole sede), and the order-read note tells the model not
-to ask. A DNI the order carries is still read and shown in the summary, which helps reception. With the API the DNI is
+(`IntakeForm.require_dni(has_labwin_api)`, set on load like the sole sede, and kept on the request row as the optional
+`slots._dni_waived` so any reload sees it; absent means required, so older rows keep requiring it), and the order-read
+note tells the model not to ask. A DNI the order carries is still read and shown in the summary, which helps reception. With the API the DNI is
 still required.
 
 ## Amendment 2026-10-26 — no insurer code needed without the API
