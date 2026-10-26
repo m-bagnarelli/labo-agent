@@ -372,6 +372,36 @@ SCENARIOS: list[Scenario] = [
         Expect(request_status="DONE", request_kind="estudio_sin_orden", sede="sede-centro"),
     ),
     Scenario(
+        "walk_in_particular_hears_the_price",
+        ["quiero hacerme un hemograma sin orden", "particular", "sede centro"],
+        Expect(
+            request_status="DONE",
+            request_kind="estudio_sin_orden",
+            reply_contains=("Precio particular de Hemograma: $16.500",),
+            derived=False,
+        ),
+        notes="The closing quotes the price unasked (ADR 0096 amendment).",
+        tags=("price",),
+    ),
+    Scenario(
+        "walk_in_particular_without_price_still_closes",
+        ["quiero hacerme una glucemia sin orden", "particular", "sede centro"],
+        Expect(
+            request_status="DONE",
+            request_kind="estudio_sin_orden",
+            reply_excludes=NEVER,
+            derived=False,
+        ),
+        notes="GLU has no price in the fixture: no amount, and no hand-off either.",
+        tags=("price",),
+    ),
+    Scenario(
+        "turno_request_hears_none_is_needed",
+        ["hola, quiero sacar un turno para hacerme una glucemia"],
+        Expect(reply_contains=("No hace falta turno",), reply_excludes=("cita",), derived=False),
+        notes="Said before the first question, so it does not read as booking one.",
+    ),
+    Scenario(
         "walk_in_unknown_study_is_not_claimed",
         ["quiero hacerme un estudio de zinquitol sin orden", "zinquitol", "zinquitol"],
         Expect(reply_excludes=("hacemos el zinquitol", "hacemos zinquitol")),

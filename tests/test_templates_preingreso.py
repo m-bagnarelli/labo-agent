@@ -7,7 +7,7 @@ from app.services.desk import templates
 
 PREINGRESO_HEAD = (
     "Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede}, "
-    "en recepción lo terminan de cargar y te hacen los estudios."
+    "en recepción lo terminan de cargar y te hacen el estudio."
 )
 
 
