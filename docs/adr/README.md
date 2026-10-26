@@ -68,7 +68,7 @@ On 2026-10-24 the superseded and mostrador-era ADRs (34 files whose mechanism th
 | 0092 | Patient data out of telemetry: one redactor for Langfuse, Sentry and Slack; errors in logs reach Sentry | Free-text names still reach Langfuse |
 | 0093 | A text WhatsApp does not take: operator text checked, long agent texts split, dead sends logged and derived | |
 | 0094 | The LabWin token comes from the environment | Amends 0089 §4 |
-| 0095 | Failure alerts for the developers, in Slack | Dead letters, LabWin, WhatsApp refusals, stuck queue; Slack is the developers' channel |
+| 0095 | Failure alerts for the developers, in Slack | Dead letters, LabWin, WhatsApp refusals, Anthropic refusing the account (2026-10-24 amendment), stuck queue; Slack is the developers' channel |
 | 0096 | Particular prices, quoted from the laboratory's list | `practice_prices`, `lookup_price`; amounts are code's citation; amends 0043, 0080; the table holds pending studies since 0097; since 2026-10-23 one total, and a study without a price hands off |
 | 0097 | Particular prices in the panel, the whole list in the table | Configuración → Precios: every operator reads, an admin edits a price and its practices; no file upload, no history; amended 2026-10-23: the CSV loads only the first list |
 | 0098 | The synonym file never undoes the panel | `practice_aliases.origin` + removal mark; the script updates only its own rows and reports the rest; amends the 0079 amendment |

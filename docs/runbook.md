@@ -23,6 +23,7 @@ railway run --service api --environment staging -- <command>
 - base `https://$RAILWAY_PUBLIC_DOMAIN`, header `Authorization: Bearer $ADMIN_API_TOKEN`
 - `/admin/conversations?limit=50` (pick the max `last_message_at`) → `/admin/conversations/{id}/messages` and `/admin/conversations/{id}` (request slots, order extraction, per-turn agent transcript)
 - mask digit runs (DNI, phones) before printing
+- an order whose extraction is exactly `illegible_fields: ["image"]`, answered in about a second, was never read: the pipeline refused the photo (`desk.photo_rejected` in the `api` logs says why), it is not a vision verdict
 
 **Tables the bearer cannot reach** (`/admin/config/*` needs an operator session: `coverage_entries`, `practice_catalog`, `practice_aliases`) — read-only over SSH:
 
@@ -91,7 +92,7 @@ Slack is the developers' channel: failures only, never notices for the laborator
 
 1. Create the channel and `/invite @laboagent`; copy its id (`C…`) from *channel details*.
 2. `railway variable set SLACK_ALERTS_CHANNEL=<id> --service api --environment <env> --skip-deploys`. On the next deploy the `startup` line shows `slack_alerts_configured=true`.
-3. What arrives: «Una tarea de la cola se dio por perdida», «Falló el alta en LabWin», «WhatsApp rechazó un mensaje» (an expired token says so), «La cola está trabada» / «La cola volvió a andar». Each with `[staging]` / `[production]`, the laboratory and a console link; never the patient's data. One per kind every 15 minutes, then «+N iguales».
+3. What arrives: «Una tarea de la cola se dio por perdida», «Falló el alta en LabWin», «WhatsApp rechazó un mensaje» (an expired token says so), «Anthropic rechaza la cuenta» (no credits, a bad `ANTHROPIC_API_KEY` or a model we may not use: no order is read and no turn answered until it is fixed), «La cola está trabada» / «La cola volvió a andar». Each with `[staging]` / `[production]`, the laboratory and a console link; never the patient's data. One per kind every 15 minutes, then «+N iguales».
 4. If one does not arrive: the `slack_alert` item's `last_error` (e.g. `not_in_channel`), or `alert.held` in the logs (grouped on purpose). The stuck-queue watch posts directly: `queue_watch.post_failed` in the logs.
 
 Without code, in each tool:
@@ -99,7 +100,7 @@ Without code, in each tool:
 - **CI → Slack** (configured 2026-10-21): the `notify-failure` job in `.github/workflows/ci.yml` posts «[CI] Falló el CI en main» to `#labo-alertas` when a blocking job fails on a push to `main` (Railway then does not deploy that commit). It uses the repository secret `SLACK_BOT_TOKEN` (the same bot token, set with `railway variables … --json | … | gh secret set SLACK_BOT_TOKEN`, never printed) and the repository variable `SLACK_ALERTS_CHANNEL`. Without them it posts nothing. No GitHub app in Slack is needed.
 - **Sentry → Slack** (errors with stack traces): not set up (Mariano, 2026-10-21). The code already forwards errors to Sentry once `SENTRY_DSN` exists (ADR 0092).
 
-Sentry receives every `error` / `exception` log line, the worker's and the sweeper's included, tagged `log_event` with the line's name (`outbox.dead_letter`, `outbox.give_up_failed`, `desk.tool_failed`, `case_expiry.failed` …), so an alert rule can filter on that tag. What reaches Sentry and Langfuse is redacted (ADR 0092): numbers show as `[num]` / `[tel]` and the order's patient fields as `[redacted]`; look a case up by its conversation id in the panel for the real values.
+Sentry receives every `error` / `exception` log line, the worker's and the sweeper's included, tagged `log_event` with the line's name (`outbox.dead_letter`, `outbox.give_up_failed`, `desk.tool_failed`, `desk.model_account_refused`, `case_expiry.failed` …), so an alert rule can filter on that tag. What reaches Sentry and Langfuse is redacted (ADR 0092): numbers show as `[num]` / `[tel]` and the order's patient fields as `[redacted]`; look a case up by its conversation id in the panel for the real values.
 
 ## Golden conversations
 

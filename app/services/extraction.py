@@ -14,8 +14,9 @@ object (idempotent by construction).
 
 Failures raise `ExtractionError`. A `rejected` one is about this photo (Meta
 will not hand it over, it is too large, or vision refuses it): the caller
-stores it as unreadable and the patient is asked for another. Anything else
-is retried by the outbox and, once spent, derives to a human — no patient is
+stores it as unreadable and the patient is asked for another. An `account`
+one is ours (Anthropic refuses our account): the caller hands off at once and
+alerts the developers. Anything else is retried by the outbox and, once spent, derives to a human — no patient is
 left without an answer, and the photo remains re-processable from its Meta
 media id.
 """
@@ -55,11 +56,14 @@ _AUTH_STATUSES = frozenset({401, 403})
 class ExtractionError(RuntimeError):
     """Any step of the pipeline failed (download, upload or vision). The
     original error is chained. ``rejected``: retrying this photo cannot
-    succeed, so the patient is asked for another instead of a handoff."""
+    succeed, so the patient is asked for another instead of a handoff.
+    ``account``: vision refused our Anthropic account (``LLMError.account``);
+    no photo and no retry can succeed until someone fixes it."""
 
-    def __init__(self, message: str, *, rejected: bool = False):
+    def __init__(self, message: str, *, rejected: bool = False, account: bool = False):
         super().__init__(message)
         self.rejected = rejected
+        self.account = account
 
 
 class ImageTooLarge(ValueError):
@@ -152,7 +156,11 @@ class ExtractionService:
         except ImageTooLarge as exc:
             raise ExtractionError(str(exc), rejected=True) from exc
         except (WhatsAppError, StorageError, LLMError) as exc:
-            raise ExtractionError(str(exc), rejected=_rejects_photo(exc)) from exc
+            raise ExtractionError(
+                str(exc),
+                rejected=_rejects_photo(exc),
+                account=isinstance(exc, LLMError) and exc.account,
+            ) from exc
 
         logger.info(
             "extraction.done",
@@ -167,9 +175,9 @@ class ExtractionService:
 def _rejects_photo(exc: Exception) -> bool:
     """A failure that retrying the same photo cannot fix: vision refuses it
     (a 4xx), or Meta will not hand it over (expired media, over the size
-    cap) — except an auth error, which is ours, not the photo's."""
+    cap) — except an auth or account error, which is ours, not the photo's."""
     if isinstance(exc, LLMError):
-        return not exc.retryable
+        return not exc.retryable and not exc.account
     if isinstance(exc, WhatsAppError):
         return not exc.retryable and exc.status_code not in _AUTH_STATUSES
     return False

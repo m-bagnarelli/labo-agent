@@ -8,16 +8,20 @@ from sqlalchemy import select, update
 
 from app.config import Settings
 from app.domain.conversation import ConversationState
-from app.models import Conversation, OutboxItem
+from app.models import Conversation, Order, OutboxItem
 from app.providers.slack import SlackChannel
 from app.providers.whatsapp import WhatsAppError
 from app.repositories.outbox import (
     OUTBOX_TYPE_CONVERSATION_TURN,
+    OUTBOX_TYPE_SEND_TEXT,
     OUTBOX_TYPE_SLACK_ALERT,
     OutboxRepository,
 )
 from app.services import alerts
 from app.services.alerts import QueueWatch
+from app.services.desk import templates
+from app.services.desk.engine import DeskEngine
+from app.services.extraction import ExtractionError
 from app.services.handoff import enqueue_reply
 from app.workers.outbox import OutboxWorker
 
@@ -117,6 +121,50 @@ async def test_a_refused_text_alerts_but_not_past_the_24_hour_window(sessionmake
     [alert] = await _alerts(sessionmaker)
     assert alert.payload["key"] == f"{alerts.WHATSAPP_REFUSED}:190"
     assert "token" in alert.payload["detail"].lower()
+
+
+class AccountRefusedExtraction:
+    async def extract_photo(self, **kwargs):
+        raise ExtractionError("API error 400: credit balance is too low", account=True)
+
+
+async def test_a_refused_model_account_hands_the_photo_to_a_person_and_alerts(sessionmaker, tenant):
+    """Out of credits is ours, not the photo's: no «mandame otra foto», no
+    unreadable order stored, the patient goes to a person and we hear it."""
+    conversation = await _conversation(sessionmaker, tenant)
+    engine = DeskEngine(
+        sessionmaker,
+        llm=None,
+        knowledge_for=None,
+        tables=None,
+        tenants_by_slug={},
+        extraction=AccountRefusedExtraction(),
+        alerts=alerts.Alerts(_settings()),
+    )
+
+    await engine.process_extraction(
+        {
+            "conversation_id": str(conversation.id),
+            "tenant_slug": tenant.slug,
+            "wa_message_id": "wamid.photo",
+            "media_id": "media-1",
+        },
+        outbox_item_id=1,
+    )
+
+    async with sessionmaker() as session:
+        row = await session.get(Conversation, conversation.id)
+        assert row.state == ConversationState.DERIVADO_HUMANO.value
+        orders = await session.execute(select(Order).where(Order.conversation_id == row.id))
+        assert orders.first() is None
+        sends = await session.execute(
+            select(OutboxItem).where(OutboxItem.type == OUTBOX_TYPE_SEND_TEXT)
+        )
+        assert [templates.HANDOFF in str(i.payload) for i in sends.scalars()] == [True]
+    [alert] = await _alerts(sessionmaker)
+    assert alert.payload["kind"] == alerts.MODEL_ACCOUNT
+    assert alert.payload["conversation"] == str(conversation.id)
+    assert "credit balance" in alert.payload["detail"]
 
 
 async def test_no_channel_no_alert_rows(sessionmaker, tenant):

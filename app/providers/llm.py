@@ -41,12 +41,27 @@ class LLMError(RuntimeError):
     """The model call failed or returned something unusable.
 
     ``retryable`` follows transport (rate limit / 5xx / network). The safe
-    default for callers is still to hand off to a human.
+    default for callers is still to hand off to a human. ``account``: Anthropic
+    refuses our account, not the request (no credits, a bad key, a model we
+    may not use), so every call fails until someone fixes it.
     """
 
-    def __init__(self, message: str, *, retryable: bool = False):
+    def __init__(self, message: str, *, retryable: bool = False, account: bool = False):
         super().__init__(message)
         self.retryable = retryable
+        self.account = account
+
+
+# Statuses about our key or configuration, never about the request's content.
+_ACCOUNT_STATUSES = frozenset({401, 403, 404})
+
+
+def _is_account_failure(exc: anthropic.APIStatusError) -> bool:
+    """Running out of credits comes back as a plain 400 invalid_request_error,
+    told apart from a bad request only by its message."""
+    if exc.status_code in _ACCOUNT_STATUSES:
+        return True
+    return exc.status_code == 400 and "credit balance" in str(exc.message).lower()
 
 
 # Keywords Anthropic structured outputs reject (HTTP 400). Pydantic emits
@@ -415,6 +430,7 @@ class LLMProvider:
             raise LLMError(
                 f"API error {exc.status_code}: {exc.message}",
                 retryable=exc.status_code >= 500,
+                account=_is_account_failure(exc),
             ) from exc
         except Exception as exc:  # unexpected SDK surprise, still LLMError
             if generation is not None:
