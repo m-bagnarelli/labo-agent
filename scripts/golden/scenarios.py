@@ -232,7 +232,7 @@ SCENARIOS: list[Scenario] = [
         ["hola, hacen ecografías?"],
         Expect(
             request_status="NONE",
-            reply_contains=("En el laboratorio no hacemos ecografías.",),
+            reply_contains=("no hacemos", "ecograf"),
             reply_excludes=("nombre exacto", "cómo figura"),
             derived=False,
         ),
@@ -242,7 +242,7 @@ SCENARIOS: list[Scenario] = [
         "not_offered_walk_in_keeps_the_rest",
         ["quiero hacerme un electrocardiograma y un hemograma sin orden, particular"],
         Expect(
-            reply_contains=("En el laboratorio no hacemos electrocardiogramas.",),
+            reply_contains=("no hacemos", "electrocardiograma"),
             reply_excludes=("nombre exacto",),
             derived=False,
         ),
@@ -259,7 +259,7 @@ SCENARIOS: list[Scenario] = [
         Expect(
             request_status="DONE",
             written=True,
-            reply_contains=("En el laboratorio no hacemos ecografías.", "quedó registrada"),
+            reply_contains=("no hacemos", "ecograf", "quedó registrada"),
             derived=False,
         ),
         tags=("not_offered",),

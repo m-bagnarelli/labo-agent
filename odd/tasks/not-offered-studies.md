@@ -49,3 +49,6 @@ Test runner: `uv run pytest` (tests only for console permissions and the webhook
   (lineage review-71c97c23e591e6aa, authority burned). Commit 8ed96fc assessed medium/under_budget. Non-blocking
   follow-ups: a PUT without `not_done` (stale panel bundle, a script) clears the mark; no test drives the order-read
   hand-off with an unknown line; no test for a candidate list only partly marked.
+- L8 (2026-10-26, Mariano: «Dale. Luego tambien mostrame conversaciones de ejemplo»): golden 3/3 passed but the patient
+  read the sentence twice (model + cited). Now the model says it (tool `not_offered` + hint); code's sentence only
+  before a turn-ending message. Golden rerun 3/3, no duplicate, 12 model calls.

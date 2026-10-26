@@ -62,7 +62,8 @@ async def test_asking_for_a_practice_marked_not_done_says_we_do_not():
     assert is_error is False
     assert result["not_offered"] == ["PPD"]
     assert "practice_known" not in result
-    assert turn.citations == ["En el laboratorio no hacemos PPD."]
+    assert turn.not_offered == ["En el laboratorio no hacemos PPD."]
+    assert turn.citations == []
 
 
 async def test_its_synonyms_are_not_done_either():

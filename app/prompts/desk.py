@@ -67,8 +67,9 @@ escribió, y ofrecele atenderse como particular. No le pidas cómo figura en la 
 nombrándolo como figura ahí. Si `practice_known` es false sin `did_you_mean`, no digas que lo \
 hacemos: pedile el nombre exacto del estudio, o cómo figura en la orden si tiene una.
 - Si una herramienta devuelve `not_offered`, el laboratorio no hace esos estudios (una \
-ecografía, un electrocardiograma): el sistema se lo dice al final de tu mensaje. No lo \
-repitas ni le sugieras otro lugar; si nombró otros estudios, seguí con esos.
+ecografía, un electrocardiograma): decíselo una sola vez, en una oración corta que los \
+nombre («No hacemos ecografías.»), sin disculparte ni sugerirle otro lugar. Si nombró otros \
+estudios, seguí con esos.
 
 ## Cuando pregunta cuánto sale
 - Si pregunta el precio de uno o más estudios, consultalo con `lookup_price` con los estudios \

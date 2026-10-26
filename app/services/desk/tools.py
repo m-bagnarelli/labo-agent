@@ -91,8 +91,8 @@ class DeskTurn:
     ready_at_start: bool = False
     # outputs
     citations: list[str] = field(default_factory=list)
-    # «En el laboratorio no hacemos …» (ADR 0103): said even when the turn
-    # ends in a closing or a hand-off, which replace the model's text.
+    # «En el laboratorio no hacemos …» (ADR 0103): said when the turn ends in
+    # a closing or a hand-off, which replace the model's text.
     not_offered: list[str] = field(default_factory=list)
     terminal: Terminal | None = None
     validated_data: dict | None = None
@@ -120,9 +120,10 @@ class DeskTurn:
             self.citations.append(text)
 
     def say_not_offered(self, text: str | None) -> None:
-        """What the laboratory does not do: cited after the model's message,
-        and kept for a closing or hand-off that replaces it (ADR 0103)."""
-        self.cite(text)
+        """What the laboratory does not do, in code's words, for a closing or
+        hand-off that replaces the model's message (ADR 0103). Otherwise the
+        model says it: cited too, the patient read it twice (golden,
+        2026-10-26)."""
         if text and text not in self.not_offered:
             self.not_offered.append(text)
 
@@ -1063,13 +1064,13 @@ def _without_not_done(
 
 
 NOT_OFFERED_HINT = (
-    "Los de not_offered no los hace el laboratorio: el sistema se lo dice al paciente al final "
-    "de tu mensaje. No lo repitas ni ofrezcas otro lugar."
+    "Los de not_offered no los hace el laboratorio: decíselo una sola vez, en una oración corta "
+    "que los nombre («No hacemos ecografías.»), sin disculparte ni sugerir otro lugar."
 )
 
 
 def _not_offered_result(kinds: list[str]) -> dict:
-    return {"not_offered": kinds, "cited": True, "not_offered_hint": NOT_OFFERED_HINT}
+    return {"not_offered": kinds, "not_offered_hint": NOT_OFFERED_HINT}
 
 
 def _practice_known(matches: PracticeMatches) -> dict:

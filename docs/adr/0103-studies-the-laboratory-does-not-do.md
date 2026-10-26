@@ -33,10 +33,12 @@ mezclas en las practicas cosas que Labwin no tiene»). The model deciding from a
    «Configuración → Prácticas» → «El laboratorio no la hace»). Its synonyms inherit it; a candidate list drops it; a
    catalog import keeps it, since LabWin's export has no such column (the import preview does not count it as a
    change). The patient hears the study named as written: «En el laboratorio no hacemos PPD.»
-3. **What the patient hears is code's text**, appended after the model's message: «En el laboratorio no hacemos
-   ecografías.» (several: «… ecografías ni electrocardiogramas.»). Every path where a study is named says it:
-   `lookup_coverage`, `lookup_price` (the rest is still priced), `record_practices` (the rest is still recorded; with
-   nothing else, nothing is recorded and no attempt is counted), and an order photo.
+3. **The tool decides; the model says it once.** `lookup_coverage`, `lookup_price` (the rest is still priced) and
+   `record_practices` (the rest is still recorded; with nothing else, nothing is recorded and no attempt is counted)
+   return `not_offered`, and the model says it in one short sentence («No hacemos ecografías.»). When the turn ends in
+   code's own message — a summary, a closing, a hand-off — that message replaces the model's text, so code's sentence
+   goes first: «En el laboratorio no hacemos ecografías.» (several: «… ecografías ni electrocardiogramas.»). A first
+   version also cited code's sentence after the model's message; golden showed the patient reading it twice.
 4. **On an order** the line gets status `not_offered`: never sent to LabWin, never listed in the summary or closing,
    shown in the dossier as «No lo hace el laboratorio». The rest of the order goes on. An order with nothing else
    to load hands off as an order with no studies, with the sentence before the hand-off notice.

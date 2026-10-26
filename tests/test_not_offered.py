@@ -59,7 +59,9 @@ async def test_asking_whether_we_do_an_ecografia_says_we_do_not():
     assert is_error is False
     assert result["not_offered"] == ["ecografías"]
     assert "practice_known" not in result
-    assert turn.citations == [NOT_ECOGRAFIA]
+    # The model says it; code's text is kept for a closing or hand-off.
+    assert turn.not_offered == [NOT_ECOGRAFIA]
+    assert turn.citations == []
 
 
 async def test_eco_alone_is_an_ecografia_not_labwins_eco():
@@ -94,8 +96,8 @@ async def test_a_price_asked_with_an_electrocardiogram_quotes_the_rest():
     assert is_error is False
     assert result["priced"] == ["GLUCEMIA"]
     assert result["not_offered"] == ["electrocardiogramas"]
-    assert turn.citations[0] == "En el laboratorio no hacemos electrocardiogramas."
-    assert "5.000" in turn.citations[1]
+    assert turn.not_offered == ["En el laboratorio no hacemos electrocardiogramas."]
+    assert len(turn.citations) == 1 and "5.000" in turn.citations[0]
 
 
 async def test_a_walk_in_keeps_the_studies_we_do():
@@ -111,7 +113,7 @@ async def test_a_walk_in_keeps_the_studies_we_do():
     assert result["practices"] == ["GLUCEMIA"]
     assert result["not_offered"] == ["ecografías"]
     assert [p.abbreviation for p in form.practice_list()] == ["GLU"]
-    assert turn.citations == [NOT_ECOGRAFIA]
+    assert turn.not_offered == [NOT_ECOGRAFIA]
 
 
 async def test_a_walk_in_asking_only_for_a_holter_records_nothing_and_counts_no_failure():
@@ -126,7 +128,7 @@ async def test_a_walk_in_asking_only_for_a_holter_records_nothing_and_counts_no_
     assert result["not_offered"] == ["Holter"]
     assert form.practice_list() == []
     assert form.attempts == {}
-    assert turn.citations == ["En el laboratorio no hacemos Holter."]
+    assert turn.not_offered == ["En el laboratorio no hacemos Holter."]
 
 
 def _order_turn(read: list[tuple[str, str | None]]) -> DeskTurn:
