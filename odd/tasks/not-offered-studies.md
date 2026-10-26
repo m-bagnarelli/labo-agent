@@ -45,3 +45,7 @@ Test runner: `uv run pytest` (tests only for console permissions and the webhook
   `terminal_reply` put it before any turn-ending message; the order-read hand-off names it too. Recheck with the
   verifier's probe: sentence present on both hand-offs. Advisories kept as follow-ups (combined strings, opening_hours,
   stale panel client clearing the flag).
+- L7: native review (RDD) of 7d0b6e6..fdedb4a, lenses risk + reliability, consent granted: approved and acknowledged
+  (lineage review-71c97c23e591e6aa, authority burned). Commit 8ed96fc assessed medium/under_budget. Non-blocking
+  follow-ups: a PUT without `not_done` (stale panel bundle, a script) clears the mark; no test drives the order-read
+  hand-off with an unknown line; no test for a candidate list only partly marked.
