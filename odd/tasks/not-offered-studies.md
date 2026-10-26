@@ -40,3 +40,8 @@ Test runner: `uv run pytest` (tests only for console permissions and the webhook
   candidates. Test expectations corrected to today's behavior for an unmarked PPD (`several_variants`).
 - L5: an order read and closed in one turn (dralorenzatti: one sede, no DNI) replaced the model's text with the
   closing; the not-offered sentence now goes before any closing, so a summary still ends on its question.
+- L6: independent verifier: S1–S3, S5 pass; S4 blocker — a hand-off or closing in the same turn (unpriced study,
+  bonificación, unknown study, order with an unknown line) dropped the sentence. Fixed: `DeskTurn.not_offered` +
+  `terminal_reply` put it before any turn-ending message; the order-read hand-off names it too. Recheck with the
+  verifier's probe: sentence present on both hand-offs. Advisories kept as follow-ups (combined strings, opening_hours,
+  stale panel client clearing the flag).

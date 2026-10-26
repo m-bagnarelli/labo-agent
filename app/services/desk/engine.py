@@ -451,8 +451,10 @@ class DeskEngine:
                 reason="order has no LabWin studies",
                 validated_data=validated,
             ), validated
+        said = templates.not_offered(checked.not_offered())
+        to_review = templates.handoff_practices_to_review(unknown, from_order=True)
         return _Outcome(
-            reply=templates.handoff_practices_to_review(unknown, from_order=True),
+            reply=f"{said}\n\n{to_review}" if said else to_review,
             derive=True,
             reason="order practices not in Nomen",
             validated_data=validated,
@@ -872,7 +874,7 @@ class DeskEngine:
             ready_at_start=snap.form.status is FormStatus.READY,
         )
         for text in snap.read_citations:
-            turn.cite(text)
+            turn.say_not_offered(text)
         tools = DeskTools(turn)
         messages = self._messages(snap, events or [], now=turn.now)
         system = build_desk_system(snap.tenant)
@@ -973,14 +975,7 @@ class DeskEngine:
             transcript=transcript,
         )
         if turn.terminal is not None:
-            outcome.reply = turn.terminal.message
-            if turn.terminal.kind == "closing_walk_in" and turn.citations:
-                outcome.reply += "\n\n" + "\n\n".join(turn.citations)
-            elif snap.read_citations:
-                # The order was read and closed in one turn: what it asks for
-                # that the laboratory does not do goes first, so a summary
-                # still ends on its question.
-                outcome.reply = "\n\n".join([*snap.read_citations, outcome.reply])
+            outcome.reply = terminal_reply(turn.terminal, turn.citations, turn.not_offered)
             outcome.derive = turn.terminal.kind == "handoff"
             outcome.summary_sent = turn.terminal.kind == "summary"
             if outcome.summary_sent:
@@ -1202,6 +1197,16 @@ class DeskEngine:
 
 
 _SENTENCE_BREAK = re.compile(r"[.!?]\s+|\n")
+
+
+def terminal_reply(terminal, citations: list[str], not_offered: list[str]) -> str:
+    """The code's message that ends a turn. A walk-in's closing carries the
+    turn's cited texts after it; any other closing or hand-off replaces the
+    model's text, so what the laboratory does not do goes first — a summary
+    still ends on its question (ADR 0103)."""
+    if terminal.kind == "closing_walk_in" and citations:
+        return "\n\n".join([terminal.message, *citations])
+    return "\n\n".join([*not_offered, terminal.message])
 
 
 def _not_offered_kinds(read_check: dict | None) -> list[str]:

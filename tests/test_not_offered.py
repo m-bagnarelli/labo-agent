@@ -10,6 +10,8 @@ from app.domain.form import FactSource, FormStatus, IntakeForm, Practice
 from app.domain.order import ExtractedPractice, OrderExtraction
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
+from app.services.desk import templates
+from app.services.desk.engine import terminal_reply
 from app.services.desk.tools import DeskTools, DeskTurn
 from app.services.gates import GateTables, check_practices
 from app.services.practice_prices import ParticularPrice, prices_key
@@ -18,6 +20,7 @@ NOMEN = [
     {"Abrev": "GLU", "Nombre": "GLUCEMIA", "Codigo": ""},
     {"Abrev": "ECO", "Nombre": "COLESTEROL TOTAL,LIBRE ESTERIF.", "Codigo": ""},
     {"Abrev": "ECG", "Nombre": "ECHO IgG", "Codigo": ""},
+    {"Abrev": "HEM", "Nombre": "HEMOGRAMA", "Codigo": ""},
 ]
 OBRASOC = [{"Numero": "1", "Nombre": "PARTICULAR"}]
 PRICES = {prices_key(["GLU"]): ParticularPrice("GLUCEMIA", 5000, date(2026, 3, 7))}
@@ -168,3 +171,27 @@ def test_an_order_of_only_studies_we_do_not_do_has_nothing_to_load():
     assert checked.not_offered() == ["electrocardiogramas"]
     assert checked.critical
     assert checked.unknown() == []
+
+
+async def test_a_hand_off_in_the_same_turn_still_says_what_we_do_not_do():
+    """The verifier, 2026-10-26: a study without a price hands off, and the
+    hand-off replaced the sentence."""
+    turn = _turn()
+
+    result, _ = await DeskTools(turn).run("lookup_price", {"practices": ["eco", "hemograma"]})
+
+    assert result["handed_off"] is True
+    assert turn.terminal.kind == "handoff"
+    reply = terminal_reply(turn.terminal, turn.citations, turn.not_offered)
+    assert reply == f"{NOT_ECOGRAFIA}\n\n{templates.HANDOFF}"
+
+
+async def test_a_closing_in_the_same_turn_says_it_first_and_ends_on_its_question():
+    turn = _order_turn([("Ecografía abdominal", "ECO"), ("Glucemia", "GLU")])
+    turn.say_not_offered(NOT_ECOGRAFIA)
+
+    await DeskTools(turn).run("complete_request", {})
+
+    reply = terminal_reply(turn.terminal, turn.citations, turn.not_offered)
+    assert reply.startswith(NOT_ECOGRAFIA)
+    assert reply.endswith(templates.CONFIRM_QUESTION)

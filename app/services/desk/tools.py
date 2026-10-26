@@ -91,6 +91,9 @@ class DeskTurn:
     ready_at_start: bool = False
     # outputs
     citations: list[str] = field(default_factory=list)
+    # «En el laboratorio no hacemos …» (ADR 0103): said even when the turn
+    # ends in a closing or a hand-off, which replace the model's text.
+    not_offered: list[str] = field(default_factory=list)
     terminal: Terminal | None = None
     validated_data: dict | None = None
     enqueue_write: bool = False
@@ -115,6 +118,13 @@ class DeskTurn:
         text = (text or "").strip()
         if text and text not in self.citations:
             self.citations.append(text)
+
+    def say_not_offered(self, text: str | None) -> None:
+        """What the laboratory does not do: cited after the model's message,
+        and kept for a closing or hand-off that replaces it (ADR 0103)."""
+        self.cite(text)
+        if text and text not in self.not_offered:
+            self.not_offered.append(text)
 
     def end(self, kind: TerminalKind, message: str, reason: str = "") -> None:
         self.terminal = Terminal(kind=kind, message=message, reason=reason)
@@ -392,7 +402,7 @@ class DeskTools:
             tables = await self._gate_tables()
             if matches is not None and tables is not None and tables.not_done:
                 matches = _without_not_done(matches, tables.not_done, kinds)
-        self.turn.cite(templates.not_offered(kinds))
+        self.turn.say_not_offered(templates.not_offered(kinds))
         return kinds, matches
 
     def _sede(self, mention: str | None) -> Sede | Ambiguous | None:
