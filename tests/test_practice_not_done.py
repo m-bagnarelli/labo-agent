@@ -15,6 +15,8 @@ from app.domain.order import ExtractedPractice
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import PracticeRecord
+from app.services.desk import templates
+from app.services.desk.engine import DeskEngine
 from app.services.desk.tools import DeskTools, DeskTurn
 from app.services.gates import GateTables, alias_key, check_practices
 
@@ -127,6 +129,40 @@ def test_an_order_line_marked_not_done_is_never_loaded():
     assert not checked.critical
 
 
+def test_a_candidate_list_only_partly_marked_keeps_the_other_candidates():
+    nomen = [*NOMEN, {"Abrev": "PPD2", "Nombre": "MANTOUX 2 UT", "Codigo": ""}]
+
+    checked = check_practices(
+        [ExtractedPractice(name="Mantoux", abbreviation=None)],
+        nomen,
+        ALIASES,
+        not_done=frozenset({"PPD"}),
+    )
+
+    assert checked.practices[0]["status"] == "ambiguous"
+    assert checked.practices[0]["candidates"] == [{"abbreviation": "PPD2", "name": "MANTOUX 2 UT"}]
+    assert checked.not_offered() == []
+
+
+async def test_an_order_read_hand_off_for_an_unknown_line_still_names_what_we_do_not_do():
+    engine = DeskEngine(None, llm=None, knowledge_for=None, tables=FakeTables(), tenants_by_slug={})
+
+    outcome, checked = await engine._unknown_practices(
+        "labdemo",
+        [
+            ExtractedPractice(name="Mantoux", abbreviation="PPD"),
+            ExtractedPractice(name="Zzyzx", abbreviation=None),
+        ],
+    )
+
+    assert outcome is not None and outcome.derive
+    assert outcome.reply == (
+        "En el laboratorio no hacemos Mantoux.\n\n"
+        + templates.handoff_practices_to_review(["Zzyzx"], from_order=True)
+    )
+    assert [r["status"] for r in checked["practices"]] == ["not_offered", "unknown"]
+
+
 # --- the panel and a re-import (Postgres) -------------------------------------
 
 BASE = "/admin/config/practices"
@@ -209,3 +245,47 @@ async def test_an_admin_marks_a_practice_and_a_re_import_keeps_the_mark(
 
     assert response.status_code == 200, response.text
     assert await _not_done(sessionmaker, tenant) == {"GLU": False, "PPD": True}
+
+
+async def test_an_edit_that_does_not_send_the_mark_keeps_it(
+    client_factory, sessionmaker, tenant, tables
+):
+    """A stale panel bundle or a script PUTs the row without `not_done`: the
+    mark stays as it was (review of #219)."""
+    await _seed(sessionmaker, tenant)
+    admin = await _admin(client_factory, sessionmaker, tenant)
+    row = {
+        "abrev": "PPD",
+        "nombre": "MANTOUX INTRADERMORREACCION",
+        "realization_days": [0],
+        "turnaround_days": 2,
+    }
+    marked = await admin.put(f"{BASE}/PPD", json={**row, "not_done": True})
+    assert marked.status_code == 200, marked.text
+
+    response = await admin.put(f"{BASE}/PPD", json=row)
+
+    assert response.status_code == 200, response.text
+    assert response.json()["not_done"] is True
+    assert await _not_done(sessionmaker, tenant) == {"GLU": False, "PPD": True}
+    listed = {r["abrev"]: r for r in (await admin.get(BASE)).json()["rows"]}
+    assert listed["PPD"]["turnaround_days"] == 2
+
+
+async def test_an_edit_that_sends_the_mark_off_clears_it(
+    client_factory, sessionmaker, tenant, tables
+):
+    await _seed(sessionmaker, tenant)
+    admin = await _admin(client_factory, sessionmaker, tenant)
+    row = {
+        "abrev": "PPD",
+        "nombre": "MANTOUX INTRADERMORREACCION",
+        "realization_days": [],
+        "turnaround_days": 0,
+    }
+    await admin.put(f"{BASE}/PPD", json={**row, "not_done": True})
+
+    response = await admin.put(f"{BASE}/PPD", json={**row, "not_done": False})
+
+    assert response.status_code == 200, response.text
+    assert await _not_done(sessionmaker, tenant) == {"GLU": False, "PPD": False}
