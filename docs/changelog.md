@@ -8,6 +8,7 @@ This file keeps the current quarter; older entries move to `docs/changelog-archi
 
 ## 2026-10-27
 
+- **An insurer's charges and notice reach the patient (ADR 0106):** «Configuración → Obras sociales» gains «Cargos por pedido» (concept and amount, e.g. APB $25.000, material descartable $3.000) and «Aviso al paciente». When the bot confirms it works with the insurer, code adds «Con APRES se cobra aparte: APB $25.000 y material descartable $3.000.» and the notice; every closing says them after the authorization note. Before, only a per-study line of «Condiciones de atención» ever reached the patient, so APRES's APB was never said. The import and export carry the notice; the charges are panel-only and an import keeps them. Migration `e5a9c3f7b1d2`. Stage 1 of four (per-study rules and a final price with an insurer come next).
 - **After «No hacemos …», the next question names what we do:** the golden transcripts of #219 had «No hacemos electrocardiogramas. ¿En qué sede te la vas a hacer?», where «la» read as the study we do not do. The prompt, the tool hint and the order-read note now say: if the question is about the studies, name the ones we do or say «los estudios», never a bare «la» or «lo». Golden `not_offered_*` 3/3, 12 model calls: «No hacemos electrocardiogramas. El hemograma sí lo hacemos: ¿en qué sede te lo vas a hacer?».
 
 ## 2026-10-26

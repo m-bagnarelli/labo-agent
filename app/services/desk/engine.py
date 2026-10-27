@@ -684,6 +684,7 @@ class DeskEngine:
                 study_practices(order.validated_data, form),
                 await self._timing(payload["tenant_slug"]),
             )
+            notes = [] if form.is_particular() else templates.insurer_notes(entry)
             if will_write:
                 reply = templates.closing_registered(
                     sede=sede,
@@ -692,6 +693,7 @@ class DeskEngine:
                     coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
                     requires_authorization=bool(entry and entry.requires_authorization),
                     visit=visit,
+                    insurer_notes=notes,
                 )
             elif blocked == "paused":
                 # The brake (ADR 0101): the order is prepared, nothing goes out,
@@ -709,6 +711,7 @@ class DeskEngine:
                     coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
                     requires_authorization=bool(entry and entry.requires_authorization),
                     visit=visit,
+                    insurer_notes=notes,
                 )
         else:
             reply = templates.HANDOFF

@@ -9,7 +9,10 @@ appended verbatim by the caller, never rewritten here.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from app.domain.tenant import Sede
+from app.providers.knowledge import CoverageEntry
 from app.services.opening_hours import present_opening_hours
 from app.services.practice_prices import pesos
 from app.services.practice_schedule import Visit, results_text
@@ -157,6 +160,21 @@ def _coverage_notes(requires_authorization: bool) -> list[str]:
     return []
 
 
+def insurer_notes(entry: CoverageEntry | None) -> list[str]:
+    """What an insurer's patient hears about it, as the laboratory wrote it
+    in the panel (ADR 0106): its per-order charges, then its notice."""
+    if entry is None:
+        return []
+    notes: list[str] = []
+    if entry.order_charges:
+        items = [f"{charge.concept} {pesos(charge.amount)}" for charge in entry.order_charges]
+        listed = items[0] if len(items) == 1 else f"{', '.join(items[:-1])} y {items[-1]}"
+        notes.append(f"Con {entry.name} se cobra aparte: {listed}.")
+    if entry.patient_notice.strip():
+        notes.append(entry.patient_notice.strip())
+    return notes
+
+
 def _the_studies(practices: list[str]) -> str:
     """«el estudio» for one, «los estudios» otherwise (2026-10-26)."""
     return "el estudio" if len(practices) == 1 else "los estudios"
@@ -198,6 +216,7 @@ def closing_registered(
     coverage: str | None,
     requires_authorization: bool = False,
     visit: Visit | None = None,
+    insurer_notes: Sequence[str] = (),
 ) -> str:
     """The order is in LabWin. Never «turno» or «cita» (ADR 0054)."""
     rows: list[str] = []
@@ -211,7 +230,7 @@ def closing_registered(
         "Listo, tu orden quedó registrada.",
         rows,
         sede,
-        _coverage_notes(requires_authorization),
+        [*_coverage_notes(requires_authorization), *insurer_notes],
         visit,
     )
 
@@ -223,6 +242,7 @@ def closing_preingreso(
     coverage: str | None,
     requires_authorization: bool = False,
     visit: Visit | None = None,
+    insurer_notes: Sequence[str] = (),
 ) -> str:
     """Preingreso mode: nothing was written to LabWin (the lab has no API, or
     the write is suppressed), so reception loads it by hand. Never «quedó
@@ -237,7 +257,7 @@ def closing_preingreso(
         f"en recepción lo terminan de cargar y te hacen {_the_studies(practices)}.",
         rows,
         sede,
-        _coverage_notes(requires_authorization),
+        [*_coverage_notes(requires_authorization), *insurer_notes],
         visit,
     )
 
@@ -249,6 +269,7 @@ def closing_walk_in(
     coverage: str | None,
     requires_authorization: bool = False,
     visit: Visit | None = None,
+    insurer_notes: Sequence[str] = (),
 ) -> str:
     """No order: nothing is registered, the patient comes to the sede (ADR 0060)."""
     rows: list[str] = []
@@ -260,7 +281,7 @@ def closing_walk_in(
         f"Acercate a {sede.name} para hacerte {_the_studies(practices)}.",
         rows,
         sede,
-        _coverage_notes(requires_authorization),
+        [*_coverage_notes(requires_authorization), *insurer_notes],
         visit,
     )
 
