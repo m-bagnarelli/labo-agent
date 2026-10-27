@@ -1086,7 +1086,8 @@ def _without_not_done(
 NOT_OFFERED_HINT = (
     "Los de not_offered no los hace el laboratorio: decí solo «No hacemos …», nombrándolos, sin "
     "explicar qué pasa con ese estudio, y en el mismo mensaje escribí la pregunta del dato que "
-    "falta, aunque llames ask."
+    "falta, aunque llames ask. Si la pregunta habla de los estudios, nombrá los que sí hacemos o "
+    "decí «los estudios», nunca un «la» o un «lo» solo."
 )
 
 
