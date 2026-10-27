@@ -62,7 +62,7 @@ COVERAGE_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     # field, not an alias of `labwin_code` (or the empty LabWin column would
     # win); `CoverageEntry.obrasoc_code` falls back to it (ADR 0023/0067).
     "mutual_code": ("codigo mutual",),
-    "patient_notice": ("aviso al paciente", "aviso"),
+    "patient_notice": ("aviso al paciente",),
 }
 
 _TRUTHY = {"si", "sí", "true", "x", "1", "yes"}

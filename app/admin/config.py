@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from app.admin.router import AdminPrincipal, require_admin_token
 from app.models import Operator, Tenant
 from app.providers.knowledge import (
+    COVERAGE_HEADER_ALIASES,
     CoverageEntry,
     KnowledgeUnavailable,
     OrderCharge,
@@ -705,7 +706,7 @@ async def _preview(
             sheet_name=sheet_name,
             header_row=parsed.header_row,
             rows=len(parsed.entries),
-            columns_missing=sorted(f for f in CoverageEntry.model_fields if f not in present),
+            columns_missing=sorted(f for f in COVERAGE_HEADER_ALIASES if f not in present),
         ),
         issues=[RowIssueOut(**i.__dict__) for i in parsed.issues],
         added=summary["added"],

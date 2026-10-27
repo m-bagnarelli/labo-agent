@@ -187,3 +187,39 @@ async def test_a_charge_needs_a_concept_and_a_positive_amount(
     response = await admin.put(f"{BASE}/entries/apres", json=_body(revision, order_charges=charges))
 
     assert response.status_code == 422, response.text
+
+
+# --- the verifier's findings, 2026-10-27 -----------------------------------------
+
+
+async def test_an_import_preview_never_asks_for_the_charges_column(
+    client_factory, sessionmaker, tenant
+):
+    """No file has a charges column: the preview must not say it is missing."""
+    await _seeded(sessionmaker, tenant)
+    admin = await _admin(client_factory, sessionmaker, tenant)
+    csv = "Nombre;Sigla;Condiciones de atención;Requiere autorización;Vencimiento de la orden en días;"
+    csv += "Acepta la orden por foto;Código LabWin;Código Mutual;Aviso al paciente\nAPRES;;;No;;Sí;;;\n"
+
+    response = await admin.post(f"{BASE}/import/preview?format=csv", content=csv.encode())
+
+    assert response.status_code == 200, response.text
+    assert response.json()["file"]["columns_missing"] == []
+
+
+def test_the_import_script_keeps_what_its_source_does_not_carry():
+    from app.services.coverage_import import script_present_fields
+
+    sheet = [CoverageEntry(name="APRES")]
+    present = script_present_fields(sheet, None)
+    assert "order_charges" not in present
+    assert "patient_notice" not in present
+    assert combine([APRES], sheet, present, "replace")[0].order_charges == APRES.order_charges
+    assert combine([APRES], sheet, present, "replace")[0].patient_notice == APRES.patient_notice
+
+    rows = [{"name": "APRES", "patient_notice": "Nuevo aviso."}]
+    present = script_present_fields([CoverageEntry(**r) for r in rows], rows)
+    assert present == {"name", "patient_notice"}
+    merged = combine([APRES], [CoverageEntry(**r) for r in rows], present, "replace")
+    assert merged[0].order_charges == APRES.order_charges
+    assert merged[0].patient_notice == "Nuevo aviso."

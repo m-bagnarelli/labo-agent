@@ -53,8 +53,10 @@ function toDraft(entry: CoverageEntry): Draft {
   };
 }
 
-/** Whole pesos as typed: «25.000», «$25000» and «25000» are 25000. */
+/** Whole pesos as typed: «25.000», «$25000» and «25000» are 25000. Cents
+ * («3.000,00», «25000.5») are not a whole amount: NaN, so the row is refused. */
 function amountOf(text: string): number {
+  if (/[.,]\d{1,2}\s*$/.test(text.trim())) return Number.NaN;
   return Number(text.replace(/[^\d]/g, ""));
 }
 
@@ -73,7 +75,7 @@ function fromDraft(draft: Draft): CoverageEntry {
 function hasBadCharge(charges: ChargeDraft[]): boolean {
   return charges.some(
     (charge) =>
-      (charge.concept.trim() || charge.amount.trim()) && (!charge.concept.trim() || amountOf(charge.amount) <= 0),
+      (charge.concept.trim() || charge.amount.trim()) && (!charge.concept.trim() || !(amountOf(charge.amount) > 0)),
   );
 }
 
@@ -464,7 +466,7 @@ function ChargesField({ charges, readOnly, invalid, onChange }: ChargesProps) {
       )}
       {invalid ? (
         <FieldDescription className="text-destructive">
-          Cada cargo necesita concepto y un monto mayor que cero.
+          Cada cargo necesita concepto y un monto en pesos, sin centavos.
         </FieldDescription>
       ) : null}
     </FieldSet>
