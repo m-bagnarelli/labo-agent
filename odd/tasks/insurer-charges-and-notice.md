@@ -31,8 +31,8 @@ structured data code can later add into a final price. Branch `feat/insurer-char
 
 | ID | Specs | Route | Status | Commit |
 |----|-------|-------|--------|--------|
-| T1 | S2, S3, S5 | inline | ☑ data model, migration, admin API, import/export, panel editor | c0aeced + fix |
-| T2 | S4 | inline | ☐ coverage accept + closings, tool hint; golden with OK | |
+| T1 | S2, S3, S5 | inline | ☑ data model, migration, admin API, import/export, panel editor | c0aeced + fix (data PR) |
+| T2 | S4 | inline | ☑ coverage accept + closings, tool hint; golden 2/2 | patient PR |
 | T3 | S1–S6 | inline | ☐ ADR, architecture, database, changelog, roadmap; staging APRES after deploy | |
 
 Route evidence: no Writer trigger (T2 depends on T1; one unit at a time). T1 has a migration (high-risk item 1): one
@@ -48,4 +48,6 @@ independent verifier after its checks.
 - L3: found while probing item 3 — only per-study lines of the conditions text ever reach the patient; APRES's
   sentence and labdemo's 87 general texts never do.
 - L4 (T1): RED for `OrderCharge` and for an older panel bundle clearing the charges (same class as #220's `not_done`); fixed by keeping fields the client did not send. Suite 233 passed; `alembic check` clean and a downgrade/upgrade round trip; `tsc` clean; React Doctor 74 as on main once the charges editor became its own component. Prettier is not used in `admin-ui` (no config): never run it on a file.
+- L5 (T2): RED 4/6 then green; `templates.insurer_notes`, cited on `lookup_coverage` accepted with `notes_hint`, passed to the three closings, deduped on a walk-in. Golden scenarios `insurer_with_charges_hears_them` and `walk_in_with_charges_hears_them_at_the_closing` (fixture row APRES) waiting for Mariano's OK. ADR 0106 written.
+- L6 (2026-10-27, Mariano: «dale»): golden `insurer_with_charges_hears_them` and `walk_in_with_charges_hears_them_at_the_closing` 2/2, 4 model calls. «Sí, trabajamos con APRES.» then the charges line and the notice; the walk-in closing ends with both after the hours. The model did not repeat them.
 - L7 (verifier on c0aeced): S2, S3 pass; S5 three blockers — import preview listed the charges as a missing column on every import; `scripts.import_coverage` wiped panel-only charges and notices; the panel turned «3.000,00» into 300000. One correction batch: `columns_missing` from the header aliases, `script_present_fields` + `combine` in the script, cents refused in the panel; advisories taken: no bare «Aviso» header, export width for the new column. RED observed for both server fixes. Recheck: all three pass (the script run end to end against the test database).

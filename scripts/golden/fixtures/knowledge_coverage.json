@@ -88,5 +88,25 @@
     "order_validity_days": 30,
     "accepts_photo_order": true,
     "labwin_code": ""
+  },
+  {
+    "name": "APRES",
+    "acronym": "APRES",
+    "conditions_text": "",
+    "requires_authorization": false,
+    "order_validity_days": null,
+    "accepts_photo_order": true,
+    "labwin_code": "",
+    "order_charges": [
+      {
+        "concept": "APB",
+        "amount": 25000
+      },
+      {
+        "concept": "material descartable",
+        "amount": 3000
+      }
+    ],
+    "patient_notice": "Concurrir con DNI y credencial."
   }
 ]

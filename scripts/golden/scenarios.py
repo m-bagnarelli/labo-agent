@@ -194,6 +194,35 @@ SCENARIOS: list[Scenario] = [
         Expect(request_status="NONE", reply_contains=("OSDE",), derived=False),
     ),
     Scenario(
+        "insurer_with_charges_hears_them",
+        ["atienden APRES?"],
+        Expect(
+            request_status="NONE",
+            reply_contains=(
+                "Con APRES se cobra aparte: APB $25.000 y material descartable $3.000.",
+                "Concurrir con DNI y credencial.",
+            ),
+            derived=False,
+        ),
+        notes="ADR 0106: code cites the insurer's charges and notice after the model's yes.",
+        tags=("charges",),
+    ),
+    Scenario(
+        "walk_in_with_charges_hears_them_at_the_closing",
+        ["hola, quiero hacerme un hemograma, no tengo orden, voy con APRES a la sede norte"],
+        Expect(
+            request_status="DONE",
+            request_kind="estudio_sin_orden",
+            sede="sede-norte",
+            reply_contains=(
+                "Acercate a Sede Norte",
+                "Con APRES se cobra aparte: APB $25.000 y material descartable $3.000.",
+            ),
+            derived=False,
+        ),
+        tags=("charges",),
+    ),
+    Scenario(
         "insurer_rejected",
         ["atienden IOMA?"],
         Expect(

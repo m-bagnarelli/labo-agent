@@ -640,6 +640,11 @@ class DeskTools:
             "insurer": entry.name,
             "requires_authorization": entry.requires_authorization,
         }
+        notes = templates.insurer_notes(entry)
+        for note in notes:
+            self.turn.cite(note)
+        if notes:
+            result["notes_hint"] = INSURER_NOTES_HINT
         if practice:
             result.update(await self._practice_verdict(entry, practice))
         return result, False
@@ -842,6 +847,7 @@ class DeskTools:
         entry = await self._coverage_entry()
         coverage = templates.coverage_label(form.value("insurer"), form.is_particular())
         authorization = bool(entry.requires_authorization) if entry else False
+        notes = [] if form.is_particular() else templates.insurer_notes(entry)
 
         if form.kind is RequestKind.WALK_IN:
             tables = await self._gate_tables()
@@ -849,7 +855,7 @@ class DeskTools:
                 sede, study_practices(None, form), tables.timing if tables else {}
             )
             # The closing carries the sede's hours and the studies' days itself.
-            repeated = {templates.sede_hours_line(sede)}
+            repeated = {templates.sede_hours_line(sede), *notes}
             repeated.add(templates.study_days_line(sede, visit))
             self.turn.citations = [
                 c
@@ -877,6 +883,7 @@ class DeskTools:
                     coverage=coverage,
                     requires_authorization=authorization,
                     visit=visit,
+                    insurer_notes=notes,
                 ),
             )
             return {"ok": True, "closed": "walk_in"}, False
@@ -1081,6 +1088,12 @@ def _without_not_done(
         ambiguous=tuple(ambiguous),
         unmatched=tuple(n for n in matches.unmatched if n not in dropped),
     )
+
+
+INSURER_NOTES_HINT = (
+    "El sistema le agrega a tu mensaje, tal cual, lo que se cobra aparte con esta cobertura y su "
+    "aviso: no los repitas ni los resumas."
+)
 
 
 NOT_OFFERED_HINT = (
