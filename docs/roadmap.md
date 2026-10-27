@@ -46,7 +46,8 @@ Doctors' written forms become synonyms (`practice_aliases`, panel «Sinónimos»
 - ☑ Staging `dralorenzatti` (2026-10-27): «UNIDAD CORONARIA (MÉTODO)» with «MÉTODO, UNIDAD CORONARIA, UCMQ, EMECA, AYUDA MÉDICA» and «UNIDAD CORONARIA (SIN MÉTODO)» with the same names minus «MÉTODO». Método's conditions list the rutina one study per line («Hemograma: no se paga con Método.»): a question about one study cites its line.
 - ☐ Conditions of «UNIDAD CORONARIA (SIN MÉTODO)» once the biochemist answers `q-re-uc-sin-metodo`.
 - ☑ Insurer charges and patient notice, stage 1 (2026-10-27, ADR 0106).
-- ☐ Staging `dralorenzatti`: APRES charges (APB $25.000, material descartable $3.000) in the panel after the deploy.
+- ☑ Staging `dralorenzatti`: APRES charges (APB $25.000, material descartable $3.000) in the panel (2026-10-27, revision 22); no notice until the laboratory writes one.
+- ☐ The panel still says «El bot lo cita tal cual» and shows «Así lo ve el paciente» for «Condiciones de atención», but only a per-study line of it reaches the patient (ADR 0106 block 4): fix the copy with stage 2.
 - ☐ Insurer information stage 2 (rules per study) and stage 3 (final price with an insurer), ADR 0106.
 
 ### ☐ Particular prices — remaining
