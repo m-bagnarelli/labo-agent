@@ -5,6 +5,9 @@ import { request } from "./api";
 /** `not_needed`: no code, and the laboratory has no LabWin API to send it to (ADR 0100). */
 export type LabwinStatus = "ok" | "missing" | "not_needed" | "unknown_code" | "unverified";
 
+/** What the patient pays per order on top of the studies (ADR 0106). */
+export type OrderCharge = { concept: string; amount: number };
+
 export type CoverageEntry = {
   name: string;
   acronym: string;
@@ -14,6 +17,9 @@ export type CoverageEntry = {
   accepts_photo_order: boolean;
   labwin_code: string;
   mutual_code: string;
+  order_charges: OrderCharge[];
+  /** Said to the patient as written, when the insurer is confirmed and at the closing. */
+  patient_notice: string;
 };
 
 export type CoverageEntryOut = CoverageEntry & {
@@ -107,6 +113,8 @@ export const FIELD_NAMES: Record<string, string> = {
   requires_authorization: "Requiere autorización",
   order_validity_days: "Vencimiento de la orden (días)",
   accepts_photo_order: "Acepta la orden por foto",
+  patient_notice: "Aviso al paciente",
+  order_charges: "Cargos por pedido",
 };
 
 export const SOURCE_LABELS: Record<RevisionSource, string> = {
@@ -126,6 +134,8 @@ export const EMPTY_ENTRY: CoverageEntry = {
   accepts_photo_order: true,
   labwin_code: "",
   mutual_code: "",
+  order_charges: [],
+  patient_notice: "",
 };
 
 /** Rows per page offered by the coverage table. */

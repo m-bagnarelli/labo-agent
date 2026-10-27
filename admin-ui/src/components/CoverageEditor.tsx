@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { TriangleAlertIcon } from "lucide-react";
+import { PlusIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 
 import { EMPTY_ENTRY, type CoverageEntry, type CoverageEntryOut, type Finding, type WriteResult } from "../lib/coverage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -31,15 +31,50 @@ import { WhatsAppText } from "./WhatsAppText";
 
 const WHATSAPP_LIMIT = 4096;
 
-type Draft = Omit<CoverageEntry, "order_validity_days"> & { order_validity_days: string };
+const NOTICE_LIMIT = 500;
+const MAX_CHARGES = 10;
+
+type ChargeDraft = { id: string; concept: string; amount: string };
+
+type Draft = Omit<CoverageEntry, "order_validity_days" | "order_charges"> & {
+  order_validity_days: string;
+  order_charges: ChargeDraft[];
+};
 
 function toDraft(entry: CoverageEntry): Draft {
-  return { ...entry, order_validity_days: entry.order_validity_days?.toString() ?? "" };
+  return {
+    ...entry,
+    order_validity_days: entry.order_validity_days?.toString() ?? "",
+    order_charges: entry.order_charges.map((charge) => ({
+      id: crypto.randomUUID(),
+      concept: charge.concept,
+      amount: String(charge.amount),
+    })),
+  };
+}
+
+/** Whole pesos as typed: «25.000», «$25000» and «25000» are 25000. */
+function amountOf(text: string): number {
+  return Number(text.replace(/[^\d]/g, ""));
 }
 
 function fromDraft(draft: Draft): CoverageEntry {
   const days = draft.order_validity_days.trim();
-  return { ...draft, order_validity_days: days ? Number(days) : null };
+  return {
+    ...draft,
+    order_validity_days: days ? Number(days) : null,
+    // A row left blank is not a charge.
+    order_charges: draft.order_charges
+      .filter((charge) => charge.concept.trim() || charge.amount.trim())
+      .map((charge) => ({ concept: charge.concept.trim(), amount: amountOf(charge.amount) })),
+  };
+}
+
+function hasBadCharge(charges: ChargeDraft[]): boolean {
+  return charges.some(
+    (charge) =>
+      (charge.concept.trim() || charge.amount.trim()) && (!charge.concept.trim() || amountOf(charge.amount) <= 0),
+  );
 }
 
 export type SaveRequest = {
@@ -109,6 +144,8 @@ function EditorSheet({ entry, open, canEdit, error, onOpenChange, onSave, onDele
   };
 
   const tooLong = draft.conditions_text.length > WHATSAPP_LIMIT;
+  const noticeTooLong = draft.patient_notice.length > NOTICE_LIMIT;
+  const badCharge = hasBadCharge(draft.order_charges);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -262,6 +299,32 @@ function EditorSheet({ entry, open, canEdit, error, onOpenChange, onSave, onDele
                   </div>
                 </section>
               ) : null}
+              <ChargesField
+                charges={draft.order_charges}
+                readOnly={readOnly}
+                invalid={badCharge}
+                onChange={(charges) => set("order_charges", charges)}
+              />
+              <Field data-invalid={noticeTooLong || undefined}>
+                <FieldLabel htmlFor="coverage-notice">Aviso al paciente</FieldLabel>
+                <Textarea
+                  id="coverage-notice"
+                  name="patient_notice"
+                  value={draft.patient_notice}
+                  onChange={(event) => set("patient_notice", event.target.value)}
+                  rows={2}
+                  disabled={readOnly}
+                  aria-invalid={noticeTooLong || undefined}
+                  aria-describedby="coverage-notice-help"
+                />
+                <FieldDescription id="coverage-notice-help">
+                  Una frase corta que el bot dice tal cual cuando confirma que trabajan con esta cobertura y al
+                  cerrar el pedido, por ejemplo «Concurrir con DNI y credencial».{" "}
+                  <span className="tabular">
+                    {draft.patient_notice.length}/{NOTICE_LIMIT}
+                  </span>
+                </FieldDescription>
+              </Field>
             </FieldGroup>
           </div>
           {canEdit ? (
@@ -316,7 +379,7 @@ function EditorSheet({ entry, open, canEdit, error, onOpenChange, onSave, onDele
                   <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                     Cancelar
                   </Button>
-                  <Button type="submit" disabled={busy}>
+                  <Button type="submit" disabled={busy || noticeTooLong || badCharge}>
                     {review ? "Guardar igual" : isNew ? "Agregar" : "Guardar cambios"}
                   </Button>
                 </div>
@@ -326,5 +389,84 @@ function EditorSheet({ entry, open, canEdit, error, onOpenChange, onSave, onDele
         </form>
       </SheetContent>
     </Sheet>
+  );
+}
+
+type ChargesProps = {
+  charges: ChargeDraft[];
+  readOnly: boolean;
+  invalid: boolean;
+  onChange: (charges: ChargeDraft[]) => void;
+};
+
+/** An insurer's per-order charges as editable rows: concept and amount (ADR 0106). */
+function ChargesField({ charges, readOnly, invalid, onChange }: ChargesProps) {
+  const setCharge = (id: string, field: "concept" | "amount", value: string) =>
+    onChange(charges.map((charge) => (charge.id === id ? { ...charge, [field]: value } : charge)));
+  const addCharge = () => onChange([...charges, { id: crypto.randomUUID(), concept: "", amount: "" }]);
+  const removeCharge = (id: string) => onChange(charges.filter((charge) => charge.id !== id));
+
+  return (
+    <FieldSet data-invalid={invalid || undefined}>
+      <FieldLegend variant="label">Cargos por pedido</FieldLegend>
+      <FieldDescription>
+        Lo que el paciente paga aparte de los estudios, por ejemplo APB o material descartable. En pesos, sin centavos.
+      </FieldDescription>
+      {charges.map((charge, index) => (
+        <div key={charge.id} className="flex items-end gap-2">
+          <Field className="flex-1">
+            <FieldLabel htmlFor={`coverage-charge-concept-${charge.id}`} className="sr-only">
+              Concepto {index + 1}
+            </FieldLabel>
+            <Input
+              id={`coverage-charge-concept-${charge.id}`}
+              value={charge.concept}
+              onChange={(event) => setCharge(charge.id, "concept", event.target.value)}
+              placeholder="APB"
+              maxLength={60}
+              autoComplete="off"
+              disabled={readOnly}
+            />
+          </Field>
+          <Field className="w-32">
+            <FieldLabel htmlFor={`coverage-charge-amount-${charge.id}`} className="sr-only">
+              Monto {index + 1}
+            </FieldLabel>
+            <Input
+              id={`coverage-charge-amount-${charge.id}`}
+              value={charge.amount}
+              onChange={(event) => setCharge(charge.id, "amount", event.target.value)}
+              placeholder="25000"
+              inputMode="numeric"
+              autoComplete="off"
+              disabled={readOnly}
+              className="tabular"
+            />
+          </Field>
+          {readOnly ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => removeCharge(charge.id)}
+              aria-label={`Quitar ${charge.concept.trim() || `el cargo ${index + 1}`}`}
+            >
+              <XIcon />
+            </Button>
+          )}
+        </div>
+      ))}
+      {readOnly || charges.length >= MAX_CHARGES ? null : (
+        <Button type="button" variant="outline" size="sm" onClick={addCharge} className="justify-self-start">
+          <PlusIcon />
+          Agregar cargo
+        </Button>
+      )}
+      {invalid ? (
+        <FieldDescription className="text-destructive">
+          Cada cargo necesita concepto y un monto mayor que cero.
+        </FieldDescription>
+      ) : null}
+    </FieldSet>
   );
 }
