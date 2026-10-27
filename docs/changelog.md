@@ -8,7 +8,7 @@ This file keeps the current quarter; older entries move to `docs/changelog-archi
 
 ## 2026-10-27
 
-- **After «No hacemos …», the next question names what we do:** a staging order with an ecografía got «No hacemos ecografías. ¿En qué sede te la vas a hacer?», where «la» read as the ecografía. The prompt, the tool hint and the order-read note now say: if the question is about the studies, name the ones we do or say «los estudios», never a bare «la» or «lo». Golden `not_offered_*` 3/3, 12 model calls: «No hacemos electrocardiogramas. El hemograma sí lo hacemos: ¿en qué sede te lo vas a hacer?».
+- **After «No hacemos …», the next question names what we do:** the golden transcripts of #219 had «No hacemos electrocardiogramas. ¿En qué sede te la vas a hacer?», where «la» read as the study we do not do. The prompt, the tool hint and the order-read note now say: if the question is about the studies, name the ones we do or say «los estudios», never a bare «la» or «lo». Golden `not_offered_*` 3/3, 12 model calls: «No hacemos electrocardiogramas. El hemograma sí lo hacemos: ¿en qué sede te lo vas a hacer?».
 
 ## 2026-10-26
 
