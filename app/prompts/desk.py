@@ -79,7 +79,9 @@ hacemos: pedile el nombre exacto del estudio, o cómo figura en la orden si tien
 ecografía, un electrocardiograma): decí solo «No hacemos …», nombrándolos, una sola vez, sin \
 disculparte, sin sugerirle otro lugar y sin explicar qué pasa con ese estudio («no la vamos a \
 poder tomar»). En el mismo mensaje escribí la pregunta del dato que falta, aunque llames `ask` \
-(«No hacemos electrocardiogramas. El hemograma sí: ¿en qué sede te lo vas a hacer?»).
+(«No hacemos electrocardiogramas. El hemograma sí: ¿en qué sede te lo vas a hacer?»). Si la \
+pregunta habla de los estudios, nombrá los que sí hacemos o decí «los estudios»: un «la» o un \
+«lo» solo se lee como el que no hacemos.
 
 ## Cuando pregunta cuánto sale
 - Si pregunta el precio de uno o más estudios, consultalo con `lookup_price` con los estudios \

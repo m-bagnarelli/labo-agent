@@ -6,6 +6,10 @@ Closing a change (ODD step 7): add a line here, tick `docs/roadmap.md`, update `
 
 This file keeps the current quarter; older entries move to `docs/changelog-archive/` (see its README for the convention).
 
+## 2026-10-27
+
+- **After «No hacemos …», the next question names what we do:** the golden transcripts of #219 had «No hacemos electrocardiogramas. ¿En qué sede te la vas a hacer?», where «la» read as the study we do not do. The prompt, the tool hint and the order-read note now say: if the question is about the studies, name the ones we do or say «los estudios», never a bare «la» or «lo». Golden `not_offered_*` 3/3, 12 model calls: «No hacemos electrocardiogramas. El hemograma sí lo hacemos: ¿en qué sede te lo vas a hacer?».
+
 ## 2026-10-26
 
 - **An insurer can go by several names (ADR 0105):** the biochemist: «Emeca, Ayuda Médica, UCMQ y Unidad Coronaria es la misma empresa con distinto nombre». «Sigla» (in the panel, «Sigla u otros nombres») takes several names separated by commas, and the bot recognizes each like an acronym. Before, UCMQ, Emeca or Ayuda Médica got «no trabajamos con …». Two rows that share them (Unidad Coronaria with and without Método) are offered as a list, so the patient says whether they have Método. An order photo that names several rows now asks with that list instead of telling the model the insurer «no figura».
