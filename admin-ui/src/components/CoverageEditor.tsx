@@ -27,7 +27,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { WhatsAppText } from "./WhatsAppText";
 
 const WHATSAPP_LIMIT = 4096;
 
@@ -287,20 +286,15 @@ function EditorSheet({ entry, open, canEdit, error, onOpenChange, onSave, onDele
                   aria-describedby="coverage-conditions-help"
                 />
                 <FieldDescription id="coverage-conditions-help">
-                  El bot lo cita tal cual. Formato de WhatsApp: *negrita*, _cursiva_.{" "}
+                  Para el laboratorio: el paciente no lo recibe entero. Si pregunta por un estudio que figura en una
+                  lista debajo de «las siguientes prácticas…», el bot le cita esa línea tal cual; si dice «cobertura
+                  completa», le responde que la obra social cubre el estudio. Lo que tiene que saber el paciente va en
+                  «Cargos por pedido» y «Aviso al paciente».{" "}
                   <span className="tabular">
                     {draft.conditions_text.length}/{WHATSAPP_LIMIT}
                   </span>
                 </FieldDescription>
               </Field>
-              {draft.conditions_text.trim() ? (
-                <section aria-label="Así lo ve el paciente" className="grid gap-1.5">
-                  <p className="text-xs font-medium text-muted-foreground">Así lo ve el paciente</p>
-                  <div className="rounded-lg bg-muted px-3 py-2">
-                    <WhatsAppText text={draft.conditions_text.trim()} />
-                  </div>
-                </section>
-              ) : null}
               <ChargesField
                 charges={draft.order_charges}
                 readOnly={readOnly}
