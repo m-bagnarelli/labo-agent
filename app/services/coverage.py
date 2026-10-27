@@ -2,7 +2,8 @@
 
 The chain is deterministic (AGENTS.md principle 1: the model never picks the row):
 
-1. Exact normalized match on name or acronym (ADR 0008).
+1. Exact normalized match on name or acronym (ADR 0008). «Sigla» may hold
+   several names separated by commas, each one an acronym (ADR 0105).
 2. Unambiguous prefix, for common short names ("PAMI" → "PAMI UGL X - XXXVII").
 3. A sheet name or acronym followed by a plan ("OSDE 210" → OSDE,
    "Swiss Medical SMG20" → SWISS MEDICAL). The longest name wins; a tie is
@@ -66,7 +67,7 @@ def _match_strict(entries: list[CoverageEntry], query: str) -> InsurerMatch | No
     exact = [
         entry
         for entry in entries
-        if query == normalize(entry.name) or (entry.acronym and query == normalize(entry.acronym))
+        if query == normalize(entry.name) or query in _acronym_keys(entry)
     ]
     if len(exact) == 1:
         return InsurerMatch(entry=exact[0])
@@ -81,7 +82,7 @@ def _match_strict(entries: list[CoverageEntry], query: str) -> InsurerMatch | No
             entry
             for entry in entries
             if normalize(entry.name).startswith(query)
-            or (entry.acronym and normalize(entry.acronym).startswith(query))
+            or any(acronym.startswith(query) for acronym in _acronym_keys(entry))
         ]
         if len(prefix) == 1:
             return InsurerMatch(entry=prefix[0])
@@ -89,6 +90,10 @@ def _match_strict(entries: list[CoverageEntry], query: str) -> InsurerMatch | No
             return InsurerMatch(candidates=tuple(prefix))
 
     return _match_with_plan(entries, query)
+
+
+def _acronym_keys(entry: CoverageEntry) -> list[str]:
+    return [normalize(acronym) for acronym in entry.acronyms]
 
 
 # A name shorter than this followed by anything is too loose ("OS 210").
@@ -100,7 +105,7 @@ def _match_with_plan(entries: list[CoverageEntry], query: str) -> InsurerMatch |
     best_len = 0
     best: list[CoverageEntry] = []
     for entry in entries:
-        for base in (normalize(entry.name), normalize(entry.acronym or "")):
+        for base in (normalize(entry.name), *_acronym_keys(entry)):
             if len(base) < _MIN_PLAN_BASE or not query.startswith(base + " "):
                 continue
             if len(base) > best_len:
@@ -152,7 +157,7 @@ def rival_entries(
     «personal» in twenty — and every other row holding it is a rival. A word
     only the found rows hold means there are none, and so does one too
     common to tell rows apart (`MAX_RIVAL_WORD_ROWS`)."""
-    if any(e.acronym and normalize(query) == normalize(e.acronym) for e in found):
+    if any(normalize(query) in _acronym_keys(e) for e in found):
         return []
     row_words = [_row_words(entry) for entry in entries]
     frequency: dict[str, int] = {}
@@ -186,7 +191,7 @@ def _query_words(query: str) -> list[str]:
 
 def _row_words(entry: CoverageEntry) -> set[str]:
     words: set[str] = set()
-    for text in (entry.name, entry.acronym or ""):
+    for text in (entry.name, *entry.acronyms):
         words.update(spelling_key(word) for word in normalize(text).replace("-", " ").split())
     words.discard("")
     return words

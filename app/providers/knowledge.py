@@ -38,7 +38,7 @@ DEFAULT_RANGE = "A:Z"
 # accepted (normalized) header aliases.
 COVERAGE_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     "name": ("nombre", "obra social", "obra social / prepaga", "os"),
-    "acronym": ("sigla", "siglas", "abreviatura"),
+    "acronym": ("sigla", "siglas", "abreviatura", "sigla u otros nombres", "otros nombres"),
     "conditions_text": ("condiciones", "condiciones de atencion", "condiciones de cobertura"),
     # "aututorizacion" is a live typo in the client's sheet; tolerate it.
     "requires_authorization": ("requiere autorizacion", "autorizacion", "requiere aututorizacion"),
@@ -97,6 +97,12 @@ class CoverageEntry(BaseModel):
     # the lab actually fills Código Mutual (ADR 0023).
     labwin_code: str = ""
     mutual_code: str = ""
+
+    @property
+    def acronyms(self) -> list[str]:
+        """«Sigla» holds the acronym and any other name the insurer goes by,
+        separated by commas (ADR 0105): «UNIDAD CORONARIA, UCMQ, EMECA»."""
+        return [part.strip() for part in re.split(r"[,;]", self.acronym) if part.strip()]
 
     @property
     def obrasoc_code(self) -> str:

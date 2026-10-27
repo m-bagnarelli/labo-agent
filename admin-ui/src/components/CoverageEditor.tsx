@@ -142,7 +142,7 @@ function EditorSheet({ entry, open, canEdit, error, onOpenChange, onSave, onDele
                 </FieldDescription>
               </Field>
               <Field>
-                <FieldLabel htmlFor="coverage-acronym">Sigla</FieldLabel>
+                <FieldLabel htmlFor="coverage-acronym">Sigla u otros nombres</FieldLabel>
                 <Input
                   id="coverage-acronym"
                   name="acronym"
@@ -152,6 +152,10 @@ function EditorSheet({ entry, open, canEdit, error, onOpenChange, onSave, onDele
                   autoComplete="off"
                   disabled={readOnly}
                 />
+                <FieldDescription>
+                  Separados por coma («UCMQ, EMECA»). El bot reconoce cada uno como la obra social; si dos obras
+                  sociales comparten uno, le ofrece al paciente las dos para elegir.
+                </FieldDescription>
               </Field>
               <div className="grid gap-2">
                 <div className="grid grid-cols-2 gap-4">
