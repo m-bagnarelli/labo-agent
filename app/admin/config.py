@@ -24,8 +24,10 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from app.admin.router import AdminPrincipal, require_admin_token
 from app.models import Operator, Tenant
 from app.providers.knowledge import (
+    COVERAGE_HEADER_ALIASES,
     CoverageEntry,
     KnowledgeUnavailable,
+    OrderCharge,
     SheetAccessError,
     SheetFormatError,
     normalize,
@@ -62,6 +64,7 @@ from app.services.coverage_import import (
     read_xlsx,
 )
 from app.services.labwin_tables import TablesUnavailable
+from app.services.practice_prices import pesos
 
 log = structlog.get_logger(__name__)
 
@@ -91,6 +94,19 @@ ConfigAdmin = Annotated[AdminPrincipal, Depends(require_config_admin)]
 # -- schemas ----------------------------------------------------------------------
 
 
+class OrderChargeIn(BaseModel):
+    concept: str = Field(min_length=1, max_length=60)
+    amount: int = Field(gt=0, le=10_000_000)
+
+    @field_validator("concept")
+    @classmethod
+    def _concept(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("concept is empty")
+        return value
+
+
 class CoverageEntryIn(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     acronym: str = Field(default="", max_length=64)
@@ -102,8 +118,13 @@ class CoverageEntryIn(BaseModel):
     accepts_photo_order: bool = True
     labwin_code: str = Field(default="", max_length=32)
     mutual_code: str = Field(default="", max_length=32)
+    # ADR 0106. Absent (an older panel bundle) is none.
+    order_charges: list[OrderChargeIn] = Field(default_factory=list, max_length=10)
+    patient_notice: str = Field(default="", max_length=500)
 
-    @field_validator("name", "acronym", "conditions_text", "labwin_code", "mutual_code")
+    @field_validator(
+        "name", "acronym", "conditions_text", "labwin_code", "mutual_code", "patient_notice"
+    )
     @classmethod
     def _trim(cls, value: str) -> str:
         return value.strip()
@@ -129,6 +150,8 @@ class CoverageEntryOut(BaseModel):
     accepts_photo_order: bool
     labwin_code: str
     mutual_code: str
+    order_charges: list[OrderCharge]
+    patient_notice: str
     # Of the effective code (LabWin, else Mutual):
     # ok | missing | unknown_code | unverified
     labwin_status: str
@@ -361,12 +384,20 @@ def _require_imported(base_revision: int | None) -> None:
         raise HTTPException(status_code=409, detail={"code": "not_imported"})
 
 
-def _replace(entries: list[CoverageEntry], key: str, entry: CoverageEntry) -> list[CoverageEntry]:
-    """The list with `key`'s row replaced in place (its position is kept)."""
+def _replace(
+    entries: list[CoverageEntry], key: str, entry: CoverageEntry, keep: set[str] = frozenset()
+) -> list[CoverageEntry]:
+    """The list with `key`'s row replaced in place (its position is kept).
+    The fields in `keep` stay as the row had them."""
     index = next((i for i, e in enumerate(entries) if normalize(e.name) == key), None)
     if index is None:
         raise InsurerNotFound(key)
-    return [*entries[:index], entry, *entries[index + 1 :]]
+    kept = {name: getattr(entries[index], name) for name in keep}
+    return [*entries[:index], entry.model_copy(update=kept), *entries[index + 1 :]]
+
+
+# Fields an older panel bundle does not send: absent keeps the row's (ADR 0106).
+_ADDED_FIELDS = frozenset({"order_charges", "patient_notice"})
 
 
 def _without(entries: list[CoverageEntry], key: str) -> list[CoverageEntry]:
@@ -431,10 +462,11 @@ async def update_entry(
     _require_imported(body.base_revision)
     entry = body.entry.to_entry()
     new_key = normalize(entry.name)
+    keep = _ADDED_FIELDS - body.entry.model_fields_set
     return await _write(
         request,
         principal,
-        lambda entries: _replace(entries, key, entry),
+        lambda entries: _replace(entries, key, entry, keep),
         dry_run=dry_run,
         base_revision=body.base_revision,
         source="manual",
@@ -609,6 +641,8 @@ class ImportInfoOut(BaseModel):
 def _display(value: object) -> str:
     if isinstance(value, bool):
         return "Sí" if value else "No"
+    if isinstance(value, list):
+        return ", ".join(f"{c.concept} {pesos(c.amount)}" for c in value)
     return "" if value is None else str(value)
 
 
@@ -672,7 +706,7 @@ async def _preview(
             sheet_name=sheet_name,
             header_row=parsed.header_row,
             rows=len(parsed.entries),
-            columns_missing=sorted(f for f in CoverageEntry.model_fields if f not in present),
+            columns_missing=sorted(f for f in COVERAGE_HEADER_ALIASES if f not in present),
         ),
         issues=[RowIssueOut(**i.__dict__) for i in parsed.issues],
         added=summary["added"],

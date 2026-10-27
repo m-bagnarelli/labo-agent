@@ -125,6 +125,8 @@ FIELD_LABELS = {
     "requires_authorization": "Requiere autorización",
     "order_validity_days": "Vencimiento de la orden (días)",
     "accepts_photo_order": "Acepta la orden por foto",
+    "patient_notice": "Aviso al paciente",
+    "order_charges": "Cargos por pedido",
 }
 
 

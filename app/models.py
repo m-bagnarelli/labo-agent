@@ -169,6 +169,10 @@ class CoverageRecord(Base):
     accepts_photo_order: Mapped[bool] = mapped_column(Boolean, default=True)
     labwin_code: Mapped[str] = mapped_column(String(32), default="")
     mutual_code: Mapped[str] = mapped_column(String(32), default="")
+    # [{"concept": str, "amount": int}]: what the patient pays per order on
+    # top of the studies (ADR 0106).
+    order_charges: Mapped[list] = mapped_column(JSONB, default=list, server_default="[]")
+    patient_notice: Mapped[str] = mapped_column(Text, default="", server_default="")
     # The row's place in the lab's own list (the sheet's order), 0-based.
     position: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(

@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 import httpx
 import structlog
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 log = structlog.get_logger(__name__)
 
@@ -62,6 +62,7 @@ COVERAGE_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     # field, not an alias of `labwin_code` (or the empty LabWin column would
     # win); `CoverageEntry.obrasoc_code` falls back to it (ADR 0023/0067).
     "mutual_code": ("codigo mutual",),
+    "patient_notice": ("aviso al paciente",),
 }
 
 _TRUTHY = {"si", "sí", "true", "x", "1", "yes"}
@@ -86,6 +87,15 @@ class SheetAccessError(KnowledgeUnavailable):
         self.status_code = status_code
 
 
+class OrderCharge(BaseModel):
+    """What an insurer's patient pays per order on top of the studies (APB,
+    material descartable), in whole pesos (ADR 0106). The concept is the
+    laboratory's own words."""
+
+    concept: str
+    amount: int
+
+
 class CoverageEntry(BaseModel):
     name: str
     acronym: str = ""
@@ -97,6 +107,12 @@ class CoverageEntry(BaseModel):
     # the lab actually fills Código Mutual (ADR 0023).
     labwin_code: str = ""
     mutual_code: str = ""
+    # Per-order charges, edited in the panel (ADR 0106): code reads them;
+    # the model never computes with them.
+    order_charges: list[OrderCharge] = Field(default_factory=list)
+    # Quoted verbatim to the patient when the insurer is confirmed and in
+    # every closing (ADR 0106).
+    patient_notice: str = ""
 
     @property
     def acronyms(self) -> list[str]:
@@ -239,6 +255,7 @@ def parse_coverage_rows(rows: list[list[str]]) -> ParsedCoverage:
             "order_validity_days": int(validity_raw) if validity_raw.isdigit() else None,
             "labwin_code": _cell(row, columns.get("labwin_code")),
             "mutual_code": _cell(row, columns.get("mutual_code")),
+            "patient_notice": _cell(row, columns.get("patient_notice")),
         }
         # Only stated when the cell says so: an unstated value must fall
         # back to the model's default (True) rather than block the order.

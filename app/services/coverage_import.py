@@ -52,6 +52,7 @@ EXPORT_COLUMNS: tuple[tuple[str, str], ...] = (
     ("requires_authorization", "Requiere autorización"),
     ("order_validity_days", "Vencimiento de la orden en días"),
     ("accepts_photo_order", "Acepta la orden por foto"),
+    ("patient_notice", "Aviso al paciente"),
 )
 
 
@@ -156,6 +157,18 @@ def combine(
     return list(result.values())
 
 
+def script_present_fields(entries: list[CoverageEntry], rows: list[dict] | None) -> set[str]:
+    """What `scripts.import_coverage` may overwrite (ADR 0106): a JSON file's
+    keys, or for a sheet every column but the panel-only charges, and the
+    notice only when some row brings one. The rest keeps the row's value."""
+    if rows is not None:
+        return {key for row in rows for key in row if key in CoverageEntry.model_fields}
+    present = set(COVERAGE_HEADER_ALIASES)
+    if not any(entry.patient_notice for entry in entries):
+        present.discard("patient_notice")
+    return present
+
+
 def duplicate_names(entries: list[CoverageEntry]) -> list[str]:
     seen: set[str] = set()
     duplicates: list[str] = []
@@ -184,7 +197,7 @@ def export_xlsx(entries: list[CoverageEntry]) -> bytes:
             # A cell starting with "=" would be written as a formula.
             if isinstance(cell.value, str) and cell.value.startswith("="):
                 cell.data_type = "s"
-    for column, width in zip("ABCDEFGH", (12, 12, 40, 14, 70, 12, 12, 12), strict=True):
+    for column, width in zip("ABCDEFGHI", (12, 12, 40, 14, 70, 12, 12, 12, 40), strict=True):
         sheet.column_dimensions[column].width = width
     sheet.freeze_panes = "A2"
     buffer = io.BytesIO()

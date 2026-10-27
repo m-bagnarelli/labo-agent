@@ -7,7 +7,9 @@
 
 The sheet is parsed by the same parser the panel import uses, so the list is
 exactly what the sheet says. The import replaces the whole list and records a
-`migration` revision. Until a tenant has one, the bot has no coverage for it
+`migration` revision. What the source does not carry stays as the panel left it:
+the charges always, the notice unless a row brings one (ADR 0106); a copy from
+another tenant carries everything. Until a tenant has one, the bot has no coverage for it
 (it asks or hands off).
 """
 
@@ -24,6 +26,7 @@ from app.db import create_engine_and_sessionmaker
 from app.providers.knowledge import CoverageEntry, KnowledgeProvider
 from app.repositories.coverage import CoverageRepository, DuplicateInsurer
 from app.repositories.tenants import TenantRepository
+from app.services.coverage_import import combine, script_present_fields
 
 
 class _DryRun(Exception):
@@ -61,11 +64,14 @@ async def main() -> None:
     if args.json:
         raw = json.loads(args.json.read_text(encoding="utf-8"))
         entries = [CoverageEntry(**row) for row in raw]
+        present = script_present_fields(entries, raw)
     elif args.from_tenant:
         async with sessionmaker() as session:
             entries = await CoverageRepository(session).list_entries_by_slug(args.from_tenant)
+        present = set(CoverageEntry.model_fields)
     else:
         entries = await _entries_from_sheet(settings)
+        present = script_present_fields(entries, None)
     if not entries:
         await engine.dispose()
         sys.exit("no entries read; refusing to import an empty list")
@@ -75,10 +81,10 @@ async def main() -> None:
             tenant = await TenantRepository(session).get_by_slug(args.tenant)
             if tenant is None:
                 sys.exit(f"unknown tenant {args.tenant} (run scripts.seed_tenants first)")
+            repo = CoverageRepository(session)
+            entries = combine(await repo.list_entries(tenant.id), entries, present, "replace")
             try:
-                revision = await CoverageRepository(session).save(
-                    tenant.id, entries, source="migration"
-                )
+                revision = await repo.save(tenant.id, entries, source="migration")
             except DuplicateInsurer as exc:
                 sys.exit(f"refusing: names repeat once normalized: {exc.names}")
             summary = revision.summary
