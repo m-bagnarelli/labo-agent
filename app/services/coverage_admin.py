@@ -166,6 +166,11 @@ def labwin_status(
     return "ok" if status == "matched" else "unknown_code"
 
 
+def _identity_keys(entry: CoverageEntry) -> list[str]:
+    """The row's name, then each name in its «Sigla», normalized (ADR 0105)."""
+    return [normalize(entry.name), *(normalize(a) for a in entry.acronyms)]
+
+
 def findings(
     before: list[CoverageEntry],
     after: list[CoverageEntry],
@@ -214,28 +219,30 @@ def findings(
                 )
             )
     for entry in touched:
-        acronym = normalize(entry.acronym)
         previous = old.get(normalize(entry.name))
-        # Only a new or changed acronym: plan rows legitimately share one.
-        if not acronym or (previous is not None and normalize(previous.acronym) == acronym):
-            continue
-        owners = [
-            other.name
-            for other in after
-            if normalize(other.name) != normalize(entry.name)
-            and acronym in (normalize(other.name), normalize(other.acronym))
-        ]
-        if owners:
-            out.append(
-                Finding(
-                    "warning",
-                    "shared_acronym",
-                    entry.name,
-                    f"La sigla «{entry.acronym}» también identifica a {', '.join(owners)}: "
-                    f"«{entry.acronym}» seguido de un plan (p. ej. «{entry.acronym} 210») "
-                    "va a quedar ambiguo.",
+        before_keys = _identity_keys(previous)[1:] if previous is not None else set()
+        for written in entry.acronyms:
+            acronym = normalize(written)
+            # Only a new or changed acronym: plan rows legitimately share one.
+            if acronym in before_keys:
+                continue
+            owners = [
+                other.name
+                for other in after
+                if normalize(other.name) != normalize(entry.name)
+                and acronym in _identity_keys(other)
+            ]
+            if owners:
+                out.append(
+                    Finding(
+                        "warning",
+                        "shared_acronym",
+                        entry.name,
+                        f"La sigla «{written}» también identifica a {', '.join(owners)}: "
+                        f"«{written}» seguido de un plan (p. ej. «{written} 210») "
+                        "va a quedar ambiguo.",
+                    )
                 )
-            )
     if obrasoc_rows is None and touched:
         out.append(
             Finding(
@@ -247,7 +254,7 @@ def findings(
         )
 
     after_keys = {normalize(e.name) for e in after}
-    queries = {q for e in after for q in (e.name, e.acronym) if q}
+    queries = {q for e in after for q in (e.name, *e.acronyms) if q}
     for query in sorted(queries, key=normalize):
         was = match_insurer(before, query)
         was_entry = was.entry if was is not None else None
@@ -268,7 +275,7 @@ def findings(
         elif (
             was_entry is not None
             and normalize(now_entry.name) != normalize(was_entry.name)
-            and normalize(query) not in (normalize(now_entry.name), normalize(now_entry.acronym))
+            and normalize(query) not in _identity_keys(now_entry)
         ):
             out.append(
                 Finding(

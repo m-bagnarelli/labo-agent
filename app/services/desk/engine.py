@@ -59,7 +59,7 @@ from app.repositories.tenants import TenantRepository
 from app.repositories.turn_debug import TurnDebugRepository
 from app.services import handoff
 from app.services.alerts import Alerts
-from app.services.coverage import match_insurer
+from app.services.coverage import InsurerMatch, match_insurer
 from app.services.desk import choices as options
 from app.services.desk import templates
 from app.services.desk.tools import (
@@ -389,7 +389,8 @@ class DeskEngine:
                     f"La orden dice particular, pero el paciente dijo {stated}; queda así."
                 )
         elif insurer:
-            entry = await self._insurer_entry(snap.tenant.id, insurer)
+            match = await self._insurer_match(snap.tenant.id, insurer)
+            entry = match.entry if match is not None else None
             if entry is not None:
                 form.record("insurer", entry.name, FactSource.FROM_ORDER)
                 if form.value("insurer") == entry.name:
@@ -398,6 +399,15 @@ class DeskEngine:
                     parts.append(
                         f"La orden dice {entry.name}, pero el paciente dijo {stated}; queda así."
                     )
+            elif stated is None and match is not None and match.candidates:
+                # Several rows go by that name (ADR 0105: «UCMQ» is Unidad
+                # Coronaria with or without Método): the patient picks.
+                parts.append(
+                    f"La orden dice «{insurer}», que en la planilla puede ser: "
+                    f"{', '.join(e.name for e in match.candidates)}. En este turno llamá "
+                    f"record_field con field insurer y value «{insurer}»: el sistema le ofrece "
+                    "la lista para que elija la suya."
+                )
             elif stated is None:
                 # It was read; say so, or the model tells the patient it could not be.
                 parts.append(
@@ -483,6 +493,10 @@ class DeskEngine:
             return {}
 
     async def _insurer_entry(self, tenant_slug: str, mention: str):
+        match = await self._insurer_match(tenant_slug, mention)
+        return match.entry if match is not None else None
+
+    async def _insurer_match(self, tenant_slug: str, mention: str) -> InsurerMatch | None:
         knowledge = self._knowledge(tenant_slug)
         if knowledge is None:
             return None
@@ -491,8 +505,7 @@ class DeskEngine:
         except Exception as exc:  # noqa: BLE001 — the model asks instead
             log.warning("desk.coverage_unavailable", error=str(exc))
             return None
-        match = match_insurer(entries, mention)
-        return match.entry if match is not None else None
+        return match_insurer(entries, mention)
 
     async def give_up(self, conversation_id: uuid.UUID, *, reason: str) -> None:
         """A conversation effect failed for good: tell the patient a person
