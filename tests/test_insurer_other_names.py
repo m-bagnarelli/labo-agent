@@ -24,14 +24,17 @@ from app.services.desk import choices
 from app.services.desk.engine import DeskEngine, _Snapshot
 
 NAMES = "UNIDAD CORONARIA, UCMQ, EMECA, AYUDA MÉDICA"
-METODO = CoverageEntry(name="UNIDAD CORONARIA (MÉTODO)", acronym=NAMES)
+# «MÉTODO» first: the list shows it as the row's title, and a patient who
+# says «Método» names this row alone.
+METODO = CoverageEntry(name="UNIDAD CORONARIA (MÉTODO)", acronym=f"MÉTODO, {NAMES}")
 SIN_METODO = CoverageEntry(name="UNIDAD CORONARIA (SIN MÉTODO)", acronym=NAMES)
 OSDE = CoverageEntry(name="OSDE")
 SWISS = CoverageEntry(name="SWISS MEDICAL", acronym="SMG")
 
 
 def test_sigla_holds_several_names_separated_by_commas():
-    assert METODO.acronyms == ["UNIDAD CORONARIA", "UCMQ", "EMECA", "AYUDA MÉDICA"]
+    assert SIN_METODO.acronyms == ["UNIDAD CORONARIA", "UCMQ", "EMECA", "AYUDA MÉDICA"]
+    assert METODO.acronyms[0] == "MÉTODO"
     assert SWISS.acronyms == ["SMG"]
     assert OSDE.acronyms == []
     assert CoverageEntry(name="X", acronym=" A ;B,, ").acronyms == ["A", "B"]
@@ -56,6 +59,7 @@ def test_rows_sharing_the_names_are_a_list_to_pick_from():
         METODO.name,
         SIN_METODO.name,
     ]
+    assert chat_insurer(entries, "Método").entries == (METODO,)
 
 
 def test_a_single_acronym_works_as_before():
@@ -70,10 +74,8 @@ def test_a_single_acronym_works_as_before():
 def test_the_list_titles_tell_the_two_rows_apart():
     offered = choices.insurers([METODO, SIN_METODO])
 
-    titles = [o.title for o in offered.options]
-    assert len(set(titles)) == len(titles) == 3
-    assert all(len(t) <= 24 for t in titles)
-    assert all(t.startswith("UNIDAD CORONARIA (") for t in titles[:2])
+    assert [o.title for o in offered.options] == ["MÉTODO", "UNIDAD CORONARIA", "Ninguna de estas"]
+    assert [o.description for o in offered.options[:2]] == [METODO.name, SIN_METODO.name]
     assert [o.reply for o in offered.options[:2]] == [METODO.name, SIN_METODO.name]
     assert choices.insurers([SWISS]).options[0].title == "SMG"
 

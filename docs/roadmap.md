@@ -42,6 +42,8 @@ Doctors' written forms become synonyms (`practice_aliases`, panel «Sinónimos»
 - ☐ WhatsApp try: pick a practice + resume (catalog #2b) and «Quitar» a heading line (#4).
 - ☑ An expired order goes to a person at the pre-write gates (2026-10-26, ADR 0104).
 - ☐ Order validity days: the biochemist's days for `dralorenzatti`'s insurers (Particulares and OSDE stay blank).
+- ☑ An insurer's other names in «Sigla», separated by commas (2026-10-26, ADR 0105).
+- ☐ Staging `dralorenzatti`: «UNIDAD CORONARIA (MÉTODO)» with «MÉTODO, UNIDAD CORONARIA, UCMQ, EMECA, AYUDA MÉDICA» and a row without Método with the same names minus «MÉTODO»; Método's conditions with the biochemist's words; the other row's once she answers `q-re-uc-sin-metodo`.
 
 ### ☐ Particular prices — remaining
 - ☑ A total above `particular_bonus_from` ($150.000) offers a bonificación and hands off (2026-10-26, ADR 0096 amendment).

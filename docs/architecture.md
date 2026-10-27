@@ -123,6 +123,7 @@ The rules below are spread over chains of ADRs that amend each other. This is th
   4. only if nothing matched: 1–3 again without a leading «Obra social» / «O.S.» / «OS» («OBRA SOCIAL LUIS PASTEUR» → the row with acronym LUIS PASTEUR; ADR 0063 amendment).
 
   No fuzzy step. The order photo uses only this: a read insurer that matches is recorded `from_order`; one that does not is asked for without saying it could not be read.
+- **Other names (ADR 0105):** «Sigla» may hold several names separated by commas («UNIDAD CORONARIA, UCMQ, EMECA»); each one is an acronym for every step above. Rows that share a name are candidates: the chat offers them as a list, and an order photo that names them asks with the same list instead of settling one.
 - **`chat_insurer`** widens it for chat; the bot and the panel's «Probar» both call it.
   - **settled** — a unique match with no rivals, an acronym, or a tapped option.
   - **list** — a WhatsApp list of up to 9 rows + «Ninguna de estas». It covers rows holding every word written («farmacéuticos» → AMFFA) plus rivals sharing the query's rarest word, when that word is in ≤ 3 rows («empleados de farmacia» → ADEF + FATFA, even though ADEF matched by name).

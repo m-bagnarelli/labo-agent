@@ -87,14 +87,12 @@ def confirmation() -> Choices:
 
 def insurers(entries: list[CoverageEntry]) -> Choices:
     """One row per sheet entry, plus «Ninguna de estas». The title is the
-    acronym when it fits and no other row offered has it, else the name, cut;
-    the full name goes below. Of several names in «Sigla» (ADR 0105), the
-    first is the acronym."""
+    acronym when it fits, else the name, cut; the full name goes below. Of
+    several names in «Sigla» (ADR 0105), the first is the acronym."""
     options: list[Option] = []
     used: set[str] = set()
-    firsts = [entry.acronyms[0] if entry.acronyms else "" for entry in entries]
-    for entry, first in zip(entries, firsts, strict=True):
-        acronym = first if first and firsts.count(first) == 1 else ""
+    for entry in entries:
+        acronym = entry.acronyms[0] if entry.acronyms else ""
         title = next(
             (
                 t
