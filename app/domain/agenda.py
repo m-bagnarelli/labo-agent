@@ -65,6 +65,14 @@ class DistanceBand(BaseModel):
     amount: int = Field(ge=0, le=10_000_000)
 
 
+class InsurerScheduled(BaseModel):
+    """An insurer whose patients book the visit with it, not with the
+    laboratory (Método: «llamá al 3754-7777»). `text` is quoted verbatim."""
+
+    key: str = Field(min_length=1, max_length=255)
+    text: str = Field(min_length=1, max_length=300)
+
+
 class HomeVisit(BaseModel):
     """Where a home-visit agenda leaves from and what it charges. The last
     band is the farthest the laboratory goes. `exempt_insurers` holds
@@ -76,6 +84,8 @@ class HomeVisit(BaseModel):
     sede_id: str = Field(default="", max_length=64)
     bands: list[DistanceBand] = Field(default_factory=list, max_length=20)
     exempt_insurers: list[str] = Field(default_factory=list, max_length=50)
+    # Insurers that schedule the visit themselves: the bot books nothing.
+    insurer_scheduled: list[InsurerScheduled] = Field(default_factory=list, max_length=20)
 
     @field_validator("bands")
     @classmethod
@@ -89,3 +99,15 @@ class HomeVisit(BaseModel):
     @classmethod
     def _unique(cls, keys: list[str]) -> list[str]:
         return list(dict.fromkeys(key for key in keys if key))
+
+    @field_validator("insurer_scheduled")
+    @classmethod
+    def _one_per_insurer(cls, rows: list[InsurerScheduled]) -> list[InsurerScheduled]:
+        keys = [row.key for row in rows]
+        if len(keys) != len(set(keys)):
+            raise ValueError("an insurer is listed twice")
+        return [row.model_copy(update={"text": row.text.strip()}) for row in rows]
+
+    def scheduling_text(self, insurer_key: str | None) -> str | None:
+        """The text for an insurer that books the visit itself, if listed."""
+        return next((r.text for r in self.insurer_scheduled if r.key == insurer_key), None)

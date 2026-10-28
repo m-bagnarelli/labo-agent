@@ -34,6 +34,7 @@ _UNREAD_KEY = "unread_practice_count"
 _AWAITING_PHOTO_KEY = "_awaiting_photo"
 _RESUME_NOTE_KEY = "_resume_note"
 _ADDRESS_CANDIDATES_KEY = "_address_candidates"
+_HOME_VISIT_BY_INSURER_KEY = "_home_visit_by_insurer"
 # Stored only when the DNI is waived (a laboratory without LabWin's API, ADR
 # 0100), so a reload outside the engine keeps it: absent means required.
 _DNI_WAIVED_KEY = "_dni_waived"
@@ -133,6 +134,7 @@ def to_form(row: Request) -> IntakeForm:
         awaiting_photo=slots.get(_AWAITING_PHOTO_KEY),
         resume_note=slots.get(_RESUME_NOTE_KEY),
         address_candidates=list(slots.get(_ADDRESS_CANDIDATES_KEY) or []),
+        home_visit_by_insurer=slots.get(_HOME_VISIT_BY_INSURER_KEY),
         **fields,
     )
     form.require_dni(slots.get(_DNI_WAIVED_KEY) is not True)
@@ -164,6 +166,8 @@ def _slots(form: IntakeForm) -> dict:
         out[_RESUME_NOTE_KEY] = form.resume_note
     if form.address_candidates:
         out[_ADDRESS_CANDIDATES_KEY] = form.address_candidates
+    if form.home_visit_by_insurer:
+        out[_HOME_VISIT_BY_INSURER_KEY] = form.home_visit_by_insurer
     if not form.dni_required:
         out[_DNI_WAIVED_KEY] = True
     return out

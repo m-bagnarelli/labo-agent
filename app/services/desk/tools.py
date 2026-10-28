@@ -398,7 +398,24 @@ class DeskTools:
         return self.turn.form
 
     def _ok(self, **extra) -> tuple[dict, bool]:
+        self._sync_insurer_scheduling()
         return {"ok": True, **extra, "missing": self.form.missing()}, False
+
+    def _sync_insurer_scheduling(self) -> None:
+        """S11: a home visit whose insurer books it itself asks no address
+        nor slot; its text is cited once, when it applies."""
+        agenda = self.turn.home_visit
+        form = self.form
+        text = visits.scheduling_text(form, agenda.settings) if agenda else None
+        key = visits.insurer_key(form) if text else None
+        if key and form.home_visit_by_insurer != key:
+            form.home_visit_by_insurer = key
+            form.address = None
+            form.slot = None
+            form.address_candidates = []
+            self.turn.cite(text)
+        elif not key and form.home_visit_by_insurer:
+            form.home_visit_by_insurer = None
 
     def _fail(
         self, field: str | None, error: str, hint: str, *, count: bool = True, **extra
@@ -1112,7 +1129,9 @@ class DeskTools:
         if sede is None:
             return {"ok": False, "error": "unknown_sede"}, True
         home = None
-        if form.is_home_visit:
+        if form.is_home_visit and form.home_visit_by_insurer and self.turn.home_visit:
+            home = visits.lines_for(form, self.turn.home_visit.settings)
+        elif form.is_home_visit:
             checked = self._check_home_visit()
             if isinstance(checked, tuple):
                 return checked
@@ -1149,7 +1168,7 @@ class DeskTools:
                     self.turn.citations.append(templates.particular_total(priced))
             form.status = FormStatus.DONE
             # The engine books the slot when it applies the turn (ADR 0107).
-            self.turn.book_home_visit = home is not None
+            self.turn.book_home_visit = home is not None and not home.insurer_text
             self.turn.end(
                 "closing_walk_in",
                 templates.closing_walk_in(

@@ -28,12 +28,16 @@ export type DistanceBand = { up_to_km: number; amount: number };
 /** `name` null: the key is no longer in Obras sociales, so its patients would be charged. */
 export type ExemptInsurer = { key: string; name: string | null };
 
+/** An insurer whose patients book the visit with it (Método): the bot books nothing and quotes `text`. */
+export type InsurerScheduled = { key: string; name: string | null; text: string };
+
 export type HomeVisitOut = {
   origin: Place | null;
   /** The sede the visits belong to: the order is written to it. Empty: the laboratory's only sede. */
   sede_id: string;
   bands: DistanceBand[];
   exempt_insurers: ExemptInsurer[];
+  insurer_scheduled: InsurerScheduled[];
 };
 
 type AgendaFields = {
@@ -51,7 +55,13 @@ type AgendaFields = {
 export type AgendaOut = AgendaFields & { id: string; home_visit: HomeVisitOut | null };
 
 export type AgendaIn = AgendaFields & {
-  home_visit: { origin: Place | null; sede_id: string; bands: DistanceBand[]; exempt_insurers: string[] } | null;
+  home_visit: {
+    origin: Place | null;
+    sede_id: string;
+    bands: DistanceBand[];
+    exempt_insurers: string[];
+    insurer_scheduled: { key: string; text: string }[];
+  } | null;
 };
 
 export type SedeRef = { id: string; name: string };
@@ -78,6 +88,8 @@ export const LIMITS = {
   bandKm: 500,
   bandAmount: 10_000_000,
   exempt: 50,
+  scheduled: 20,
+  scheduledText: 300,
 } as const;
 
 const BASE = "/admin/config/agendas";

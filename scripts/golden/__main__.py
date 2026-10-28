@@ -32,7 +32,7 @@ from sqlalchemy import select, text
 
 from app.config import get_settings
 from app.db import create_engine_and_sessionmaker
-from app.domain.agenda import DistanceBand, HomeVisit, Place
+from app.domain.agenda import DistanceBand, HomeVisit, InsurerScheduled, Place
 from app.models import (
     Agenda,
     AgendaBooking,
@@ -146,6 +146,11 @@ GOLDEN_HOME_VISIT = HomeVisit(
         DistanceBand(up_to_km=25, amount=64800),
     ],
     exempt_insurers=["apres"],
+    insurer_scheduled=[
+        InsurerScheduled(
+            key="galeno", text="Con GALENO el domicilio lo pedís llamando al 0800-555-0000."
+        )
+    ],
 )
 
 

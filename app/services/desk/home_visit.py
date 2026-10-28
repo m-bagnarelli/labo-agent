@@ -87,24 +87,40 @@ def visit_quote(form: IntakeForm, settings: HomeVisit) -> HomeVisitQuote | None:
     place = address_place(form)
     if place is None:
         return None
+    return quote(settings, place, insurer_key(form))
+
+
+def insurer_key(form: IntakeForm) -> str | None:
     insurer = None if form.is_particular() else form.value("insurer")
-    return quote(settings, place, normalize(insurer) if insurer else None)
+    return normalize(insurer) if insurer else None
+
+
+def scheduling_text(form: IntakeForm, settings: HomeVisit) -> str | None:
+    """S11: the text for a home visit whose insurer books it itself."""
+    if not form.is_home_visit:
+        return None
+    return settings.scheduling_text(insurer_key(form))
 
 
 @dataclass(frozen=True)
 class HomeVisitLines:
-    """What the summary and closings show for a home visit."""
+    """What the summary and closings show for a home visit. `insurer_text`:
+    the insurer books it itself (S11) — no address, slot nor price."""
 
     address: str
     directions: str
     slot: str
     amount: int | None
     exempt: bool
+    insurer_text: str = ""
 
 
 def lines_for(form: IntakeForm, settings: HomeVisit) -> HomeVisitLines | None:
     if not form.is_home_visit:
         return None
+    by_insurer = scheduling_text(form, settings)
+    if by_insurer:
+        return HomeVisitLines("", "", "", None, False, insurer_text=by_insurer)
     priced = visit_quote(form, settings)
     address = form.value("address") or {}
     return HomeVisitLines(

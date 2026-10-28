@@ -58,11 +58,19 @@ class ExemptInsurerOut(BaseModel):
     name: str | None
 
 
+class InsurerScheduledOut(BaseModel):
+    key: str
+    # null when the key is no longer in the coverage list.
+    name: str | None
+    text: str
+
+
 class HomeVisitOut(BaseModel):
     origin: Place | None
     sede_id: str
     bands: list[DistanceBand]
     exempt_insurers: list[ExemptInsurerOut]
+    insurer_scheduled: list[InsurerScheduledOut] = []
 
 
 class AgendaOut(BaseModel):
@@ -113,6 +121,10 @@ def _agenda_out(row: Agenda, insurer_names: dict[str, str]) -> AgendaOut:
             exempt_insurers=[
                 ExemptInsurerOut(key=key, name=insurer_names.get(key))
                 for key in settings.exempt_insurers
+            ],
+            insurer_scheduled=[
+                InsurerScheduledOut(key=row.key, name=insurer_names.get(row.key), text=row.text)
+                for row in settings.insurer_scheduled
             ],
         )
     return AgendaOut(

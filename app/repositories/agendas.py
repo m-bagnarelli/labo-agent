@@ -118,11 +118,18 @@ class AgendaRepository:
         agenda's exempt insurers, inside the rename's transaction."""
         old_to_new = {old: new for new, old in renamed.items()}
         for agenda in await self.for_tenant(tenant_id):
-            settings = agenda.home_visit or {}
+            settings = dict(agenda.home_visit or {})
             keys = settings.get("exempt_insurers") or []
-            if any(key in old_to_new for key in keys):
-                followed = list(dict.fromkeys(old_to_new.get(key, key) for key in keys))
-                agenda.home_visit = {**settings, "exempt_insurers": followed}
+            scheduled = settings.get("insurer_scheduled") or []
+            if not any(k in old_to_new for k in [*keys, *(r.get("key") for r in scheduled)]):
+                continue
+            settings["exempt_insurers"] = list(
+                dict.fromkeys(old_to_new.get(key, key) for key in keys)
+            )
+            settings["insurer_scheduled"] = [
+                {**row, "key": old_to_new.get(row.get("key"), row.get("key"))} for row in scheduled
+            ]
+            agenda.home_visit = settings
 
     async def active_home_visit(self, tenant_id: uuid.UUID) -> Agenda | None:
         """The laboratory's active home-visit agenda (at most one)."""

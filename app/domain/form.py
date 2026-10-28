@@ -143,6 +143,9 @@ class IntakeForm(BaseModel):
     resume_note: str | None = None
     # Addresses Georef offered for the patient to pick one (Place dicts).
     address_candidates: list[dict] = Field(default_factory=list)
+    # The insurer that books this home visit itself (S11): no address, slot
+    # nor booking. Set by code from the agenda.
+    home_visit_by_insurer: str | None = None
     # The tenant's only sede, when it has one; set on load, not stored. An
     # open request takes it without asking.
     _sole_sede: str | None = PrivateAttr(default=None)
@@ -236,7 +239,7 @@ class IntakeForm(BaseModel):
             needed.append("insurer")
         # A home visit: where (read back and confirmed), then when (ADR 0107).
         # Its sede is the agenda's, set by code when the visit starts.
-        if self.is_home_visit:
+        if self.is_home_visit and not self.home_visit_by_insurer:
             if self.value("address") is None:
                 needed.append("address")
             elif not self.address_confirmed:
@@ -354,6 +357,7 @@ class IntakeForm(BaseModel):
         if self.is_home_visit:
             address = self.value("address") or {}
             payload["home_visit"] = {
+                "by_insurer": self.home_visit_by_insurer,
                 "place": (address.get("place") or {}).get("normalized"),
                 "floor_apartment": address.get("floor_apartment"),
                 "directions": address.get("directions"),
@@ -393,4 +397,5 @@ class IntakeForm(BaseModel):
             "address_confirmed": self.address_confirmed,
             "address_candidates": [c.get("normalized") for c in self.address_candidates],
             "slot": (self.value("slot") or {}).get("label"),
+            "scheduled_by_insurer": self.home_visit_by_insurer,
         }
