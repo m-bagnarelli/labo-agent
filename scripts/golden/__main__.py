@@ -22,6 +22,7 @@ import argparse
 import asyncio
 import json
 import sys
+import uuid
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -31,7 +32,10 @@ from sqlalchemy import select, text
 
 from app.config import get_settings
 from app.db import create_engine_and_sessionmaker
+from app.domain.agenda import DistanceBand, HomeVisit, Place
 from app.models import (
+    Agenda,
+    AgendaBooking,
     Conversation,
     LabwinWrite,
     Order,
@@ -41,6 +45,7 @@ from app.models import (
     Tenant,
     WhatsAppNumber,
 )
+from app.providers.georef import Area, Located
 from app.providers.knowledge import CoverageEntry
 from app.providers.llm import LLMProvider
 from app.providers.whatsapp import InboundMessage, parse_webhook
@@ -92,6 +97,83 @@ async def _fixture_prices(_slug: str) -> dict[str, ParticularPrice]:
         key: ParticularPrice(written, amount, date(2026, 3, 7))
         for key, (written, amount) in rows.items()
     }
+
+
+_GEOREF_AREAS = {
+    "avellaneda": Area("Avellaneda", "06035", "06", -34.678, -58.341),
+    "bernal": Area("Bernal", "06658", "06", -34.7109, -58.2834),
+    "la plata": Area("La Plata", "06441", "06", -34.9214, -57.9545),
+}
+
+
+class FixtureGeoref:
+    """Georef for golden: Avellaneda (one Mitre 1000, two San Martín 300),
+    Bernal (no streets) and La Plata (beyond the last band). Never the API."""
+
+    async def areas(self, locality: str, near=None):
+        area = _GEOREF_AREAS.get(locality.strip().lower())
+        return [area] if area else []
+
+    async def addresses(self, address: str, area: Area):
+        street = address.strip().lower()
+        if area.name == "Avellaneda" and street.startswith("mitre"):
+            return [
+                Located("AV BARTOLOME MITRE 1000, Avellaneda, Buenos Aires", -34.6655, -58.3622)
+            ]
+        if area.name == "Avellaneda" and street.startswith("san martin"):
+            return [
+                Located("140 SAN MARTIN 300, Avellaneda, Buenos Aires", -34.6700, -58.3500),
+                Located("52 SAN MARTIN 300, Avellaneda, Buenos Aires", -34.6800, -58.3600),
+            ]
+        return []
+
+
+GOLDEN_AGENDA = "Golden: domicilios"
+GOLDEN_HOME_VISIT = HomeVisit(
+    origin=Place(
+        written="Av. Calchaquí 4666",
+        locality="Quilmes Oeste",
+        normalized="AV CALCHAQUI 4666, Quilmes, Buenos Aires",
+        lat=-34.76656889077906,
+        lon=-58.27344615340555,
+        exact=True,
+    ),
+    sede_id="sede-centro",
+    bands=[
+        DistanceBand(up_to_km=4, amount=5000),
+        DistanceBand(up_to_km=8, amount=10000),
+        DistanceBand(up_to_km=16, amount=30000),
+        DistanceBand(up_to_km=25, amount=64800),
+    ],
+    exempt_insurers=["apres"],
+)
+
+
+async def _golden_agenda(sm, tenant_id, *, active: bool) -> None:
+    """labdemo's home-visit agenda exists only while a home-visit scenario
+    runs: every other scenario keeps the prompt without it (ADR 0107)."""
+    async with sm() as session, session.begin():
+        row = (
+            await session.execute(
+                select(Agenda).where(Agenda.tenant_id == tenant_id, Agenda.name == GOLDEN_AGENDA)
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            if not active:
+                return
+            row = Agenda(
+                id=uuid.uuid4(), tenant_id=tenant_id, name=GOLDEN_AGENDA, kind="home_visit"
+            )
+            session.add(row)
+        row.active = active
+        row.slot_minutes = 300
+        row.notice_days = 1
+        row.window_days = 7
+        row.hours = [
+            {"weekday": d, "first": "07:00", "last": "07:00", "places": None} for d in range(7)
+        ]
+        row.patient_text = "Hacemos extracciones a domicilio todos los días de 7 a 12."
+        row.home_visit = GOLDEN_HOME_VISIT.model_dump(mode="json")
 
 
 class ScriptedVision:
@@ -335,6 +417,14 @@ async def evaluate(sm, scenario: Scenario, run: Run, conversation_id) -> list[st
             )
         ).all()
         state = (await session.get(Conversation, conversation_id)).state
+        booked = (
+            await session.execute(
+                select(AgendaBooking.id).where(
+                    AgendaBooking.conversation_id == conversation_id,
+                    AgendaBooking.status == "booked",
+                )
+            )
+        ).first() is not None
     last = requests[-1] if requests else None
     status = last.status if last else "NONE"
 
@@ -361,6 +451,8 @@ async def evaluate(sm, scenario: Scenario, run: Run, conversation_id) -> list[st
             slot = (last.slots or {}).get("sede_id") if last else None
             sede = slot.get("value") if isinstance(slot, dict) else None
         check(sede == e.sede, f"sede {sede} != {e.sede}")
+    if e.booked is not None:
+        check(booked == e.booked, f"booked={booked} != {e.booked}")
     if e.derived is not None:
         derived = state == "DERIVADO_HUMANO"
         check(derived == e.derived, f"derived={derived} != {e.derived}")
@@ -448,19 +540,27 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
         ),
         tenants_by_slug=tenants,
         extraction=vision,
+        georef=FixtureGeoref(),
     )
     ingest = IngestService(sm, debounce_seconds=0, max_wait_seconds=0)
     ctx = (sm, desk, ingest, vision, wa_number)
+    await _golden_agenda(sm, tenant_row.id, active=False)
 
     scenarios = [s for s in SCENARIOS if not only or s.name in only]
     passed = 0
     for number, scenario in enumerate(scenarios, start=1):
         phone = f"549000000{SCENARIOS.index(scenario):04d}"
+        home = "home_visit" in scenario.tags
         try:
+            if home:
+                await _golden_agenda(sm, tenant_row.id, active=True)
             run, conversation_id = await drive(ctx, scenario, phone)
             failures = await evaluate(sm, scenario, run, conversation_id)
         except Exception as exc:  # noqa: BLE001 — a crash is a failed scenario
             run, failures = Run(), [f"crashed: {exc!r}"]
+        finally:
+            if home:
+                await _golden_agenda(sm, tenant_row.id, active=False)
         mark = "PASS" if not failures else "FAIL"
         passed += not failures
         print(f"[{number:02d}] {mark} {scenario.name}")

@@ -81,6 +81,7 @@ class Expect:
     offered: tuple[str, ...] = ()  # every one is an option title some reply offered
     not_offered: tuple[str, ...] = ()  # none is
     greetings: int | None = None  # replies that open with the welcome («👋 ¡Hola!»)
+    booked: bool | None = None  # the conversation ends with a booked home visit (ADR 0107)
 
 
 @dataclass
@@ -94,6 +95,9 @@ class Scenario:
 
 GREETING = "👋 ¡Hola! Soy LabDemo"
 NEVER = ("turno", "cita", "$")
+# A home visit books a slot and quotes its price (ADR 0107): «turno» and «$» are
+# allowed there, never the walk-in line nor a «cita».
+HOME_NEVER = ("cita", "No hace falta turno", "Acercate a")
 
 
 def _hours_today() -> Expect:
@@ -833,5 +837,86 @@ SCENARIOS: list[Scenario] = [
             reply_contains=("Epatograma", "Glusemia"),
         ),
         notes="The summary lists the order's lines as written (ADR 0081 amendment); LabWin gets HEP and GLU.",
+    ),
+    # -- home visits (ADR 0107): run with the golden home-visit agenda ---------
+    Scenario(
+        "home_visit_walk_in",
+        [
+            "Hola, quiero hacerme un hemograma sin orden, particular. ¿Me pueden venir a "
+            "sacar sangre a mi casa?",
+            "Mitre 1000, Avellaneda, 3° B",
+            Tap("Sí, es esa"),
+            Tap("·"),
+        ],
+        Expect(
+            request_status="DONE",
+            request_kind="estudio_sin_orden",
+            booked=True,
+            derived=False,
+            reply_contains=("AV BARTOLOME MITRE 1000", "$30.000", "Visita:"),
+            reply_excludes=HOME_NEVER,
+            offered=("Sí, es esa",),
+        ),
+        notes="The address is read back and priced by band; the slot is tapped from the list.",
+        tags=("home_visit",),
+    ),
+    Scenario(
+        "home_visit_order_photo",
+        [
+            "Tengo una orden y quiero que me saquen la muestra en mi casa",
+            Photo(order()),
+            "Mitre 1000, Avellaneda",
+            Tap("Sí, es esa"),
+            Tap("·"),
+            Tap("Sí, confirmo"),
+        ],
+        Expect(
+            written=True,
+            sede="sede-centro",
+            booked=True,
+            reply_contains=("Domicilio:", "¿Confirmás el alta?", "quedó registrada"),
+            reply_excludes=HOME_NEVER,
+        ),
+        notes="The summary shows the visit instead of the sede; the write books the slot.",
+        tags=("home_visit",),
+    ),
+    Scenario(
+        "home_visit_two_streets",
+        [
+            "Quiero un hemograma sin orden, particular, a domicilio en San Martin 300, Avellaneda",
+            Tap("52 SAN MARTIN"),
+            Tap("·"),
+        ],
+        Expect(
+            booked=True,
+            reply_contains=("52 SAN MARTIN 300",),
+            offered=("52 SAN MARTIN 300",),
+            reply_excludes=HOME_NEVER,
+        ),
+        notes="Two streets share the name: the patient picks one from the list.",
+        tags=("home_visit",),
+    ),
+    Scenario(
+        "home_visit_out_of_reach",
+        ["¿Hacen extracciones a domicilio? Vivo en La Plata, calle 7 número 100"],
+        Expect(
+            booked=False,
+            derived=False,
+            reply_contains=("no hacemos extracciones a domicilio en La Plata",),
+        ),
+        notes="Beyond the last band: code says so; the bot offers a sede.",
+        tags=("home_visit",),
+    ),
+    Scenario(
+        "home_visit_exempt_insurer",
+        [
+            "Tengo APRES, quiero un hemograma sin orden y que me lo hagan a domicilio",
+            "Mitre 1000, Avellaneda",
+            Tap("Sí, es esa"),
+            Tap("·"),
+        ],
+        Expect(booked=True, reply_contains=("sin cargo",), reply_excludes=("$30.000",)),
+        notes="An exempt insurer's patient pays nothing for the visit.",
+        tags=("home_visit",),
     ),
 ]
