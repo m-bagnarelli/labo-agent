@@ -102,6 +102,13 @@ Without code, in each tool:
 
 Sentry receives every `error` / `exception` log line, the worker's and the sweeper's included, tagged `log_event` with the line's name (`outbox.dead_letter`, `outbox.give_up_failed`, `desk.tool_failed`, `desk.model_account_refused`, `case_expiry.failed` …), so an alert rule can filter on that tag. What reaches Sentry and Langfuse is redacted (ADR 0092): numbers show as `[num]` / `[tel]` and the order's patient fields as `[redacted]`; look a case up by its conversation id in the panel for the real values.
 
+## Home visits in staging (ADR 0107)
+
+- Configure: log in as an admin of the laboratory → «Configuración → Agendas» → «Nueva agenda». Sede (when there are several), «Dirección de salida» → «Ubicar» (Georef; pick the result), tramos, obras sociales sin cargo, horarios. Only one home-visit agenda can be active.
+- Watch: «Reservas» (calendar icon in the header, `#/reservas?dia=YYYY-MM-DD`) lists a day's visits; Mover/Cancelar never message the patient.
+- Georef is public (`GEOREF_URL`, default `https://apis.datos.gob.ar/georef/api`); when it is down the bot hands home visits off.
+- Golden: the `home_visit_*` scenarios activate labdemo's «Golden: domicilios» agenda only while they run and use a fixture Georef.
+
 ## Golden conversations
 
 `python -m scripts.golden` drives turns itself against the **local** Postgres and costs credits (real model). Ask before running; prefer `--only <scenario>` for what a change touched.

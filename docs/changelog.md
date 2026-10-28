@@ -6,6 +6,10 @@ Closing a change (ODD step 7): add a line here, tick `docs/roadmap.md`, update `
 
 This file keeps the current quarter; older entries move to `docs/changelog-archive/` (see its README for the convention).
 
+## 2026-10-28
+
+- **Home visits, booked in the conversation (ADR 0107):** a laboratory configures generic **agendas** in «Configuración → Agendas» — weekly rows «día / primer turno / último turno / lugares por turno» (empty = no limit), slot duration, notice in days and an availability window — and, for a home-visit agenda, the sede the visits belong to, the address they leave from (located with Georef), distance bands («hasta 4 km → $5.000») and the insurers that pay nothing. With an active one the bot cites its text, asks street and number and the locality apart, reads back Georef's spelling for the patient to confirm (or lists the streets that share the name), prices it by the first band reaching the straight-line km, and offers only free slots as a list. The summary and every closing show «Domicilio», «Visita» and «Extracción a domicilio: $30.000» (or «sin cargo») instead of the sede; the slot is booked with the closing, under a per-agenda lock, and one that filled meanwhile goes to a person. «Reservas» (`#/reservas`) lists a day's visits for the extraccionista with map links, Mover and Cancelar (the patient gets no notice); the dossier shows the booking. Without an agenda nothing changes. Migration `f3b8d2a6c4e1`; reminders are stage 2; the visit is not written to LabWin.
+
 ## 2026-10-27
 
 - **Golden pins three conversation gaps:** `not_offered_on_an_order_the_question_names_what_we_do` (the «la»/«lo» fix of #227 had no scenario; it ends at the photo turn, where only the question can name the study we do), `particular_total_above_the_threshold_offers_a_bonus_and_hands_off` (the bonificación conversation, gates-only until now; fixture `ADN` is priced $180.000, above `labdemo`'s `particular_bonus_from`) and `expired_order_hands_off` (ADR 0104 end to end; the `order()` helper can now carry an `order_date`). Written, not yet run: golden costs credits.

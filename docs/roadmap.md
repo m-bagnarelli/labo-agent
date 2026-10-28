@@ -72,6 +72,14 @@ Each laboratory owns its number and shares it with our app as a Meta Tech Provid
 - ☐ Embedded Signup v4, per-laboratory token storage (#3).
 - ☐ The first laboratory's real number onboarded to production (#4).
 
+### ◐ Home visits (ADR 0107, 2026-10-28)
+Generic agendas (when) plus home visits (where and how much), booked by the bot; panel «Reservas».
+- ☑ Agendas and bookings data, Georef, console «Configuración → Agendas», «Reservas», dossier block, the conversation flow, golden scenarios (branch `feat/home-visits`).
+- ☐ Golden `--only` home_visit_* with Mariano's OK.
+- ☐ Staging `dralorenzatti`: Monday–Saturday one slot 07:00–12:00, no limit, notice 1 day, bands 4/8/16/25 km → $5.000/$10.000/$30.000/$64.800, Método exempt (biochemist, `q-pac-domicilio`; bands from today's prices, Mariano 2026-10-27).
+- ☐ Stage 2: reminders before the visit (Meta-approved templates).
+- ☐ Later: studies at a fixed hour in a sede as another agenda kind.
+
 ### ✓ Preingreso without LabWin's API (ADR 0100, 2026-10-24)
 `tenants*.json` carries `has_labwin_api` (production `dralorenzatti`: `false`); the write is `has_labwin_api and not paused` (the brake, ADR 0101). A laboratory without the API gets the gate tables from Postgres (imported catalog as `Nomen`, `ObraSoc` from the coverage config, empty `Medicos`), a preingreso closing instead of «quedó registrada», and a `PREINGRESO` case in the panel group «Para cargar en LabWin», closed with «Finalizar → cargada a mano + protocolo» (ADR 0065).
 - ☑ An insurer without a LabWin code no longer hands off a preingreso (2026-10-26, ADR 0100 amendment); with the API it still does. Staging `dralorenzatti` now runs without the API, as production does.

@@ -1,6 +1,6 @@
 # ADR 0107 — Agendas and home visits
 
-**Date:** 2026-10-28 · **Status:** accepted (stage 1 in progress: data and console)
+**Date:** 2026-10-28 · **Status:** accepted (stage 1 implemented; reminders are stage 2)
 **Builds on:** ADR 0061 (the model talks, code keeps the form), ADR 0096 (prices are code's text), ADR 0067
 (coverage in Postgres)
 
@@ -34,7 +34,8 @@ https://cal.com/docs/api-reference/v2/event-types/create-an-event-type).
 2. **Notice is in days**, because «con un dia de antemano» means «the day before, at any hour»: notice 1 offers
    slots from tomorrow. It is not a reminder; reminders (Meta-approved templates) are stage 2.
 3. **Bookings are code's.** Code computes the free slots (inside notice and window, minus full ones); the bot offers
-   only those. A booking (`agenda_bookings`) points to the request, is made when the patient confirms it, and keeps
+   only those. A booking (`agenda_bookings`) points to the request, is made in the request's closing (the patient
+   confirmed the address and tapped the slot), and keeps
    its own copy of the slot and of what was promised (address, km, price), so editing the agenda never changes a
    booking. Capacity is checked under a per-agenda advisory lock (class 107). An agenda ever booked is deactivated,
    never deleted. At most one active home-visit agenda per laboratory (partial unique index).
@@ -48,12 +49,13 @@ https://cal.com/docs/api-reference/v2/event-types/create-an-event-type).
    («hasta 4 km → $5.000»); beyond the last band the laboratory does not go. One rate per km cannot reproduce today's
    prices: measured from Av. Calchaquí 4666, Quilmes is 3–6 km (≈ $1.700/km), Avellaneda 12–15 km (≈ $2.300/km),
    CABA 21–23 km (≈ $2.900/km). Mariano chose bands (2026-10-27). The model never writes an amount.
-6. **Exempt insurers are coverage keys** (`name_key`). The console flags a key no longer in the coverage list.
+6. **Exempt insurers are coverage keys** (`name_key`). A rename in the console rewrites them in the same transaction;
+   the console flags a key no longer in the coverage list.
 
 ## Consequences
 
 - New tables `agendas` and `agenda_bookings`; `/reset` deletes a conversation's bookings before its requests.
-- «Configuración → Agendas» in the console; the bot, the panel's bookings view and the conversation flow come in
-  the next slices of this stage.
+- «Configuración → Agendas» and «Reservas» in the console; the conversation books home visits (see
+  `docs/architecture.md` «Home visits»). A home visit belongs to its agenda's sede, which LabWin's write needs.
 - Not in scope: writing the home visit to LabWin (Mariano: «De lo del alta en labwin del domicilio olvidate.»), road
   distance, holidays, buffers, time zones.

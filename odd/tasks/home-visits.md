@@ -2,7 +2,7 @@
 
 Objective: a patient asks for a home extraction, gives an address, and hears the laboratory's rules and a
 code-computed price and books a free slot; the laboratory configures generic agendas in «Configuración → Agendas». Branch `feat/home-visits`
-(worktree `../labo-agent-home-visits`). Delivery: stacked-to-main, squash. Test runner: `uv run --group test pytest -q`;
+(worktree `../labo-agent-home-visits`, from origin/main 0641ad2). Delivery: stacked-to-main, squash. Test runner: `uv run --group test pytest -q`;
 golden `--only` with OK.
 
 ## Specs
@@ -66,13 +66,13 @@ golden `--only` with OK.
 
 | ID | Specs | Route | Status | Commit |
 |----|-------|-------|--------|--------|
-| T1 | S2, S3, S4, S5 | inline | ☐ data model + migration (agendas, bookings), repositories, Georef provider (origin on save), admin API, console permission tests | |
-| T2 | S2, S4 | inline | ☐ console «Configuración → Agendas»: list + editor (Disponibilidad, Domicilio) | |
-| T3 | S3, S5, S6 | inline | ☐ free slots + booking under lock; patient address resolution; distance and price | |
-| T4 | S8 | inline | ☐ panel bookings view (by day, cancel, move) + dossier block | |
-| T5 | S5, S6, S7 | inline | ☐ desk tools, form, prompt exception, templates, summary, booking on confirmation | |
-| T6 | S5–S7 | inline | ☐ golden scenarios (Georef scripted); run `--only` with OK | |
-| T7 | S1–S10 | inline | ☐ ADR 0107, architecture, database, glossary, changelog, roadmap; staging data after deploy | |
+| T1 | S2, S3, S4, S5 | inline | ☑ data model + migration, repositories, Georef provider, admin API, permission tests; verifier: 2 blockers (address in httpx logs, odd `ubicacion` → 500) fixed in d19d6f4, recheck PASS | 78fcec4, d19d6f4 |
+| T2 | S2, S4 | delegated (parallel with T3, disjoint surface admin-ui/) | ☑ console «Configuración → Agendas»: list + editor; npm build OK (parent re-ran), react-doctor 0 errors (full scan) | 9cf7451 |
+| T3 | S3, S5, S6 | inline | ☑ free slots, booking under lock, moves, `locate`, price, renamed insurers stay exempt; verifier: concurrency PASS, 1 blocker (old case's booking in the detail) fixed 243d0c2, recheck PASS | 2434917, 243d0c2 |
+| T4 | S8 | backend inline; UI delegated (parallel with T5) | ☑ API (6a96047) + «Reservas» day view and dossier block (be3de74); build OK, react-doctor 0 errors | 6a96047, be3de74 |
+| T5 | S5, S6, S7 | inline | ☑ form fields, tools (home_visit, locate_address, address, address_confirmed, slot), prompt section only with an agenda, summary/closings, booking in the closing tx; agenda sede (API + console picker); 17 desk tests; suite 290 | bb55c4f |
+| T6 | S5–S7 | inline | ◐ 5 scenarios + fixture Georef + golden agenda (3064f4a); run pending Mariano's OK | 3064f4a |
+| T7 | S1–S10 | inline | ◐ ADR 0107, architecture, database, glossary, changelog, roadmap, runbook; staging data after deploy | |
 
 Route evidence: no Writer trigger yet (each task depends on T1; T3 and T4 could run in parallel once T1 lands —
 re-evaluate then). High-risk: T1 migration (item 1), T3 booking capacity under concurrency (item 4): one independent
@@ -111,3 +111,21 @@ console), PR 2 = T3+T4 (bookings, Georef, panel), PR 3 = T5+T6 (patient); docs a
   `departamento` (Quilmes, Avellaneda, Lanús, Berazategui) or CABA's `provincia` it finds them; gaps exist («Zapiola
   100» Quilmes, «Bartolome Mitre 800» Lanús → 0). S5 updated: ask locality apart, fall back to its centroid. Georef
   provider moves to T1 (the origin address is located on save).
+- **L10** (2026-10-28): T1 committed 78fcec4 (1079 lines incl. ADR 0107, database.md, feature doc: the schema and its
+  API are one unit). Tests written after the code (no RED observed). `/reset` now deletes bookings before requests
+  (golden uses it). Exempt insurers: the console flags a key no longer in coverage (name null); following coverage
+  renames is T2. RDD assess: high (item 1 escalated) → independent verifier, then native review.
+- **L11** (2026-10-28): T2 delegated to a writer (Writer trigger: parallel units with disjoint surfaces, admin-ui/ vs
+  backend) while T3 ran inline. T3 committed 2434917: `free_slots`, `book` (advisory lock 107; a request booked again
+  moves, the old booking cancelled), `quote` (bands, exempt), `locate` shared with the console; coverage renames
+  rewrite exempt keys inside the rename's transaction (dry run untouched).
+- **L12** (2026-10-28): T1 verified (recheck PASS). T2 writer done (9cf7451). T4 backend committed (6a96047: `/admin/bookings`
+  for every operator; moving takes a free slot under the lock; no patient message). Slices: PR 1 = 78fcec4…d19d6f4
+  (data, Georef, slots, bookings, price), PR 2 = 6a96047…9cf7451 (bookings API, console page), PR 3 = panel UI + desk +
+  golden + docs. Next: T3 verifier (item 4) in background; T4 UI writer ∥ T5 inline.
+- **L13** (2026-10-28): T5 design (explorer map): a home visit takes its agenda's sede (LabWin's write needs one;
+  console picker when there are several); consent is the confirmed address + tapped slot on every path; the slot is
+  booked in the closing's transaction (`_apply` walk-in, `process_write` order), and a slot filled meanwhile hands
+  off. Prompt section only when an agenda is active (prompt unchanged otherwise, tested). Golden scenarios ready
+  (agenda active only during them). Docs written. Pending: golden run (OK), feature-end verifier, native review,
+  push/PRs (Mariano).
