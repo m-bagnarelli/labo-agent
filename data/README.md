@@ -76,3 +76,14 @@ laboratorio nuevo, una laptop); si ya tiene una, se niega sin escribir nada.
 Después la lista se mantiene en «Configuración → Precios» (ADR 0097): este
 archivo queda como registro de la lista de marzo 2026 y no se actualiza con lo
 que se edita en el panel.
+
+## `study_preparations_dralorenzatti.json`
+
+Las 11 indicaciones de preparación que mandó la bioquímica (2026-10-28, archivos
+Word), con el texto tal cual (solo se quitó el encabezado, que pasó a `title`).
+`abrevs` es nuestra propuesta de prácticas, a validar por ella; `note` explica
+cada propuesta o hueco. Sin `abrevs` (micológico de pies, calcemia/calciuria,
+coprocultivo) la preparación queda pendiente y el bot no la manda. `python -m
+scripts.seed_study_preparations --tenant dralorenzatti` hace solo la primera
+carga de un laboratorio sin preparaciones; después se mantienen en
+«Configuración → Preparaciones» (ADR 0108).

@@ -1,6 +1,6 @@
 # ADR 0077 — No study preparation until the laboratory gives a real source
 
-**Date:** 2026-10-06 · **Status:** accepted · **Roadmap:** Open gaps — «No invented preparation»  
+**Date:** 2026-10-06 · **Status:** superseded in part by ADR 0108 (2026-10-28: the closings quote the laboratory's texts; decision 2 stands) · **Roadmap:** Open gaps — «No invented preparation»  
 **Supersedes:** ADR 0022 (fasting as a number, strictest wins) and every closing «Para venir:» block since  
 **Does not change:** hours, addresses, study days and turnaround in the closings (ADR 0055/0074)
 

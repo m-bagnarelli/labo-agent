@@ -57,6 +57,12 @@ A laboratory's particular price list replaces the one it had ([ADR 0096](docs/ad
 python -m scripts.seed_practice_prices --tenant dralorenzatti --valid-from 2026-03-07
 ```
 
+A laboratory's first preparation texts ([ADR 0108](docs/adr/0108-study-preparation-from-the-laboratorys-texts.md)); afterwards the panel keeps them:
+
+```bash
+python -m scripts.seed_study_preparations --tenant dralorenzatti
+```
+
 Run the API (the outbox worker runs inside the same process, see [ADR 0003](docs/adr/0003-outbox-worker-in-api-process.md)):
 
 ```bash
