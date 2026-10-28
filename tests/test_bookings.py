@@ -138,3 +138,19 @@ async def test_another_laboratory_and_the_bearer_do_nothing(client_factory, sess
     assert (await stranger.get(f"{BASE}/{booking.id}/slots")).status_code == 404
     assert (await bearer.get(BASE, params=day)).status_code == 403
     assert (await client_factory().get(BASE, params=day)).status_code in (401, 403)
+
+
+async def test_an_earlier_case_booking_is_not_shown(client_factory, sessionmaker, tenant):
+    booking, conversation, _ = await _seed(sessionmaker, tenant)
+    async with sessionmaker() as session, session.begin():
+        request = await session.get(Request, booking.request_id)
+        request.status = "DONE"
+        row = await session.get(Conversation, conversation.id)
+        # A new case began after that request closed (ADR 0090).
+        row.case_started_at = datetime.now(UTC) + timedelta(minutes=1)
+    operator = await _operator(client_factory, sessionmaker, tenant)
+
+    detail = (await operator.get(f"/admin/conversations/{conversation.id}")).json()
+
+    assert detail["request"] is None
+    assert detail["booking"] is None

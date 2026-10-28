@@ -201,8 +201,12 @@ async def move(
     operator_id: uuid.UUID | None,
 ) -> AgendaBooking:
     """An operator moves a booking to another free slot of its agenda, under
-    the agenda's lock. Raises `SlotTaken` when that slot is not free."""
+    the agenda's lock. Raises `SlotTaken` when that slot is not free, or when
+    the booking was cancelled meanwhile."""
     await AgendaRepository(session).lock(agenda.id)
+    await session.refresh(booking)
+    if booking.status != "booked":
+        raise SlotTaken("cancelled")
     slot = next(
         (s for s in await open_slots(session, agenda, now) if s.starts_at == starts_at), None
     )

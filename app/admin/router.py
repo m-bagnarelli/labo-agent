@@ -673,6 +673,11 @@ async def get_conversation(
     if dossier is None:
         raise HTTPException(status_code=404, detail="conversation not found")
     dossier = _current_case(dossier)
+    # Only the booking of the request this case shows (ADR 0107).
+    if booking is not None and (
+        dossier.request is None or booking.request_id != dossier.request.id
+    ):
+        booking = None
     turns = [t for t in turns if t.created_at >= dossier.conversation.case_started_at]
     conversation, order = dossier.conversation, dossier.order
     request_out = None
