@@ -58,12 +58,13 @@ from app.repositories.outbox import (
     OUTBOX_TYPE_SEND_TEXT,
     OutboxRepository,
 )
+from app.repositories.practice_aliases import PracticeAliasRepository
 from app.repositories.practices import PracticeRepository
 from app.services.case_expiry import expire_idle_cases
 from app.services.desk import choices as options
 from app.services.desk import templates
 from app.services.desk.engine import DeskEngine
-from app.services.gates import obrasoc_from_coverage
+from app.services.gates import ContextAliases, obrasoc_from_coverage
 from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
 from app.services.practice_catalog import as_nomen_row
@@ -567,6 +568,20 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
     async def coverage_obrasoc(_slug: str) -> list[dict]:
         return obrasoc_from_coverage(await knowledge.list_coverage())
 
+    # The laboratory's synonyms and «no se hace» marks, as the app reads them:
+    # without them golden only matched the catalog's exact names.
+    async def practice_aliases(slug: str) -> dict[str, tuple[str, ...]]:
+        async with sm() as session:
+            return await PracticeAliasRepository(session).keys_by_slug(slug)
+
+    async def context_aliases(slug: str) -> ContextAliases:
+        async with sm() as session:
+            return await PracticeAliasRepository(session).context_by_slug(slug)
+
+    async def practice_not_done(slug: str) -> frozenset[str]:
+        async with sm() as session:
+            return await PracticeRepository(session).not_done_by_slug(slug)
+
     llm = MeteredLLM(
         LLMProvider(
             api_key=settings.anthropic_api_key,
@@ -585,6 +600,9 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
             tenants,
             catalog_nomen=catalog_nomen,
             coverage_obrasoc=coverage_obrasoc,
+            practice_aliases=practice_aliases,
+            context_aliases=context_aliases,
+            practice_not_done=practice_not_done,
             practice_timing=_fixture_timing,
             practice_prices=_fixture_prices,
             study_preparations=_fixture_preparations,
