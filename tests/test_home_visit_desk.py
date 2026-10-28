@@ -477,7 +477,8 @@ async def test_an_insurer_that_schedules_the_visit_gets_its_text_and_no_booking(
     assert turn.book_home_visit is False
     reply = terminal_reply(turn.terminal, turn.citations, turn.not_offered)
     assert reply.count(METODO_TEXT) == 1
-    assert TEXT not in reply
+    # Método books the visit; the window is still the laboratory's.
+    assert TEXT in reply
     assert "Visita:" not in reply and "Extracción a domicilio" not in reply
 
 

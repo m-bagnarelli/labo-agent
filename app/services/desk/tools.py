@@ -413,10 +413,8 @@ class DeskTools:
             form.address = None
             form.slot = None
             form.address_candidates = []
-            # The agenda's hours are the laboratory's bookings, not the insurer's.
-            self.turn.citations = [
-                c for c in self.turn.citations if c != agenda.patient_text.strip()
-            ]
+            # The insurer books the visit; the window is still the laboratory's,
+            # so the agenda's text stays (Mariano, 2026-10-28).
             self.turn.cite(text)
         elif not key and form.home_visit_by_insurer:
             form.home_visit_by_insurer = None
