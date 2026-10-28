@@ -93,6 +93,11 @@ async def _converse(*steps: SimpleNamespace, history: list[Message] | None = Non
         "La glucemia sale $5.000.",
         "Te hacemos un descuento por ser jubilado.",
         "Tenés una bonificación en el hemograma.",
+        "Te lo descontamos del total.",
+        "Sale 5.000 pesos.",
+        "Son 5.000 $.",
+        "Te queda en ＄5000.",
+        "Tenés un 30％ menos.",
     ],
 )
 async def test_a_reply_with_an_amount_or_a_discount_is_never_sent(text):

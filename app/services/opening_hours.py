@@ -19,9 +19,9 @@ from app.providers.knowledge import normalize
 # Argentina has had no daylight saving time since 2009.
 _ARGENTINA = timezone(timedelta(hours=-3))
 _TODAY_RE = re.compile(r"\bhoy\b")
-# «mañana» is tomorrow, except as a time of day: «a la mañana», «esta mañana»;
-# «pasado mañana» is not tomorrow either.
-_TOMORROW_RE = re.compile(r"(?<!\bla )(?<!\besta )(?<!\bpasado )\bmanana\b")
+# «mañana» is tomorrow, except as a time of day: «a la mañana», «de mañana»,
+# «esta mañana»; «pasado mañana» is not tomorrow either.
+_TOMORROW_RE = re.compile(r"(?<!\bla )(?<!\bde )(?<!\besta )(?<!\bpasado )\bmanana\b")
 
 # Canonical weekday ids, Monday-first, matching Argentine lab copy.
 _WEEKDAYS: tuple[str, ...] = (

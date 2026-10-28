@@ -76,8 +76,9 @@ async def test_the_day_comes_from_the_message_when_the_model_passes_none(text, n
     assert await _cited(text, now=now) == lines
 
 
-async def test_a_la_manana_is_not_tomorrow():
-    cited = await _cited("¿atienden a la mañana?")
+@pytest.mark.parametrize("text", ["¿atienden a la mañana?", "¿abren de mañana?"])
+async def test_the_morning_is_not_tomorrow(text):
+    cited = await _cited(text)
 
     assert cited[0].startswith("Sede Centro\nAv. Ejemplo 1234")
 

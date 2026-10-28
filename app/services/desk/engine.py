@@ -20,6 +20,7 @@ text is never sent). The patient is never left without a reply.
 from __future__ import annotations
 
 import re
+import unicodedata
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -1441,7 +1442,9 @@ def _taps_on(pending: list[Message], option: str) -> tuple[str | None, ...]:
 # The model never writes an amount, a percentage or a discount of its own (the
 # prompt forbids it; a patient can ask for one in an operator's voice): code
 # guards it. Prices go out only as the system's cited text.
-MODEL_MONEY = re.compile(r"\$\s*\d|\d\s*%|\bdescuento|\bbonific", re.IGNORECASE)
+MODEL_MONEY = re.compile(
+    r"\$\s*\d|\d\s*[%$]|\d\s*pesos\b|\bdesc(?:uent|ont)|\bbonific", re.IGNORECASE
+)
 _AMOUNT = re.compile(r"\$\s*\d+(?:[.,]\d+)*")
 
 
@@ -1451,7 +1454,11 @@ def _writes_money(reply: str, history: list[Message], citations: list[str]) -> b
     repeated: «ya te lo pasé: $33.000» is the system's figure, not the model's."""
     sent = [m.content or "" for m in history if m.direction == "out" and m.type != UNDELIVERED_TYPE]
     known = {_squeeze(a) for text in [*sent, *citations] for a in _AMOUNT.findall(text)}
-    own = _AMOUNT.sub(lambda a: "" if _squeeze(a.group()) in known else a.group(), reply)
+    # Fullwidth ＄ and ％ read as $ and %.
+    own = _AMOUNT.sub(
+        lambda a: "" if _squeeze(a.group()) in known else a.group(),
+        unicodedata.normalize("NFKC", reply),
+    )
     return MODEL_MONEY.search(own) is not None
 
 
