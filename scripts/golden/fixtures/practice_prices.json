@@ -1,6 +1,19 @@
 {
-  "_comment": "Particular prices per set of mock Nomen abbreviations (`prices_key`), as the laboratory's price list would give them (ADR 0096). GLU has none on purpose. Golden only.",
-  "HEM": ["HEMOGRAMA", 16500],
-  "TSH": ["TSH", 16500],
-  "UROC": ["UROCULTIVO", 20000]
+  "_comment": "Particular prices per set of mock Nomen abbreviations (`prices_key`), as the laboratory's price list would give them (ADR 0096). GLU has none on purpose; ADN is priced above labdemo's particular_bonus_from (150000) for the bonificación scenario. Golden only.",
+  "ADN": [
+    "ADN",
+    180000
+  ],
+  "HEM": [
+    "HEMOGRAMA",
+    16500
+  ],
+  "TSH": [
+    "TSH",
+    16500
+  ],
+  "UROC": [
+    "UROCULTIVO",
+    20000
+  ]
 }
