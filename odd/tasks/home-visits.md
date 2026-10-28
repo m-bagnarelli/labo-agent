@@ -143,3 +143,7 @@ console), PR 2 = T3+T4 (bookings, Georef, panel), PR 3 = T5+T6 (patient); docs a
   APPROVED and acknowledged. Advisories: write-before-book (order written, slot gone → hand off: accepted, principle
   3), legacy agendas without sede (none exist), untested end-to-end closing bookings (roadmap item), check_sede test
   added, notice>window on existing rows (none exist). Slice 2 assess: medium, under budget, no review due.
+- **L17** (2026-10-28, Mariano «Si»): stack rebased on origin/main (cd2c85b, #232; no migration/ADR clash), pushed,
+  PRs #233 (data, base main) → #234 (panel) → #235 (desk + golden + docs), each `size:exception` (1,716 / 2,517 /
+  1,822 lines; one slicing pass, cohesive units). Merge only on Mariano's explicit OK, squash, retargeting the next PR
+  before deleting its base.
