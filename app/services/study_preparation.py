@@ -17,7 +17,7 @@ def preparations_for(
     abbreviations: Iterable[str | None], by_practice: dict[str, Preparation]
 ) -> list[Preparation]:
     """The preparations of an order's practices, in the order's order, each
-    once even when several of its practices share it («Urocultivo»)."""
+    once even when several of its practices share it (PSA and PSA libre)."""
     found: list[Preparation] = []
     for abbreviation in abbreviations:
         preparation = by_practice.get((abbreviation or "").strip())

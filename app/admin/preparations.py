@@ -174,6 +174,8 @@ async def update_preparation(
     try:
         async with request.app.state.sessionmaker() as session, session.begin():
             repo = StudyPreparationRepository(session)
+            # Locked before the read: a delete racing this edit is a 404, not a 500.
+            await repo.lock(principal.tenant_id)
             row = await repo.get(principal.tenant_id, row_id)
             if row is None:
                 raise HTTPException(status_code=404, detail="preparation not found")

@@ -42,9 +42,10 @@
     "title": "Parasitológico seriado de materia fecal",
     "body": "EN UN FRASCO CON FORMOL AL 5% RECOGER UNA PORCION DE MATERIA FECAL DURANTE 7 DIAS\nDE NO HABER DEPOSICION SE CUENTA IGUAL EL DIA.\nLAS DEPOSICIONES REALIZARLAS EN UN RECIPIENTE SECO PARA EVITAR CONTAMINACIONES.\nREMITIR AL LABORATORIO",
     "abrevs": [
+      "PAR",
       "PMF"
     ],
-    "note": "Proposed: PMF, which the synonyms load for «parasitológico seriado» (the catalog names it «en fresco»). Does not say who gives the formol jar."
+    "note": "Proposed: PAR (the catalog's serial test) and PMF, which the synonyms load today for «parasitológico seriado» (the catalog names PMF «en fresco»). Does not say who gives the formol jar."
   },
   {
     "title": "Test de Graham",
