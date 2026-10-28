@@ -62,18 +62,19 @@ _RANGE_RE = re.compile(
 
 _HOURS_SPAN_RE = re.compile(r"(de\s+\d.*)$", re.IGNORECASE)
 
-# Patient-facing case. Plurals stay plural. Matching is accent-insensitive
-# via ``normalize``; the replacement keeps the accent.
+# Patient-facing spelling: lowercase with its accent, as Spanish writes weekdays
+# (RAE); only the first word of the text is capitalized. Plurals stay plural.
+# Matching is accent-insensitive via ``normalize``.
 _PRESENT: dict[str, str] = {
-    "lunes": "Lunes",
-    "martes": "Martes",
-    "miercoles": "Miércoles",
-    "jueves": "Jueves",
-    "viernes": "Viernes",
-    "sabado": "Sábado",
-    "sabados": "Sábados",
-    "domingo": "Domingo",
-    "domingos": "Domingos",
+    "lunes": "lunes",
+    "martes": "martes",
+    "miercoles": "miércoles",
+    "jueves": "jueves",
+    "viernes": "viernes",
+    "sabado": "sábado",
+    "sabados": "sábados",
+    "domingo": "domingo",
+    "domingos": "domingos",
 }
 
 _PRESENT_WEEKDAY_RE = re.compile(
@@ -117,14 +118,16 @@ def hours_clause_for_day(opening_hours: str, weekday: str) -> str | None:
 def present_opening_hours(text: str) -> str:
     """Weekday case and am/pm for a curated hours string the patient will read.
 
-    ``viernes`` becomes ``Viernes``; ``7:00`` becomes ``7:00 am``; ``12:00``
-    becomes ``12:00 pm``. The word ``a`` between days stays lowercase. A
-    duration such as ``12 horas de ayuno`` has no clock colon, so it is
-    unchanged. Safe to call twice.
+    Weekdays are lowercase and only the first letter of the text is uppercase
+    (``Lunes a Viernes`` becomes ``Lunes a viernes``; Mariano, 2026-10-28);
+    ``7:00`` becomes ``7:00 am``; ``12:00`` becomes ``12:00 pm``. A duration
+    such as ``12 horas de ayuno`` has no clock colon, so it is unchanged. Safe
+    to call twice.
     """
     if not text:
         return text or ""
     shown = _PRESENT_WEEKDAY_RE.sub(_present_weekday, text)
+    shown = shown[:1].upper() + shown[1:]
     return _CLOCK_RE.sub(_suffix_clock, shown)
 
 

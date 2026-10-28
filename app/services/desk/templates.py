@@ -117,6 +117,17 @@ def dni_dotted(dni: str | None) -> str | None:
     return f"{int(digits):,}".replace(",", ".") if digits else None
 
 
+def _go_to(sede: Sede, only_sede: bool) -> str:
+    """Where the patient goes: «al laboratorio» when it has one sede, whose
+    name the patient never chose (Mariano, 2026-10-28); else «a <sede>»."""
+    return "al laboratorio" if only_sede else f"a {sede.name}"
+
+
+def _sole_sede_lines(sede: Sede, hours_label: str, hours: str | None) -> str:
+    """A laboratory with one sede: its address and hours, not the sede's name."""
+    return "\n".join(line for line in (_where(sede), hours and f"{hours_label}: {hours}") if line)
+
+
 def _where(sede: Sede) -> str:
     """«Dirección: …», not «Sede: Sede X, address» (Mariano, 2026-10-26); the
     sede's name only when it has no address to show."""
@@ -311,6 +322,7 @@ def closing_preingreso(
     insurer_notes: Sequence[str] = (),
     home_visit: HomeVisitLines | None = None,
     preparations: Sequence[Preparation] = (),
+    only_sede: bool = False,
 ) -> str:
     """Preingreso mode: nothing was written to LabWin (the lab has no API, or
     the write is suppressed), so reception loads it by hand. Never «quedó
@@ -326,7 +338,8 @@ def closing_preingreso(
         if _visiting(home_visit)
         else "Listo, ya tomé todos los datos de tu pedido. En el laboratorio lo terminan de cargar."
         if home_visit is not None
-        else f"Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede.name}, "
+        else "Listo, ya tomé todos los datos de tu pedido. Cuando te acerques "
+        f"{_go_to(sede, only_sede)}, "
         f"en recepción lo terminan de cargar y te hacen {_the_studies(practices)}."
     )
     return _closing(
@@ -349,6 +362,7 @@ def closing_walk_in(
     visit: Visit | None = None,
     insurer_notes: Sequence[str] = (),
     home_visit: HomeVisitLines | None = None,
+    only_sede: bool = False,
 ) -> str:
     """No order: nothing is registered, the patient comes to the sede (ADR
     0060) — or, for a home visit, is visited (ADR 0107)."""
@@ -362,7 +376,7 @@ def closing_walk_in(
         if _visiting(home_visit)
         else "Listo, ya tomé todos los datos de tu pedido."
         if home_visit is not None
-        else f"Acercate a {sede.name} para hacerte {_the_studies(practices)}."
+        else f"Acercate {_go_to(sede, only_sede)} para hacerte {_the_studies(practices)}."
     )
     return _closing(
         head,
@@ -374,18 +388,29 @@ def closing_walk_in(
     )
 
 
-def sede_hours_line(sede: Sede, hours: str | None = None) -> str | None:
-    """`Sede: hours`, from the curated string (ADR 0055/0056). None if empty."""
+def sede_hours_line(sede: Sede, hours: str | None = None, *, only_sede: bool = False) -> str | None:
+    """`Sede: hours`, from the curated string (ADR 0055/0056). None if empty.
+    A laboratory with one sede gets «Dirección: …» and «Horario: …» instead."""
     shown = present_opening_hours((hours if hours is not None else sede.opening_hours).strip())
-    return f"{sede.name}: {shown}" if shown else None
+    if not shown:
+        return None
+    return _sole_sede_lines(sede, "Horario", shown) if only_sede else f"{sede.name}: {shown}"
 
 
-def study_days_line(sede: Sede, visit: Visit) -> str | None:
+def study_days_line(sede: Sede, visit: Visit, *, only_sede: bool = False) -> str | None:
     """`Sede: days and hours` for the studies asked about (ADR 0074), or None
-    when they say nothing beyond the sede's hours."""
+    when they say nothing beyond the sede's hours. A laboratory with one sede
+    gets «Dirección: …» and the days under «Horario» or «Días para <study>»."""
     if visit.days:
+        if only_sede:
+            return _sole_sede_lines(sede, "Horario", visit.days)
         return f"{sede.name}: {visit.days}"
     if visit.per_study:
+        if only_sede:
+            per_study = (
+                f"Días para {readable_study(name)}: {days}" for name, days in visit.per_study
+            )
+            return "\n".join([_where(sede), *per_study])
         listed = "; ".join(f"{readable_study(name)}, {days}" for name, days in visit.per_study)
         return f"{sede.name}: {listed}"
     return None
@@ -436,8 +461,11 @@ def not_offered(kinds: list[str]) -> str | None:
     return f"En el laboratorio no hacemos {named}."
 
 
-def sede_card(sede: Sede) -> str:
-    """Name, address and hours of one sede, as curated (ADR 0052)."""
+def sede_card(sede: Sede, *, only_sede: bool = False) -> str:
+    """Name, address and hours of one sede, as curated (ADR 0052). A
+    laboratory with one sede gets «Dirección: …» and «Horario: …»."""
+    if only_sede:
+        return _sole_sede_lines(sede, "Horario", present_opening_hours(sede.opening_hours.strip()))
     lines = [sede.name]
     if sede.address.strip():
         lines.append(sede.address.strip())

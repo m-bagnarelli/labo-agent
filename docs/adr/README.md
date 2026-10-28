@@ -47,7 +47,7 @@ On 2026-10-24 the superseded and mostrador-era ADRs (34 files whose mechanism th
 | 0071 | Practice catalog; a matcher that never picks among several | Amended by 0073, 0079, 0091 |
 | 0072 | Code-owned welcome; the assistant says it is an AI | Unnamed assistant amendment 2026-10-20 |
 | 0073 | An operator picks the practice; the bot resumes | Amended by 0079 |
-| 0074 | Days each study is done; results turnaround | |
+| 0074 | Days each study is done; results turnaround | Amended 2026-10-28: lowercase weekdays; one sede cites its address |
 | 0075 | Orders sent as a PDF are read like a photo | |
 | 0076 | Order reading on Sonnet 5 at low effort | |
 | 0077 | No study preparation until a real source | Superseded by 0108 |

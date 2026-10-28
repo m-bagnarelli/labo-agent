@@ -47,3 +47,12 @@ a hacerme X?» without an order, and «Los resultados están en N días hábiles
   say days and results; with an empty catalog nothing changes.
 - Studies that must be drawn at a set hour (roadmap «Studies with their own
   time») are still open: the export has days, not hours.
+
+## Amendment 2026-10-28
+
+Weekdays are shown lowercase except the first word of the line («Lunes,
+miércoles y viernes de 7:00 am a 12:00 pm»), as Spanish writes them. In a
+laboratory with one sede, the chat's hours cite «Dirección: …» and «Horario: …»
+(or «Días para X: …») instead of «Sede X: …», and the walk-in and preingreso
+closings say «Acercate al laboratorio» (Mariano, after dralorenzatti's
+conversation of 2026-10-28).

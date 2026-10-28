@@ -1133,19 +1133,26 @@ class DeskTools:
             sedes = list(self.turn.tenant.sedes)
         studies, extra = await self._studies_for_hours(practices)
         timing = (await self._gate_tables() or GateTables([], [], [])).timing
+        only_sede = self.turn.tenant.sole_sede is not None
         open_that_day: list[str] = []
         for candidate in sedes:
             visit_ = practice_visit(candidate, studies, timing) if studies else None
-            days_line = templates.study_days_line(candidate, visit_) if visit_ else None
+            days_line = (
+                templates.study_days_line(candidate, visit_, only_sede=only_sede)
+                if visit_
+                else None
+            )
             if weekday:
                 clause = hours_clause_for_day(candidate.opening_hours, weekday)
                 if clause is None:
                     continue
-                self.turn.cite(days_line or templates.sede_hours_line(candidate, clause))
+                self.turn.cite(
+                    days_line or templates.sede_hours_line(candidate, clause, only_sede=only_sede)
+                )
             elif days_line:
                 self.turn.cite(days_line)
             else:
-                self.turn.cite(templates.sede_card(candidate))
+                self.turn.cite(templates.sede_card(candidate, only_sede=only_sede))
             open_that_day.append(candidate.name)
         if studies and sedes:
             results = practice_visit(sedes[0], studies, timing).results_days
@@ -1228,8 +1235,9 @@ class DeskTools:
                 sede, study_practices(None, form), tables.timing if tables else {}
             )
             # The closing carries the sede's hours and the studies' days itself.
-            repeated = {templates.sede_hours_line(sede), *notes}
-            repeated.add(templates.study_days_line(sede, visit))
+            only_sede = self.turn.tenant.sole_sede is not None
+            repeated = {templates.sede_hours_line(sede, only_sede=only_sede), *notes}
+            repeated.add(templates.study_days_line(sede, visit, only_sede=only_sede))
             self.turn.citations = [
                 c
                 for c in self.turn.citations
@@ -1272,6 +1280,7 @@ class DeskTools:
                     visit=visit,
                     insurer_notes=notes,
                     home_visit=home,
+                    only_sede=only_sede,
                 ),
             )
             return {"ok": True, "closed": "walk_in"}, False

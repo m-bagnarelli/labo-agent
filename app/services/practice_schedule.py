@@ -105,7 +105,7 @@ def _open_days(opening_hours: str) -> dict[int, str]:
 
 
 def _describe(days: list[int], open_days: dict[int, str]) -> str | None:
-    """«Lunes, Miércoles y Viernes de 7:30 am a 11:30 am, Sábado de …»:
+    """«Lunes, miércoles y viernes de 7:30 am a 11:30 am, sábado de …»:
     days grouped by the hours the sede gives them, consecutive runs of three
     or more as a range."""
     if not days:
