@@ -34,6 +34,7 @@ from app.providers.knowledge import CoverageEntry, normalize
 from app.services.not_offered import outside_the_lab
 from app.services.order_date import parse_order_date
 from app.services.practice_prices import ParticularPrice
+from app.services.study_preparation import Preparation
 
 # Studies that only mean their practices next to others in the same order
 # (ADR 0091): `alias_key` → (abbreviations, any of which the order must also
@@ -66,6 +67,8 @@ class GateTables:
     prices: dict[str, ParticularPrice] = field(default_factory=dict)
     # Abbreviations the laboratory does not do (ADR 0103): marked in its catalog.
     not_done: frozenset[str] = frozenset()
+    # The laboratory's preparation texts: abbreviation → its preparation (ADR 0108).
+    preparations: dict[str, Preparation] = field(default_factory=dict)
 
     def usable(self) -> bool:
         """Whether these tables can validate anything.

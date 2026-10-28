@@ -23,6 +23,7 @@ One line each; the detail is in `docs/changelog.md` and the ADRs.
 - **Configuration panel** (ADR 0067, #72): insurer coverage moved to Postgres per tenant, import (CSV/xlsx/Sheet) with diff preview, panel editing and history. **Production import still pending** — see Production blockers.
 - **Practice catalog** (ADR 0071/0073/0074): per-tenant LabWin nomenclator (1553), operator practice resolution for ambiguous/unknown lines, days each study is done and results turnaround in closings.
 - **Particular prices** (ADR 0096/0097): the bot quotes the laboratory's own list as one total; panel editing. Partial — see Open tracks.
+- **Study preparation** (ADR 0108, 2026-10-28): the laboratory's texts per practice, quoted at the closing; «Configuración → Preparaciones». Partial — see Open tracks.
 
 ---
 
@@ -71,6 +72,14 @@ Each laboratory owns its number and shares it with our app as a Meta Tech Provid
 - ☐ Coexistence echoes (`smb_message_echoes`) → human control; gradual per-number enablement (#2).
 - ☐ Embedded Signup v4, per-laboratory token storage (#3).
 - ☐ The first laboratory's real number onboarded to production (#4).
+
+### ◐ Study preparation (ADR 0108, 2026-10-28)
+The biochemist's texts, quoted verbatim at the closing for the practices they apply to.
+- ☑ `study_preparations`, «Configuración → Preparaciones», the closings, `scripts.seed_study_preparations`.
+- ☐ Staging: load `data/study_preparations_dralorenzatti.json` into `dralorenzatti` and `labdemo` after the deploy.
+- ☐ The biochemist validates the mapping and closes the gaps (validation page): micológico de pies (which practices), calcemia/calciuria (combined protocol, its own hours), coprocultivo (text cut off at «a 2-8»), urocultivo («Taparar», the «al acecho» block without its header), orina de 24 horas (orina completa instructions not sent), parasitológico (who gives the formol jar), PSA «BAIRES».
+- ☐ Production: load the validated texts once production runs this code.
+- ☐ Still open: a general fasting rule (`q-re-ayuno`) and texts for the other studies; whether the bot answers preparation questions with a tool.
 
 ### ◐ Home visits (ADR 0107, 2026-10-28; live in staging)
 - ☑ Insurers that book the visit themselves (#237): Método in staging.

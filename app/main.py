@@ -48,6 +48,7 @@ from app.repositories.coverage import CoverageRepository
 from app.repositories.practice_aliases import PracticeAliasRepository
 from app.repositories.practice_prices import PracticePriceRepository
 from app.repositories.practices import PracticeRepository
+from app.repositories.study_preparations import StudyPreparationRepository
 from app.services.alerts import Alerts, QueueWatch
 from app.services.case_expiry import CaseSweeper
 from app.services.desk.engine import DeskEngine
@@ -57,6 +58,7 @@ from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
 from app.services.practice_catalog import as_nomen_row
 from app.services.practice_prices import ParticularPrice
+from app.services.study_preparation import Preparation
 from app.services.tenant_knowledge import KnowledgeDirectory
 from app.workers.outbox import OutboxWorker
 
@@ -195,6 +197,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             async with sessionmaker() as session:
                 return await PracticeRepository(session).not_done_by_slug(tenant_slug)
 
+        async def study_preparations(tenant_slug: str) -> dict[str, Preparation]:
+            async with sessionmaker() as session:
+                return await StudyPreparationRepository(session).by_slug(tenant_slug)
+
         async def catalog_nomen(tenant_slug: str) -> list[dict]:
             async with sessionmaker() as session:
                 entries = await PracticeRepository(session).list_by_slug(tenant_slug)
@@ -219,6 +225,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             practice_timing=practice_timing,
             practice_prices=practice_prices,
             practice_not_done=practice_not_done,
+            study_preparations=study_preparations,
         )
         # Failure alerts for the developers in Slack (ADR 0095); off without a channel.
         alerts = Alerts(settings)

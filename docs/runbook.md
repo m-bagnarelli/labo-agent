@@ -49,6 +49,14 @@ railway ssh --service api --environment staging -- 'cd /app && .venv/bin/python 
 
 Prices are each laboratory's own: `--tenant` is required, and the laboratory needs a catalog. A row with empty `abrevs` is a study still to map (the laboratory has not confirmed its practice): it is loaded and shown in «Configuración → Precios» as «Falta confirmar», and the bot never quotes it (ADR 0097). One problem (an abbreviation not in the catalog, an unreadable price, two rows with the same study name or the same practices) and nothing is written. Without `--dry-run` it writes the list. The bot sees it within 10 minutes (table cache) or after a restart. A laboratory that already has a list is refused, dry run included, so the panel's edits are never undone; a new list from the laboratory, a corrected price or a confirmed practice is entered in «Configuración → Precios».
 
+**Loading a laboratory's first preparation texts** (`scripts.seed_study_preparations`, ADR 0108): same rule as prices — only a laboratory with no preparations yet; afterwards «Configuración → Preparaciones» keeps them and the script refuses with nothing written. The JSON (`title`, `body`, `abrevs`; other keys ignored) must be deployed first. Then, in a real terminal:
+
+```bash
+railway ssh --service api --environment staging -- 'cd /app && .venv/bin/python -m scripts.seed_study_preparations --tenant dralorenzatti --dry-run'
+```
+
+A preparation with empty `abrevs` is pending: loaded, shown as «Falta confirmar», never sent. One problem (an abbreviation not in the catalog, two preparations with the same title or the same practice) and nothing is written. The closings quote them within 10 minutes (table cache) or after a restart.
+
 **Cancelling a deployment** — neither the CLI nor the MCP has it; the GraphQL mutation `deploymentCancel(id)` with the CLI's token works.
 
 **Meta stops delivering webhooks** — see README «Gotchas that cost us time» (re-subscribe the WABA).

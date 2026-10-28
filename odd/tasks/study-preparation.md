@@ -34,9 +34,9 @@ Delivery: ask-on-risk. Test runner: `uv run --group test pytest -q`; golden `--o
 
 | ID | Specs | Route | Status | Commit |
 |----|-------|-------|--------|--------|
-| T1 | S2, S3, S6 | inline | ☐ model, migration, repository, admin API, panel section, data file + seed script | |
-| T2 | S4 | inline | ☐ tables carry preparations; closings quote them | |
-| T3 | S1–S7 | inline | ☐ ADR, architecture, database, assumptions #3, changelog, roadmap, AGENTS Estado; staging load; validation page | |
+| T1 | S2, S3, S6 | inline | ☑ model, migration, repository, admin API, panel section, data file + seed script | 26f7d3d + baf6bf2 (PR 1) |
+| T2 | S4 | inline | ☑ tables carry preparations; closings quote them | a6d7232 (PR 2) |
+| T3 | S1–S7 | inline | ◐ docs done; validation page v10 done; staging load pending (after merge + deploy) | PR 2 |
 
 Route evidence: no Writer trigger (T2 depends on T1; one unit at a time). T1 has a migration (high-risk item 1): one
 independent verifier after its checks.
@@ -53,3 +53,23 @@ independent verifier after its checks.
   «a 2-8»; UROCULTIVO «Taparar» and an «al acecho» block without its header; CALCEMIA embeds «lunes a sábados de 8 a
   11 hs»; ORINA 24 HS points at orina completa instructions not sent; PARASITOLOGICO does not say who gives the
   formol jar; no mapping to practices. Mariano: «Si» to the recommendation (S1).
+- L3 (T1): RED (module missing) then 10/10; suite 313 passed; `alembic check` clean, downgrade/upgrade round trip on a
+  throwaway test database. React Doctor: no errors, two maintainability warnings (complexity, duplicated practices
+  list), the same shape as «Precios». Data file checked against the catalog: 0 problems, 3 pending.
+- L4 (T2): RED 5/6 then 6/6; suite 319 passed. Walk-in puts the block as the last cited text (after the price);
+  registered/preingreso append it in `_closing`. No engine-level test of `process_write` exists (none did before);
+  the wiring is covered by the template tests. Worst realistic closing (7 texts) is 5378 characters → 2 messages
+  (ADR 0093). Prompt untouched, so no golden run is needed.
+- L5 (T3): ADR 0108 (supersedes 0077 in part); 0077 status, index, architecture, assumptions #3, changelog, roadmap
+  track, runbook, README, data README, AGENTS Estado.
+- L6 (verifier on 94cabf2, now 26f7d3d): S2, S3, S6 pass, no blockers (313 passed, alembic round trip, isolation, roles,
+  concurrent POSTs one 201 / one 409, seed refusals, 12/12 bodies verbatim). Advisories taken: the database.md
+  sentence, the docstring example, the lock before reading an edited row. Found while writing the validation page:
+  the catalog's serial parasitology is PAR; the data file now maps PAR and PMF (the synonyms load PMF).
+- L7: branch split into two stacked PRs (data + panel; closing + docs). RDD on: `review assess` medium,
+  `under_budget` for both slices, no native review due; the migration (item 1) was covered by the verifier.
+- L8: PRs #239 (data + panel) and #240 (closing + docs, stacked). Validation page v10 (2026-10-28): «Para aclarar»
+  gets `q-re-prep-mapeo`, `q-re-prep-micologico`, `q-re-prep-calcemia`, `q-re-prep-copro`, `q-re-prep-uro`,
+  `q-re-prep-otros` (ids in `answer_keys_all.json`); `q-re-ayuno` and `q-re-pendientes` no longer ask for the texts.
+  Next: after merge and deploy, seed `dralorenzatti` and `labdemo` in staging (dry run first).
+
