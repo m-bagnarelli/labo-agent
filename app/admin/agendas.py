@@ -44,6 +44,8 @@ class AgendaIn(BaseModel):
         self.name = " ".join(self.name.split())
         if not self.name:
             raise ValueError("name is empty")
+        if self.notice_days > self.window_days:
+            raise ValueError("the notice is longer than the window: no slot would be offered")
         if self.kind == AgendaKind.HOME_VISIT and self.home_visit is None:
             self.home_visit = HomeVisit()
         return self
@@ -234,6 +236,7 @@ async def delete_agenda(agenda_id: uuid.UUID, request: Request, principal: Confi
         row = await repo.get(principal.tenant_id, agenda_id)
         if row is None:
             raise HTTPException(status_code=404, detail="agenda not found")
+        await repo.lock(agenda_id)
         if await repo.has_bookings(agenda_id):
             raise HTTPException(status_code=409, detail={"code": "has_bookings"})
         await session.delete(row)

@@ -145,3 +145,11 @@ async def test_a_renamed_insurer_stays_exempt(app, client_factory, sessionmaker,
     assert (await admin.put(url, json=body)).status_code == 200
     exempt = (await admin.get(BASE)).json()["agendas"][0]["home_visit"]["exempt_insurers"]
     assert exempt == [{"key": "unidad coronaria metodo", "name": "UNIDAD CORONARIA METODO"}]
+
+
+async def test_a_notice_longer_than_the_window_is_refused(client_factory, sessionmaker, tenant):
+    _, admin = await _clients(client_factory, sessionmaker, tenant)
+
+    refused = await admin.post(BASE, json={**HOME_VISIT, "notice_days": 30, "window_days": 7})
+
+    assert refused.status_code == 422

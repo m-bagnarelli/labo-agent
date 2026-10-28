@@ -5,6 +5,7 @@ import logging
 
 import httpx
 import pytest
+from structlog.testing import capture_logs
 
 from app.providers.georef import Area, GeorefClient, GeorefUnavailable
 
@@ -67,3 +68,21 @@ async def test_impossible_coordinates_are_not_a_place():
 async def test_an_unexpected_area_answer_is_unavailable(body):
     with pytest.raises(GeorefUnavailable):
         await _client(body).areas("Bernal")
+
+
+@pytest.mark.parametrize("centroid", [None, {"lat": None, "lon": -58.0}, {"lat": 200, "lon": 0}])
+async def test_a_locality_without_a_real_centroid_is_unavailable(centroid):
+    body = {
+        "localidades": [
+            {
+                "nombre": "Bernal",
+                "provincia": {"id": "06"},
+                "departamento": {"id": "06658"},
+                "centroide": centroid,
+            }
+        ]
+    }
+
+    with capture_logs() as logs, pytest.raises(GeorefUnavailable):
+        await _client(body).areas("Bernal")
+    assert [e for e in logs if e["event"] == "georef.unreadable"]
