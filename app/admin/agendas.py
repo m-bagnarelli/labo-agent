@@ -21,6 +21,7 @@ from app.providers.georef import GeorefUnavailable
 from app.providers.knowledge import normalize
 from app.repositories.agendas import AgendaRepository
 from app.repositories.coverage import CoverageRepository
+from app.services.agendas import locate
 
 log = structlog.get_logger(__name__)
 
@@ -210,30 +211,11 @@ async def delete_agenda(agenda_id: uuid.UUID, request: Request, principal: Confi
 
 
 @router.post("/locate", response_model=LocateOut)
-async def locate(body: LocateIn, request: Request, principal: ConfigAdmin) -> LocateOut:
+async def locate_origin(body: LocateIn, request: Request, principal: ConfigAdmin) -> LocateOut:
     """Where an address is, to pick a home-visit agenda's origin. 503
     `georef_unavailable` when Georef does not answer."""
-    georef = request.app.state.georef
     try:
-        areas = await georef.areas(body.locality)
-        if not areas:
-            return LocateOut(candidates=[], area=None)
-        area = areas[0]
-        found = await georef.addresses(body.address, area)
+        location = await locate(request.app.state.georef, body.address, body.locality)
     except GeorefUnavailable as exc:
         raise HTTPException(status_code=503, detail={"code": "georef_unavailable"}) from exc
-
-    def place(normalized: str, lat: float, lon: float, exact: bool) -> Place:
-        return Place(
-            written=body.address.strip(),
-            locality=body.locality.strip(),
-            normalized=normalized,
-            lat=lat,
-            lon=lon,
-            exact=exact,
-        )
-
-    return LocateOut(
-        candidates=[place(f.normalized, f.lat, f.lon, True) for f in found],
-        area=place(area.name, area.lat, area.lon, False),
-    )
+    return LocateOut(candidates=location.candidates, area=location.area)

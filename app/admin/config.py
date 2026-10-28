@@ -34,6 +34,7 @@ from app.providers.knowledge import (
     parse_coverage_rows,
     parse_sheet_url,
 )
+from app.repositories.agendas import AgendaRepository
 from app.repositories.coverage import CoverageRepository, DuplicateInsurer
 from app.repositories.practice_aliases import PracticeAliasRepository
 from app.repositories.practice_prices import PracticePriceRepository
@@ -329,6 +330,11 @@ async def _run(
             )
             if dry_run:
                 raise _DryRun(applied)
+            # A renamed insurer stays exempt from home-visit charges (ADR 0107).
+            if kwargs.get("renamed"):
+                await AgendaRepository(session).rename_exempt(
+                    principal.tenant_id, kwargs["renamed"]
+                )
     except _DryRun as preview:
         applied = preview.applied
     except RemovalsNeedConfirmation as exc:

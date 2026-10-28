@@ -1,6 +1,7 @@
 """A laboratory's agendas and their bookings (ADR 0107)."""
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +40,29 @@ class AgendaRepository:
         )
         return result.scalar_one()
 
+    async def booked_counts(
+        self, agenda_id: uuid.UUID, since: datetime, until: datetime
+    ) -> dict[datetime, int]:
+        """Booked places per slot start in [since, until]."""
+        rows = await self._session.execute(
+            select(AgendaBooking.starts_at, func.count())
+            .where(
+                AgendaBooking.agenda_id == agenda_id,
+                AgendaBooking.status == "booked",
+                AgendaBooking.starts_at >= since,
+                AgendaBooking.starts_at <= until,
+            )
+            .group_by(AgendaBooking.starts_at)
+        )
+        return dict(rows.all())
+
+    async def booking_for_request(self, request_id: uuid.UUID) -> AgendaBooking | None:
+        return await self._session.scalar(
+            select(AgendaBooking).where(
+                AgendaBooking.request_id == request_id, AgendaBooking.status == "booked"
+            )
+        )
+
     async def has_bookings(self, agenda_id: uuid.UUID) -> bool:
         return bool(
             await self._session.scalar(select(exists().where(AgendaBooking.agenda_id == agenda_id)))
@@ -60,3 +84,14 @@ class AgendaRepository:
             .execution_options(synchronize_session=False)
         )
         return result.rowcount
+
+    async def rename_exempt(self, tenant_id: uuid.UUID, renamed: dict[str, str]) -> None:
+        """Follow coverage renames (`{new_key: old_key}`) in every home-visit
+        agenda's exempt insurers, inside the rename's transaction."""
+        old_to_new = {old: new for new, old in renamed.items()}
+        for agenda in await self.list(tenant_id):
+            settings = agenda.home_visit or {}
+            keys = settings.get("exempt_insurers") or []
+            if any(key in old_to_new for key in keys):
+                followed = list(dict.fromkeys(old_to_new.get(key, key) for key in keys))
+                agenda.home_visit = {**settings, "exempt_insurers": followed}

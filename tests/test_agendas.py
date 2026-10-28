@@ -1,8 +1,14 @@
 """«Agendas»: every operator of the laboratory reads them and only an admin
 edits them; the bearer, a caller without a session and another laboratory do
-neither. Georef answers locate only for an admin (ADR 0107)."""
+neither. Georef answers locate only for an admin; a renamed insurer stays
+exempt from home-visit charges (ADR 0107)."""
+
+from types import SimpleNamespace
 
 from conftest import ADMIN_TOKEN, login, make_operator, make_tenant
+
+from app.providers.knowledge import CoverageEntry
+from app.repositories.coverage import CoverageRepository
 
 BASE = "/admin/config/agendas"
 
@@ -110,3 +116,32 @@ async def test_only_an_admin_locates_an_address(app, client_factory, sessionmake
     down = await admin.post(f"{BASE}/locate", json=body)
     assert down.status_code == 503
     assert down.json()["detail"] == {"code": "georef_unavailable"}
+
+
+async def test_a_renamed_insurer_stays_exempt(app, client_factory, sessionmaker, tenant):
+    class Tables:
+        async def get(self, tenant_slug: str):
+            return SimpleNamespace(nomen=[], obrasoc=[])
+
+        def invalidate(self, tenant_slug: str) -> None:
+            pass
+
+    app.state.tables = Tables()
+    async with sessionmaker() as session, session.begin():
+        revision = await CoverageRepository(session).save(
+            tenant.id, [CoverageEntry(name="Unidad Coronaria (Método)")], source="import"
+        )
+    _, admin = await _clients(client_factory, sessionmaker, tenant)
+    await admin.post(BASE, json=HOME_VISIT)
+    entry = {"name": "UNIDAD CORONARIA METODO", "acronym": ""}
+    url = "/admin/config/coverage/entries/unidad coronaria (metodo)"
+    body = {"base_revision": revision.id, "entry": entry}
+
+    preview = await admin.put(f"{url}?dry_run=true", json=body)
+    assert preview.status_code == 200, preview.text
+    exempt = (await admin.get(BASE)).json()["agendas"][0]["home_visit"]["exempt_insurers"]
+    assert exempt == [{"key": "unidad coronaria (metodo)", "name": "Unidad Coronaria (Método)"}]
+
+    assert (await admin.put(url, json=body)).status_code == 200
+    exempt = (await admin.get(BASE)).json()["agendas"][0]["home_visit"]["exempt_insurers"]
+    assert exempt == [{"key": "unidad coronaria metodo", "name": "UNIDAD CORONARIA METODO"}]

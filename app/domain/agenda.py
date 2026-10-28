@@ -36,6 +36,15 @@ class AgendaHours(BaseModel):
         return self
 
 
+class AgendaRules(BaseModel):
+    """What free slots are computed from: an agenda's *when*."""
+
+    slot_minutes: int = Field(ge=5, le=720)
+    notice_days: int = Field(default=0, ge=0, le=60)
+    window_days: int = Field(ge=0, le=365)
+    hours: list[AgendaHours] = Field(default_factory=list)
+
+
 class Place(BaseModel):
     """A located point: an address Georef found (`exact`), or the centroid of
     the locality it could not find the address in. `written` and `locality`
