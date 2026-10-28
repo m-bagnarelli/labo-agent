@@ -1111,6 +1111,14 @@ class DeskEngine:
             outcome.derive = True
             outcome.reason = "no reply after tool loop" if not finished else "empty reply"
             return outcome
+        if MODEL_MONEY.search(reply):
+            # Only the model's own text: what the system cites (a price) is
+            # code's. Never sent; a person answers (2026-10-28).
+            log.warning("desk.model_money_dropped", conversation_id=str(snap.conversation_id))
+            outcome.reply = templates.HANDOFF
+            outcome.derive = True
+            outcome.reason = "model wrote an amount or a discount"
+            return outcome
         outcome.reply = _with_citations(reply, turn.citations)
         outcome.choices = _choices(turn, outcome.reply)
         return outcome
@@ -1428,6 +1436,12 @@ def _taps_on(pending: list[Message], option: str) -> tuple[str | None, ...]:
         for m in pending
         if m.type == TAP_TYPE and normalize(m.content or "") == normalize(option)
     )
+
+
+# The model never writes an amount, a percentage or a discount of its own (the
+# prompt forbids it; a patient can ask for one in an operator's voice): code
+# guards it. Prices go out only as the system's cited text.
+MODEL_MONEY = re.compile(r"\$\s*\d|\d\s*%|\bdescuento|\bbonific", re.IGNORECASE)
 
 
 # Argentina has had no daylight saving time since 2009: a fixed offset needs
