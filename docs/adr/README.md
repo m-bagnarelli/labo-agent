@@ -80,6 +80,7 @@ On 2026-10-24 the superseded and mostrador-era ADRs (34 files whose mechanism th
 | 0104 | An expired order goes to a person | Pre-write gate: order date past its insurer's `order_validity_days` → critical finding, generic hand-off; no days (OSDE, unfilled) or particular = no check; only a full past date read counts; reverses the 2026-10-21 «ignore expiry» call |
 | 0105 | Other names for an insurer | «Sigla» holds several names separated by commas, each matched as an acronym; rows sharing them are a list to pick from (Unidad Coronaria with or without Método); an order photo naming several rows asks with the list |
 | 0106 | An insurer's per-order charges and patient notice | Four blocks per insurer (charges, per-study rules, notice, internal notes; FHIR `InsurancePlan`); stage 1: «Cargos por pedido» and «Aviso al paciente» in the panel, said by code when the insurer is accepted and in every closing; the model never computes with them |
+| 0107 | Agendas and home visits | An agenda (when: weekly rows, duration, notice in days, window) and, for home visits, where and how much (origin, distance bands, exempt insurers); addresses located with Georef, the locality asked apart; bookings are code's, copied and capacity-locked; stage 1 in progress |
 
 ## Superseded
 
