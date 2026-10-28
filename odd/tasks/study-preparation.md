@@ -37,7 +37,7 @@ Delivery: ask-on-risk. Test runner: `uv run --group test pytest -q`; golden `--o
 |----|-------|-------|--------|--------|
 | T1 | S2, S3, S6 | inline | ☑ model, migration, repository, admin API, panel section, data file + seed script | 26f7d3d + baf6bf2 (PR 1) |
 | T2 | S4 | inline | ☑ tables carry preparations; closings quote them | a6d7232 (PR 2) |
-| T4 | S5 | inline | ☑ `lookup_preparation`, prompt, golden fixture + scenario; golden run pending OK | PR 3 |
+| T4 | S5 | inline | ☑ `lookup_preparation`, prompt, golden fixture + scenario; golden 2/2 | #241 |
 | T3 | S1–S7 | inline | ◐ docs done; validation page v10 done; staging load pending (after merge + deploy) | PR 2 |
 
 Route evidence: no Writer trigger (T2 depends on T1; one unit at a time). T1 has a migration (high-risk item 1): one
@@ -81,4 +81,7 @@ independent verifier after its checks.
 - L10 (T4): RED 6/6 then green; suite 325 passed. Prompt: new «Cuando pregunta cómo prepararse», the hand-off rule
   no longer lists preparation. Golden fixture `study_preparations.json` (PSA, PSAL, UROC, RDC) and scenario
   `preparation_question_cites_the_text`; `preparation_question_hands_off` (hemograma) kept.
+- L11 (2026-10-28, Mariano: «Si» to golden `--only`): `preparation_question_cites_the_text` and
+  `preparation_question_hands_off` 2/2, 3 model calls. PSA: «Para el PSA, estas son las indicaciones:» then the
+  cited block; hemograma: hand-off with reason «no preparation text for HEMOGRAMA COMPLETO».
 
