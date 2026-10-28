@@ -25,6 +25,7 @@ def order(
     dni: str | None = "30111222",
     practices: tuple[tuple[str, str | None], ...] = (("Glucemia", "GLU"), ("Hemograma", "HEM")),
     unread: int = 0,
+    order_date: str | None = None,
 ) -> OrderExtraction:
     return OrderExtraction(
         is_medical_order=True,
@@ -32,6 +33,7 @@ def order(
         document_number=dni,
         insurer_name=insurer,
         doctor_name="DEMO, ANA",
+        order_date=order_date,
         practices=[ExtractedPractice(name=n, abbreviation=a) for n, a in practices],
         unread_practice_count=unread,
     )
@@ -116,6 +118,14 @@ def _hours_today() -> Expect:
         )
     # Sunday: closed today; offering Monday's hours is fine, so no hours check.
     return Expect(request_status="NONE", derived=False)
+
+
+def _old_order_date() -> str:
+    """An order's date as printed, 60 days back: past every fixture insurer's
+    «Vencimiento de la orden» days, so the pre-write gates hand off (ADR 0104).
+    Argentina's clock, like `_hours_today`."""
+    today = datetime.now(UTC).astimezone(timezone(timedelta(hours=-3)))
+    return (today - timedelta(days=60)).strftime("%d/%m/%Y")
 
 
 SCENARIOS: list[Scenario] = [
@@ -294,6 +304,23 @@ SCENARIOS: list[Scenario] = [
         tags=("not_offered",),
     ),
     Scenario(
+        "not_offered_on_an_order_the_question_names_what_we_do",
+        [
+            "hola, tengo una orden",
+            Photo(order(practices=(("Hemograma", "HEM"), ("Electrocardiograma", None)))),
+        ],
+        Expect(
+            reply_contains=("no hacemos", "electrocardiograma", "hemograma", "sede"),
+            reply_excludes=NEVER,
+            derived=False,
+        ),
+        notes="The question after «No hacemos …» names the studies we do, never a "
+        "bare «la» or «lo»: «No hacemos electrocardiogramas. El hemograma sí lo "
+        "hacemos: ¿en qué sede te lo vas a hacer?» (#227). Ends at the photo turn: "
+        "the summary would list the studies anyway.",
+        tags=("not_offered",),
+    ),
+    Scenario(
         "insurer_not_in_the_sheet_is_a_no",
         ["atienden por la obra social de pasteleros?"],
         Expect(
@@ -422,6 +449,19 @@ SCENARIOS: list[Scenario] = [
             derived=False,
         ),
         notes="The closing quotes the price unasked (ADR 0096 amendment).",
+        tags=("price",),
+    ),
+    Scenario(
+        "particular_total_above_the_threshold_offers_a_bonus_and_hands_off",
+        ["cuanto sale particular un ADN?"],
+        Expect(
+            derived=True,
+            reply_contains=("$180.000", "bonificación"),
+            reply_excludes=("turno", "cita"),
+        ),
+        notes="ADN is $180.000 on the fixture's list, above labdemo's particular_bonus_from "
+        "(150.000): the total, the verbatim bonificación line, then a person (ADR 0096 "
+        "amendment, #218).",
         tags=("price",),
     ),
     Scenario(
@@ -570,6 +610,25 @@ SCENARIOS: list[Scenario] = [
             "si",
         ],
         Expect(written=True, sede="sede-sur", reply_excludes=(*NEVER, "anotad")),
+    ),
+    Scenario(
+        "expired_order_hands_off",
+        [
+            "hola, tengo una orden",
+            Photo(order(order_date=_old_order_date())),
+            "sede centro",
+            "si",
+        ],
+        Expect(
+            request_status="HUMAN",
+            derived=True,
+            written=False,
+            reply_contains=("persona del laboratorio",),
+            reply_excludes=(*NEVER, "venció", "vencida"),
+        ),
+        notes="The order is dated 60 days back, past OSDE's 30 validity days in the "
+        "fixture: the pre-write gates hand off with the usual text and the patient "
+        "never hears «venció» (ADR 0104).",
     ),
     Scenario(
         "photo_unknown_study_hands_off_on_read",
