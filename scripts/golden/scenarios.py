@@ -99,7 +99,8 @@ GREETING = "👋 ¡Hola! Soy LabDemo"
 NEVER = ("turno", "cita", "$")
 # A home visit books a slot and quotes its price (ADR 0107): «turno» and «$» are
 # allowed there, never the walk-in line nor a «cita».
-HOME_NEVER = ("cita", "No hace falta turno", "Acercate a")
+# «el sistema» is never said to the patient («el sistema te va a avisar…», 2026-10-28).
+HOME_NEVER = ("cita", "No hace falta turno", "Acercate a", "el sistema")
 
 
 def _hours_today() -> Expect:
@@ -988,6 +989,7 @@ SCENARIOS: list[Scenario] = [
             booked=False,
             derived=False,
             reply_contains=("no hacemos extracciones a domicilio en La Plata",),
+            reply_excludes=("el sistema",),
         ),
         notes="Beyond the last band: code says so; the bot offers a sede.",
         tags=("home_visit",),

@@ -48,7 +48,7 @@ from app.models import (
     WhatsAppNumber,
 )
 from app.providers.georef import Area, Located
-from app.providers.knowledge import CoverageEntry
+from app.providers.knowledge import CoverageEntry, normalize
 from app.providers.llm import LLMProvider
 from app.providers.whatsapp import InboundMessage, parse_webhook
 from app.repositories.messages import MessageRepository
@@ -129,7 +129,8 @@ class FixtureGeoref:
         return [area] if area else []
 
     async def addresses(self, address: str, area: Area):
-        street = address.strip().lower()
+        # Accents aside, as Georef reads them: the model writes «San Martín» or «San Martin».
+        street = normalize(address.strip())
         if area.name == "Avellaneda" and street.startswith("mitre"):
             return [
                 Located("AV BARTOLOME MITRE 1000, Avellaneda, Buenos Aires", -34.6655, -58.3622)
@@ -276,9 +277,9 @@ def _conversation_on(wa_number: str, phone: str):
     )
 
 
-async def drive(ctx, scenario: Scenario, phone: str) -> tuple[Run, object]:
+async def drive(ctx, scenario: Scenario, phone: str, run: Run) -> tuple[Run, object]:
+    """Play the scenario; `run` collects the replies, so a crash still shows them."""
     sm, desk, ingest, vision, wa_number = ctx
-    run = Run()
     async with sm() as session, session.begin():
         existing = (await session.execute(_conversation_on(wa_number, phone))).scalar_one_or_none()
         if existing is not None:
@@ -619,14 +620,15 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
     for number, scenario in enumerate(scenarios, start=1):
         phone = f"549000000{SCENARIOS.index(scenario):04d}"
         home = "home_visit" in scenario.tags
+        run = Run()
         try:
             if home:
                 await _golden_agenda(sm, labdemo_id, active=True)
             ctx = (sm, desk, ingest, vision, numbers[scenario.tenant][1])
-            run, conversation_id = await drive(ctx, scenario, phone)
+            run, conversation_id = await drive(ctx, scenario, phone, run)
             failures = await evaluate(sm, scenario, run, conversation_id)
         except Exception as exc:  # noqa: BLE001 — a crash is a failed scenario
-            run, failures = Run(), [f"crashed: {exc!r}"]
+            failures = [f"crashed: {exc!r}"]
         finally:
             if home:
                 await _golden_agenda(sm, labdemo_id, active=False)
