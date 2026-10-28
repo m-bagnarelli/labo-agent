@@ -73,7 +73,7 @@ golden `--only` with OK.
 | T4 | S8 | backend inline; UI delegated (parallel with T5) | ☑ API (6a96047) + «Reservas» day view and dossier block (be3de74); build OK, react-doctor 0 errors | 6a96047, be3de74 |
 | T5 | S5, S6, S7 | inline | ☑ (verifier PASS after cbf6d18) form fields, tools (home_visit, locate_address, address, address_confirmed, slot), prompt section only with an agenda, summary/closings, booking in the closing tx; agenda sede (API + console picker); 17 desk tests; suite 290 | bb55c4f |
 | T6 | S5–S7 | inline | ☑ 5/5 passed (40 model calls, Mariano's OK 2026-10-28); two hint fixes after reading the transcripts | 3064f4a |
-| T7 | S1–S10 | inline | ◐ docs done (7279dba); staging data after deploy | 7279dba |
+| T7 | S1–S10 | inline | ☑ docs (#235); staging dralorenzatti agenda loaded 2026-10-28 | #235 |
 
 Route evidence: no Writer trigger yet (each task depends on T1; T3 and T4 could run in parallel once T1 lands —
 re-evaluate then). High-risk: T1 migration (item 1), T3 booking capacity under concurrency (item 4): one independent
@@ -147,3 +147,8 @@ console), PR 2 = T3+T4 (bookings, Georef, panel), PR 3 = T5+T6 (patient); docs a
   PRs #233 (data, base main) → #234 (panel) → #235 (desk + golden + docs), each `size:exception` (1,716 / 2,517 /
   1,822 lines; one slicing pass, cohesive units). Merge only on Mariano's explicit OK, squash, retargeting the next PR
   before deleting its base.
+- **L18** (2026-10-28): Mariano «mergea en orden» → #233, #234, #235 squash-merged (b72a498, cea1efd, 91e3a99).
+  Mariano «hacelo vos desde chrome o por sql» → staging `dralorenzatti` agenda created through the console API from his
+  admin session in Chrome (id f39963f9…), checked in «Configuración → Agendas». Window 14 days and the patient text
+  («Hacemos extracciones a domicilio de lunes a sábados, de 7 a 12 del mediodía. Pedilas con un día de
+  anticipación.») are ours, to confirm with the laboratory. Feature closed; open follow-ups live in the roadmap.
