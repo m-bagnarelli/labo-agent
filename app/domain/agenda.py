@@ -71,6 +71,9 @@ class HomeVisit(BaseModel):
     coverage `name_key`s: their patients pay nothing."""
 
     origin: Place | None = None
+    # The sede the visits belong to (tenant config id): the order is written
+    # to it and the closing names it. Empty: the laboratory's only sede.
+    sede_id: str = Field(default="", max_length=64)
     bands: list[DistanceBand] = Field(default_factory=list, max_length=20)
     exempt_insurers: list[str] = Field(default_factory=list, max_length=50)
 

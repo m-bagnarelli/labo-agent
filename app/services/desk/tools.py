@@ -31,10 +31,13 @@ from app.domain.form import FactSource, FormStatus, IntakeForm, Practice, Reques
 from app.domain.order import OrderExtraction
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
+from app.providers.georef import GeorefUnavailable
 from app.providers.knowledge import CoverageEntry, normalize
+from app.services.agendas import locate
 from app.services.coverage import chat_insurer
 from app.services.coverage_practice import evaluate_practice_coverage
 from app.services.desk import choices as options
+from app.services.desk import home_visit as visits
 from app.services.desk import templates
 from app.services.gates import GateTables, alias_key, is_administrative_practice, run_gates
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
@@ -55,8 +58,20 @@ from app.services.validators import (
 log = structlog.get_logger(__name__)
 
 WEEKDAYS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
-RECORDABLE = ("insurer", "particular", "sede", "dni", "has_order")
-ASKABLE = ("has_order", "sede")
+RECORDABLE = (
+    "insurer",
+    "particular",
+    "sede",
+    "dni",
+    "has_order",
+    "home_visit",
+    "address",
+    "address_confirmed",
+    "slot",
+)
+ASKABLE = ("has_order", "sede", "address_confirmation", "slot")
+# A home visit's slots offered as one list (WhatsApp lists hold 10 rows).
+SLOTS_OFFERED = 10
 
 
 class KnowledgeSource(Protocol):
@@ -112,6 +127,11 @@ class DeskTurn:
     # «Quiero cambiar algo» taps in this burst, the same way: one on the
     # latest summary (or on one we cannot tell) blocks `confirm_order`.
     change_taps: tuple[str | None, ...] = ()
+    # Home visits (ADR 0107): the active agenda and Georef; `book_home_visit`
+    # asks the engine to book the slot in the closing's transaction.
+    home_visit: visits.HomeVisitAgenda | None = None
+    georef: Any = None
+    book_home_visit: bool = False
 
     def cite(self, text: str | None) -> None:
         """Inherited text (hours, a coverage excerpt) the engine
@@ -150,8 +170,12 @@ TOOL_DEFINITIONS: list[dict] = [
             "Anotá en el pedido un dato que el paciente te dio. field: insurer (obra social o "
             "prepaga, como la escribió), particular ('true' si paga de su bolsillo, 'false' si "
             "va con cobertura), sede (nombre o id de la sede), dni (el número que dio como su "
-            "documento), has_order ('true' si tiene orden médica, 'false' si no). El sistema "
-            "valida el dato; si no valida, te devuelve el motivo y lo volvés a pedir."
+            "documento), has_order ('true' si tiene orden médica, 'false' si no), home_visit "
+            "('true' si pide la extracción en su domicilio, 'false' si prefiere ir a una sede), "
+            "address (la dirección que eligió de la lista), address_confirmed ('true' si confirma "
+            "la dirección que le mostraste, 'false' si no), slot (el turno que eligió, como "
+            "figura en la lista). El sistema valida el dato; si no valida, te devuelve el motivo "
+            "y lo volvés a pedir."
         ),
         "strict": True,
         "input_schema": _object(
@@ -233,12 +257,33 @@ TOOL_DEFINITIONS: list[dict] = [
         ),
     },
     {
+        "name": "locate_address",
+        "description": (
+            "Ubicá la dirección de un domicilio: street es la calle y el número, locality la "
+            "localidad o el partido (ej. Bernal, Quilmes, Avellaneda, CABA), floor_apartment el "
+            "piso y depto, directions las indicaciones (entre calles, timbre); vacíos si no los "
+            "dio. El sistema la anota y agrega la dirección al final de tu mensaje para que la "
+            "confirme, o te devuelve varias para que elija de una lista."
+        ),
+        "strict": True,
+        "input_schema": _object(
+            {
+                "street": {"type": "string"},
+                "locality": {"type": "string"},
+                "floor_apartment": {"type": "string"},
+                "directions": {"type": "string"},
+            },
+            ["street", "locality", "floor_apartment", "directions"],
+        ),
+    },
+    {
         "name": "ask",
         "description": (
             "Llamala en la misma respuesta en que le preguntás si tiene orden médica "
-            "(has_order) o en qué sede se lo va a hacer (sede): el sistema le agrega botones "
-            "para que conteste con un toque. Escribí la pregunta igual, sin enumerar las "
-            "opciones. Termina el turno."
+            "(has_order), en qué sede se lo va a hacer (sede), si la dirección de su domicilio "
+            "es correcta (address_confirmation) o qué turno prefiere para la visita (slot): el "
+            "sistema le agrega botones o la lista para que conteste con un toque. Escribí la "
+            "pregunta igual, sin enumerar las opciones. Termina el turno."
         ),
         "strict": True,
         "input_schema": _object({"field": {"type": "string", "enum": list(ASKABLE)}}, ["field"]),
@@ -301,6 +346,7 @@ class DeskTools:
             "lookup_coverage": self._lookup_coverage,
             "lookup_price": self._lookup_price,
             "opening_hours": self._opening_hours,
+            "locate_address": self._locate_address,
             "ask": self._ask,
             "complete_request": self._complete_request,
             "confirm_order": self._confirm_order,
@@ -449,6 +495,8 @@ class DeskTools:
             return self._ok(recorded="dni")
         if field == "insurer":
             return await self._record_insurer(value)
+        if field in ("home_visit", "address", "address_confirmed", "slot"):
+            return self._record_home_visit(field, value)
         if field in ("particular", "has_order"):
             flag = normalize(value) in ("true", "si", "yes", "1")
             if field == "has_order" and self.form.order_read:
@@ -456,6 +504,170 @@ class DeskTools:
             self.form.record(field, flag)
             return self._ok(recorded=field)
         return {"ok": False, "error": "unknown_field"}, True
+
+    # -- home visits (ADR 0107) ------------------------------------------------
+
+    def _record_home_visit(self, field: str, value: str) -> tuple[dict, bool]:
+        agenda = self.turn.home_visit
+        form = self.form
+        yes = normalize(value) in ("true", "si", "yes", "1", normalize(options.ADDRESS_OK))
+        if field == "home_visit":
+            if not yes:
+                self._drop_home_visit()
+                return self._ok(recorded="home_visit")
+            if agenda is None:
+                return self._fail(
+                    None,
+                    "no_home_visits",
+                    "El laboratorio no tiene configuradas las extracciones a domicilio. "
+                    "Derivá con hand_off.",
+                    count=False,
+                )
+            sede_id = agenda.sede_id or (
+                self.turn.tenant.sole_sede.id if self.turn.tenant.sole_sede else None
+            )
+            if not sede_id or self.turn.tenant.get_sede(sede_id) is None:
+                self.turn.end("handoff", templates.HANDOFF, reason="home-visit agenda has no sede")
+                return {"ok": False, "error": "no_sede", "handed_off": True}, True
+            form.record("home_visit", True)
+            form.record("sede_id", sede_id)
+            self.turn.cite(agenda.patient_text)
+            return self._ok(recorded="home_visit", cited=bool(agenda.patient_text.strip()))
+        if not form.is_home_visit or agenda is None:
+            return self._fail(
+                None,
+                "not_a_home_visit",
+                "Primero anotá home_visit 'true' si pide la extracción a domicilio.",
+                count=False,
+            )
+        if field == "address":
+            chosen = next(
+                (
+                    c
+                    for c in form.address_candidates
+                    if normalize(c["place"]["normalized"]) == normalize(value)
+                ),
+                None,
+            )
+            if chosen is None:
+                return self._fail(
+                    "address",
+                    "unknown_address",
+                    "No es una de las direcciones de la lista. Pedile que elija una, o llamá "
+                    "locate_address con la dirección que te dé.",
+                )
+            # Picking it from the list is confirming it.
+            return self._settle_address({**chosen, "confirmed": True})
+        if field == "address_confirmed":
+            address = form.value("address")
+            if address is None:
+                return self._fail(None, "no_address", "Primero ubicá la dirección.", count=False)
+            if not yes:
+                form.address = None
+                form.address_candidates = []
+                return self._ok(recorded="address_confirmed", hint="Pedile la dirección de nuevo.")
+            form.record("address", {**address, "confirmed": True})
+            return self._ok(recorded="address_confirmed")
+        # slot
+        slot = visits.find_slot(agenda.slots, value)
+        if slot is None:
+            return self._fail(
+                "slot",
+                "unknown_slot",
+                "No es uno de los turnos libres. Llamá ask con slot para mostrarle la lista.",
+            )
+        form.record("slot", visits.slot_fact(slot))
+        self.turn.choices = None
+        return self._ok(recorded="slot", slot=visits.slot_label(slot))
+
+    def _drop_home_visit(self) -> None:
+        form = self.form
+        was = form.is_home_visit
+        form.record("home_visit", False)
+        form.address = None
+        form.slot = None
+        form.address_candidates = []
+        if was and self.turn.tenant.sole_sede is None:
+            # The agenda's sede was code's choice, not the patient's.
+            form.sede_id = None
+
+    async def _locate_address(
+        self, street: str, locality: str, floor_apartment: str, directions: str
+    ) -> tuple[dict, bool]:
+        agenda = self.turn.home_visit
+        if not self.form.is_home_visit or agenda is None:
+            return self._fail(
+                None,
+                "not_a_home_visit",
+                "Primero anotá home_visit 'true' si pide la extracción a domicilio.",
+                count=False,
+            )
+        if self.turn.georef is None:
+            self.turn.end("handoff", templates.HANDOFF, reason="georef not configured")
+            return {"ok": False, "error": "georef_unavailable", "handed_off": True}, True
+        origin = agenda.settings.origin
+        near = (origin.lat, origin.lon) if origin else None
+        try:
+            found = await locate(self.turn.georef, street, locality, near=near)
+        except GeorefUnavailable:
+            self.turn.end("handoff", templates.HANDOFF, reason="georef unavailable")
+            return {"ok": False, "error": "georef_unavailable", "handed_off": True}, True
+        if found.area is None:
+            return self._fail(
+                "address",
+                "unknown_locality",
+                "No reconozco esa localidad. Pedile la localidad o el partido, por ejemplo "
+                "Bernal, Quilmes, Avellaneda o CABA.",
+            )
+        extra = {"floor_apartment": floor_apartment.strip(), "directions": directions.strip()}
+        if len(found.candidates) > 1:
+            self.form.address_candidates = [
+                {"place": c.model_dump(mode="json"), **extra} for c in found.candidates
+            ]
+            self.turn.choices = options.addresses([c.normalized for c in found.candidates])
+            return self._fail(
+                None,
+                "several_addresses",
+                "Hay más de una calle con ese nombre en esa localidad. La lista va pegada a tu "
+                "mensaje: preguntale cuál es la suya, sin nombrarlas.",
+                count=False,
+                choices_offered=True,
+            )
+        place = found.candidates[0] if found.candidates else found.area
+        return self._settle_address(
+            {"place": place.model_dump(mode="json"), **extra, "confirmed": False}
+        )
+
+    def _settle_address(self, address: dict) -> tuple[dict, bool]:
+        """Record the address, then say what code knows: out of reach, no
+        price to quote (hand off), or the address to confirm and its price."""
+        agenda = self.turn.home_visit
+        form = self.form
+        form.address_candidates = []
+        form.record("address", address)
+        priced = visits.visit_quote(form, agenda.settings)
+        if priced is not None and not priced.reached:
+            locality = address["place"].get("locality") or ""
+            self.turn.cite(templates.home_visit_out_of_reach(locality))
+            self._drop_home_visit()
+            return self._ok(
+                reached=False,
+                hint="El sistema le dice que no llegamos; ofrecele acercarse a una sede.",
+            )
+        if priced is None or (priced.amount is None and not priced.exempt):
+            self.turn.end("handoff", templates.HANDOFF, reason="home visit without a price")
+            return {"ok": False, "error": "no_price", "handed_off": True}, True
+        insurer = None if form.is_particular() else form.value("insurer")
+        if form.is_particular() or insurer:
+            self.turn.cite(templates.home_visit_price(priced.amount, priced.exempt, insurer))
+        if address.get("confirmed"):
+            return self._ok(recorded="address", cited=True)
+        self.turn.cite(templates.home_visit_address(visits.address_text(form)))
+        return self._ok(
+            recorded="address",
+            hint="El sistema agrega la dirección: preguntale si es correcta y llamá ask con "
+            "address_confirmation.",
+        )
 
     async def _record_insurer(self, mention: str) -> tuple[dict, bool]:
         entries = await self._coverage()
@@ -830,6 +1042,18 @@ class DeskTools:
         if slot not in self.form.missing():
             return {"ok": False, "error": "not_missing", "hint": "Ese dato ya está."}, True
         self.turn.asked = field
+        if field == "address_confirmation":
+            self.turn.choices = options.address_confirmation()
+        if field == "slot":
+            offered = (self.turn.home_visit.slots if self.turn.home_visit else [])[:SLOTS_OFFERED]
+            if not offered:
+                self.turn.asked = None
+                self.turn.end("handoff", templates.HANDOFF, reason="home visit without free slots")
+                return {"ok": False, "error": "no_free_slots", "handed_off": True}, True
+            self.turn.choices = options.slots(
+                [(visits.slot_label(s), visits.slot_title(s)) for s in offered]
+            )
+            return {"ok": True, "slots": [visits.slot_label(s) for s in offered]}, False
         return {"ok": True}, False
 
     # -- terminal --------------------------------------------------------------
@@ -844,6 +1068,12 @@ class DeskTools:
         sede = self.turn.tenant.get_sede(form.value("sede_id"))
         if sede is None:
             return {"ok": False, "error": "unknown_sede"}, True
+        home = None
+        if form.is_home_visit:
+            checked = self._check_home_visit()
+            if isinstance(checked, tuple):
+                return checked
+            home = checked
         entry = await self._coverage_entry()
         coverage = templates.coverage_label(form.value("insurer"), form.is_particular())
         authorization = bool(entry.requires_authorization) if entry else False
@@ -875,6 +1105,8 @@ class DeskTools:
                     ]
                     self.turn.citations.append(templates.particular_total(priced))
             form.status = FormStatus.DONE
+            # The engine books the slot when it applies the turn (ADR 0107).
+            self.turn.book_home_visit = home is not None
             self.turn.end(
                 "closing_walk_in",
                 templates.closing_walk_in(
@@ -884,6 +1116,7 @@ class DeskTools:
                     requires_authorization=authorization,
                     visit=visit,
                     insurer_notes=notes,
+                    home_visit=home,
                 ),
             )
             return {"ok": True, "closed": "walk_in"}, False
@@ -914,9 +1147,35 @@ class DeskTools:
                 sede=sede,
                 coverage=coverage,
                 dni=form.value("dni"),
+                home_visit=home,
             ),
         )
         return {"ok": True, "summary_sent": True}, False
+
+    def _check_home_visit(self) -> visits.HomeVisitLines | tuple[dict, bool]:
+        """Before closing a home visit: its slot is still free and code has a
+        price for its address (ADR 0107). A slot taken meanwhile is asked
+        again; anything else goes to a person."""
+        agenda = self.turn.home_visit
+        form = self.form
+        if agenda is None:
+            self.turn.end("handoff", templates.HANDOFF, reason="home-visit agenda gone")
+            return {"ok": False, "error": "no_home_visits", "handed_off": True}, True
+        chosen = (form.value("slot") or {}).get("starts_at")
+        if chosen not in {s.starts_at.isoformat() for s in agenda.slots}:
+            form.slot = None
+            return {
+                "ok": False,
+                "error": "slot_taken",
+                "hint": "Ese turno ya no está libre. Decíselo y llamá ask con slot para que "
+                "elija otro.",
+                "missing": form.missing(),
+            }, True
+        priced = visits.visit_quote(form, agenda.settings)
+        if priced is None or not priced.reached or (priced.amount is None and not priced.exempt):
+            self.turn.end("handoff", templates.HANDOFF, reason="home visit without a price")
+            return {"ok": False, "error": "no_price", "handed_off": True}, True
+        return visits.lines_for(form, agenda.settings)
 
     def _summary_practices(self) -> list[str]:
         return practice_names(self.turn.validated_data, self.form)

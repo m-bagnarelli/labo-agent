@@ -107,7 +107,8 @@ export function AgendasConfig({ onSessionLost }: Props) {
         onSessionLost();
         return false;
       }
-      if (err instanceof ApiError && err.status === 422) setSaveError("Revisá los datos marcados.");
+      if (err instanceof ApiError && err.status === 422)
+        setSaveError(agendaErrorMessage(err.code) ?? "Revisá los datos marcados.");
       else
         setSaveError(
           (err instanceof ApiError ? agendaErrorMessage(err.code) : null) ?? "No se pudo guardar. Intentá de nuevo.",
@@ -220,6 +221,7 @@ export function AgendasConfig({ onSessionLost }: Props) {
         defaultActive={!agendas.some((agenda) => agenda.active)}
         insurers={insurers}
         insurersFailed={insurersFailed}
+        sedes={data?.sedes ?? []}
         error={saveError}
         onOpenChange={(next) => {
           if (!next) setEditing(null);

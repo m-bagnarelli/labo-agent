@@ -235,6 +235,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             supersede_window_seconds=settings.turn_supersede_seconds,
             labwin_factory=labwin_factory,
             alerts=alerts,
+            georef=app.state.georef,
         )
         app.state.desk = desk
         app.state.tables = tables

@@ -123,3 +123,13 @@ class AgendaRepository:
             if any(key in old_to_new for key in keys):
                 followed = list(dict.fromkeys(old_to_new.get(key, key) for key in keys))
                 agenda.home_visit = {**settings, "exempt_insurers": followed}
+
+    async def active_home_visit(self, tenant_id: uuid.UUID) -> Agenda | None:
+        """The laboratory's active home-visit agenda (at most one)."""
+        return await self._session.scalar(
+            select(Agenda).where(
+                Agenda.tenant_id == tenant_id,
+                Agenda.kind == "home_visit",
+                Agenda.active.is_(True),
+            )
+        )

@@ -84,8 +84,19 @@ ATTEMPT_BUDGET = 3
 # Unreadable photos before a person takes over (ADR 0020).
 ATTEMPT_BUDGETS = {"order_photo": 2}
 
-# Fields `record` accepts. `insurer` is a coverage-sheet row name.
-FIELDS = ("practices", "insurer", "particular", "sede_id", "dni", "has_order")
+# Fields `record` accepts. `insurer` is a coverage-sheet row name. A home
+# visit (ADR 0107) adds `home_visit`, `address` and `slot`.
+FIELDS = (
+    "practices",
+    "insurer",
+    "particular",
+    "sede_id",
+    "dni",
+    "has_order",
+    "home_visit",
+    "address",
+    "slot",
+)
 
 # Where the photo wins over the chat.
 _ORDER_AUTHORITATIVE = frozenset({"practices"})
@@ -116,6 +127,11 @@ class IntakeForm(BaseModel):
     sede_id: Fact | None = None  # value: tenant sede id
     dni: Fact | None = None  # value: 7–8 digits
     has_order: Fact | None = None  # value: bool
+    # A home visit (ADR 0107). address: {"place": Place dict, "floor_apartment",
+    # "directions", "confirmed": bool}; slot: {"starts_at", "ends_at", "label"}.
+    home_visit: Fact | None = None  # value: bool
+    address: Fact | None = None
+    slot: Fact | None = None
 
     attempts: dict[str, int] = Field(default_factory=dict)
     confirmation_hash: str | None = None
@@ -125,6 +141,8 @@ class IntakeForm(BaseModel):
     # What the laboratory resolved while the request was handed off, told to
     # the model on the next turn, then cleared (ADR 0073).
     resume_note: str | None = None
+    # Addresses Georef offered for the patient to pick one (Place dicts).
+    address_candidates: list[dict] = Field(default_factory=list)
     # The tenant's only sede, when it has one; set on load, not stored. An
     # open request takes it without asking.
     _sole_sede: str | None = PrivateAttr(default=None)
@@ -183,6 +201,15 @@ class IntakeForm(BaseModel):
     def is_particular(self) -> bool:
         return self.value("particular") is True
 
+    @property
+    def is_home_visit(self) -> bool:
+        return self.value("home_visit") is True
+
+    @property
+    def address_confirmed(self) -> bool:
+        address = self.value("address")
+        return isinstance(address, dict) and address.get("confirmed") is True
+
     def missing(self) -> list[str]:
         """What is still needed before the request can be completed.
 
@@ -207,6 +234,15 @@ class IntakeForm(BaseModel):
                 needed.append("practices")
         if not from_order_later and not self.is_particular() and self.value("insurer") is None:
             needed.append("insurer")
+        # A home visit: where (read back and confirmed), then when (ADR 0107).
+        # Its sede is the agenda's, set by code when the visit starts.
+        if self.is_home_visit:
+            if self.value("address") is None:
+                needed.append("address")
+            elif not self.address_confirmed:
+                needed.append("address_confirmation")
+            elif self.value("slot") is None:
+                needed.append("slot")
         if self.value("sede_id") is None:
             needed.append("sede_id")
         if (
@@ -314,6 +350,15 @@ class IntakeForm(BaseModel):
             "dni": self.value("dni"),
             "order_id": str(self.order_id) if self.order_id else None,
         }
+        # Only home visits add keys: a summary shown before ADR 0107 still matches.
+        if self.is_home_visit:
+            address = self.value("address") or {}
+            payload["home_visit"] = {
+                "place": (address.get("place") or {}).get("normalized"),
+                "floor_apartment": address.get("floor_apartment"),
+                "directions": address.get("directions"),
+                "slot": (self.value("slot") or {}).get("starts_at"),
+            }
         encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False)
         return hashlib.sha256(encoded.encode()).hexdigest()
 
@@ -332,6 +377,20 @@ class IntakeForm(BaseModel):
             "sede_id": self.value("sede_id"),
             "dni_last4": dni[-4:] if isinstance(dni, str) and len(dni) >= 4 else None,
             "has_order": self.value("has_order"),
+            **self._home_visit_state(),
             "missing": self.missing(),
             "awaiting_confirmation": self.status is FormStatus.READY,
+        }
+
+    def _home_visit_state(self) -> dict:
+        if not self.is_home_visit:
+            return {}
+        address = self.value("address") or {}
+        place = address.get("place") or {}
+        return {
+            "home_visit": True,
+            "address": place.get("normalized"),
+            "address_confirmed": self.address_confirmed,
+            "address_candidates": [c.get("normalized") for c in self.address_candidates],
+            "slot": (self.value("slot") or {}).get("label"),
         }

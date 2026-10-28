@@ -115,6 +115,47 @@ def insurers(entries: list[CoverageEntry]) -> Choices:
     return Choices(tuple(options), button="Elegir obra social")
 
 
+ADDRESS_OK = "Sí, es esa"
+ADDRESS_WRONG = "No, es otra"
+
+
+def address_confirmation() -> Choices:
+    """Is the address read back the patient's? (ADR 0107)."""
+    return Choices(
+        options=(
+            Option(reply=ADDRESS_OK, title=ADDRESS_OK),
+            Option(reply=ADDRESS_WRONG, title=ADDRESS_WRONG),
+        )
+    )
+
+
+def addresses(spellings: list[str]) -> Choices:
+    """The addresses Georef found, to pick one: the street in the title, the
+    rest of the spelling under it (ADR 0107)."""
+    rows = []
+    for spelling in spellings[:10]:
+        street, _, rest = spelling.partition(",")
+        rows.append(
+            Option(
+                reply=spelling[:_REPLY],
+                title=_cut(street, _ROW_TITLE),
+                description=_cut(rest, _ROW_DESCRIPTION) or None,
+            )
+        )
+    return Choices(options=tuple(rows), button="Ver direcciones")
+
+
+def slots(rows: list[tuple[str, str]]) -> Choices:
+    """Free slots of a home visit as (label, title): a tap sends the label
+    back, which `record_field(slot)` matches (ADR 0107)."""
+    return Choices(
+        options=tuple(
+            Option(reply=label[:_REPLY], title=_cut(title, _ROW_TITLE)) for label, title in rows
+        ),
+        button="Ver turnos",
+    )
+
+
 def as_text(body: str, choices: Choices | None) -> str:
     """The message as the thread keeps it: the operator panel shows it and
     the model reads it back next turn. The options go last, in brackets."""

@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.exc import IntegrityError
 
-from app.admin.config import ConfigAdmin, TenantUser
+from app.admin.config import ConfigAdmin, TenantUser, _tenant_slug
 from app.domain.agenda import AgendaHours, AgendaKind, DistanceBand, HomeVisit, Place
 from app.models import Agenda
 from app.providers.georef import GeorefUnavailable
@@ -58,6 +58,7 @@ class ExemptInsurerOut(BaseModel):
 
 class HomeVisitOut(BaseModel):
     origin: Place | None
+    sede_id: str
     bands: list[DistanceBand]
     exempt_insurers: list[ExemptInsurerOut]
 
@@ -75,9 +76,16 @@ class AgendaOut(BaseModel):
     home_visit: HomeVisitOut | None
 
 
+class SedeOut(BaseModel):
+    id: str
+    name: str
+
+
 class AgendaListOut(BaseModel):
     can_edit: bool
     agendas: list[AgendaOut]
+    # The laboratory's sedes, to pick the one a home visit belongs to.
+    sedes: list[SedeOut]
 
 
 class LocateIn(BaseModel):
@@ -98,6 +106,7 @@ def _agenda_out(row: Agenda, insurer_names: dict[str, str]) -> AgendaOut:
         settings = HomeVisit.model_validate(row.home_visit)
         home = HomeVisitOut(
             origin=settings.origin,
+            sede_id=settings.sede_id,
             bands=settings.bands,
             exempt_insurers=[
                 ExemptInsurerOut(key=key, name=insurer_names.get(key))
@@ -136,6 +145,24 @@ async def _insurer_names(session, tenant_id: uuid.UUID) -> dict[str, str]:
     return {normalize(entry.name): entry.name for entry in entries}
 
 
+async def _sedes(request: Request, tenant_id: uuid.UUID) -> list:
+    config = getattr(request.app.state, "tenants", {}).get(await _tenant_slug(request, tenant_id))
+    return list(config.sedes) if config is not None else []
+
+
+async def _check_sede(request: Request, tenant_id: uuid.UUID, body: AgendaIn) -> None:
+    """A home visit belongs to one of the laboratory's sedes; with several,
+    the admin must pick it. 422 `unknown_sede` / `sede_required`."""
+    if body.home_visit is None:
+        return
+    ids = [sede.id for sede in await _sedes(request, tenant_id)]
+    chosen = body.home_visit.sede_id
+    if chosen and chosen not in ids:
+        raise HTTPException(status_code=422, detail={"code": "unknown_sede"})
+    if not chosen and len(ids) > 1:
+        raise HTTPException(status_code=422, detail={"code": "sede_required"})
+
+
 def _conflict(exc: IntegrityError) -> HTTPException:
     text = str(exc.orig)
     if "uq_agenda_one_active_home_visit" in text:
@@ -152,9 +179,11 @@ async def list_agendas(request: Request, principal: TenantUser) -> AgendaListOut
     async with request.app.state.sessionmaker() as session:
         rows = await AgendaRepository(session).for_tenant(principal.tenant_id)
         names = await _insurer_names(session, principal.tenant_id)
+    sedes = await _sedes(request, principal.tenant_id)
     return AgendaListOut(
         can_edit=principal.role == "admin",
         agendas=[_agenda_out(row, names) for row in rows],
+        sedes=[SedeOut(id=sede.id, name=sede.name) for sede in sedes],
     )
 
 
@@ -162,6 +191,7 @@ async def list_agendas(request: Request, principal: TenantUser) -> AgendaListOut
 async def create_agenda(body: AgendaIn, request: Request, principal: ConfigAdmin) -> AgendaOut:
     """409 `duplicate_name`, or `active_home_visit_exists` when the
     laboratory already has an active home-visit agenda."""
+    await _check_sede(request, principal.tenant_id, body)
     try:
         async with request.app.state.sessionmaker() as session, session.begin():
             row = Agenda(id=uuid.uuid4(), tenant_id=principal.tenant_id)
@@ -180,6 +210,7 @@ async def update_agenda(
     agenda_id: uuid.UUID, body: AgendaIn, request: Request, principal: ConfigAdmin
 ) -> AgendaOut:
     """Replace one agenda. Existing bookings keep what they promised."""
+    await _check_sede(request, principal.tenant_id, body)
     try:
         async with request.app.state.sessionmaker() as session, session.begin():
             row = await AgendaRepository(session).get(principal.tenant_id, agenda_id)
