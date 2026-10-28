@@ -26,6 +26,7 @@ import { LabLogo } from "./LabLogo";
 import { OperatorsConfig } from "./OperatorsConfig";
 import { PracticeAliases } from "./PracticeAliases";
 import { PracticesConfig } from "./PracticesConfig";
+import { PreparationsConfig } from "./PreparationsConfig";
 import { PricesConfig } from "./PricesConfig";
 import { Profile } from "./Profile";
 import { QueuePane } from "./QueuePane";
@@ -42,6 +43,7 @@ function viewFromHash(): View {
   if (hash.startsWith("#/perfil")) return "profile";
   if (hash.startsWith("#/config/practicas")) return "practices";
   if (hash.startsWith("#/config/precios")) return "prices";
+  if (hash.startsWith("#/config/preparaciones")) return "preparations";
   if (hash.startsWith("#/config/agendas")) return "agendas";
   if (hash.startsWith("#/config/usuarios")) return "operators";
   // «nombres» was the page's address before it was called Sinónimos.
@@ -350,6 +352,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
             {view === "practices" ? <PracticesConfig onSessionLost={onSessionLost} /> : null}
             {view === "aliases" ? <PracticeAliases onSessionLost={onSessionLost} /> : null}
             {view === "prices" ? <PricesConfig onSessionLost={onSessionLost} /> : null}
+            {view === "preparations" ? <PreparationsConfig onSessionLost={onSessionLost} /> : null}
             {view === "agendas" ? <AgendasConfig onSessionLost={onSessionLost} /> : null}
             {view === "operators" && isAdmin ? <OperatorsConfig onSessionLost={onSessionLost} /> : null}
             {view === "profile" ? <Profile onSessionLost={onSessionLost} onRenamed={setDisplayName} /> : null}

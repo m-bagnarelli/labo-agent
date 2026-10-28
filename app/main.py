@@ -27,6 +27,7 @@ from app.admin.operators import router as admin_operators_router
 from app.admin.practice_choice import router as admin_practice_choice_router
 from app.admin.practices import aliases_router as admin_practice_aliases_router
 from app.admin.practices import router as admin_practices_router
+from app.admin.preparations import router as admin_preparations_router
 from app.admin.prices import router as admin_prices_router
 from app.admin.profile import router as admin_profile_router
 from app.admin.router import auth_router as admin_auth_router
@@ -285,6 +286,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_practice_aliases_router)
     app.include_router(admin_practice_choice_router)
     app.include_router(admin_prices_router)
+    app.include_router(admin_preparations_router)
     app.include_router(admin_agendas_router)
     app.include_router(admin_bookings_router)
     app.include_router(admin_profile_router)
