@@ -9,7 +9,7 @@ Agente conversacional por WhatsApp para laboratorios de análisis clínicos que 
 Puntero grueso (ADR 0001). Cambios: `docs/changelog.md`. Estado fino: roadmap. ADRs vigentes: `docs/adr/README.md`.
 
 - **Motor:** tools engine (ADR 0061) en `app/services/desk/` — una llamada a `claude-sonnet-5` por turno con herramientas; visión `claude-sonnet-5` effort low (ADR 0076).
-- **Prácticas:** catálogo real (1551) y ~1382 sinónimos (84 validados, resto borrador) en staging; último lote de 50 órdenes del portal: 31 solas. Detalle y pendientes: roadmap «Study synonyms».
+- **Prácticas:** catálogo real (1551) y ~1382 sinónimos (83 validados, resto borrador) en staging; último lote de 50 órdenes del portal: 31 solas. Detalle y pendientes: roadmap «Study synonyms».
 - **Esperando al laboratorio:** la bioquímica valida `~/Desktop/Validacion_laboratorio_LabDemo.docx` (sinónimos, variantes, TG, microbiología, obras sociales, 72 precios); validación de las 11 preparaciones cargadas (ADR 0108) y la regla de ayuno; estudios con hora fija. Detalle: roadmap «Study synonyms» / «Particular prices».
 - **Antes de producción:** ver `docs/roadmap.md` → «Production blockers» (obras sociales a prod, LabWin con o sin API (ADR 0100), WhatsApp por laboratorio, planilla + sinónimos, Slack, T7, 0.5).
 - **WhatsApp staging:** cada conversación responde desde su número (ADR 0089); chip prepago en `dralorenzatti`, `labdemo` en el número de prueba de Meta. **Sin pacientes reales en staging** (van a un número aparte en producción). `/reset` no-prod: 👍 sin burbuja (ADR 0016/0046).
