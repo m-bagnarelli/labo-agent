@@ -18,6 +18,7 @@ from app.services.opening_hours import present_opening_hours
 from app.services.practice_prices import pesos
 from app.services.practice_schedule import Visit, results_text
 from app.services.study_names import readable_study
+from app.services.study_preparation import Preparation
 
 if TYPE_CHECKING:
     from app.services.desk.home_visit import HomeVisitLines
@@ -213,6 +214,18 @@ def _the_studies(practices: list[str]) -> str:
     return "el estudio" if len(practices) == 1 else "los estudios"
 
 
+PREPARATIONS_HEAD = "Indicaciones del laboratorio:"
+
+
+def preparations_text(preparations: Sequence[Preparation]) -> str | None:
+    """The laboratory's preparation of each study, its title in bold above
+    the text, which is quoted as written (ADR 0108, principle 4)."""
+    if not preparations:
+        return None
+    parts = [f"*{p.title}*\n{p.body}" for p in preparations]
+    return "\n\n".join([PREPARATIONS_HEAD, *parts])
+
+
 def _closing(
     head: str,
     rows: list[str],
@@ -220,36 +233,39 @@ def _closing(
     notes: list[str],
     visit: Visit | None = None,
     home_visit: HomeVisitLines | None = None,
+    preparations: Sequence[Preparation] = (),
 ) -> str:
-    """One closing layout: what was done, the facts as bullets, then the
-    coverage notes. Hours and address are the curated strings, never
-    rewritten (ADR 0052/0055); the days the studies are done only narrow which
-    of the sede's days apply (ADR 0074). No preparation until the laboratory
-    gives its source (ADR 0077). A home visit shows where and when the
-    extraccionista goes instead of the sede's address and hours (ADR 0107)."""
+    """One closing layout: what was done, the facts as bullets, the coverage
+    notes, then the studies' preparation (ADR 0108). Hours and address are the
+    curated strings, never rewritten (ADR 0052/0055); the days the studies are
+    done only narrow which of the sede's days apply (ADR 0074). A home visit
+    shows where and when the extraccionista goes instead of the sede's address
+    and hours (ADR 0107)."""
     if home_visit is not None:
         rows = [*rows, *home_visit_rows(home_visit)]
         if home_visit.insurer_text:
             notes = [*notes, home_visit.insurer_text]
         if visit is not None and visit.results_days:
             rows.append(f"Resultados: {results_text(visit.results_days)}")
-        blocks = [head, "\n".join(f"• {row}" for row in rows)]
-        if notes:
-            blocks.append(" ".join(notes))
-        return "\n\n".join(blocks)
-    rows = [*rows, _where(sede)]
-    hours = present_opening_hours(sede.opening_hours.strip())
-    if visit is not None and visit.days:
-        rows.append(f"Días y horario: {visit.days}")
-    elif hours:
-        rows.append(f"Horario: {hours}")
-    if visit is not None:
-        rows.extend(f"Días para {readable_study(name)}: {days}" for name, days in visit.per_study)
-        if visit.results_days:
-            rows.append(f"Resultados: {results_text(visit.results_days)}")
+    else:
+        rows = [*rows, _where(sede)]
+        hours = present_opening_hours(sede.opening_hours.strip())
+        if visit is not None and visit.days:
+            rows.append(f"Días y horario: {visit.days}")
+        elif hours:
+            rows.append(f"Horario: {hours}")
+        if visit is not None:
+            rows.extend(
+                f"Días para {readable_study(name)}: {days}" for name, days in visit.per_study
+            )
+            if visit.results_days:
+                rows.append(f"Resultados: {results_text(visit.results_days)}")
     blocks = [head, "\n".join(f"• {row}" for row in rows)]
     if notes:
         blocks.append(" ".join(notes))
+    prepared = preparations_text(preparations)
+    if prepared:
+        blocks.append(prepared)
     return "\n\n".join(blocks)
 
 
@@ -263,6 +279,7 @@ def closing_registered(
     visit: Visit | None = None,
     insurer_notes: Sequence[str] = (),
     home_visit: HomeVisitLines | None = None,
+    preparations: Sequence[Preparation] = (),
 ) -> str:
     """The order is in LabWin. Never «turno» or «cita» (ADR 0054)."""
     rows: list[str] = []
@@ -280,6 +297,7 @@ def closing_registered(
         [*_coverage_notes(requires_authorization), *insurer_notes],
         visit,
         home_visit,
+        preparations,
     )
 
 
@@ -292,6 +310,7 @@ def closing_preingreso(
     visit: Visit | None = None,
     insurer_notes: Sequence[str] = (),
     home_visit: HomeVisitLines | None = None,
+    preparations: Sequence[Preparation] = (),
 ) -> str:
     """Preingreso mode: nothing was written to LabWin (the lab has no API, or
     the write is suppressed), so reception loads it by hand. Never «quedó
@@ -317,6 +336,7 @@ def closing_preingreso(
         [*_coverage_notes(requires_authorization), *insurer_notes],
         visit,
         home_visit,
+        preparations,
     )
 
 

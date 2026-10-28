@@ -36,6 +36,7 @@ from app.domain.tenant import Tenant as TenantConfig
 from app.providers.labwin import LabWinError, LabWinProvider
 from app.services.gates import ContextAliases, GateTables
 from app.services.practice_prices import ParticularPrice
+from app.services.study_preparation import Preparation
 
 log = structlog.get_logger(__name__)
 
@@ -68,6 +69,7 @@ class LabwinTables:
         practice_prices: Callable[[str], Awaitable[dict[str, ParticularPrice]]] | None = None,
         # tenant slug → the abbreviations it does not do (ADR 0103).
         practice_not_done: Callable[[str], Awaitable[frozenset[str]]] | None = None,
+        study_preparations: Callable[[str], Awaitable[dict[str, Preparation]]] | None = None,
     ):
         self._tenants = tenants_by_slug
         self._ttl = ttl_seconds
@@ -82,6 +84,7 @@ class LabwinTables:
         self._practice_timing = practice_timing
         self._practice_prices = practice_prices
         self._practice_not_done = practice_not_done
+        self._study_preparations = study_preparations
 
     def invalidate(self, tenant_slug: str) -> None:
         """Drop the tenant's copy: the next read fetches again."""
@@ -153,6 +156,9 @@ class LabwinTables:
         not_done = (
             await self._practice_not_done(tenant_slug) if self._practice_not_done else frozenset()
         )
+        preparations = (
+            await self._study_preparations(tenant_slug) if self._study_preparations else {}
+        )
         tables = GateTables(
             nomen=nomen,
             obrasoc=obrasoc,
@@ -162,6 +168,7 @@ class LabwinTables:
             timing=timing,
             prices=prices,
             not_done=not_done,
+            preparations=preparations,
         )
         if not tables.usable():
             raise TablesUnavailable(f"tenant {tenant_slug}: Nomen or ObraSoc came back empty")

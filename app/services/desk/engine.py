@@ -83,6 +83,7 @@ from app.services.handoff import WRITING_NOTICE, derive_to_human, enqueue_reply
 from app.services.intake import build_pacientes_payload
 from app.services.labwin_tables import TablesUnavailable
 from app.services.reset import RESET_ACK_EMOJI, reset_conversation
+from app.services.study_preparation import Preparation, preparations_for
 from app.services.validators import validate_dni
 
 log = structlog.get_logger(__name__)
@@ -505,6 +506,16 @@ class DeskEngine:
         except TablesUnavailable:
             return {}
 
+    async def _preparations(self, tenant_slug: str) -> dict[str, Preparation]:
+        """The laboratory's preparation texts (ADR 0108); empty if unreadable —
+        the closing then says nothing about preparation, as before."""
+        if self._tables is None:
+            return {}
+        try:
+            return (await self._tables.get(tenant_slug)).preparations
+        except TablesUnavailable:
+            return {}
+
     async def _insurer_entry(self, tenant_slug: str, mention: str):
         match = await self._insurer_match(tenant_slug, mention)
         return match.entry if match is not None else None
@@ -695,10 +706,11 @@ class DeskEngine:
                 if form.value("insurer")
                 else None
             )
-            visit = practice_visit(
-                sede,
-                study_practices(order.validated_data, form),
-                await self._timing(payload["tenant_slug"]),
+            studies = study_practices(order.validated_data, form)
+            visit = practice_visit(sede, studies, await self._timing(payload["tenant_slug"]))
+            preparations = preparations_for(
+                (abbreviation for _, abbreviation in studies),
+                await self._preparations(payload["tenant_slug"]),
             )
             notes = [] if form.is_particular() else templates.insurer_notes(entry)
             home = (
@@ -716,6 +728,7 @@ class DeskEngine:
                     visit=visit,
                     insurer_notes=notes,
                     home_visit=home,
+                    preparations=preparations,
                 )
             elif blocked == "paused":
                 # The brake (ADR 0101): the order is prepared, nothing goes out,
@@ -735,6 +748,7 @@ class DeskEngine:
                     visit=visit,
                     insurer_notes=notes,
                     home_visit=home,
+                    preparations=preparations,
                 )
         else:
             reply = templates.HANDOFF

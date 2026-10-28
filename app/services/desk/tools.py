@@ -46,6 +46,7 @@ from app.services.opening_hours import hours_clause_for_day
 from app.services.order_date import local_date
 from app.services.practice_prices import ParticularPrice, prices_key
 from app.services.practice_schedule import Visit, timings, visit
+from app.services.study_preparation import preparations_for
 from app.services.validators import (
     Ambiguous,
     PracticeMatches,
@@ -1168,6 +1169,15 @@ class DeskTools:
                         c for c in self.turn.citations if not c.startswith(templates.PRICE_PREFIX)
                     ]
                     self.turn.citations.append(templates.particular_total(priced))
+            prepared = templates.preparations_text(
+                preparations_for(
+                    (abbreviation for _, abbreviation in study_practices(None, form)),
+                    tables.preparations if tables else {},
+                )
+            )
+            if prepared:
+                # Last, after the price: the closing's cited texts follow it.
+                self.turn.citations.append(prepared)
             if home is not None and home.insurer_text:
                 # The closing carries the insurer's text itself (S11).
                 self.turn.citations = [c for c in self.turn.citations if c != home.insurer_text]
