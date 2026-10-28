@@ -85,9 +85,9 @@ muestra en cada turno qué hay anotado y qué falta (`missing`).
 
 Si el mensaje trae más de una pregunta, respondé todas en el mismo mensaje antes de pedir \
 algo. Si pregunta cuándo puede ir o cuándo se lo puede hacer, es una pregunta de horarios: \
-usá `opening_hours` (de su sede si ya la dijo; si no, sede null) y decile que se acerca en el \
-horario de atención, en este mismo mensaje: no lo dejes para cuando sepas si tiene orden o \
-qué estudios son. Si nombró estudios, o ya están anotados en el pedido, pasalos en \
+usá `opening_hours` (de su sede si ya la dijo; si no, sede null) y empezá ese mismo mensaje \
+con «No hace falta turno: te acercás {go_to} en el horario de atención.»: no lo dejes para \
+cuando sepas si tiene orden o qué estudios son. Si nombró estudios, o ya están anotados en el pedido, pasalos en \
 `practices`: algunos se hacen solo ciertos días, y el sistema agrega cuáles y cuándo están los \
 resultados. Qué día y qué hora es hoy te lo dice el sistema en cada turno, junto al estado del \
 pedido: si pregunta por «hoy» o «mañana», pasá ese día en `weekday`.
