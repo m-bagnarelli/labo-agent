@@ -105,7 +105,7 @@ export function PreparationsConfig({ onSessionLost }: Props) {
   return (
     <SettingsPage
       title="Preparaciones"
-      description="Las indicaciones del laboratorio para venir a hacerse cada estudio. El bot las manda tal cual al final del cierre, solo para las prácticas del pedido; una pregunta sobre preparación la sigue respondiendo una persona."
+      description="Las indicaciones del laboratorio para venir a hacerse cada estudio. El bot las manda tal cual al final del cierre y cuando un paciente pregunta cómo prepararse; si un estudio no tiene, le responde una persona."
       actions={
         canEdit ? (
           <Button

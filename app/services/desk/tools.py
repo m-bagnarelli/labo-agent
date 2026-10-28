@@ -46,7 +46,7 @@ from app.services.opening_hours import hours_clause_for_day
 from app.services.order_date import local_date
 from app.services.practice_prices import ParticularPrice, prices_key
 from app.services.practice_schedule import Visit, timings, visit
-from app.services.study_preparation import preparations_for
+from app.services.study_preparation import Preparation, preparations_for
 from app.services.validators import (
     Ambiguous,
     PracticeMatches,
@@ -226,6 +226,22 @@ TOOL_DEFINITIONS: list[dict] = [
         ),
     },
     {
+        "name": "lookup_preparation",
+        "description": (
+            "Consultá cómo prepararse para uno o más estudios (ayuno, indicaciones): pasá los "
+            "nombres como los escribió el paciente, o los anotados en practices si pregunta por "
+            "todo el pedido. El sistema agrega las indicaciones del laboratorio al final de tu "
+            "mensaje: no las copies, no las resumas y no agregues indicaciones propias. Si "
+            "alguno no tiene indicaciones, pasa la conversación a una persona. No anota nada "
+            "en el pedido."
+        ),
+        "strict": True,
+        "input_schema": _object(
+            {"practices": {"type": "array", "items": {"type": "string"}}},
+            ["practices"],
+        ),
+    },
+    {
         "name": "opening_hours",
         "description": (
             "Horarios y dirección de una sede, o de todas si sede es null. Si preguntó por un "
@@ -372,6 +388,7 @@ class DeskTools:
             "record_practices": self._record_practices,
             "lookup_coverage": self._lookup_coverage,
             "lookup_price": self._lookup_price,
+            "lookup_preparation": self._lookup_preparation,
             "opening_hours": self._opening_hours,
             "locate_address": self._locate_address,
             "ask": self._ask,
@@ -1023,6 +1040,67 @@ class DeskTools:
             return {"ok": True, "priced": labels, "handed_off": True}, False
         self.turn.cite(templates.particular_total(priced))
         return {"ok": True, "priced": labels, "cited": True}, False
+
+    async def _lookup_preparation(self, practices: list[str]) -> tuple[dict, bool]:
+        """How to prepare for the studies named, as the laboratory wrote it
+        (ADR 0108 amendment): every study has a text → code cites them, each
+        once; one without → a person answers, never «no tengo esa
+        información». A study of several practices has one when any of them
+        does («Urocultivo»: RDC). Records nothing."""
+        claimed = claimed_practice_names(practices or [])
+        if not claimed:
+            return {
+                "ok": False,
+                "error": "not_a_study",
+                "hint": "Eso no es el nombre de un estudio. Preguntale para cuál.",
+            }, True
+        kinds, matches = await self._offered(claimed)
+        if kinds and matches is not None and not matches.matched and not matches.unmatched:
+            return {"ok": True, **_not_offered_result(kinds)}, False
+        result, is_error = await self._preparation(matches)
+        if kinds:
+            result.update(_not_offered_result(kinds))
+        return result, is_error
+
+    async def _preparation(self, matches: PracticeMatches | None) -> tuple[dict, bool]:
+        tables = await self._gate_tables()
+        if matches is None or tables is None:
+            self.turn.end("handoff", templates.HANDOFF, reason="preparations unavailable")
+            return {"ok": False, "error": "preparations_unavailable", "handed_off": True}, True
+        studies: dict[str, list] = {}
+        for m in matches.matched:
+            studies.setdefault(m.as_written, []).append(m)
+        found: list[Preparation] = []
+        without: list[str] = []
+        for written, parts in studies.items():
+            own = preparations_for((p.abbreviation for p in parts), tables.preparations)
+            if own:
+                found.extend(p for p in own if p not in found)
+            else:
+                # A study that is several practices goes by its own name (ADR 0081).
+                without.append(parts[0].name or written if len(parts) == 1 else written)
+        several = [name for name, _ in matches.ambiguous]
+        without.extend(several)
+        unknown = [name for name in matches.unmatched if name not in several]
+        if unknown:
+            # The study is named first, then its preparation.
+            return {
+                "ok": True,
+                "cited": False,
+                "unknown": unknown,
+                "did_you_mean": dict(matches.suggestions),
+                "unknown_hint": "Los de unknown no figuran en el nomenclador: no digas que los "
+                "hacemos. Preguntale cómo figura el estudio.",
+            }, False
+        if without:
+            self.turn.end(
+                "handoff",
+                templates.HANDOFF,
+                reason="no preparation text for " + ", ".join(without),
+            )
+            return {"ok": True, "without_preparation": without, "handed_off": True}, False
+        self.turn.cite(templates.preparations_text(found))
+        return {"ok": True, "prepared": [p.title for p in found], "cited": True}, False
 
     def _bonus_hand_off(self, priced: list[tuple[str, int]]) -> bool:
         """«Cuando la suma es mayor a $150.000 … derivar a humano» (the

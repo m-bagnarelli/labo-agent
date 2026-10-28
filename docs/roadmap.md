@@ -76,10 +76,11 @@ Each laboratory owns its number and shares it with our app as a Meta Tech Provid
 ### ◐ Study preparation (ADR 0108, 2026-10-28)
 The biochemist's texts, quoted verbatim at the closing for the practices they apply to.
 - ☑ `study_preparations`, «Configuración → Preparaciones», the closings, `scripts.seed_study_preparations`.
-- ☐ Staging: load `data/study_preparations_dralorenzatti.json` into `dralorenzatti` and `labdemo` after the deploy.
+- ☑ Staging (2026-10-28): `data/study_preparations_dralorenzatti.json` loaded into `dralorenzatti` and `labdemo` (12 each: 9 with practices, 3 pending; dry run first).
 - ☐ The biochemist validates the mapping and closes the gaps (validation page): micológico de pies (which practices), calcemia/calciuria (combined protocol, its own hours), coprocultivo (text cut off at «a 2-8»), urocultivo («Taparar», the «al acecho» block without its header), orina de 24 horas (orina completa instructions not sent), parasitológico (who gives the formol jar), PSA «BAIRES».
 - ☐ Production: load the validated texts once production runs this code.
-- ☐ Still open: a general fasting rule (`q-re-ayuno`) and texts for the other studies; whether the bot answers preparation questions with a tool.
+- ☑ Questions answered from the texts: `lookup_preparation` (ADR 0108 amendment); a study without a text still goes to a person.
+- ☐ Still open: a general fasting rule (`q-re-ayuno`), the frequent questions (water, mate, usual medication) and texts for the other studies (orina completa, PTOG, cortisol, prolactina, hormones by cycle day, espermograma, hisopado de fauces) — asked to the biochemist 2026-10-28.
 
 ### ◐ Home visits (ADR 0107, 2026-10-28; live in staging)
 - ☑ Insurers that book the visit themselves (#237): Método in staging.

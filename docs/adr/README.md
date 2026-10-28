@@ -50,7 +50,7 @@ On 2026-10-24 the superseded and mostrador-era ADRs (34 files whose mechanism th
 | 0074 | Days each study is done; results turnaround | |
 | 0075 | Orders sent as a PDF are read like a photo | |
 | 0076 | Order reading on Sonnet 5 at low effort | |
-| 0077 | No study preparation until a real source | Superseded in part by 0108 (closings quote the laboratory's texts; questions still hand off) |
+| 0077 | No study preparation until a real source | Superseded by 0108 |
 | 0078 | Options the patient answers with a tap | Amended 2026-10-21: a «Quiero cambiar algo» tap blocks `confirm_order` in its burst |
 | 0079 | A study can be several practices | Amended 2026-10-21: synonyms are global (the file and the panel write every laboratory); amended by 0091, 0098 (the file never undoes the panel) |
 | 0080 | The dossier is composed by the API, by topic | Amended 2026-10-20: no-request view, `inquiries`; price questions since ADR 0096 |
@@ -81,7 +81,7 @@ On 2026-10-24 the superseded and mostrador-era ADRs (34 files whose mechanism th
 | 0105 | Other names for an insurer | «Sigla» holds several names separated by commas, each matched as an acronym; rows sharing them are a list to pick from (Unidad Coronaria with or without Método); an order photo naming several rows asks with the list |
 | 0106 | An insurer's per-order charges and patient notice | Four blocks per insurer (charges, per-study rules, notice, internal notes; FHIR `InsurancePlan`); stage 1: «Cargos por pedido» and «Aviso al paciente» in the panel, said by code when the insurer is accepted and in every closing; the model never computes with them |
 | 0107 | Agendas and home visits | An agenda (when: weekly rows, duration, notice in days, window) and, for home visits, where and how much (origin, distance bands, exempt insurers); addresses located with Georef, the locality asked apart; bookings are code's, copied and capacity-locked; the bot books them, «Reservas» in the panel; reminders are stage 2 |
-| 0108 | Study preparation from the laboratory's own texts | Title + verbatim text + practices per laboratory; one practice, one preparation; none = pending, never sent; the closings end with them; questions still hand off; «Configuración → Preparaciones» |
+| 0108 | Study preparation from the laboratory's own texts | Title + verbatim text + practices per laboratory; one practice, one preparation; none = pending, never sent; the closings end with them; amended: `lookup_preparation` answers questions when every study has a text, else a person; «Configuración → Preparaciones» |
 
 ## Superseded
 
