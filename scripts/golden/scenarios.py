@@ -91,6 +91,8 @@ class Scenario:
     expect: Expect
     notes: str = ""
     tags: tuple[str, ...] = field(default_factory=tuple)
+    # The laboratory whose number the patient writes to (tenants.staging.json).
+    tenant: str = "labdemo"
 
 
 GREETING = "👋 ¡Hola! Soy LabDemo"
@@ -425,6 +427,65 @@ SCENARIOS: list[Scenario] = [
         "results_go_to_a_person",
         ["hola, ya estan los resultados de mis analisis de la semana pasada?"],
         Expect(derived=True),
+    ),
+    # -- a laboratory with one sede (dralorenzatti, 2026-10-28) -------------------
+    # Its address and hours, never «Sede Quilmes Oeste»: the patient never chose one.
+    Scenario(
+        "one_sede_hours_name_the_address",
+        ["Hola, ¿qué horario tienen?"],
+        Expect(
+            request_status="NONE",
+            derived=False,
+            reply_contains=("Dirección: Av. Calchaquí 4666", "Horario: Lunes a sábados"),
+            reply_excludes=("Sede Quilmes Oeste",),
+        ),
+        tenant="dralorenzatti",
+        tags=("one_sede",),
+    ),
+    Scenario(
+        "one_sede_turno_hears_the_address",
+        ["Hola, hacen hemograma?", "Tienen turno para el lunes?"],
+        Expect(
+            derived=False,
+            reply_contains=(
+                "No hace falta turno: te acercás al laboratorio",
+                "Dirección: Av. Calchaquí 4666",
+            ),
+            reply_excludes=("Sede Quilmes Oeste", "a la sede", "cita"),
+        ),
+        notes="dralorenzatti's conversation of 2026-10-28, with a study the local catalog knows.",
+        tenant="dralorenzatti",
+        tags=("one_sede",),
+    ),
+    Scenario(
+        "one_sede_walk_in_goes_to_the_laboratory",
+        ["hola, quiero hacerme un hemograma, no tengo orden, voy con OSDE"],
+        Expect(
+            request_status="DONE",
+            request_kind="estudio_sin_orden",
+            written=False,
+            sede="quilmes-oeste",
+            reply_contains=("Acercate al laboratorio", "Dirección: Av. Calchaquí 4666"),
+            reply_excludes=(*NEVER, "Sede Quilmes Oeste"),
+        ),
+        tenant="dralorenzatti",
+        tags=("one_sede",),
+    ),
+    Scenario(
+        "one_sede_preingreso_goes_to_the_laboratory",
+        ["hola, tengo una orden", Photo(order())],
+        Expect(
+            # Reception loads it by hand (ADR 0100).
+            request_status="HUMAN",
+            request_kind="order_photo",
+            written=False,
+            sede="quilmes-oeste",
+            reply_contains=("Cuando te acerques al laboratorio", "Dirección: Av. Calchaquí 4666"),
+            reply_excludes=(*NEVER, "Sede Quilmes Oeste"),
+        ),
+        notes="No LabWin API (ADR 0100): the closing is the preingreso one.",
+        tenant="dralorenzatti",
+        tags=("one_sede",),
     ),
     # -- without an order ------------------------------------------------------
     Scenario(

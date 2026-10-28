@@ -749,6 +749,7 @@ class DeskEngine:
                     insurer_notes=notes,
                     home_visit=home,
                     preparations=preparations,
+                    only_sede=tenant.sole_sede is not None,
                 )
         else:
             reply = templates.HANDOFF

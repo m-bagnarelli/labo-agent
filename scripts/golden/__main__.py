@@ -7,7 +7,9 @@
 Each scenario drives the real desk engine, ingest and repositories against
 the local database and `mock_labwin` (real LabWin writes to the mock). The
 model is real; vision is scripted by the scenario; coverage comes from
-`fixtures/knowledge_coverage.json`.
+`fixtures/knowledge_coverage.json`. A scenario runs on labdemo unless it names
+another laboratory (`Scenario.tenant`); a laboratory without LabWin's API reads
+its practice catalog from the local database, as the app does (ADR 0100).
 The outbox worker is simulated in-process so the run is deterministic in
 order: turns, photo reads, writes and sends happen one after another.
 
@@ -56,12 +58,15 @@ from app.repositories.outbox import (
     OUTBOX_TYPE_SEND_TEXT,
     OutboxRepository,
 )
+from app.repositories.practices import PracticeRepository
 from app.services.case_expiry import expire_idle_cases
 from app.services.desk import choices as options
 from app.services.desk import templates
 from app.services.desk.engine import DeskEngine
+from app.services.gates import obrasoc_from_coverage
 from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
+from app.services.practice_catalog import as_nomen_row
 from app.services.practice_prices import ParticularPrice
 from app.services.reset import reset_conversation
 from app.services.study_preparation import Preparation
@@ -69,7 +74,7 @@ from app.services.study_preparation import Preparation
 from .scenarios import SCENARIOS, Later, Photo, Scenario, Tap
 
 FIXTURES = Path(__file__).parent / "fixtures"
-TENANT_SLUG = "labdemo"
+DEFAULT_TENANT = "labdemo"
 
 
 class FixtureKnowledge:
@@ -286,7 +291,9 @@ async def drive(ctx, scenario: Scenario, phone: str) -> tuple[Run, object]:
             continue
         for item in turn if isinstance(turn, list) else [turn]:
             counter += 1
-            wa_id = f"wamid.golden.{phone}.{counter}"
+            # The number too: a phone is reused across laboratories, and the
+            # reset only clears the conversation on this number.
+            wa_id = f"wamid.golden.{wa_number}.{phone}.{counter}"
             if isinstance(item, Tap):
                 message = _tap(run, item, wa_id=wa_id, phone=phone, wa_number=wa_number)
             elif isinstance(item, Photo):
@@ -500,6 +507,32 @@ async def evaluate(sm, scenario: Scenario, run: Run, conversation_id) -> list[st
     return failures
 
 
+async def _first_number(sm, slug: str) -> tuple[uuid.UUID, str]:
+    """The laboratory's id and first WhatsApp number: golden writes to it (ADR 0089)."""
+    async with sm() as session:
+        tenant_row = (
+            await session.execute(select(Tenant).where(Tenant.slug == slug))
+        ).scalar_one_or_none()
+        wa_number = (
+            (
+                await session.execute(
+                    select(WhatsAppNumber.phone_number_id)
+                    .where(WhatsAppNumber.tenant_id == tenant_row.id)
+                    .order_by(WhatsAppNumber.created_at)
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if tenant_row
+            else None
+        )
+    if wa_number is None:
+        sys.exit(
+            f"golden: {slug} has no WhatsApp number; run "
+            "TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.seed_tenants"
+        )
+    return tenant_row.id, wa_number
+
+
 def _refuse_non_local(url: str) -> None:
     host = urlparse(url.replace("+asyncpg", "")).hostname
     if host not in ("localhost", "127.0.0.1"):
@@ -512,28 +545,28 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
     if not settings.anthropic_api_key:
         sys.exit("golden: ANTHROPIC_API_KEY is required")
     engine, sm = create_engine_and_sessionmaker(settings.database_url)
-    async with sm() as session:
-        tenant_row = (
-            await session.execute(select(Tenant).where(Tenant.slug == TENANT_SLUG))
-        ).scalar_one()
-        # Golden writes to the tenant's first number (ADR 0089); seed it first.
-        wa_number = (
-            await session.execute(
-                select(WhatsAppNumber.phone_number_id)
-                .where(WhatsAppNumber.tenant_id == tenant_row.id)
-                .order_by(WhatsAppNumber.created_at)
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-    if wa_number is None:
-        sys.exit(
-            f"golden: {TENANT_SLUG} has no WhatsApp number; run "
-            "TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.seed_tenants"
-        )
+    scenarios = [s for s in SCENARIOS if not only or s.name in only]
+    numbers = {
+        slug: await _first_number(sm, slug)
+        for slug in {DEFAULT_TENANT, *(s.tenant for s in scenarios)}
+    }
     tenants = {t.id: t for t in settings.load_tenants()}
-    tenant = tenants[TENANT_SLUG]
-    for sede in tenant.sedes:
-        sede.labwin_base_url = labwin_url
+    for tenant in tenants.values():
+        for sede in tenant.sedes:
+            sede.labwin_base_url = labwin_url
+    knowledge = FixtureKnowledge()
+
+    async def catalog_nomen(slug: str) -> list[dict]:
+        # Only a lab without the API: labdemo keeps the mock's Nomen.
+        if tenants[slug].has_labwin_api:
+            return []
+        async with sm() as session:
+            entries = await PracticeRepository(session).list_by_slug(slug)
+        return [as_nomen_row(entry) for entry in entries]
+
+    async def coverage_obrasoc(_slug: str) -> list[dict]:
+        return obrasoc_from_coverage(await knowledge.list_coverage())
+
     llm = MeteredLLM(
         LLMProvider(
             api_key=settings.anthropic_api_key,
@@ -547,9 +580,11 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
     desk = DeskEngine(
         sm,
         llm=llm,
-        knowledge_for=lambda _slug, fixture=FixtureKnowledge(): fixture,
+        knowledge_for=lambda _slug: knowledge,
         tables=LabwinTables(
             tenants,
+            catalog_nomen=catalog_nomen,
+            coverage_obrasoc=coverage_obrasoc,
             practice_timing=_fixture_timing,
             practice_prices=_fixture_prices,
             study_preparations=_fixture_preparations,
@@ -559,24 +594,24 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
         georef=FixtureGeoref(),
     )
     ingest = IngestService(sm, debounce_seconds=0, max_wait_seconds=0)
-    ctx = (sm, desk, ingest, vision, wa_number)
-    await _golden_agenda(sm, tenant_row.id, active=False)
+    labdemo_id = numbers[DEFAULT_TENANT][0]
+    await _golden_agenda(sm, labdemo_id, active=False)
 
-    scenarios = [s for s in SCENARIOS if not only or s.name in only]
     passed = 0
     for number, scenario in enumerate(scenarios, start=1):
         phone = f"549000000{SCENARIOS.index(scenario):04d}"
         home = "home_visit" in scenario.tags
         try:
             if home:
-                await _golden_agenda(sm, tenant_row.id, active=True)
+                await _golden_agenda(sm, labdemo_id, active=True)
+            ctx = (sm, desk, ingest, vision, numbers[scenario.tenant][1])
             run, conversation_id = await drive(ctx, scenario, phone)
             failures = await evaluate(sm, scenario, run, conversation_id)
         except Exception as exc:  # noqa: BLE001 — a crash is a failed scenario
             run, failures = Run(), [f"crashed: {exc!r}"]
         finally:
             if home:
-                await _golden_agenda(sm, tenant_row.id, active=False)
+                await _golden_agenda(sm, labdemo_id, active=False)
         mark = "PASS" if not failures else "FAIL"
         passed += not failures
         print(f"[{number:02d}] {mark} {scenario.name}")

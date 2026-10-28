@@ -108,7 +108,10 @@ Order photos already uploaded stay in the bucket as unreachable objects — thei
 
 Scripted patients against the real model, graded on outcomes (request
 status, LabWin write and its `HClin`/sede, handoff, forbidden words), never
-on wording (ADR 0061 §8). Scenarios live in `scripts/golden/scenarios.py`.
+on wording (ADR 0061 §8). Scenarios live in `scripts/golden/scenarios.py`; they
+run on labdemo unless `Scenario.tenant` names another laboratory (the
+`one_sede_*` ones run on dralorenzatti, whose catalog comes from the local
+database: seed it first).
 
 ```bash
 docker compose up -d

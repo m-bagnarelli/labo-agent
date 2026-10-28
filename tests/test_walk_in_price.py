@@ -1,7 +1,7 @@
 """A particular walk-in hears its price at the closing (Mariano, 2026-10-26).
 
 A patient without an order who goes particular used to leave without knowing
-what it costs, unless they asked: «Particular» → «Acercate a Sede …», no amount.
+what it costs, unless they asked: «Particular» → «Acercate a …», no amount.
 The closing now carries the laboratory's particular total, code's text, when
 every study has a price; when one has none it closes as before, without a
 hand-off, because the patient did not ask (ADR 0096 amendment)."""
@@ -75,7 +75,7 @@ async def _close(turn: DeskTurn) -> str:
 async def test_a_particular_walk_in_hears_the_price_at_the_closing():
     reply = await _close(_walk_in(("glucemia", "GLU")))
 
-    assert reply.startswith("Acercate a Centro")
+    assert reply.startswith("Acercate al laboratorio")
     assert reply.endswith(GLUCEMIA_PRICE)
 
 

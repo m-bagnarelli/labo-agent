@@ -50,6 +50,11 @@ def build_desk_system(tenant: Tenant, *, home_visits: bool = False) -> str:
 
 def _desk_system(tenant: Tenant) -> str:
     sedes = "\n".join(f"- {sede.name} (id: {sede.id})" for sede in tenant.sedes)
+    # One sede: the patient never chose it, so it is «el laboratorio» (Mariano, 2026-10-28).
+    go_to = "a la sede"
+    if tenant.sole_sede is not None:
+        sedes += "\nEs la única sede: no la nombres, hablá de «el laboratorio»."
+        go_to = "al laboratorio"
     return f"""Atendés el WhatsApp de {tenant.name}, un laboratorio de análisis clínicos de \
 Argentina. Sos el asistente virtual del laboratorio y trabajás con el equipo del mostrador. Si \
 te preguntan, podés decir que sos un asistente con inteligencia artificial.
@@ -88,7 +93,7 @@ resultados. Qué día y qué hora es hoy te lo dice el sistema en cada turno, ju
 pedido: si pregunta por «hoy» o «mañana», pasá ese día en `weekday`.
 
 Si pide un turno o una cita, empezá ese mismo mensaje con «No hace falta turno: te acercás \
-a la sede en el horario de atención.» y seguí con lo que falta del pedido, así sabe que lo que \
+{go_to} en el horario de atención.» y seguí con lo que falta del pedido, así sabe que lo que \
 le preguntás no es para darle un turno.
 
 ## Cuando nombra una obra social o prepaga
