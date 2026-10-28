@@ -447,8 +447,11 @@ SCENARIOS: list[Scenario] = [
         ["Hola, hacen hemograma?", "Tienen turno para el lunes?"],
         Expect(
             derived=False,
-            reply_contains=("No hace falta turno", "Dirección: Av. Calchaquí 4666"),
-            reply_excludes=("Sede Quilmes Oeste", "cita"),
+            reply_contains=(
+                "No hace falta turno: te acercás al laboratorio",
+                "Dirección: Av. Calchaquí 4666",
+            ),
+            reply_excludes=("Sede Quilmes Oeste", "a la sede", "cita"),
         ),
         notes="dralorenzatti's conversation of 2026-10-28, with a study the local catalog knows.",
         tenant="dralorenzatti",

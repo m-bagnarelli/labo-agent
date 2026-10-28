@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from app.domain.form import FormStatus, IntakeForm, Practice
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
+from app.prompts.desk import build_desk_system
 from app.services.desk import templates
 from app.services.desk.engine import terminal_reply
 from app.services.desk.tools import DeskTools, DeskTurn
@@ -179,3 +180,12 @@ def test_one_sede_preingreso_closing_goes_to_the_laboratory():
     assert "Cuando te acerques al laboratorio, en recepción" in one
     assert "Sede Quilmes Oeste" not in one
     assert "Cuando te acerques a Sede Centro, en recepción" in several
+
+
+def test_the_prompt_of_one_sede_sends_the_patient_to_the_laboratory():
+    one = build_desk_system(TenantConfig(id="lab", name="Lab", sedes=[QUILMES]))
+    several = build_desk_system(TenantConfig(id="lab", name="Lab", sedes=[CENTRO, NORTE]))
+
+    assert "«No hace falta turno: te acercás al laboratorio en el horario de atención.»" in one
+    assert "a la sede en el horario" not in one
+    assert "«No hace falta turno: te acercás a la sede en el horario de atención.»" in several
