@@ -38,7 +38,7 @@ Delivery: ask-on-risk. Test runner: `uv run --group test pytest -q`; golden `--o
 | T1 | S2, S3, S6 | inline | ☑ model, migration, repository, admin API, panel section, data file + seed script | 26f7d3d + baf6bf2 (PR 1) |
 | T2 | S4 | inline | ☑ tables carry preparations; closings quote them | a6d7232 (PR 2) |
 | T4 | S5 | inline | ☑ `lookup_preparation`, prompt, golden fixture + scenario; golden 2/2 | #241 |
-| T3 | S1–S7 | inline | ◐ docs done; validation page v10 done; staging load pending (after merge + deploy) | PR 2 |
+| T3 | S1–S7 | inline | ☑ docs, validation page v10, staging load | #240 |
 
 Route evidence: no Writer trigger (T2 depends on T1; one unit at a time). T1 has a migration (high-risk item 1): one
 independent verifier after its checks.
@@ -84,4 +84,7 @@ independent verifier after its checks.
 - L11 (2026-10-28, Mariano: «Si» to golden `--only`): `preparation_question_cites_the_text` and
   `preparation_question_hands_off` 2/2, 3 model calls. PSA: «Para el PSA, estas son las indicaciones:» then the
   cited block; hemograma: hand-off with reason «no preparation text for HEMOGRAMA COMPLETO».
+- L12: staging deploy 27e2dc05 SUCCESS (the one before failed on Railway's build daemon, not the code).
+  `scripts.seed_study_preparations` dry run then load: `dralorenzatti` and `labdemo`, 12 each (9 with practices, 3
+  pending). Pending: merge #241 (Mariano's OK), the biochemist's answers, production load.
 
