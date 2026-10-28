@@ -12,8 +12,16 @@ day, including Spanish ranges like "Lunes a viernes".
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 
 from app.providers.knowledge import normalize
+
+# Argentina has had no daylight saving time since 2009.
+_ARGENTINA = timezone(timedelta(hours=-3))
+_TODAY_RE = re.compile(r"\bhoy\b")
+# «mañana» is tomorrow, except as a time of day: «a la mañana», «de mañana»,
+# «esta mañana»; «pasado mañana» is not tomorrow either.
+_TOMORROW_RE = re.compile(r"(?<!\bla )(?<!\bde )(?<!\besta )(?<!\bpasado )\bmanana\b")
 
 # Canonical weekday ids, Monday-first, matching Argentine lab copy.
 _WEEKDAYS: tuple[str, ...] = (
@@ -98,6 +106,23 @@ def named_weekday(text: str) -> str | None:
     if len(found) != 1:
         return None
     return _DISPLAY[next(iter(found))]
+
+
+def weekday_from_text(text: str, now: datetime) -> str | None:
+    """The day a patient's message asks about, for when the model passes
+    none: a weekday they named, «hoy» or «mañana» on Argentina's clock."""
+    named = named_weekday(text)
+    if named is not None:
+        return named
+    query = normalize(text)
+    local = now.astimezone(_ARGENTINA)
+    if _TODAY_RE.search(query):
+        day = local
+    elif _TOMORROW_RE.search(query):
+        day = local + timedelta(days=1)
+    else:
+        return None
+    return _DISPLAY[_WEEKDAYS[day.weekday()]]
 
 
 def hours_clause_for_day(opening_hours: str, weekday: str) -> str | None:

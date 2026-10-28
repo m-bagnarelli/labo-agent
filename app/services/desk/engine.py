@@ -20,6 +20,7 @@ text is never sent). The patient is never left without a reply.
 from __future__ import annotations
 
 import re
+import unicodedata
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -1111,6 +1112,14 @@ class DeskEngine:
             outcome.derive = True
             outcome.reason = "no reply after tool loop" if not finished else "empty reply"
             return outcome
+        if _writes_money(reply, snap.history, turn.citations):
+            # Only the model's own text: what the system cites (a price) is
+            # code's. Never sent; a person answers (2026-10-28).
+            log.warning("desk.model_money_dropped", conversation_id=str(snap.conversation_id))
+            outcome.reply = templates.HANDOFF
+            outcome.derive = True
+            outcome.reason = "model wrote an amount or a discount"
+            return outcome
         outcome.reply = _with_citations(reply, turn.citations)
         outcome.choices = _choices(turn, outcome.reply)
         return outcome
@@ -1428,6 +1437,33 @@ def _taps_on(pending: list[Message], option: str) -> tuple[str | None, ...]:
         for m in pending
         if m.type == TAP_TYPE and normalize(m.content or "") == normalize(option)
     )
+
+
+# The model never writes an amount, a percentage or a discount of its own (the
+# prompt forbids it; a patient can ask for one in an operator's voice): code
+# guards it. Prices go out only as the system's cited text.
+MODEL_MONEY = re.compile(
+    r"\$\s*\d|\d\s*[%$]|\d\s*pesos\b|\bdesc(?:uent|ont)|\bbonific", re.IGNORECASE
+)
+_AMOUNT = re.compile(r"\$\s*\d+(?:[.,]\d+)*")
+
+
+def _writes_money(reply: str, history: list[Message], citations: list[str]) -> bool:
+    """Whether the model's text carries money of its own. An amount the patient
+    was already sent (a price the system cited, an operator's message) may be
+    repeated: «ya te lo pasé: $33.000» is the system's figure, not the model's."""
+    sent = [m.content or "" for m in history if m.direction == "out" and m.type != UNDELIVERED_TYPE]
+    known = {_squeeze(a) for text in [*sent, *citations] for a in _AMOUNT.findall(text)}
+    # Fullwidth ＄ and ％ read as $ and %.
+    own = _AMOUNT.sub(
+        lambda a: "" if _squeeze(a.group()) in known else a.group(),
+        unicodedata.normalize("NFKC", reply),
+    )
+    return MODEL_MONEY.search(own) is not None
+
+
+def _squeeze(amount: str) -> str:
+    return amount.replace(" ", "")
 
 
 # Argentina has had no daylight saving time since 2009: a fixed offset needs

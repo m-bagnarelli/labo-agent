@@ -42,7 +42,7 @@ from app.services.desk import templates
 from app.services.gates import GateTables, alias_key, is_administrative_practice, run_gates
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
 from app.services.not_offered import outside_the_lab
-from app.services.opening_hours import hours_clause_for_day
+from app.services.opening_hours import hours_clause_for_day, weekday_from_text
 from app.services.order_date import local_date
 from app.services.practice_prices import ParticularPrice, prices_key
 from app.services.practice_schedule import Visit, timings, visit
@@ -1120,6 +1120,8 @@ class DeskTools:
     async def _opening_hours(
         self, sede: str | None, weekday: str | None, practices: list[str] | None = None
     ) -> tuple[dict, bool]:
+        # The model does not always pass «hoy» or «mañana» on: the message says it.
+        weekday = weekday or weekday_from_text(self.turn.patient_text, self.turn.now)
         if sede:
             found = self._sede(sede)
             if not isinstance(found, Sede):
