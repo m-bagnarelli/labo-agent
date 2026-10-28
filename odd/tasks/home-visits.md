@@ -172,3 +172,9 @@ console), PR 2 = T3+T4 (bookings, Georef, panel), PR 3 = T5+T6 (patient); docs a
   paciente que se contacte con su cobertura para Metodo. Pero el horario sigue siendo esa franja que ofrece el
   laboratorio.» → the agenda's text is cited again for insurer-booked visits; only the duplicated insurer text stays
   removed.
+- **L22** (2026-10-28): #237 merged (8092001) and deployed. Mariano chose «Según la práctica» over waiting for the
+  biochemist: staging agenda updated through `railway ssh` (console session had expired), validated with the domain
+  models — slot 07:00 for 240 min (7–11), patient text «Hacemos extracciones a domicilio de lunes a sábados, de 7 a
+  11. La extraccionista arma el recorrido del día, así que no hay una hora exacta. Se abona a la extraccionista, en
+  efectivo o por transferencia. Pedilas con un día de anticipación.», Método in `insurer_scheduled`. Window 14 days
+  and bands unchanged (Florencio Varela kept). T8 ☑. Feature closed; open follow-ups live in the roadmap.

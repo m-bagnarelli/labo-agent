@@ -73,11 +73,12 @@ Each laboratory owns its number and shares it with our app as a Meta Tech Provid
 - ☐ The first laboratory's real number onboarded to production (#4).
 
 ### ◐ Home visits (ADR 0107, 2026-10-28; live in staging)
+- ☑ Insurers that book the visit themselves (#237): Método in staging.
 Generic agendas (when) plus home visits (where and how much), booked by the bot; panel «Reservas».
 - ☑ Agendas and bookings data, Georef, console «Configuración → Agendas», «Reservas», dossier block, the conversation flow, golden scenarios (#233–#235).
 - ☑ Golden `--only` home_visit_*: 5/5 (2026-10-28).
 - ☐ Tests end to end for the closing's booking (`_apply` walk-in and `process_write` order path, slot filled meanwhile → hand-off): verified by probes, not committed (native review advisory).
-- ☑ Staging `dralorenzatti` (2026-10-28): «Extracciones a domicilio», Monday–Saturday one slot 07:00–12:00, no limit, notice 1 day, window 14 days, origin Av. Calchaquí 4666 (Georef), bands 4/8/16/25 km → $5.000/$10.000/$30.000/$64.800, Método exempt (biochemist, `q-pac-domicilio`; bands from today's prices, Mariano 2026-10-27). The window and the patient text are ours, to confirm with the laboratory.
+- ☑ Staging `dralorenzatti` (2026-10-28): «Extracciones a domicilio», Monday–Saturday one slot 07:00–11:00 (240 min), no limit, notice 1 day, window 14 days, origin Av. Calchaquí 4666 (Georef), bands 4/8/16/25 km → $5.000/$10.000/$30.000/$64.800, Método exempt and booked by Método («Con Método el domicilio lo pedís llamando al 3754-7777.»). Window and patient text follow what the laboratory tells patients today (its WhatsApp history: «de 7 a 11», «la extraccionista arma el recorrido», paid to her in cash or by transfer), chosen by Mariano over the biochemist's «7 a 12».
 - ☐ Production: load the same agenda once production runs this code.
 - ☐ Stage 2: reminders before the visit (Meta-approved templates).
 - ☐ Later: studies at a fixed hour in a sede as another agenda kind.
