@@ -18,6 +18,7 @@ import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AccountMenu } from "./AccountMenu";
 import { useQueueNotices } from "./useQueueNotices";
+import { AgendasConfig } from "./AgendasConfig";
 import { CoverageConfig } from "./CoverageConfig";
 import { DossierPane } from "./DossierPane";
 import { LabLogo } from "./LabLogo";
@@ -38,6 +39,7 @@ function viewFromHash(): View {
   if (hash.startsWith("#/perfil")) return "profile";
   if (hash.startsWith("#/config/practicas")) return "practices";
   if (hash.startsWith("#/config/precios")) return "prices";
+  if (hash.startsWith("#/config/agendas")) return "agendas";
   if (hash.startsWith("#/config/usuarios")) return "operators";
   // «nombres» was the page's address before it was called Sinónimos.
   if (hash.startsWith("#/config/sinonimos") || hash.startsWith("#/config/nombres")) return "aliases";
@@ -334,6 +336,7 @@ export function Console({ onLeave, onSessionLost }: Props) {
             {view === "practices" ? <PracticesConfig onSessionLost={onSessionLost} /> : null}
             {view === "aliases" ? <PracticeAliases onSessionLost={onSessionLost} /> : null}
             {view === "prices" ? <PricesConfig onSessionLost={onSessionLost} /> : null}
+            {view === "agendas" ? <AgendasConfig onSessionLost={onSessionLost} /> : null}
             {view === "operators" && isAdmin ? <OperatorsConfig onSessionLost={onSessionLost} /> : null}
             {view === "profile" ? <Profile onSessionLost={onSessionLost} onRenamed={setDisplayName} /> : null}
           </SettingsLayout>
