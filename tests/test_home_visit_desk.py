@@ -184,6 +184,7 @@ async def test_several_streets_are_a_list_and_picking_one_confirms_it():
     ]
     picked, _ = await _run(turn, "record_field", field="address", value=replies[1])
     assert picked["missing"] == ["slot"]
+    assert "ya está confirmada" in picked["hint"]
     assert turn.form.address_confirmed
 
 
@@ -204,7 +205,7 @@ async def test_beyond_the_last_band_the_laboratory_does_not_go():
     result, _ = await _located(turn, street="Calle 7 100", locality="La Plata")
 
     assert result["reached"] is False
-    assert templates.home_visit_out_of_reach("La Plata") in turn.citations
+    assert turn.citations == [templates.home_visit_out_of_reach("La Plata")]
     assert not turn.form.is_home_visit
     assert turn.form.value("address") is None
 

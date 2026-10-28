@@ -682,11 +682,16 @@ class DeskTools:
         priced = visits.visit_quote(form, agenda.settings)
         if priced is not None and not priced.reached:
             locality = address["place"].get("locality") or ""
+            # The agenda's hours would read as an offer next to «no llegamos».
+            self.turn.citations = [
+                c for c in self.turn.citations if c != agenda.patient_text.strip()
+            ]
             self.turn.cite(templates.home_visit_out_of_reach(locality))
             self._drop_home_visit()
             return self._ok(
                 reached=False,
-                hint="El sistema le dice que no llegamos; ofrecele acercarse a una sede.",
+                hint="El sistema agrega que no llegamos a esa dirección: no lo digas con tus "
+                "palabras. Solo ofrecele acercarse a una sede.",
             )
         if priced is None or (priced.amount is None and not priced.exempt):
             self.turn.end("handoff", templates.HANDOFF, reason="home visit without a price")
@@ -695,7 +700,11 @@ class DeskTools:
         if form.is_particular() or insurer:
             self.turn.cite(templates.home_visit_price(priced.amount, priced.exempt, insurer))
         if address.get("confirmed"):
-            return self._ok(recorded="address", cited=True)
+            return self._ok(
+                recorded="address",
+                hint="La eligió de la lista: ya está confirmada, no le preguntes si es correcta. "
+                "Seguí con lo que falta.",
+            )
         self.turn.cite(templates.home_visit_address(visits.address_text(form)))
         return self._ok(
             recorded="address",

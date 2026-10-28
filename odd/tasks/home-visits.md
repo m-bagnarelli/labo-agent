@@ -71,8 +71,8 @@ golden `--only` with OK.
 | T2 | S2, S4 | delegated (parallel with T3, disjoint surface admin-ui/) | ☑ console «Configuración → Agendas»: list + editor; npm build OK (parent re-ran), react-doctor 0 errors (full scan) | 9cf7451 |
 | T3 | S3, S5, S6 | inline | ☑ free slots, booking under lock, moves, `locate`, price, renamed insurers stay exempt; verifier: concurrency PASS, 1 blocker (old case's booking in the detail) fixed 243d0c2, recheck PASS | 2434917, 243d0c2 |
 | T4 | S8 | backend inline; UI delegated (parallel with T5) | ☑ API (6a96047) + «Reservas» day view and dossier block (be3de74); build OK, react-doctor 0 errors | 6a96047, be3de74 |
-| T5 | S5, S6, S7 | inline | ☑ form fields, tools (home_visit, locate_address, address, address_confirmed, slot), prompt section only with an agenda, summary/closings, booking in the closing tx; agenda sede (API + console picker); 17 desk tests; suite 290 | bb55c4f |
-| T6 | S5–S7 | inline | ◐ 5 scenarios + fixture Georef + golden agenda (3064f4a); run pending Mariano's OK | 3064f4a |
+| T5 | S5, S6, S7 | inline | ☑ (verifier PASS after cbf6d18) form fields, tools (home_visit, locate_address, address, address_confirmed, slot), prompt section only with an agenda, summary/closings, booking in the closing tx; agenda sede (API + console picker); 17 desk tests; suite 290 | bb55c4f |
+| T6 | S5–S7 | inline | ☑ 5/5 passed (40 model calls, Mariano's OK 2026-10-28); two hint fixes after reading the transcripts | 3064f4a |
 | T7 | S1–S10 | inline | ◐ ADR 0107, architecture, database, glossary, changelog, roadmap, runbook; staging data after deploy | |
 
 Route evidence: no Writer trigger yet (each task depends on T1; T3 and T4 could run in parallel once T1 lands —
@@ -135,3 +135,7 @@ console), PR 2 = T3+T4 (bookings, Georef, panel), PR 3 = T5+T6 (patient); docs a
   on; (2) S5 said an unknown locality hands off, the code asks again → S5 amended (a typo should not send the patient
   to a person; budget 3 then hand off), told to Mariano. Advisory done: tools are byte-identical without an agenda
   (`tool_definitions`). Native review of slice 1 approved; its advisories fixed in 6e056fa.
+- **L15** (2026-10-28): Mariano «Si» to golden --only home_visit_*: 5/5 passed, 40 model calls. Transcripts: out of
+  reach said «no llegamos» twice (model + code) next to the agenda's hours; after a list pick the bot still asked «¿Es
+  correcta esta dirección?». Hints fixed (agenda text dropped when out of reach; list pick = confirmed, go on) —
+  re-run of those two scenarios offered to Mariano.
