@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.admin.booking_view import BookingOut, booking_out
 from app.admin.dossier import DossierOut, build_dossier
 from app.admin.inquiries import InquiryOut, inquiries_from_turns
 from app.admin.passwords import hash_password, verify_password
@@ -44,6 +45,7 @@ from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, Message, Operator, Sede, Tenant
 from app.providers.storage import StorageError, media_key_candidates
 from app.providers.whatsapp import MAX_TEXT_LENGTH
+from app.repositories.agendas import AgendaRepository
 from app.repositories.conversations import ConversationRepository, Dossier
 from app.repositories.login_attempts import LoginAttemptRepository
 from app.repositories.messages import UNDELIVERED_TYPE, MessageRepository, undelivered_parts
@@ -443,6 +445,8 @@ class ConversationDetailOut(BaseModel):
     inquiries: list[InquiryOut] = []
     # Who has it while CONTROLADO_POR_HUMANO (ADR 0085).
     controlled_by: OperatorRefOut | None = None
+    # The request's booked slot, e.g. a home visit (ADR 0107).
+    booking: BookingOut | None = None
 
 
 class WriteMessageIn(BaseModel):
@@ -659,9 +663,21 @@ async def get_conversation(
             if dossier is not None
             else []
         )
+        booking = None
+        if dossier is not None and dossier.request is not None:
+            agendas = AgendaRepository(session)
+            row = await agendas.booking_for_request(dossier.request.id)
+            if row is not None:
+                agenda = await agendas.get(row.tenant_id, row.agenda_id)
+                booking = booking_out(row, agenda.name if agenda else "", None)
     if dossier is None:
         raise HTTPException(status_code=404, detail="conversation not found")
     dossier = _current_case(dossier)
+    # Only the booking of the request this case shows (ADR 0107).
+    if booking is not None and (
+        dossier.request is None or booking.request_id != dossier.request.id
+    ):
+        booking = None
     turns = [t for t in turns if t.created_at >= dossier.conversation.case_started_at]
     conversation, order = dossier.conversation, dossier.order
     request_out = None
@@ -743,6 +759,7 @@ async def get_conversation(
             needed=list(dossier.request.needed or []) if dossier.request is not None else None,
         ),
         controlled_by=_holder_out(conversation, dossier.holder_name),
+        booking=booking,
         # The repository gives the newest turns first; questions read oldest first.
         inquiries=inquiries_from_turns(t.haiku or {} for t in reversed(turns)),
     )

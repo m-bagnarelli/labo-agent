@@ -1,3 +1,5 @@
+import type { BookingOut } from "./bookings";
+
 export type LabwinBackend = "mock" | "lab";
 export type LabwinWriteStatus = "success" | "failed" | "dry_run";
 export type MessageSource = "agent" | "human";
@@ -157,6 +159,8 @@ export type ConversationDetailOut = {
   dossier?: DossierOut | null;
   /** What the patient asked about in the latest turns, from the agent's tool calls (ADR 0080 amendment). */
   inquiries?: Inquiry[];
+  /** The request's home-visit booking (ADR 0107), null when it has none. */
+  booking?: BookingOut | null;
 };
 
 /** How one line of the order (or one study named in chat) ended up (ADR 0080). */

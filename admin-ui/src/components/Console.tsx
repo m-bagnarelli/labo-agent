@@ -11,13 +11,15 @@ import {
   type ResolveOut,
   type SedeOut,
 } from "../lib/types";
-import { SettingsIcon } from "lucide-react";
+import { CalendarCheckIcon, SettingsIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AccountMenu } from "./AccountMenu";
 import { useQueueNotices } from "./useQueueNotices";
+import { AgendasConfig } from "./AgendasConfig";
+import { BookingsView } from "./BookingsView";
 import { CoverageConfig } from "./CoverageConfig";
 import { DossierPane } from "./DossierPane";
 import { LabLogo } from "./LabLogo";
@@ -31,13 +33,16 @@ import { SettingsLayout, type SettingsView } from "./SettingsLayout";
 import { ThemeToggle } from "./ThemeToggle";
 import { ThreadPane } from "./ThreadPane";
 
-type View = "inbox" | SettingsView;
+// «bookings» is front-desk work: full width, outside the configuration's nav.
+type View = "inbox" | "bookings" | SettingsView;
 
 function viewFromHash(): View {
   const hash = window.location.hash;
+  if (hash.startsWith("#/reservas")) return "bookings";
   if (hash.startsWith("#/perfil")) return "profile";
   if (hash.startsWith("#/config/practicas")) return "practices";
   if (hash.startsWith("#/config/precios")) return "prices";
+  if (hash.startsWith("#/config/agendas")) return "agendas";
   if (hash.startsWith("#/config/usuarios")) return "operators";
   // «nombres» was the page's address before it was called Sinónimos.
   if (hash.startsWith("#/config/sinonimos") || hash.startsWith("#/config/nombres")) return "aliases";
@@ -312,10 +317,20 @@ export function Console({ onLeave, onSessionLost }: Props) {
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button asChild variant="ghost" size="icon-sm" className="aria-[current=page]:bg-muted">
+                  <a href="#/reservas" aria-label="Reservas" aria-current={view === "bookings" ? "page" : undefined}>
+                    <CalendarCheckIcon />
+                  </a>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Reservas</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button asChild variant="ghost" size="icon-sm" className="aria-[current=page]:bg-muted">
                   <a
                     href="#/config"
                     aria-label="Configuración"
-                    aria-current={view !== "inbox" && view !== "profile" ? "page" : undefined}
+                    aria-current={view !== "inbox" && view !== "profile" && view !== "bookings" ? "page" : undefined}
                   >
                     <SettingsIcon />
                   </a>
@@ -328,12 +343,14 @@ export function Console({ onLeave, onSessionLost }: Props) {
           </div>
         </header>
         <Separator />
-        {view !== "inbox" ? (
+        {view === "bookings" ? <BookingsView onSessionLost={onSessionLost} /> : null}
+        {view !== "inbox" && view !== "bookings" ? (
           <SettingsLayout view={view} isAdmin={isAdmin}>
             {view === "coverage" ? <CoverageConfig onSessionLost={onSessionLost} /> : null}
             {view === "practices" ? <PracticesConfig onSessionLost={onSessionLost} /> : null}
             {view === "aliases" ? <PracticeAliases onSessionLost={onSessionLost} /> : null}
             {view === "prices" ? <PricesConfig onSessionLost={onSessionLost} /> : null}
+            {view === "agendas" ? <AgendasConfig onSessionLost={onSessionLost} /> : null}
             {view === "operators" && isAdmin ? <OperatorsConfig onSessionLost={onSessionLost} /> : null}
             {view === "profile" ? <Profile onSessionLost={onSessionLost} onRenamed={setDisplayName} /> : null}
           </SettingsLayout>
