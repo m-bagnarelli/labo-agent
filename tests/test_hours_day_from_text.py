@@ -92,3 +92,22 @@ async def test_without_a_day_every_sede_card_goes_out_as_before():
 
 async def test_the_models_day_wins():
     assert await _cited("¿atienden hoy?", weekday="sábado") == SATURDAY_LINES
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "hoy me hice unos estudios en otro lado, ¿qué horario tienen?",
+        "el lunes me hice estudios, ¿qué horario tienen?",
+    ],
+)
+async def test_a_day_outside_the_question_does_not_narrow(text):
+    """The review of #244: only the asked part («¿…») names the day."""
+    cited = await _cited(text)
+
+    assert len(cited) == 2
+    assert cited[0].startswith("Sede Centro\nAv. Ejemplo 1234")
+
+
+async def test_without_a_question_mark_the_whole_message_still_names_the_day():
+    assert await _cited("hola, atienden hoy, gracias") == WEEKDAY_LINES

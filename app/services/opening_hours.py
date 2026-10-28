@@ -110,7 +110,11 @@ def named_weekday(text: str) -> str | None:
 
 def weekday_from_text(text: str, now: datetime) -> str | None:
     """The day a patient's message asks about, for when the model passes
-    none: a weekday they named, «hoy» or «mañana» on Argentina's clock."""
+    none: a weekday they named, «hoy» or «mañana» on Argentina's clock. With
+    a «¿», only the question names it: «hoy me hice estudios, ¿qué horario
+    tienen?» asks no day. Without one, the whole message does."""
+    if "¿" in text:
+        text = text[text.rindex("¿") :]
     named = named_weekday(text)
     if named is not None:
         return named
