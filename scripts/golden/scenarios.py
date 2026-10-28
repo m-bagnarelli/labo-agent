@@ -211,8 +211,9 @@ SCENARIOS: list[Scenario] = [
             "atienden por OSDE"
         ],
         Expect(
-            reply_contains=("OSDE", "Sede Sur", "7:00"),
-            reply_excludes=NEVER,
+            # «cuándo podría ser» opens with the fixed no-turno line (2026-10-28).
+            reply_contains=("OSDE", "Sede Sur", "7:00", "No hace falta turno"),
+            reply_excludes=("cita", "$"),
             derived=False,
         ),
     ),
