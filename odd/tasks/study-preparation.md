@@ -36,7 +36,7 @@ Delivery: ask-on-risk. Test runner: `uv run --group test pytest -q`; golden `--o
 |----|-------|-------|--------|--------|
 | T1 | S2, S3, S6 | inline | ☑ model, migration, repository, admin API, panel section, data file + seed script | 26f7d3d + baf6bf2 (PR 1) |
 | T2 | S4 | inline | ☑ tables carry preparations; closings quote them | a6d7232 (PR 2) |
-| T3 | S1–S7 | inline | ◐ ADR 0108, architecture, assumptions #3, changelog, roadmap, runbook, AGENTS Estado done; staging load and validation page pending | PR 2 |
+| T3 | S1–S7 | inline | ◐ docs done; validation page v10 done; staging load pending (after merge + deploy) | PR 2 |
 
 Route evidence: no Writer trigger (T2 depends on T1; one unit at a time). T1 has a migration (high-risk item 1): one
 independent verifier after its checks.
@@ -68,4 +68,8 @@ independent verifier after its checks.
   the catalog's serial parasitology is PAR; the data file now maps PAR and PMF (the synonyms load PMF).
 - L7: branch split into two stacked PRs (data + panel; closing + docs). RDD on: `review assess` medium,
   `under_budget` for both slices, no native review due; the migration (item 1) was covered by the verifier.
+- L8: PRs #239 (data + panel) and #240 (closing + docs, stacked). Validation page v10 (2026-10-28): «Para aclarar»
+  gets `q-re-prep-mapeo`, `q-re-prep-micologico`, `q-re-prep-calcemia`, `q-re-prep-copro`, `q-re-prep-uro`,
+  `q-re-prep-otros` (ids in `answer_keys_all.json`); `q-re-ayuno` and `q-re-pendientes` no longer ask for the texts.
+  Next: after merge and deploy, seed `dralorenzatti` and `labdemo` in staging (dry run first).
 
