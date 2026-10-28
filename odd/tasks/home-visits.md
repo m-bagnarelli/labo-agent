@@ -63,6 +63,15 @@ golden `--only` with OK.
   no place limit, notice 1 day, bands from today's prices (L7–L8): hasta 4 km $5.000, hasta 8 km $10.000, hasta 16 km
   $30.000, hasta 25 km $64.800; Método pays nothing. labdemo: demo values for golden.
 
+- **S11** (insurer schedules the visit, 2026-10-28). The laboratory's real conversations (artifact «Domicilios en
+  WhatsApp», 325 episodes): a Método patient is told «PARA TURNO CON METODO DEBE LLAMAR AL 3754-7777» (143 of 217
+  Método episodes); Método books and cancels the visit. Asked «¿Para las obras sociales que agendan el domicilio por su
+  cuenta, como Método, querés que el bot no reserve y le diga al paciente que pida el turno a su prestador (configurando
+  ese texto, como «llamá al 3754-7777»), pero igual le informe la preparación y lo que no le cubre?», Mariano: «Si».
+  A home-visit agenda lists insurers that schedule the visit themselves, each with a text quoted verbatim; for their
+  patients the bot asks no address or slot, books nothing, cites that text, and the request goes on as usual
+  (coverage, order, closing); preparation follows today's rule (ADR 0077).
+
 ## Tasks
 
 | ID | Specs | Route | Status | Commit |
@@ -74,6 +83,7 @@ golden `--only` with OK.
 | T5 | S5, S6, S7 | inline | ☑ (verifier PASS after cbf6d18) form fields, tools (home_visit, locate_address, address, address_confirmed, slot), prompt section only with an agenda, summary/closings, booking in the closing tx; agenda sede (API + console picker); 17 desk tests; suite 290 | bb55c4f |
 | T6 | S5–S7 | inline | ☑ 5/5 passed (40 model calls, Mariano's OK 2026-10-28); two hint fixes after reading the transcripts | 3064f4a |
 | T7 | S1–S10 | inline | ☑ docs (#235); staging dralorenzatti agenda loaded 2026-10-28 | #235 |
+| T8 | S11 | inline | ☐ insurers that schedule the visit: agenda field + console, desk skips address/slot and booking, cites the text; golden | |
 
 Route evidence: no Writer trigger yet (each task depends on T1; T3 and T4 could run in parallel once T1 lands —
 re-evaluate then). High-risk: T1 migration (item 1), T3 booking capacity under concurrency (item 4): one independent
@@ -152,3 +162,6 @@ console), PR 2 = T3+T4 (bookings, Georef, panel), PR 3 = T5+T6 (patient); docs a
   admin session in Chrome (id f39963f9…), checked in «Configuración → Agendas». Window 14 days and the patient text
   («Hacemos extracciones a domicilio de lunes a sábados, de 7 a 12 del mediodía. Pedilas con un día de
   anticipación.») are ours, to confirm with the laboratory. Feature closed; open follow-ups live in the roadmap.
+- **L19** (2026-10-28): real-conversation analysis (no code): Método books with its provider; window in practice
+  7–11; payment to the extraccionista (cash or transfer); preparation in ~180 episodes; bands match except Florencio
+  Varela ($15.000 at ~5 km). Mariano «Si» to S11. Window and payment text wait for the biochemist (not changed).
