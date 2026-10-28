@@ -189,3 +189,34 @@ async def locate(
         candidates=[place(f.normalized, f.lat, f.lon, True) for f in found],
         area=place(area.name, area.lat, area.lon, False),
     )
+
+
+async def move(
+    session: AsyncSession,
+    agenda: Agenda,
+    booking: AgendaBooking,
+    *,
+    starts_at: datetime,
+    now: datetime,
+    operator_id: uuid.UUID | None,
+) -> AgendaBooking:
+    """An operator moves a booking to another free slot of its agenda, under
+    the agenda's lock. Raises `SlotTaken` when that slot is not free."""
+    await AgendaRepository(session).lock(agenda.id)
+    slot = next(
+        (s for s in await open_slots(session, agenda, now) if s.starts_at == starts_at), None
+    )
+    if slot is None:
+        raise SlotTaken(starts_at.isoformat())
+    booking.starts_at = slot.starts_at
+    booking.ends_at = slot.ends_at
+    booking.updated_by = operator_id
+    await session.flush()
+    return booking
+
+
+def cancel(booking: AgendaBooking, *, now: datetime, operator_id: uuid.UUID | None) -> None:
+    """Free the booking's place; the row stays as history."""
+    booking.status = "cancelled"
+    booking.cancelled_at = now
+    booking.updated_by = operator_id

@@ -11,6 +11,7 @@ is `GeorefUnavailable`; callers hand off instead of guessing. Addresses are
 patient data: never log them.
 """
 
+import logging
 import math
 import re
 from dataclasses import dataclass
@@ -65,6 +66,18 @@ class Located:
     lon: float
 
 
+class _DropGeorefRequests(logging.Filter):
+    """httpx logs every request URL at INFO; a Georef URL carries the
+    address in its query string, so those lines never reach the logs."""
+
+    def __init__(self, base_url: str):
+        super().__init__()
+        self._base = base_url
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return self._base not in str(record.args) and self._base not in str(record.msg)
+
+
 def _alias_key(text: str) -> str:
     return " ".join(re.sub(r"[^\w\s]", " ", normalize(text)).split())
 
@@ -84,6 +97,11 @@ class GeorefClient:
         self._client = client
         self._base = base_url.rstrip("/")
         self._timeout = timeout_seconds
+        httpx_log = logging.getLogger("httpx")
+        if not any(
+            isinstance(f, _DropGeorefRequests) and f._base == self._base for f in httpx_log.filters
+        ):
+            httpx_log.addFilter(_DropGeorefRequests(self._base))
 
     async def _get(self, resource: str, params: dict) -> dict:
         try:
@@ -112,7 +130,7 @@ class GeorefClient:
             areas = await self._named("localidades", locality, key)
             if not areas:
                 areas = await self._named("departamentos", locality, key)
-        except (KeyError, TypeError) as exc:
+        except (KeyError, TypeError, AttributeError) as exc:
             raise GeorefUnavailable("areas") from exc
         if near is not None:
             areas.sort(key=lambda area: distance_km(near, (area.lat, area.lon)))
@@ -126,7 +144,7 @@ class GeorefClient:
             row = body["provincias"][0]
             centroid = row["centroide"]
             return [Area(_CABA_NAME, None, CABA_PROVINCE_ID, centroid["lat"], centroid["lon"])]
-        except (KeyError, IndexError, TypeError) as exc:
+        except (KeyError, IndexError, TypeError, AttributeError) as exc:
             raise GeorefUnavailable("provincias") from exc
 
     async def _named(self, resource: str, locality: str, key: str) -> list[Area]:
@@ -171,11 +189,15 @@ class GeorefClient:
         try:
             for row in body["direcciones"]:
                 where = row["ubicacion"]
-                if where.get("lat") is None or where.get("lon") is None:
+                if not isinstance(where, dict):
+                    raise GeorefUnavailable("direcciones")
+                lat, lon = where.get("lat"), where.get("lon")
+                # No coordinates, or impossible ones: not a place to go to.
+                if not isinstance(lat, int | float) or not isinstance(lon, int | float):
                     continue
-                found.setdefault(
-                    row["nomenclatura"], Located(row["nomenclatura"], where["lat"], where["lon"])
-                )
-        except (KeyError, TypeError) as exc:
+                if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    continue
+                found.setdefault(row["nomenclatura"], Located(row["nomenclatura"], lat, lon))
+        except (KeyError, TypeError, AttributeError) as exc:
             raise GeorefUnavailable("direcciones") from exc
         return list(found.values())

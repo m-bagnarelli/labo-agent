@@ -150,7 +150,7 @@ def _conflict(exc: IntegrityError) -> HTTPException:
 @router.get("", response_model=AgendaListOut)
 async def list_agendas(request: Request, principal: TenantUser) -> AgendaListOut:
     async with request.app.state.sessionmaker() as session:
-        rows = await AgendaRepository(session).list(principal.tenant_id)
+        rows = await AgendaRepository(session).for_tenant(principal.tenant_id)
         names = await _insurer_names(session, principal.tenant_id)
     return AgendaListOut(
         can_edit=principal.role == "admin",
