@@ -1164,14 +1164,16 @@ microalbuminuria en orina aislada;MIA;Microalbuminuria;propuesta
 coprocultivo;CMF;Coprocultivo;propuesta
 cultivo de materia fecal;CMF;Coprocultivo;propuesta
 cultivo de heces;CMF;Coprocultivo;propuesta
-parasitológico;PMF;Parasitológico de materia fecal;variante elegida por nosotros
-parasitológico de materia fecal;PMF;Parasitológico de materia fecal;variante elegida por nosotros
-parasitológico seriado;PMF;Parasitológico de materia fecal;variante elegida por nosotros
-PMF;PMF;Parasitológico de materia fecal;variante elegida por nosotros
-coproparasitológico;PMF;Parasitológico de materia fecal;variante elegida por nosotros
-coproparasitológico seriado;PMF;Parasitológico de materia fecal;variante elegida por nosotros
-test de Graham;EAN;CPS Test de Graham;propuesta
-Graham;EAN;CPS Test de Graham;propuesta
+parasitológico;PAR;Parasitológico seriado de materia fecal;validada por el laboratorio
+parasitológico de materia fecal;PAR;Parasitológico seriado de materia fecal;validada por el laboratorio
+parasitológico seriado;PAR;Parasitológico seriado de materia fecal;validada por el laboratorio
+PMF;PMF;Parasitológico en fresco;variante elegida por nosotros
+coproparasitológico;PAR;Parasitológico seriado de materia fecal;validada por el laboratorio
+coproparasitológico seriado;PAR;Parasitológico seriado de materia fecal;validada por el laboratorio
+parasitológico seriado de materia fecal;PAR;Parasitológico seriado de materia fecal;validada por el laboratorio
+parasitológico en fresco;PMF;Parasitológico en fresco;validada por el laboratorio
+test de Graham;EAN;CPS Test de Graham;validada por el laboratorio
+Graham;EAN;CPS Test de Graham;validada por el laboratorio
 escobillado anal;EAN;CPS Test de Graham;propuesta
 test de la cinta adhesiva;EAN;CPS Test de Graham;propuesta
 búsqueda de oxiuros;EAN;CPS Test de Graham;propuesta

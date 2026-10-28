@@ -36,6 +36,8 @@ Doctors' written forms become synonyms (`practice_aliases`, panel «Sinónimos»
 - ☑ What is not a clinical analysis (ecografía, ECG, Holter, placas, mielograma…) answers «En el laboratorio no hacemos …» (2026-10-26, ADR 0103).
 - ☑ PPD and any LabWin practice the laboratory does not do: «El laboratorio no la hace» on the catalog row (2026-10-26, ADR 0103).
 - ☑ Staging: PPD ticked in `dralorenzatti` and `labdemo` (2026-10-26). An edit that does not send the mark keeps it.
+- ☑ Biochemist, 2026-10-28: «parasitológico» is almost always the seriado one, usually asked with the Graham test; «en fresco» only when the order says so. «parasitológico», «parasitológico seriado (de materia fecal)», «coproparasitológico (seriado)» → PAR; «parasitológico en fresco» → PMF; «test de Graham», «Graham» → EAN, validated (CSV; staging reloaded with `scripts.seed_practice_aliases`).
+- ☐ Particular prices of PAR and EAN (the biochemist is checking them, 2026-10-28).
 - ☐ Ask the biochemist about HIV's turnaround (catalog 3 working days, she says next day).
 - ☐ Production: tick PPD once `dralorenzatti`'s catalog is there.
 - ☑ An abbreviation vision read no longer overrides a remembered study at the final gates (HbA1c → A1C failed after coverage and DNI, 2026-10-24).
