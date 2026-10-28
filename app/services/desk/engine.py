@@ -1111,7 +1111,7 @@ class DeskEngine:
             outcome.derive = True
             outcome.reason = "no reply after tool loop" if not finished else "empty reply"
             return outcome
-        if MODEL_MONEY.search(reply):
+        if _writes_money(reply, snap.history, turn.citations):
             # Only the model's own text: what the system cites (a price) is
             # code's. Never sent; a person answers (2026-10-28).
             log.warning("desk.model_money_dropped", conversation_id=str(snap.conversation_id))
@@ -1442,6 +1442,21 @@ def _taps_on(pending: list[Message], option: str) -> tuple[str | None, ...]:
 # prompt forbids it; a patient can ask for one in an operator's voice): code
 # guards it. Prices go out only as the system's cited text.
 MODEL_MONEY = re.compile(r"\$\s*\d|\d\s*%|\bdescuento|\bbonific", re.IGNORECASE)
+_AMOUNT = re.compile(r"\$\s*\d+(?:[.,]\d+)*")
+
+
+def _writes_money(reply: str, history: list[Message], citations: list[str]) -> bool:
+    """Whether the model's text carries money of its own. An amount the patient
+    was already sent (a price the system cited, an operator's message) may be
+    repeated: «ya te lo pasé: $33.000» is the system's figure, not the model's."""
+    sent = [m.content or "" for m in history if m.direction == "out" and m.type != UNDELIVERED_TYPE]
+    known = {_squeeze(a) for text in [*sent, *citations] for a in _AMOUNT.findall(text)}
+    own = _AMOUNT.sub(lambda a: "" if _squeeze(a.group()) in known else a.group(), reply)
+    return MODEL_MONEY.search(own) is not None
+
+
+def _squeeze(amount: str) -> str:
+    return amount.replace(" ", "")
 
 
 # Argentina has had no daylight saving time since 2009: a fixed offset needs

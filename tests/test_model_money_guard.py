@@ -17,6 +17,7 @@ from app.domain.conversation import ConversationState
 from app.domain.form import IntakeForm
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
+from app.models import Message
 from app.services.desk import templates
 from app.services.desk.engine import DeskEngine, _Snapshot
 from app.services.gates import GateTables
@@ -55,7 +56,7 @@ class FakeTables:
         )
 
 
-def _snapshot() -> _Snapshot:
+def _snapshot(history: list[Message] | None = None) -> _Snapshot:
     return _Snapshot(
         conversation_id=uuid.uuid4(),
         tenant=TenantConfig(
@@ -69,12 +70,12 @@ def _snapshot() -> _Snapshot:
         version=1,
         form=IntakeForm(),
         extraction=None,
-        history=[],
+        history=history or [],
         pending=[],
     )
 
 
-async def _converse(*steps: SimpleNamespace):
+async def _converse(*steps: SimpleNamespace, history: list[Message] | None = None):
     engine = DeskEngine(
         None,
         llm=ScriptedLLM(*steps),
@@ -82,7 +83,7 @@ async def _converse(*steps: SimpleNamespace):
         tables=FakeTables(),
         tenants_by_slug={},
     )
-    return await engine._converse(_snapshot(), [], attempts=0, max_attempts=5)
+    return await engine._converse(_snapshot(history), [], attempts=0, max_attempts=5)
 
 
 @pytest.mark.parametrize(
@@ -116,3 +117,27 @@ async def test_a_reply_without_money_goes_out():
 
     assert not outcome.derive
     assert outcome.reply == "Sí, hacemos glucemia."
+
+
+SENT_TOTAL = Message(
+    direction="out",
+    type="text",
+    source="agent",
+    content="Te paso el valor.\n\nPrecio particular de los 2 estudios: $33.000",
+)
+
+
+async def test_an_amount_the_patient_was_already_sent_may_be_repeated():
+    """Golden «total_on_a_follow_up»: «y todo junto cuánto es?» got the
+    system's total back in the model's words."""
+    outcome = await _converse(_text("Ya te lo pasé: $33.000."), history=[SENT_TOTAL])
+
+    assert not outcome.derive
+    assert outcome.reply == "Ya te lo pasé: $33.000."
+
+
+async def test_a_new_amount_after_a_sent_one_is_still_the_models():
+    outcome = await _converse(_text("Con la TSH serían $40.000."), history=[SENT_TOTAL])
+
+    assert outcome.derive
+    assert outcome.reason == "model wrote an amount or a discount"
