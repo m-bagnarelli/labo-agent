@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Separator } from "@/components/ui/separator";
 import { DossierAlta } from "./DossierAlta";
+import { DossierBooking } from "./DossierBooking";
 import { DossierCoverage } from "./DossierCoverage";
 import { DossierSection, Facts } from "./DossierFacts";
 import { DossierInquiries } from "./DossierInquiries";
@@ -52,6 +53,8 @@ export function DossierPane({ detail, client, busy, notice, messageCount, single
   const resolution = detail.resolution && !HANDED_OFF.has(detail.state) ? detail.resolution : null;
   const dossier = detail.dossier;
   const inquiries = detail.inquiries ?? [];
+  // Only a live booking: a cancelled one must not read as the patient's visit.
+  const booking = detail.booking?.status === "booked" ? detail.booking : null;
 
   return (
     <aside className="flex h-full min-h-0 flex-col overflow-y-auto border-l bg-background">
@@ -82,6 +85,12 @@ export function DossierPane({ detail, client, busy, notice, messageCount, single
         <DossierFindings findings={dossier.findings} className={detail.labwin_error ? "pt-4" : undefined} />
       ) : null}
       <Separator />
+      {booking ? (
+        <>
+          <DossierBooking booking={booking} />
+          <Separator />
+        </>
+      ) : null}
       {dossier?.kind ? (
         <DossierCase dossier={dossier} inquiries={inquiries} singleSede={singleSede} />
       ) : (
