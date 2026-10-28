@@ -58,18 +58,13 @@ from app.services.validators import (
 log = structlog.get_logger(__name__)
 
 WEEKDAYS = ("lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo")
-RECORDABLE = (
-    "insurer",
-    "particular",
-    "sede",
-    "dni",
-    "has_order",
-    "home_visit",
-    "address",
-    "address_confirmed",
-    "slot",
-)
-ASKABLE = ("has_order", "sede", "address_confirmation", "slot")
+BASE_RECORDABLE = ("insurer", "particular", "sede", "dni", "has_order")
+BASE_ASKABLE = ("has_order", "sede")
+# A laboratory with an active home-visit agenda (ADR 0107) gets these too.
+HOME_RECORDABLE = ("home_visit", "address", "address_confirmed", "slot")
+HOME_ASKABLE = ("address_confirmation", "slot")
+RECORDABLE = BASE_RECORDABLE + HOME_RECORDABLE
+ASKABLE = BASE_ASKABLE + HOME_ASKABLE
 # A home visit's slots offered as one list (WhatsApp lists hold 10 rows).
 SLOTS_OFFERED = 10
 
@@ -170,17 +165,13 @@ TOOL_DEFINITIONS: list[dict] = [
             "Anotá en el pedido un dato que el paciente te dio. field: insurer (obra social o "
             "prepaga, como la escribió), particular ('true' si paga de su bolsillo, 'false' si "
             "va con cobertura), sede (nombre o id de la sede), dni (el número que dio como su "
-            "documento), has_order ('true' si tiene orden médica, 'false' si no), home_visit "
-            "('true' si pide la extracción en su domicilio, 'false' si prefiere ir a una sede), "
-            "address (la dirección que eligió de la lista), address_confirmed ('true' si confirma "
-            "la dirección que le mostraste, 'false' si no), slot (el turno que eligió, como "
-            "figura en la lista). El sistema valida el dato; si no valida, te devuelve el motivo "
-            "y lo volvés a pedir."
+            "documento), has_order ('true' si tiene orden médica, 'false' si no). El sistema "
+            "valida el dato; si no valida, te devuelve el motivo y lo volvés a pedir."
         ),
         "strict": True,
         "input_schema": _object(
             {
-                "field": {"type": "string", "enum": list(RECORDABLE)},
+                "field": {"type": "string", "enum": list(BASE_RECORDABLE)},
                 "value": {"type": "string"},
             },
             ["field", "value"],
@@ -257,36 +248,17 @@ TOOL_DEFINITIONS: list[dict] = [
         ),
     },
     {
-        "name": "locate_address",
-        "description": (
-            "Ubicá la dirección de un domicilio: street es la calle y el número, locality la "
-            "localidad o el partido (ej. Bernal, Quilmes, Avellaneda, CABA), floor_apartment el "
-            "piso y depto, directions las indicaciones (entre calles, timbre); vacíos si no los "
-            "dio. El sistema la anota y agrega la dirección al final de tu mensaje para que la "
-            "confirme, o te devuelve varias para que elija de una lista."
-        ),
-        "strict": True,
-        "input_schema": _object(
-            {
-                "street": {"type": "string"},
-                "locality": {"type": "string"},
-                "floor_apartment": {"type": "string"},
-                "directions": {"type": "string"},
-            },
-            ["street", "locality", "floor_apartment", "directions"],
-        ),
-    },
-    {
         "name": "ask",
         "description": (
             "Llamala en la misma respuesta en que le preguntás si tiene orden médica "
-            "(has_order), en qué sede se lo va a hacer (sede), si la dirección de su domicilio "
-            "es correcta (address_confirmation) o qué turno prefiere para la visita (slot): el "
-            "sistema le agrega botones o la lista para que conteste con un toque. Escribí la "
-            "pregunta igual, sin enumerar las opciones. Termina el turno."
+            "(has_order) o en qué sede se lo va a hacer (sede): el sistema le agrega botones "
+            "para que conteste con un toque. Escribí la pregunta igual, sin enumerar las "
+            "opciones. Termina el turno."
         ),
         "strict": True,
-        "input_schema": _object({"field": {"type": "string", "enum": list(ASKABLE)}}, ["field"]),
+        "input_schema": _object(
+            {"field": {"type": "string", "enum": list(BASE_ASKABLE)}}, ["field"]
+        ),
     },
     {
         "name": "complete_request",
@@ -319,6 +291,60 @@ TOOL_DEFINITIONS: list[dict] = [
 ]
 
 TERMINAL_TOOLS = frozenset({"complete_request", "confirm_order", "hand_off"})
+
+_HOME_RECORD = (
+    " Para un domicilio también: home_visit ('true' si pide la extracción en su domicilio, "
+    "'false' si prefiere ir a una sede), address (la dirección que eligió de la lista), "
+    "address_confirmed ('true' si confirma la dirección que le mostraste, 'false' si no), slot "
+    "(el turno que eligió, como figura en la lista)."
+)
+_HOME_ASK = (
+    " Para un domicilio también: si la dirección es correcta (address_confirmation) o qué turno "
+    "prefiere para la visita (slot); el sistema agrega los botones o la lista de turnos."
+)
+_LOCATE_ADDRESS: dict = {
+    "name": "locate_address",
+    "description": (
+        "Ubicá la dirección de un domicilio: street es la calle y el número, locality la "
+        "localidad o el partido (ej. Bernal, Quilmes, Avellaneda, CABA), floor_apartment el "
+        "piso y depto, directions las indicaciones (entre calles, timbre); vacíos si no los "
+        "dio. El sistema la anota y agrega la dirección al final de tu mensaje para que la "
+        "confirme, o te devuelve varias para que elija de una lista."
+    ),
+    "strict": True,
+    "input_schema": _object(
+        {
+            "street": {"type": "string"},
+            "locality": {"type": "string"},
+            "floor_apartment": {"type": "string"},
+            "directions": {"type": "string"},
+        },
+        ["street", "locality", "floor_apartment", "directions"],
+    ),
+}
+
+
+def tool_definitions(*, home_visits: bool) -> list[dict]:
+    """The tools a turn offers. Without an active home-visit agenda they are
+    exactly `TOOL_DEFINITIONS` (the laboratory sees no change, ADR 0107)."""
+    if not home_visits:
+        return TOOL_DEFINITIONS
+    tools = []
+    for tool in TOOL_DEFINITIONS:
+        if tool["name"] == "record_field":
+            tool = _extended(tool, _HOME_RECORD, RECORDABLE)
+        elif tool["name"] == "ask":
+            tools.append(_LOCATE_ADDRESS)
+            tool = _extended(tool, _HOME_ASK, ASKABLE)
+        tools.append(tool)
+    return tools
+
+
+def _extended(tool: dict, more: str, fields: tuple[str, ...]) -> dict:
+    schema = json.loads(json.dumps(tool["input_schema"]))
+    schema["properties"]["field"]["enum"] = list(fields)
+    return {**tool, "description": tool["description"] + more, "input_schema": schema}
+
 
 OFFERED_INSURERS_HINT = (
     "Puede ser más de una de la planilla. La lista para elegir va pegada a tu mensaje, en "
@@ -468,6 +494,14 @@ class DeskTools:
 
     async def _record_field(self, field: str, value: str) -> tuple[dict, bool]:
         value = (value or "").strip()
+        if field == "sede" and self.form.is_home_visit:
+            return self._fail(
+                None,
+                "home_visit_sede",
+                "Es un domicilio: la visita y el pedido son de la sede de la agenda. Si prefiere "
+                "ir a una sede, anotá primero home_visit 'false'.",
+                count=False,
+            )
         if field == "sede":
             sede = self._sede(value)
             if isinstance(sede, Sede):

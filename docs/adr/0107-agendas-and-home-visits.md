@@ -35,7 +35,7 @@ https://cal.com/docs/api-reference/v2/event-types/create-an-event-type).
    slots from tomorrow. It is not a reminder; reminders (Meta-approved templates) are stage 2.
 3. **Bookings are code's.** Code computes the free slots (inside notice and window, minus full ones); the bot offers
    only those. A booking (`agenda_bookings`) points to the request, is made in the request's closing (the patient
-   confirmed the address and tapped the slot), and keeps
+   confirmed the address and picked one of the free slots), and keeps
    its own copy of the slot and of what was promised (address, km, price), so editing the agenda never changes a
    booking. Capacity is checked under a per-agenda advisory lock (class 107). An agenda ever booked is deactivated,
    never deleted. At most one active home-visit agenda per laboratory (partial unique index).

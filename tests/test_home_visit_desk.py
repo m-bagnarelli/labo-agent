@@ -8,6 +8,7 @@ ir.» Code locates the address, reads it back, offers only free slots and
 prices it by distance band; the model never writes an address, slot or
 amount."""
 
+import json
 import uuid
 from datetime import UTC, datetime
 
@@ -413,3 +414,27 @@ MITRE_PLACE = {
     "lon": MITRE.lon,
     "exact": True,
 }
+
+
+async def test_the_sede_cannot_change_during_a_visit():
+    turn = _turn()
+    await _ready(turn)
+
+    result, is_error = await _run(turn, "record_field", field="sede", value="bernal")
+
+    assert is_error and result["error"] == "home_visit_sede"
+    assert turn.form.value("sede_id") == "quilmes"
+
+
+def test_without_an_agenda_the_tools_have_no_home_visit():
+    from app.services.desk.tools import TOOL_DEFINITIONS, tool_definitions
+
+    plain = tool_definitions(home_visits=False)
+    assert plain is TOOL_DEFINITIONS
+    names = [t["name"] for t in plain]
+    assert "locate_address" not in names
+    record = next(t for t in plain if t["name"] == "record_field")
+    assert "home_visit" not in record["input_schema"]["properties"]["field"]["enum"]
+    assert "domicilio" not in json.dumps(plain, ensure_ascii=False).lower()
+    home = tool_definitions(home_visits=True)
+    assert "locate_address" in [t["name"] for t in home]

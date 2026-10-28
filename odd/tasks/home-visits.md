@@ -39,8 +39,9 @@ golden `--only` with OK.
   address back and the patient confirms it. Floor, apartment and directions are kept as the patient writes them.
   Georef needs the partido apart (L9): the bot asks street + number and the locality; code resolves the locality to
   its partido (Bernal → Quilmes; CABA as a province). An address Georef lacks falls back to the locality's centroid
-  (Mariano: «O a lo sumo en que localidad»), keeping the patient's written address. Locality unknown or Georef down
-  → hand off; the patient never hears why (no internal gaps).
+  (Mariano: «O a lo sumo en que localidad»), keeping the patient's written address. An unknown locality is asked
+  again, like any field that does not validate, and hands off when the attempt budget is spent (L14); Georef down →
+  hand off; the patient never hears why (no internal gaps).
 - **S6** (price). Mariano chose distance bands («B», L8): code computes the straight-line distance from the S4
   address and takes the price of the first band that reaches it. Beyond the last band the bot says the laboratory
   does not reach that address. A patient of an S4 insurer pays $0. No bands configured → hand off to quote.
@@ -129,3 +130,8 @@ console), PR 2 = T3+T4 (bookings, Georef, panel), PR 3 = T5+T6 (patient); docs a
   off. Prompt section only when an agenda is active (prompt unchanged otherwise, tested). Golden scenarios ready
   (agenda active only during them). Docs written. Pending: golden run (OK), feature-end verifier, native review,
   push/PRs (Mariano).
+- **L14** (2026-10-28): T5 verifier: concurrency (item 4) and shared code (item 3) PASS; blockers: (1) the sede could
+  change during a visit (order to another sede than the booking) → `record_field sede` refused while a home visit is
+  on; (2) S5 said an unknown locality hands off, the code asks again → S5 amended (a typo should not send the patient
+  to a person; budget 3 then hand off), told to Mariano. Advisory done: tools are byte-identical without an agenda
+  (`tool_definitions`). Native review of slice 1 approved; its advisories fixed in 6e056fa.

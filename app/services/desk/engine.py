@@ -67,7 +67,6 @@ from app.services.desk import choices as options
 from app.services.desk import home_visit as visits
 from app.services.desk import templates
 from app.services.desk.tools import (
-    TOOL_DEFINITIONS,
     WEEKDAYS,
     DeskTools,
     DeskTurn,
@@ -75,6 +74,7 @@ from app.services.desk.tools import (
     practice_names,
     practice_visit,
     study_practices,
+    tool_definitions,
     tool_result_block,
 )
 from app.services.extraction import ExtractionError
@@ -993,7 +993,7 @@ class DeskEngine:
                 response = await self._llm.desk_turn(
                     system=system,
                     messages=messages,
-                    tools=TOOL_DEFINITIONS,
+                    tools=tool_definitions(home_visits=snap.home_visit is not None),
                     conversation_id=str(snap.conversation_id),
                     tenant_id=snap.tenant.id,
                     step=step,
