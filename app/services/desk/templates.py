@@ -10,6 +10,7 @@ appended verbatim by the caller, never rewritten here.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from app.domain.tenant import Sede
 from app.providers.knowledge import CoverageEntry
@@ -17,6 +18,9 @@ from app.services.opening_hours import present_opening_hours
 from app.services.practice_prices import pesos
 from app.services.practice_schedule import Visit, results_text
 from app.services.study_names import readable_study
+
+if TYPE_CHECKING:
+    from app.services.desk.home_visit import HomeVisitLines
 
 HANDOFF = (
     "Le paso tu consulta a una persona del laboratorio para que te responda. "
@@ -119,12 +123,28 @@ def _where(sede: Sede) -> str:
     return f"Dirección: {address}" if address else f"Sede: {sede.name}"
 
 
+def home_visit_rows(visit: HomeVisitLines) -> list[str]:
+    """A home visit's rows (ADR 0107): where, when and what it costs. Code's
+    text; the price only when code has one."""
+    rows = [f"Domicilio: {visit.address}"]
+    if visit.directions:
+        rows.append(f"Indicaciones: {visit.directions}")
+    if visit.slot:
+        rows.append(f"Visita: {visit.slot}")
+    if visit.exempt:
+        rows.append("Extracción a domicilio: sin cargo")
+    elif visit.amount is not None:
+        rows.append(f"Extracción a domicilio: {pesos(visit.amount)}")
+    return rows
+
+
 def confirmation_summary(
     *,
     practices: list[str],
     sede: Sede,
     coverage: str | None,
     dni: str | None,
+    home_visit: HomeVisitLines | None = None,
 ) -> str:
     """The summary the patient says yes to. Name, doctor and diagnosis never
     appear (ADR 0025): only what the alta writes and where. Unread lines are
@@ -132,7 +152,10 @@ def confirmation_summary(
     lines = ["Antes de registrarla, revisá que esté todo bien:"]
     if practices:
         lines.append(f"• {studies_row(practices)}")
-    lines.append(f"• {_where(sede)}")
+    if home_visit is not None:
+        lines.extend(f"• {row}" for row in home_visit_rows(home_visit))
+    else:
+        lines.append(f"• {_where(sede)}")
     if coverage:
         lines.append(f"• Cobertura: {coverage}")
     dotted = dni_dotted(dni)
@@ -186,12 +209,22 @@ def _closing(
     sede: Sede,
     notes: list[str],
     visit: Visit | None = None,
+    home_visit: HomeVisitLines | None = None,
 ) -> str:
     """One closing layout: what was done, the facts as bullets, then the
     coverage notes. Hours and address are the curated strings, never
     rewritten (ADR 0052/0055); the days the studies are done only narrow which
     of the sede's days apply (ADR 0074). No preparation until the laboratory
-    gives its source (ADR 0077)."""
+    gives its source (ADR 0077). A home visit shows where and when the
+    extraccionista goes instead of the sede's address and hours (ADR 0107)."""
+    if home_visit is not None:
+        rows = [*rows, *home_visit_rows(home_visit)]
+        if visit is not None and visit.results_days:
+            rows.append(f"Resultados: {results_text(visit.results_days)}")
+        blocks = [head, "\n".join(f"• {row}" for row in rows)]
+        if notes:
+            blocks.append(" ".join(notes))
+        return "\n\n".join(blocks)
     rows = [*rows, _where(sede)]
     hours = present_opening_hours(sede.opening_hours.strip())
     if visit is not None and visit.days:
@@ -217,6 +250,7 @@ def closing_registered(
     requires_authorization: bool = False,
     visit: Visit | None = None,
     insurer_notes: Sequence[str] = (),
+    home_visit: HomeVisitLines | None = None,
 ) -> str:
     """The order is in LabWin. Never «turno» or «cita» (ADR 0054)."""
     rows: list[str] = []
@@ -227,11 +261,13 @@ def closing_registered(
     if coverage:
         rows.append(f"Cobertura: {coverage}")
     return _closing(
-        "Listo, tu orden quedó registrada.",
+        "Listo, tu orden quedó registrada."
+        + (" Te visitamos en tu domicilio." if home_visit is not None else ""),
         rows,
         sede,
         [*_coverage_notes(requires_authorization), *insurer_notes],
         visit,
+        home_visit,
     )
 
 
@@ -243,6 +279,7 @@ def closing_preingreso(
     requires_authorization: bool = False,
     visit: Visit | None = None,
     insurer_notes: Sequence[str] = (),
+    home_visit: HomeVisitLines | None = None,
 ) -> str:
     """Preingreso mode: nothing was written to LabWin (the lab has no API, or
     the write is suppressed), so reception loads it by hand. Never «quedó
@@ -252,13 +289,20 @@ def closing_preingreso(
         rows.append(studies_row(practices))
     if coverage:
         rows.append(f"Cobertura: {coverage}")
+    head = (
+        "Listo, ya tomé todos los datos de tu pedido. En el laboratorio lo terminan de cargar "
+        f"y te visitamos en tu domicilio para hacerte {_the_studies(practices)}."
+        if home_visit is not None
+        else f"Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede.name}, "
+        f"en recepción lo terminan de cargar y te hacen {_the_studies(practices)}."
+    )
     return _closing(
-        f"Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede.name}, "
-        f"en recepción lo terminan de cargar y te hacen {_the_studies(practices)}.",
+        head,
         rows,
         sede,
         [*_coverage_notes(requires_authorization), *insurer_notes],
         visit,
+        home_visit,
     )
 
 
@@ -270,19 +314,27 @@ def closing_walk_in(
     requires_authorization: bool = False,
     visit: Visit | None = None,
     insurer_notes: Sequence[str] = (),
+    home_visit: HomeVisitLines | None = None,
 ) -> str:
-    """No order: nothing is registered, the patient comes to the sede (ADR 0060)."""
+    """No order: nothing is registered, the patient comes to the sede (ADR
+    0060) — or, for a home visit, is visited (ADR 0107)."""
     rows: list[str] = []
     if practices:
         rows.append(studies_row(practices))
     if coverage:
         rows.append(f"Cobertura: {coverage}")
+    head = (
+        f"Listo, te visitamos en tu domicilio para hacerte {_the_studies(practices)}."
+        if home_visit is not None
+        else f"Acercate a {sede.name} para hacerte {_the_studies(practices)}."
+    )
     return _closing(
-        f"Acercate a {sede.name} para hacerte {_the_studies(practices)}.",
+        head,
         rows,
         sede,
         [*_coverage_notes(requires_authorization), *insurer_notes],
         visit,
+        home_visit,
     )
 
 
@@ -357,3 +409,21 @@ def sede_card(sede: Sede) -> str:
     if hours:
         lines.append(hours)
     return "\n".join(lines)
+
+
+def home_visit_out_of_reach(locality: str) -> str:
+    """Beyond the agenda's last distance band (ADR 0107)."""
+    return f"Por ahora no hacemos extracciones a domicilio en {locality.strip()}."
+
+
+def home_visit_address(text: str) -> str:
+    """The address read back for the patient to confirm (ADR 0107)."""
+    return f"Dirección: {text}"
+
+
+def home_visit_price(amount: int | None, exempt: bool, insurer: str | None) -> str | None:
+    if exempt:
+        return f"Con {insurer} la extracción a domicilio no tiene cargo." if insurer else None
+    if amount is None:
+        return None
+    return f"La extracción a domicilio sale {pesos(amount)}."

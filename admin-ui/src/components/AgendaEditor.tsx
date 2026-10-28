@@ -16,6 +16,7 @@ import {
   type AgendaOut,
   type LocateResult,
   type Place,
+  type SedeRef,
 } from "../lib/agendas";
 import { ApiError } from "../lib/types";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -56,6 +57,7 @@ type Draft = {
   patient_text: string;
   hours: HoursDraft[];
   origin: Place | null;
+  sede_id: string;
   bands: BandDraft[];
   exempt: string[];
 };
@@ -63,7 +65,7 @@ type Draft = {
 /** A coverage entry the admin can mark as paying nothing: `key` is the backend's normalize(name). */
 export type Insurer = { key: string; name: string };
 
-function toDraft(agenda: AgendaOut | null, defaultActive: boolean): Draft {
+function toDraft(agenda: AgendaOut | null, defaultActive: boolean, sedes: SedeRef[]): Draft {
   const home = agenda?.home_visit ?? null;
   return {
     name: agenda?.name ?? "",
@@ -80,6 +82,8 @@ function toDraft(agenda: AgendaOut | null, defaultActive: boolean): Draft {
       places: row.places?.toString() ?? "",
     })),
     origin: home?.origin ?? null,
+    // With one sede there is nothing to pick: the backend takes it.
+    sede_id: home?.sede_id || (sedes.length === 1 ? (sedes[0]?.id ?? "") : ""),
     bands: (home?.bands ?? []).map((band) => ({
       id: crypto.randomUUID(),
       km: String(band.up_to_km),
@@ -97,7 +101,7 @@ function inRange(text: string, [min, max]: readonly [number, number]): boolean {
 }
 
 /** What is wrong with the draft, by field; empty when it can be sent. */
-function validate(draft: Draft): Record<string, string> {
+function validate(draft: Draft, sedes: SedeRef[]): Record<string, string> {
   const errors: Record<string, string> = {};
   const name = draft.name.trim();
   if (!name || name.length > LIMITS.name) errors.name = `Escribí un nombre de hasta ${LIMITS.name} caracteres.`;
@@ -122,6 +126,8 @@ function validate(draft: Draft): Record<string, string> {
       errors[`band-${band.id}`] = "El precio es un monto en pesos, sin centavos.";
     if (km > 0) previous = Math.max(previous, km);
   }
+  if (sedes.length > 1 && !sedes.some((sede) => sede.id === draft.sede_id))
+    errors.sede = "Elegí la sede de las visitas.";
   if (draft.exempt.length > LIMITS.exempt) errors.exempt = `Hasta ${LIMITS.exempt} obras sociales.`;
   return errors;
 }
@@ -143,6 +149,7 @@ function fromDraft(draft: Draft): AgendaIn {
     })),
     home_visit: {
       origin: draft.origin,
+      sede_id: draft.sede_id,
       bands: draft.bands
         .filter((band) => !isBlankBand(band))
         .map((band) => ({ up_to_km: kmOf(band.km), amount: amountOf(band.amount) })),
@@ -161,6 +168,8 @@ type Props = {
   /** The laboratory's coverage list; null while loading or when it failed. */
   insurers: Insurer[] | null;
   insurersFailed: boolean;
+  /** The laboratory's sedes: a home visit belongs to one. */
+  sedes: SedeRef[];
   /** Why the last save failed, shown in the sheet (the page is behind it). */
   error: string | null;
   onOpenChange: (open: boolean) => void;
@@ -182,16 +191,17 @@ function EditorSheet({
   defaultActive,
   insurers,
   insurersFailed,
+  sedes,
   error,
   onOpenChange,
   onSave,
   onSessionLost,
 }: Props) {
-  const [draft, setDraft] = useState<Draft>(() => toDraft(agenda, defaultActive));
+  const [draft, setDraft] = useState<Draft>(() => toDraft(agenda, defaultActive, sedes));
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const readOnly = !canEdit;
-  const errors = showErrors ? validate(draft) : {};
+  const errors = showErrors ? validate(draft, sedes) : {};
   const invalid = Object.keys(errors).length > 0;
 
   const set = <K extends keyof Draft>(field: K, value: Draft[K]) =>
@@ -200,7 +210,7 @@ function EditorSheet({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (readOnly || busy) return;
-    if (Object.keys(validate(draft)).length > 0) {
+    if (Object.keys(validate(draft, sedes)).length > 0) {
       setShowErrors(true);
       return;
     }
@@ -320,6 +330,15 @@ function EditorSheet({
 
               <FieldSet>
                 <FieldLegend>Domicilio</FieldLegend>
+                {sedes.length > 1 ? (
+                  <SedeField
+                    sedes={sedes}
+                    value={draft.sede_id}
+                    error={errors.sede}
+                    readOnly={readOnly}
+                    onChange={(value) => set("sede_id", value)}
+                  />
+                ) : null}
                 <OriginField
                   origin={draft.origin}
                   readOnly={readOnly}
@@ -543,6 +562,48 @@ type OriginProps = {
   onPick: (place: Place) => void;
   onSessionLost: () => void;
 };
+
+/** «Sede de las visitas»: the order of a home visit is written to this sede (ADR 0107). */
+function SedeField({
+  sedes,
+  value,
+  error,
+  readOnly,
+  onChange,
+}: {
+  sedes: SedeRef[];
+  value: string;
+  error: string | undefined;
+  readOnly: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor="agenda-sede">Sede de las visitas</FieldLabel>
+      <Select value={value || undefined} onValueChange={onChange} disabled={readOnly}>
+        <SelectTrigger
+          id="agenda-sede"
+          className="w-full"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "agenda-sede-help agenda-sede-error" : "agenda-sede-help"}
+        >
+          <SelectValue placeholder="Elegí una sede" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {sedes.map((sede) => (
+              <SelectItem key={sede.id} value={sede.id}>
+                {sede.name}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+      <FieldDescription id="agenda-sede-help">El pedido de un domicilio se carga en esta sede.</FieldDescription>
+      {error ? <FieldError id="agenda-sede-error">{error}</FieldError> : null}
+    </Field>
+  );
+}
 
 /** «Dirección de salida»: located with Georef from here; saving never locates. */
 function OriginField({ origin, readOnly, onPick, onSessionLost }: OriginProps) {

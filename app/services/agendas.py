@@ -105,12 +105,17 @@ async def book(
     cancelled, never deleted)."""
     repo = AgendaRepository(session)
     await repo.lock(agenda.id)
+    previous = await repo.booking_for_request(request_id)
+    if previous is not None and previous.starts_at == starts_at:
+        # Booked again into the slot it already holds: nothing to change.
+        previous.details = details
+        await session.flush()
+        return previous
     slot = next(
         (s for s in await open_slots(session, agenda, now) if s.starts_at == starts_at), None
     )
     if slot is None:
         raise SlotTaken(starts_at.isoformat())
-    previous = await repo.booking_for_request(request_id)
     if previous is not None:
         previous.status = "cancelled"
         previous.cancelled_at = now

@@ -2,7 +2,7 @@
 
 Objective: a patient asks for a home extraction, gives an address, and hears the laboratory's rules and a
 code-computed price and books a free slot; the laboratory configures generic agendas in «Configuración → Agendas». Branch `feat/home-visits`
-(worktree `../labo-agent-home-visits`). Delivery: stacked-to-main, squash. Test runner: `uv run --group test pytest -q`;
+(worktree `../labo-agent-home-visits`, from origin/main 0641ad2). Delivery: stacked-to-main, squash. Test runner: `uv run --group test pytest -q`;
 golden `--only` with OK.
 
 ## Specs
@@ -39,8 +39,9 @@ golden `--only` with OK.
   address back and the patient confirms it. Floor, apartment and directions are kept as the patient writes them.
   Georef needs the partido apart (L9): the bot asks street + number and the locality; code resolves the locality to
   its partido (Bernal → Quilmes; CABA as a province). An address Georef lacks falls back to the locality's centroid
-  (Mariano: «O a lo sumo en que localidad»), keeping the patient's written address. Locality unknown or Georef down
-  → hand off; the patient never hears why (no internal gaps).
+  (Mariano: «O a lo sumo en que localidad»), keeping the patient's written address. An unknown locality is asked
+  again, like any field that does not validate, and hands off when the attempt budget is spent (L14); Georef down →
+  hand off; the patient never hears why (no internal gaps).
 - **S6** (price). Mariano chose distance bands («B», L8): code computes the straight-line distance from the S4
   address and takes the price of the first band that reaches it. Beyond the last band the bot says the laboratory
   does not reach that address. A patient of an S4 insurer pays $0. No bands configured → hand off to quote.
@@ -66,13 +67,13 @@ golden `--only` with OK.
 
 | ID | Specs | Route | Status | Commit |
 |----|-------|-------|--------|--------|
-| T1 | S2, S3, S4, S5 | inline | ☐ data model + migration (agendas, bookings), repositories, Georef provider (origin on save), admin API, console permission tests | |
-| T2 | S2, S4 | inline | ☐ console «Configuración → Agendas»: list + editor (Disponibilidad, Domicilio) | |
-| T3 | S3, S5, S6 | inline | ☐ free slots + booking under lock; patient address resolution; distance and price | |
-| T4 | S8 | inline | ☐ panel bookings view (by day, cancel, move) + dossier block | |
-| T5 | S5, S6, S7 | inline | ☐ desk tools, form, prompt exception, templates, summary, booking on confirmation | |
-| T6 | S5–S7 | inline | ☐ golden scenarios (Georef scripted); run `--only` with OK | |
-| T7 | S1–S10 | inline | ☐ ADR 0107, architecture, database, glossary, changelog, roadmap; staging data after deploy | |
+| T1 | S2, S3, S4, S5 | inline | ☑ data model + migration, repositories, Georef provider, admin API, permission tests; verifier: 2 blockers (address in httpx logs, odd `ubicacion` → 500) fixed in d19d6f4, recheck PASS | 78fcec4, d19d6f4 |
+| T2 | S2, S4 | delegated (parallel with T3, disjoint surface admin-ui/) | ☑ console «Configuración → Agendas»: list + editor; npm build OK (parent re-ran), react-doctor 0 errors (full scan) | 9cf7451 |
+| T3 | S3, S5, S6 | inline | ☑ free slots, booking under lock, moves, `locate`, price, renamed insurers stay exempt; verifier: concurrency PASS, 1 blocker (old case's booking in the detail) fixed 243d0c2, recheck PASS | 2434917, 243d0c2 |
+| T4 | S8 | backend inline; UI delegated (parallel with T5) | ☑ API (6a96047) + «Reservas» day view and dossier block (be3de74); build OK, react-doctor 0 errors | 6a96047, be3de74 |
+| T5 | S5, S6, S7 | inline | ☑ (verifier PASS after cbf6d18) form fields, tools (home_visit, locate_address, address, address_confirmed, slot), prompt section only with an agenda, summary/closings, booking in the closing tx; agenda sede (API + console picker); 17 desk tests; suite 290 | bb55c4f |
+| T6 | S5–S7 | inline | ☑ 5/5 passed (40 model calls, Mariano's OK 2026-10-28); two hint fixes after reading the transcripts | 3064f4a |
+| T7 | S1–S10 | inline | ◐ docs done (7279dba); staging data after deploy | 7279dba |
 
 Route evidence: no Writer trigger yet (each task depends on T1; T3 and T4 could run in parallel once T1 lands —
 re-evaluate then). High-risk: T1 migration (item 1), T3 booking capacity under concurrency (item 4): one independent
@@ -111,3 +112,38 @@ console), PR 2 = T3+T4 (bookings, Georef, panel), PR 3 = T5+T6 (patient); docs a
   `departamento` (Quilmes, Avellaneda, Lanús, Berazategui) or CABA's `provincia` it finds them; gaps exist («Zapiola
   100» Quilmes, «Bartolome Mitre 800» Lanús → 0). S5 updated: ask locality apart, fall back to its centroid. Georef
   provider moves to T1 (the origin address is located on save).
+- **L10** (2026-10-28): T1 committed 78fcec4 (1079 lines incl. ADR 0107, database.md, feature doc: the schema and its
+  API are one unit). Tests written after the code (no RED observed). `/reset` now deletes bookings before requests
+  (golden uses it). Exempt insurers: the console flags a key no longer in coverage (name null); following coverage
+  renames is T2. RDD assess: high (item 1 escalated) → independent verifier, then native review.
+- **L11** (2026-10-28): T2 delegated to a writer (Writer trigger: parallel units with disjoint surfaces, admin-ui/ vs
+  backend) while T3 ran inline. T3 committed 2434917: `free_slots`, `book` (advisory lock 107; a request booked again
+  moves, the old booking cancelled), `quote` (bands, exempt), `locate` shared with the console; coverage renames
+  rewrite exempt keys inside the rename's transaction (dry run untouched).
+- **L12** (2026-10-28): T1 verified (recheck PASS). T2 writer done (9cf7451). T4 backend committed (6a96047: `/admin/bookings`
+  for every operator; moving takes a free slot under the lock; no patient message). Slices: PR 1 = 78fcec4…d19d6f4
+  (data, Georef, slots, bookings, price), PR 2 = 6a96047…9cf7451 (bookings API, console page), PR 3 = panel UI + desk +
+  golden + docs. Next: T3 verifier (item 4) in background; T4 UI writer ∥ T5 inline.
+- **L13** (2026-10-28): T5 design (explorer map): a home visit takes its agenda's sede (LabWin's write needs one;
+  console picker when there are several); consent is the confirmed address + tapped slot on every path; the slot is
+  booked in the closing's transaction (`_apply` walk-in, `process_write` order), and a slot filled meanwhile hands
+  off. Prompt section only when an agenda is active (prompt unchanged otherwise, tested). Golden scenarios ready
+  (agenda active only during them). Docs written. Pending: golden run (OK), feature-end verifier, native review,
+  push/PRs (Mariano).
+- **L14** (2026-10-28): T5 verifier: concurrency (item 4) and shared code (item 3) PASS; blockers: (1) the sede could
+  change during a visit (order to another sede than the booking) → `record_field sede` refused while a home visit is
+  on; (2) S5 said an unknown locality hands off, the code asks again → S5 amended (a typo should not send the patient
+  to a person; budget 3 then hand off), told to Mariano. Advisory done: tools are byte-identical without an agenda
+  (`tool_definitions`). Native review of slice 1 approved; its advisories fixed in 6e056fa.
+- **L15** (2026-10-28): Mariano «Si» to golden --only home_visit_*: 5/5 passed, 40 model calls. Transcripts: out of
+  reach said «no llegamos» twice (model + code) next to the agenda's hours; after a list pick the bot still asked «¿Es
+  correcta esta dirección?». Hints fixed (agenda text dropped when out of reach; list pick = confirmed, go on) —
+  re-run of those two scenarios offered to Mariano.
+- **L16** (2026-10-28): native review slice 3 (base be3de74, lenses risk/resilience/reliability), consent granted,
+  APPROVED and acknowledged. Advisories: write-before-book (order written, slot gone → hand off: accepted, principle
+  3), legacy agendas without sede (none exist), untested end-to-end closing bookings (roadmap item), check_sede test
+  added, notice>window on existing rows (none exist). Slice 2 assess: medium, under budget, no review due.
+- **L17** (2026-10-28, Mariano «Si»): stack rebased on origin/main (cd2c85b, #232; no migration/ADR clash), pushed,
+  PRs #233 (data, base main) → #234 (panel) → #235 (desk + golden + docs), each `size:exception` (1,716 / 2,517 /
+  1,822 lines; one slicing pass, cohesive units). Merge only on Mariano's explicit OK, squash, retargeting the next PR
+  before deleting its base.

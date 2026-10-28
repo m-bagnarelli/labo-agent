@@ -5,6 +5,10 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | Term (as said) | Meaning | In the code |
 |---|---|---|
 | **laboratorio**, tenant | One client laboratory (first: LAB DEMO, slug `labdemo`) | `Tenant` (`app/domain/tenant.py`), `tenants` table, `tenants*.json` |
+| **agenda** | When a laboratory offers bookable slots: weekly rows, duration, notice, window (ADR 0107) | `Agenda` (`app/models.py`), `agendas` table, `AgendaRules`/`AgendaHours` (`app/domain/agenda.py`), «Configuración → Agendas» |
+| **domicilio**, extracción a domicilio | The extraccionista goes to the patient's address; an agenda of kind `home_visit` | `HomeVisit` (`app/domain/agenda.py`), form fields `home_visit`/`address`/`slot`, `app/services/desk/home_visit.py` |
+| **reserva**, turno de domicilio | One slot booked for one request, with its own copy of address and price | `AgendaBooking`, `agenda_bookings` table, `book` (`app/services/agendas.py`), panel «Reservas» |
+| **tramo** | «Hasta N km → $ precio»: a home visit's price by distance | `DistanceBand`, `quote` (`app/services/agendas.py`) |
 | **sede** | A branch of the laboratory; each has its own LabWin base | `Sede` (`app/domain/tenant.py`), `sedes` table, form slot `sede_id` (filled without asking when the lab has only one: `Tenant.sole_sede`) |
 | **mostrador** | The front desk the bot plays; the current engine | `app/services/desk/` (`DeskEngine`, `app/prompts/desk.py`). The older «mostrador pipeline» (ADR 0029–0060) is gone |
 | **orden** (médica) | The doctor's order, sent as a photo or PDF | `orders` table, `OrderExtraction` (`app/domain/order.py`), outbox `order_extract`, `app/services/extraction.py` |

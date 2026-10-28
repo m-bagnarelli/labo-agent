@@ -224,3 +224,57 @@ async def test_booking_again_moves_the_request_to_the_new_slot(sessionmaker, ten
 
         rows = (await session.execute(select(AgendaBooking.status))).scalars().all()
     assert sorted(rows) == ["booked", "cancelled"]
+
+
+async def test_booking_the_same_slot_again_keeps_the_booking(sessionmaker, tenant):
+    agenda_id, [(r, c)] = await _agenda_with_requests(sessionmaker, tenant, places=1, requests=1)
+
+    first = await _book(sessionmaker, agenda_id, r, c, TUESDAY_7)
+    again = await _book(sessionmaker, agenda_id, r, c, TUESDAY_7)
+
+    assert again.id == first.id
+
+
+async def test_a_booking_cancelled_meanwhile_is_not_moved(sessionmaker, tenant):
+    from app.models import AgendaBooking
+    from app.services.agendas import cancel, move
+
+    agenda_id, [(r, c)] = await _agenda_with_requests(sessionmaker, tenant, None, requests=1)
+    booked = await _book(sessionmaker, agenda_id, r, c, TUESDAY_7)
+    async with sessionmaker() as session, session.begin():
+        cancel(await session.get(AgendaBooking, booked.id), now=MONDAY_EVENING, operator_id=None)
+
+    async with sessionmaker() as session, session.begin():
+        agenda = await session.get(Agenda, agenda_id)
+        stale = await session.get(AgendaBooking, booked.id)
+        stale.status = "booked"  # what a reader saw before the cancel committed
+        session.expunge(stale)
+        session.add(stale)
+        with pytest.raises(SlotTaken):
+            await move(
+                session,
+                agenda,
+                stale,
+                starts_at=TUESDAY_7 + timedelta(days=1),
+                now=MONDAY_EVENING,
+                operator_id=None,
+            )
+
+
+async def test_reset_deletes_a_conversation_with_a_booking(sessionmaker, tenant):
+    from sqlalchemy import func, select
+
+    from app.models import AgendaBooking
+    from app.services.reset import reset_conversation
+
+    agenda_id, [(r, c)] = await _agenda_with_requests(sessionmaker, tenant, None, requests=1)
+    await _book(sessionmaker, agenda_id, r, c, TUESDAY_7)
+
+    async with sessionmaker() as session, session.begin():
+        counts = await reset_conversation(session, c)
+
+    assert (counts.agenda_bookings, counts.requests) == (1, 1)
+    async with sessionmaker() as session:
+        left = await session.scalar(select(func.count()).select_from(AgendaBooking))
+        assert left == 0
+        assert await session.get(Agenda, agenda_id) is not None

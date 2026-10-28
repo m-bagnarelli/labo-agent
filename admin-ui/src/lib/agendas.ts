@@ -28,7 +28,13 @@ export type DistanceBand = { up_to_km: number; amount: number };
 /** `name` null: the key is no longer in Obras sociales, so its patients would be charged. */
 export type ExemptInsurer = { key: string; name: string | null };
 
-export type HomeVisitOut = { origin: Place | null; bands: DistanceBand[]; exempt_insurers: ExemptInsurer[] };
+export type HomeVisitOut = {
+  origin: Place | null;
+  /** The sede the visits belong to: the order is written to it. Empty: the laboratory's only sede. */
+  sede_id: string;
+  bands: DistanceBand[];
+  exempt_insurers: ExemptInsurer[];
+};
 
 type AgendaFields = {
   name: string;
@@ -45,10 +51,12 @@ type AgendaFields = {
 export type AgendaOut = AgendaFields & { id: string; home_visit: HomeVisitOut | null };
 
 export type AgendaIn = AgendaFields & {
-  home_visit: { origin: Place | null; bands: DistanceBand[]; exempt_insurers: string[] } | null;
+  home_visit: { origin: Place | null; sede_id: string; bands: DistanceBand[]; exempt_insurers: string[] } | null;
 };
 
-export type AgendaList = { can_edit: boolean; agendas: AgendaOut[] };
+export type SedeRef = { id: string; name: string };
+
+export type AgendaList = { can_edit: boolean; agendas: AgendaOut[]; sedes: SedeRef[] };
 
 export type LocateResult = {
   /** The addresses Georef found in the locality, each exact. */
@@ -93,7 +101,7 @@ export const agendasApi = {
   },
 };
 
-/** What a 409 or a 503 from this API means, for the admin; null for anything else. */
+/** What a 409, a 422 with a code or a 503 from this API means, for the admin; null for anything else. */
 export function agendaErrorMessage(code: string | null): string | null {
   switch (code) {
     case "duplicate_name":
@@ -102,6 +110,10 @@ export function agendaErrorMessage(code: string | null): string | null {
       return "Ya hay una agenda de domicilios activa. Desactivala antes de activar otra.";
     case "has_bookings":
       return "Esta agenda ya tiene reservas: desactivala en lugar de borrarla.";
+    case "sede_required":
+      return "Elegí la sede de las visitas: el pedido se carga en esa sede.";
+    case "unknown_sede":
+      return "Esa sede ya no es del laboratorio. Elegí otra.";
     case "georef_unavailable":
       return "No pudimos ubicar la dirección ahora. Probá de nuevo en un rato.";
     default:

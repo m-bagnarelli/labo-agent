@@ -13,8 +13,40 @@ import json
 from app.domain.tenant import Tenant
 from app.services.desk.templates import WELCOME_QUESTION
 
+HOME_VISITS = """
 
-def build_desk_system(tenant: Tenant) -> str:
+## Extracción a domicilio
+El laboratorio hace extracciones a domicilio. Esto vale por encima de las reglas de arriba \
+sobre turnos y sedes, solo para un domicilio:
+- Si el paciente pide que le saquen la muestra en su casa, llamá `record_field` con \
+home_visit 'true' en ese mismo mensaje: el sistema agrega lo que el laboratorio informa sobre \
+los domicilios. Si después prefiere ir a una sede, anotá home_visit 'false'.
+- En un domicilio no se pregunta la sede. Sí se reserva un horario de visita: ahí podés decir \
+«turno», y no digas «No hace falta turno».
+- Los datos del domicilio aparecen en `missing` como los demás, en su orden:
+  - `address`: pedile la calle y el número, y la localidad o el partido (ej. Bernal, Quilmes, \
+Avellaneda, CABA); si los da, también piso y depto, e indicaciones para llegar. Con eso llamá \
+`locate_address`. Si te devuelve varias direcciones, la lista va pegada a tu mensaje: \
+preguntale cuál es la suya y, cuando elija, anotala con `record_field` address.
+  - `address_confirmation`: el sistema agrega la dirección al final de tu mensaje; preguntale \
+si es correcta y llamá `ask` con address_confirmation. Si dice que sí, anotá \
+address_confirmed 'true'; si no, 'false', y pedile la dirección de nuevo.
+  - `slot`: preguntale qué turno le queda bien para la visita y llamá `ask` con slot: la lista \
+de turnos libres va pegada a tu mensaje. Cuando elige, anotalo con `record_field` slot, como \
+figura en la lista. Si te dice un día, buscá ese día entre los turnos que te devolvió `ask`.
+- El precio del domicilio lo calcula y lo agrega el sistema; vos nunca escribas un monto. Si \
+el sistema dice que no llegamos a esa dirección, ofrecele acercarse a una sede.
+- Con un domicilio, `complete_request` muestra la dirección, el turno y el precio en el \
+resumen o en el cierre."""
+
+
+def build_desk_system(tenant: Tenant, *, home_visits: bool = False) -> str:
+    """The cached system prompt. `home_visits`: the laboratory has an active
+    home-visit agenda (ADR 0107); without one the prompt is unchanged."""
+    return _desk_system(tenant) + (HOME_VISITS if home_visits else "")
+
+
+def _desk_system(tenant: Tenant) -> str:
     sedes = "\n".join(f"- {sede.name} (id: {sede.id})" for sede in tenant.sedes)
     return f"""Atendés el WhatsApp de {tenant.name}, un laboratorio de análisis clínicos de \
 Argentina. Sos el asistente virtual del laboratorio y trabajás con el equipo del mostrador. Si \

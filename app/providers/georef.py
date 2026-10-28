@@ -44,6 +44,23 @@ class GeorefUnavailable(RuntimeError):
     """Georef did not answer, or answered something we cannot read."""
 
 
+def _point(where) -> tuple[float, float] | None:
+    """A centroid or location Georef gave, when it is a real point."""
+    if not isinstance(where, dict):
+        return None
+    lat, lon = where.get("lat"), where.get("lon")
+    if not isinstance(lat, int | float) or not isinstance(lon, int | float):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return float(lat), float(lon)
+
+
+def _unreadable(resource: str) -> GeorefUnavailable:
+    log.warning("georef.unreadable", resource=resource)
+    return GeorefUnavailable(resource)
+
+
 @dataclass(frozen=True)
 class Area:
     """Where an address is searched: a partido (`department_id`) or, for
@@ -114,7 +131,7 @@ class GeorefClient:
             log.warning("georef.unavailable", resource=resource, error=type(exc).__name__)
             raise GeorefUnavailable(resource) from exc
         if not isinstance(body, dict):
-            raise GeorefUnavailable(resource)
+            raise _unreadable(resource)
         return body
 
     async def areas(self, locality: str, near: tuple[float, float] | None = None) -> list[Area]:
@@ -131,7 +148,7 @@ class GeorefClient:
             if not areas:
                 areas = await self._named("departamentos", locality, key)
         except (KeyError, TypeError, AttributeError) as exc:
-            raise GeorefUnavailable("areas") from exc
+            raise _unreadable("areas") from exc
         if near is not None:
             areas.sort(key=lambda area: distance_km(near, (area.lat, area.lon)))
         return areas
@@ -141,11 +158,12 @@ class GeorefClient:
             "provincias", {"id": CABA_PROVINCE_ID, "campos": "id,nombre,centroide"}
         )
         try:
-            row = body["provincias"][0]
-            centroid = row["centroide"]
-            return [Area(_CABA_NAME, None, CABA_PROVINCE_ID, centroid["lat"], centroid["lon"])]
+            point = _point(body["provincias"][0]["centroide"])
         except (KeyError, IndexError, TypeError, AttributeError) as exc:
-            raise GeorefUnavailable("provincias") from exc
+            raise _unreadable("provincias") from exc
+        if point is None:
+            raise _unreadable("provincias")
+        return [Area(_CABA_NAME, None, CABA_PROVINCE_ID, *point)]
 
     async def _named(self, resource: str, locality: str, key: str) -> list[Area]:
         is_locality = resource == "localidades"
@@ -159,7 +177,9 @@ class GeorefClient:
                 continue
             province = row["provincia"]["id"]
             department = row["departamento"]["id"] if is_locality else row["id"]
-            centroid = row["centroide"]
+            point = _point(row["centroide"])
+            if point is None:
+                raise _unreadable(resource)
             areas.append(
                 Area(
                     name=row["nombre"],
@@ -167,8 +187,8 @@ class GeorefClient:
                     # whole city, a barrio's comuna may not hold the address.
                     department_id=None if province == CABA_PROVINCE_ID else department,
                     province_id=province,
-                    lat=centroid["lat"],
-                    lon=centroid["lon"],
+                    lat=point[0],
+                    lon=point[1],
                 )
             )
         return areas
@@ -189,15 +209,13 @@ class GeorefClient:
         try:
             for row in body["direcciones"]:
                 where = row["ubicacion"]
-                if not isinstance(where, dict):
-                    raise GeorefUnavailable("direcciones")
-                lat, lon = where.get("lat"), where.get("lon")
+                spelling = row["nomenclatura"]
+                if not isinstance(where, dict) or not isinstance(spelling, str):
+                    raise _unreadable("direcciones")
                 # No coordinates, or impossible ones: not a place to go to.
-                if not isinstance(lat, int | float) or not isinstance(lon, int | float):
-                    continue
-                if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-                    continue
-                found.setdefault(row["nomenclatura"], Located(row["nomenclatura"], lat, lon))
+                point = _point(where)
+                if point is not None:
+                    found.setdefault(spelling, Located(spelling, *point))
         except (KeyError, TypeError, AttributeError) as exc:
-            raise GeorefUnavailable("direcciones") from exc
+            raise _unreadable("direcciones") from exc
         return list(found.values())

@@ -29,6 +29,7 @@ import structlog
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.domain.agenda import HomeVisit
 from app.domain.conversation import ConversationState, can_transition, state_for_form
 from app.domain.form import FactSource, FormStatus, IntakeForm, Practice
 from app.domain.order import (
@@ -45,6 +46,7 @@ from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.llm import LLMError
 from app.providers.whatsapp import TAP_TYPE
 from app.redact import mask_digit_runs
+from app.repositories.agendas import AgendaRepository
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import UNDELIVERED_TYPE, MessageRepository
 from app.repositories.orders import OrderRepository
@@ -58,12 +60,13 @@ from app.repositories.requests import RequestRepository, to_form
 from app.repositories.tenants import TenantRepository
 from app.repositories.turn_debug import TurnDebugRepository
 from app.services import handoff
+from app.services.agendas import SlotTaken, book, open_slots
 from app.services.alerts import Alerts
 from app.services.coverage import InsurerMatch, match_insurer
 from app.services.desk import choices as options
+from app.services.desk import home_visit as visits
 from app.services.desk import templates
 from app.services.desk.tools import (
-    TOOL_DEFINITIONS,
     WEEKDAYS,
     DeskTools,
     DeskTurn,
@@ -71,6 +74,7 @@ from app.services.desk.tools import (
     practice_names,
     practice_visit,
     study_practices,
+    tool_definitions,
     tool_result_block,
 )
 from app.services.extraction import ExtractionError
@@ -145,6 +149,8 @@ class _Snapshot:
     # What the order asks for that the laboratory does not do, in code's
     # words, for a closing or hand-off that ends the read turn (ADR 0103).
     read_not_offered: list[str] = field(default_factory=list)
+    # The laboratory's active home-visit agenda and its free slots (ADR 0107).
+    home_visit: visits.HomeVisitAgenda | None = None
 
 
 @dataclass
@@ -166,6 +172,8 @@ class _Outcome:
     choices: options.Choices | None = None
     # Anthropic refused our account: the error, alerted to the developers.
     model_account: str | None = None
+    # A home visit closed without a LabWin write: book its slot (ADR 0107).
+    book_home_visit: bool = False
 
 
 class DeskEngine:
@@ -185,6 +193,7 @@ class DeskEngine:
         labwin_factory: Callable[[str, str | None], LabWinProvider] = LabWinProvider,
         alerts: Alerts | None = None,
         supersede_window_seconds: float = 0.0,
+        georef=None,
     ):
         self._sessionmaker = sessionmaker
         self._llm = llm
@@ -203,6 +212,8 @@ class DeskEngine:
         # A message that lands while the turn runs supersedes it (ADR 0099);
         # 0 turns it off.
         self._supersede_window = timedelta(seconds=supersede_window_seconds)
+        # Locates home-visit addresses (ADR 0107); None hands those off.
+        self._georef = georef
 
     # -- entry points ------------------------------------------------------------
 
@@ -600,6 +611,11 @@ class DeskEngine:
             )
             conversation = await session.get(Conversation, conversation_id)
             sede_row = await TenantRepository(session).get_sede(payload["tenant_slug"], sede_id)
+            agenda = (
+                await AgendaRepository(session).active_home_visit(conversation.tenant_id)
+                if conversation is not None
+                else None
+            )
         sede = tenant.get_sede(sede_id) if tenant else None
         if None in (request_row, order, conversation, sede_row, sede) or not order.extraction:
             await self.give_up(conversation_id, reason="write references missing")
@@ -685,6 +701,11 @@ class DeskEngine:
                 await self._timing(payload["tenant_slug"]),
             )
             notes = [] if form.is_particular() else templates.insurer_notes(entry)
+            home = (
+                visits.lines_for(form, HomeVisit.model_validate(agenda.home_visit or {}))
+                if agenda is not None
+                else None
+            )
             if will_write:
                 reply = templates.closing_registered(
                     sede=sede,
@@ -694,6 +715,7 @@ class DeskEngine:
                     requires_authorization=bool(entry and entry.requires_authorization),
                     visit=visit,
                     insurer_notes=notes,
+                    home_visit=home,
                 )
             elif blocked == "paused":
                 # The brake (ADR 0101): the order is prepared, nothing goes out,
@@ -712,6 +734,7 @@ class DeskEngine:
                     requires_authorization=bool(entry and entry.requires_authorization),
                     visit=visit,
                     insurer_notes=notes,
+                    home_visit=home,
                 )
         else:
             reply = templates.HANDOFF
@@ -736,6 +759,18 @@ class DeskEngine:
             else:
                 stored.status = OrderStatus.FAILED.value
             form.status = FormStatus.DONE if (ok and will_write) else FormStatus.HUMAN
+            # A home visit books its slot with the closing (ADR 0107); one that
+            # filled meanwhile goes to a person, the order stays as it is.
+            visit_unbooked = (
+                ok
+                and form.is_home_visit
+                and not await self._book_home_visit(
+                    session, form, conversation_id, conversation.tenant_id
+                )
+            )
+            if visit_unbooked:
+                form.status = FormStatus.HUMAN
+                reply = templates.HANDOFF
             await RequestRepository(session).save_form(form)
             conversation.version += 1
             # The outcome is here: a notice still waiting would only delay it.
@@ -750,7 +785,11 @@ class DeskEngine:
                 return
             if reply is not None:
                 await enqueue_reply(session, conversation, reply)
-            if ok and will_write:
+            if visit_unbooked:
+                await derive_to_human(
+                    session, conversation, reason="home visit slot no longer free", notify=False
+                )
+            elif ok and will_write:
                 await ConversationRepository(session).set_state(
                     conversation, ConversationState.DONE.value
                 )
@@ -833,6 +872,7 @@ class DeskEngine:
                 order = await session.get(Order, form.order_id)
                 if order is not None and order.extraction:
                     extraction = OrderExtraction.model_validate(order.extraction)
+            home_visit = await self._home_visit(session, conversation.tenant_id)
             return _Snapshot(
                 conversation_id=conversation_id,
                 tenant=tenant,
@@ -848,7 +888,50 @@ class DeskEngine:
                 photo_order=photo_order,
                 photo_message_id=photo_message_id,
                 queued_reply=queued_reply,
+                home_visit=home_visit,
             )
+
+    @staticmethod
+    async def _home_visit(
+        session: AsyncSession, tenant_id: uuid.UUID
+    ) -> visits.HomeVisitAgenda | None:
+        agenda = await AgendaRepository(session).active_home_visit(tenant_id)
+        if agenda is None:
+            return None
+        settings = HomeVisit.model_validate(agenda.home_visit or {})
+        return visits.HomeVisitAgenda(
+            agenda_id=agenda.id,
+            sede_id=settings.sede_id or None,
+            patient_text=agenda.patient_text,
+            settings=settings,
+            slots=await open_slots(session, agenda, datetime.now(UTC)),
+        )
+
+    @staticmethod
+    async def _book_home_visit(
+        session: AsyncSession, form: IntakeForm, conversation_id: uuid.UUID, tenant_id: uuid.UUID
+    ) -> bool:
+        """Book a home visit's slot inside the closing's transaction (ADR
+        0107). False when it cannot be booked any more: the slot filled, or
+        the agenda went inactive — a person takes it, never an overbooking."""
+        agenda = await AgendaRepository(session).active_home_visit(tenant_id)
+        slot = form.value("slot") or {}
+        if agenda is None or not slot.get("starts_at") or form.id is None:
+            return False
+        settings = HomeVisit.model_validate(agenda.home_visit or {})
+        try:
+            await book(
+                session,
+                agenda,
+                request_id=form.id,
+                conversation_id=conversation_id,
+                starts_at=datetime.fromisoformat(slot["starts_at"]),
+                details=visits.booking_details(form, settings),
+                now=datetime.now(UTC),
+            )
+        except SlotTaken:
+            return False
+        return True
 
     async def _history(
         self, session: AsyncSession, conversation_id: uuid.UUID, since: datetime
@@ -891,12 +974,14 @@ class DeskEngine:
             now=datetime.now(UTC),
             last_inbound_at=max((m.created_at for m in snap.pending), default=None),
             ready_at_start=snap.form.status is FormStatus.READY,
+            home_visit=snap.home_visit,
+            georef=self._georef,
         )
         for text in snap.read_not_offered:
             turn.say_not_offered(text)
         tools = DeskTools(turn)
         messages = self._messages(snap, events or [], now=turn.now)
-        system = build_desk_system(snap.tenant)
+        system = build_desk_system(snap.tenant, home_visits=snap.home_visit is not None)
         transcript: list[dict] = []
         # Text the model writes next to its tool calls is part of the reply:
         # all steps are joined into one message (never several bubbles).
@@ -908,7 +993,7 @@ class DeskEngine:
                 response = await self._llm.desk_turn(
                     system=system,
                     messages=messages,
-                    tools=TOOL_DEFINITIONS,
+                    tools=tool_definitions(home_visits=snap.home_visit is not None),
                     conversation_id=str(snap.conversation_id),
                     tenant_id=snap.tenant.id,
                     step=step,
@@ -992,6 +1077,7 @@ class DeskEngine:
             enqueue_write=turn.enqueue_write,
             validated_data=turn.validated_data,
             transcript=transcript,
+            book_home_visit=turn.book_home_visit,
         )
         if turn.terminal is not None:
             outcome.reply = terminal_reply(turn.terminal, turn.citations, turn.not_offered)
@@ -1092,6 +1178,19 @@ class DeskEngine:
                 form.summary_sent_at = (await session.execute(select(func.now()))).scalar_one()
             await RequestRepository(session).save_form(form)
             await self._mirror_sede(session, conversation, snap.tenant.id, form)
+            if (
+                outcome.book_home_visit
+                and not outcome.derive
+                and not await self._book_home_visit(
+                    session, form, snap.conversation_id, snap.tenant_row_id
+                )
+            ):
+                outcome.reply = templates.HANDOFF
+                outcome.choices = None
+                outcome.derive = True
+                outcome.reason = "home visit slot no longer free"
+                form.status = FormStatus.HUMAN
+                await RequestRepository(session).save_form(form)
             if outcome.validated_data is not None and form.order_id is not None:
                 order = await session.get(Order, form.order_id)
                 if order is not None:
