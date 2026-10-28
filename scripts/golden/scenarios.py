@@ -862,25 +862,29 @@ SCENARIOS: list[Scenario] = [
     ),
     Scenario(
         "walk_in_several_practices_hands_off",
-        ["quiero hacerme colesterol, no tengo orden, voy con OSDE a la sede norte"],
+        ["quiero hacerme transaminasas, no tengo orden, voy con OSDE a la sede norte"],
         Expect(
             request_status="HUMAN",
             derived=True,
-            reply_contains=("colesterol", "persona del laboratorio"),
+            reply_contains=("transaminasas", "persona del laboratorio"),
         ),
-        notes="«colesterol» fits COLESTEROL TOTAL, HDL, LDL and the profile: an operator "
-        "picks (ADR 0073), the patient is not asked.",
+        notes="«transaminasas» fits GOT and GPT: an operator picks (ADR 0073), the patient "
+        "is not asked. («colesterol» was the example until the laboratory's synonym made it "
+        "COLESTEROL TOTAL.)",
     ),
     Scenario(
         "asked_first_several_practices_hands_off",
-        ["¿hacen colesterol?", "sí, me lo quiero hacer sin orden, con OSDE, en la sede norte"],
+        [
+            "¿hacen transaminasas?",
+            "sí, me las quiero hacer sin orden, con OSDE, en la sede norte",
+        ],
         Expect(request_status="HUMAN", derived=True, reply_contains=("persona del laboratorio",)),
         notes="The lookup says we do it; the variant is an operator's call, never the "
         "patient's (ADR 0073).",
     ),
     Scenario(
         "photo_several_practices_hands_off_on_read",
-        [Photo(order(practices=(("Glucemia", "GLU"), ("Colesterol", None))))],
+        [Photo(order(practices=(("Glucemia", "GLU"), ("Transaminasas", None))))],
         Expect(
             request_status="HUMAN",
             derived=True,
