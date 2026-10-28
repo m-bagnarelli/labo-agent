@@ -309,6 +309,35 @@ class PracticePrice(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class StudyPreparation(Base):
+    """How to come prepared for a study, as the laboratory writes it (ADR
+    0108): a title, the text quoted verbatim, and the practices it applies to.
+    Edited in «Configuración → Preparaciones». One practice belongs to at most
+    one preparation (checked under the tenant's lock: two texts for one study
+    would contradict each other); with no practices it is pending and never
+    sent."""
+
+    __tablename__ = "study_preparations"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "title_key", name="uq_study_preparation_tenant_title"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    # As the laboratory names it: «PSA», «Orina de 24 horas».
+    title: Mapped[str] = mapped_column(String(120))
+    # normalize(title): the row's identity.
+    title_key: Mapped[str] = mapped_column(String(120))
+    # Quoted to the patient as written (principle 4).
+    body: Mapped[str] = mapped_column(Text)
+    # Each abbreviation exactly as in the catalog; empty = pending.
+    abbreviations: Mapped[list[str]] = mapped_column(ARRAY(String(32)), default=list)
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
 class Conversation(Base):
     __tablename__ = "conversations"
     # One conversation per laboratory, number and patient (ADR 0089). The

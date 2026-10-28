@@ -4,6 +4,7 @@ import {
   BanknoteIcon,
   BookmarkIcon,
   CalendarDaysIcon,
+  ClipboardListIcon,
   FlaskConicalIcon,
   ShieldCheckIcon,
   UserRoundIcon,
@@ -14,7 +15,7 @@ import {
 import { getConfigSummary, onConfigChange, type ConfigSummary } from "../lib/settings";
 import { Button } from "@/components/ui/button";
 
-export type SettingsView = "coverage" | "practices" | "aliases" | "prices" | "agendas" | "operators" | "profile";
+export type SettingsView = "coverage" | "practices" | "aliases" | "prices" | "preparations" | "agendas" | "operators" | "profile";
 
 type Section = {
   view: SettingsView;
@@ -33,6 +34,7 @@ const SECTIONS: { title: string; sections: Section[] }[] = [
       { view: "practices", href: "#/config/practicas", label: "Prácticas", icon: FlaskConicalIcon, count: "practices" },
       { view: "aliases", href: "#/config/sinonimos", label: "Sinónimos", icon: BookmarkIcon, count: "aliases" },
       { view: "prices", href: "#/config/precios", label: "Precios", icon: BanknoteIcon, count: "prices" },
+      { view: "preparations", href: "#/config/preparaciones", label: "Preparaciones", icon: ClipboardListIcon },
       { view: "agendas", href: "#/config/agendas", label: "Agendas", icon: CalendarDaysIcon },
       { view: "operators", href: "#/config/usuarios", label: "Usuarios", icon: UsersRoundIcon, adminOnly: true },
     ],
