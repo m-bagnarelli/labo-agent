@@ -153,3 +153,35 @@ async def test_a_notice_longer_than_the_window_is_refused(client_factory, sessio
     refused = await admin.post(BASE, json={**HOME_VISIT, "notice_days": 30, "window_days": 7})
 
     assert refused.status_code == 422
+
+
+async def test_a_home_visit_belongs_to_one_of_the_sedes(app, client_factory, sessionmaker, tenant):
+    from app.domain.tenant import Sede
+    from app.domain.tenant import Tenant as TenantConfig
+
+    app.state.tenants = {
+        "labdemo": TenantConfig(
+            id="labdemo",
+            name="LAB DEMO",
+            sedes=[
+                Sede(id="centro", name="Sede Centro", labwin_base_url="http://localhost"),
+                Sede(id="norte", name="Sede Norte", labwin_base_url="http://localhost"),
+            ],
+        )
+    }
+    _, admin = await _clients(client_factory, sessionmaker, tenant)
+
+    missing = await admin.post(BASE, json=HOME_VISIT)
+    assert missing.status_code == 422
+    assert missing.json()["detail"] == {"code": "sede_required"}
+    unknown = {**HOME_VISIT, "home_visit": {**HOME_VISIT["home_visit"], "sede_id": "sur"}}
+    assert (await admin.post(BASE, json=unknown)).json()["detail"] == {"code": "unknown_sede"}
+    chosen = {**HOME_VISIT, "home_visit": {**HOME_VISIT["home_visit"], "sede_id": "norte"}}
+    created = await admin.post(BASE, json=chosen)
+    assert created.status_code == 201
+    listed = (await admin.get(BASE)).json()
+    assert listed["sedes"] == [
+        {"id": "centro", "name": "Sede Centro"},
+        {"id": "norte", "name": "Sede Norte"},
+    ]
+    assert listed["agendas"][0]["home_visit"]["sede_id"] == "norte"

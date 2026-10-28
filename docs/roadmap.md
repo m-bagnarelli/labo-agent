@@ -75,7 +75,8 @@ Each laboratory owns its number and shares it with our app as a Meta Tech Provid
 ### ◐ Home visits (ADR 0107, 2026-10-28)
 Generic agendas (when) plus home visits (where and how much), booked by the bot; panel «Reservas».
 - ☑ Agendas and bookings data, Georef, console «Configuración → Agendas», «Reservas», dossier block, the conversation flow, golden scenarios (branch `feat/home-visits`).
-- ☐ Golden `--only` home_visit_* with Mariano's OK.
+- ☑ Golden `--only` home_visit_*: 5/5 (2026-10-28).
+- ☐ Tests end to end for the closing's booking (`_apply` walk-in and `process_write` order path, slot filled meanwhile → hand-off): verified by probes, not committed (native review advisory).
 - ☐ Staging `dralorenzatti`: Monday–Saturday one slot 07:00–12:00, no limit, notice 1 day, bands 4/8/16/25 km → $5.000/$10.000/$30.000/$64.800, Método exempt (biochemist, `q-pac-domicilio`; bands from today's prices, Mariano 2026-10-27).
 - ☐ Stage 2: reminders before the visit (Meta-approved templates).
 - ☐ Later: studies at a fixed hour in a sede as another agenda kind.

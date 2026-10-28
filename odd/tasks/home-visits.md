@@ -73,7 +73,7 @@ golden `--only` with OK.
 | T4 | S8 | backend inline; UI delegated (parallel with T5) | ☑ API (6a96047) + «Reservas» day view and dossier block (be3de74); build OK, react-doctor 0 errors | 6a96047, be3de74 |
 | T5 | S5, S6, S7 | inline | ☑ (verifier PASS after cbf6d18) form fields, tools (home_visit, locate_address, address, address_confirmed, slot), prompt section only with an agenda, summary/closings, booking in the closing tx; agenda sede (API + console picker); 17 desk tests; suite 290 | bb55c4f |
 | T6 | S5–S7 | inline | ☑ 5/5 passed (40 model calls, Mariano's OK 2026-10-28); two hint fixes after reading the transcripts | 3064f4a |
-| T7 | S1–S10 | inline | ◐ ADR 0107, architecture, database, glossary, changelog, roadmap, runbook; staging data after deploy | |
+| T7 | S1–S10 | inline | ◐ docs done (7279dba); staging data after deploy | 7279dba |
 
 Route evidence: no Writer trigger yet (each task depends on T1; T3 and T4 could run in parallel once T1 lands —
 re-evaluate then). High-risk: T1 migration (item 1), T3 booking capacity under concurrency (item 4): one independent
@@ -139,3 +139,7 @@ console), PR 2 = T3+T4 (bookings, Georef, panel), PR 3 = T5+T6 (patient); docs a
   reach said «no llegamos» twice (model + code) next to the agenda's hours; after a list pick the bot still asked «¿Es
   correcta esta dirección?». Hints fixed (agenda text dropped when out of reach; list pick = confirmed, go on) —
   re-run of those two scenarios offered to Mariano.
+- **L16** (2026-10-28): native review slice 3 (base be3de74, lenses risk/resilience/reliability), consent granted,
+  APPROVED and acknowledged. Advisories: write-before-book (order written, slot gone → hand off: accepted, principle
+  3), legacy agendas without sede (none exist), untested end-to-end closing bookings (roadmap item), check_sede test
+  added, notice>window on existing rows (none exist). Slice 2 assess: medium, under budget, no review due.
