@@ -476,7 +476,8 @@ async def test_an_insurer_that_schedules_the_visit_gets_its_text_and_no_booking(
     assert closed == {"ok": True, "closed": "walk_in"}
     assert turn.book_home_visit is False
     reply = terminal_reply(turn.terminal, turn.citations, turn.not_offered)
-    assert METODO_TEXT in reply
+    assert reply.count(METODO_TEXT) == 1
+    assert TEXT not in reply
     assert "Visita:" not in reply and "Extracción a domicilio" not in reply
 
 

@@ -83,7 +83,7 @@ golden `--only` with OK.
 | T5 | S5, S6, S7 | inline | ☑ (verifier PASS after cbf6d18) form fields, tools (home_visit, locate_address, address, address_confirmed, slot), prompt section only with an agenda, summary/closings, booking in the closing tx; agenda sede (API + console picker); 17 desk tests; suite 290 | bb55c4f |
 | T6 | S5–S7 | inline | ☑ 5/5 passed (40 model calls, Mariano's OK 2026-10-28); two hint fixes after reading the transcripts | 3064f4a |
 | T7 | S1–S10 | inline | ☑ docs (#235); staging dralorenzatti agenda loaded 2026-10-28 | #235 |
-| T8 | S11 | inline | ◐ agenda field + console, desk skips address/slot and booking and cites the text, closings carry it; RED→GREEN; suite 303; golden scenario ready (run needs OK) | |
+| T8 | S11 | inline | ☑ agenda field + console, desk skips address/slot and booking and cites the text once (closing carries it, agenda hours dropped); suite 303; golden `home_visit_insurer_schedules_it` PASS (Mariano's OK) | 986398c |
 
 Route evidence: no Writer trigger yet (each task depends on T1; T3 and T4 could run in parallel once T1 lands —
 re-evaluate then). High-risk: T1 migration (item 1), T3 booking capacity under concurrency (item 4): one independent
@@ -165,3 +165,6 @@ console), PR 2 = T3+T4 (bookings, Georef, panel), PR 3 = T5+T6 (patient); docs a
 - **L19** (2026-10-28): real-conversation analysis (no code): Método books with its provider; window in practice
   7–11; payment to the extraccionista (cash or transfer); preparation in ~180 episodes; bands match except Florencio
   Varela ($15.000 at ~5 km). Mariano «Si» to S11. Window and payment text wait for the biochemist (not changed).
+- **L20** (2026-10-28): golden for S11 passed but the walk-in closing repeated the insurer text and the agenda's
+  hours; fixed (citations filtered), re-run PASS. Next: PR, then staging config: Método in `insurer_scheduled` with
+  «Con Método el domicilio lo pedís llamando al 3754-7777.»

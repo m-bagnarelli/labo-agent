@@ -413,6 +413,10 @@ class DeskTools:
             form.address = None
             form.slot = None
             form.address_candidates = []
+            # The agenda's hours are the laboratory's bookings, not the insurer's.
+            self.turn.citations = [
+                c for c in self.turn.citations if c != agenda.patient_text.strip()
+            ]
             self.turn.cite(text)
         elif not key and form.home_visit_by_insurer:
             form.home_visit_by_insurer = None
@@ -1166,6 +1170,9 @@ class DeskTools:
                         c for c in self.turn.citations if not c.startswith(templates.PRICE_PREFIX)
                     ]
                     self.turn.citations.append(templates.particular_total(priced))
+            if home is not None and home.insurer_text:
+                # The closing carries the insurer's text itself (S11).
+                self.turn.citations = [c for c in self.turn.citations if c != home.insurer_text]
             form.status = FormStatus.DONE
             # The engine books the slot when it applies the turn (ADR 0107).
             self.turn.book_home_visit = home is not None and not home.insurer_text
