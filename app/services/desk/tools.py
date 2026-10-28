@@ -612,14 +612,7 @@ class DeskTools:
                 count=False,
             )
         if field == "address":
-            chosen = next(
-                (
-                    c
-                    for c in form.address_candidates
-                    if normalize(c["place"]["normalized"]) == normalize(value)
-                ),
-                None,
-            )
+            chosen = _picked_address(form.address_candidates, value)
             if chosen is None:
                 return self._fail(
                     "address",
@@ -1642,6 +1635,22 @@ def _study_lines(
         else:
             out.extend((name, [abbrev]) for _, abbrev, name in practices[:1])
     return out
+
+
+def _picked_address(candidates: list[dict], value: str) -> dict | None:
+    """The listed address the patient picked: the one written whole, else the
+    only one it is the start of («52 SAN MARTIN 300» for «52 SAN MARTIN 300,
+    Avellaneda, Buenos Aires»; the model shortened a tapped option, 2026-10-28)."""
+    wanted = normalize(value)
+    if not wanted:
+        return None
+    exact = [c for c in candidates if normalize(c["place"]["normalized"]) == wanted]
+    if exact:
+        return exact[0]
+    started = [
+        c for c in candidates if normalize(c["place"]["normalized"]).split(",")[0].strip() == wanted
+    ]
+    return started[0] if len(started) == 1 else None
 
 
 def tool_result_block(tool_use_id: str, result: dict, is_error: bool) -> dict:

@@ -188,6 +188,29 @@ async def test_several_streets_are_a_list_and_picking_one_confirms_it():
     assert turn.form.address_confirmed
 
 
+async def test_picking_one_written_short_still_picks_it():
+    """Golden «home_visit_two_streets» (2026-10-28): the patient tapped «52 SAN
+    MARTIN 300, Avellaneda, Buenos Aires», the model recorded «52 SAN MARTIN
+    300», and the list came back again: the start of one listed address is it."""
+    turn = _turn()
+    await _located(turn, street="San Martin 300")
+
+    picked, is_error = await _run(turn, "record_field", field="address", value="52 SAN MARTIN 300")
+
+    assert not is_error
+    assert picked["missing"] == ["slot"]
+    assert turn.form.value("address")["place"]["normalized"].startswith("52 SAN MARTIN")
+
+
+async def test_a_start_that_fits_no_listed_address_is_not_a_pick():
+    turn = _turn()
+    await _located(turn, street="San Martin 300")
+
+    result, is_error = await _run(turn, "record_field", field="address", value="San Martin 300")
+
+    assert is_error and result["error"] == "unknown_address"
+
+
 async def test_a_street_georef_lacks_uses_the_locality_and_keeps_what_was_written():
     turn = _turn()
 
