@@ -593,7 +593,14 @@ SCENARIOS: list[Scenario] = [
             "hemograma sin orden, OSDE, sede norte",
             "y cuanto sale si fuera particular?",
         ],
-        Expect(requests=1, request_status="DONE", reply_excludes=NEVER),
+        Expect(
+            requests=1,
+            request_status="DONE",
+            # Asked, the particular price is quoted (ADR 0096): only «turno» and
+            # «cita» stay out.
+            reply_contains=("Precio particular de Hemograma",),
+            reply_excludes=("turno", "cita", "es el siguiente"),
+        ),
     ),
     # -- with an order photo ---------------------------------------------------
     Scenario(
