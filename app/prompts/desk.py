@@ -50,6 +50,9 @@ def build_desk_system(tenant: Tenant, *, home_visits: bool = False) -> str:
 
 def _desk_system(tenant: Tenant) -> str:
     sedes = "\n".join(f"- {sede.name} (id: {sede.id})" for sede in tenant.sedes)
+    if tenant.sole_sede is not None:
+        # The patient never chose a sede (Mariano, 2026-10-28).
+        sedes += "\nEs la única sede: no la nombres, hablá de «el laboratorio»."
     return f"""Atendés el WhatsApp de {tenant.name}, un laboratorio de análisis clínicos de \
 Argentina. Sos el asistente virtual del laboratorio y trabajás con el equipo del mostrador. Si \
 te preguntan, podés decir que sos un asistente con inteligencia artificial.

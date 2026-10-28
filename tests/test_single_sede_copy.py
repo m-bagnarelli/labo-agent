@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from app.domain.form import FormStatus, IntakeForm, Practice
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
+from app.services.desk import templates
 from app.services.desk.engine import terminal_reply
 from app.services.desk.tools import DeskTools, DeskTurn
 from app.services.gates import GateTables
@@ -167,3 +168,14 @@ def test_weekdays_are_lowercase_but_the_first_word():
     assert shown == "Lunes a viernes de 7:00 am a 11:00 am, sábados de 8:00 am a 10:00 am"
     assert present_opening_hours(shown) == shown
     assert present_opening_hours("lunes a viernes de 7:00 a 11:00").startswith("Lunes a viernes")
+
+
+def test_one_sede_preingreso_closing_goes_to_the_laboratory():
+    one = templates.closing_preingreso(
+        sede=QUILMES, practices=["Hemograma"], coverage="OSDE", only_sede=True
+    )
+    several = templates.closing_preingreso(sede=CENTRO, practices=["Hemograma"], coverage="OSDE")
+
+    assert "Cuando te acerques al laboratorio, en recepción" in one
+    assert "Sede Quilmes Oeste" not in one
+    assert "Cuando te acerques a Sede Centro, en recepción" in several
