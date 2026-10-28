@@ -20,6 +20,7 @@ import httpx
 import structlog
 from fastapi import FastAPI, Request, Response
 
+from app.admin.agendas import router as admin_agendas_router
 from app.admin.config import router as admin_config_router
 from app.admin.operators import router as admin_operators_router
 from app.admin.practice_choice import router as admin_practice_choice_router
@@ -34,6 +35,7 @@ from app.admin.spa import mount_admin_ui
 from app.config import Settings, get_settings
 from app.db import create_engine_and_sessionmaker
 from app.observability import configure_observability, get_langfuse
+from app.providers.georef import GeorefClient
 from app.providers.knowledge import KnowledgeProvider
 from app.providers.labwin import LabWinProvider
 from app.providers.llm import LLMProvider
@@ -151,6 +153,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.knowledge = knowledge
         # Reads a sheet by link for the panel import (ADR 0067).
         app.state.sheets = sheets
+        # Locates home-visit addresses (ADR 0107).
+        app.state.georef = GeorefClient(
+            http, base_url=settings.georef_url, timeout_seconds=settings.georef_timeout_seconds
+        )
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
         # The panel names the lab before and after login from this config (ADR 0084).
         app.state.tenants = tenants_by_slug
@@ -277,6 +283,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_practice_aliases_router)
     app.include_router(admin_practice_choice_router)
     app.include_router(admin_prices_router)
+    app.include_router(admin_agendas_router)
     app.include_router(admin_profile_router)
     app.include_router(admin_operators_router)
     # After /admin so the API keeps the prefix (ADR 0027).

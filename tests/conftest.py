@@ -27,6 +27,7 @@ from app.admin.passwords import hash_password
 from app.config import Settings
 from app.main import create_app
 from app.models import Operator, Tenant
+from app.providers.georef import Area, GeorefUnavailable, Located
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_URL = "postgresql://postgres:postgres@localhost:5432/labo_agent_test"
@@ -105,6 +106,25 @@ class FakeTables:
         pass
 
 
+class FakeGeoref:
+    """Georef for the console tests: never the real API. Knows one locality;
+    `down` makes every call fail like a timeout."""
+
+    down = False
+
+    async def areas(self, locality: str, near=None):
+        if self.down:
+            raise GeorefUnavailable("areas")
+        if locality.lower() != "quilmes oeste":
+            return []
+        return [Area("Quilmes Oeste", "06658", "06", -34.746, -58.299)]
+
+    async def addresses(self, address: str, area: Area):
+        if self.down:
+            raise GeorefUnavailable("direcciones")
+        return [Located("AV CALCHAQUI 4666, Quilmes, Buenos Aires", -34.7666, -58.2734)]
+
+
 @pytest.fixture
 def app(database_url, sessionmaker):
     settings = Settings(
@@ -118,6 +138,7 @@ def app(database_url, sessionmaker):
     application.state.sessionmaker = sessionmaker
     application.state.tenants = {}
     application.state.tables = FakeTables()
+    application.state.georef = FakeGeoref()
     return application
 
 

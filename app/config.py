@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     # (e.g. https://staging.example.com/admin-ui/). Empty = no link.
     admin_ui_public_url: str = ""
 
+    # Georef: the Argentine state's address API, to locate home-visit
+    # addresses (ADR 0107). Public, no key.
+    georef_url: str = "https://apis.datos.gob.ar/georef/api"
+    georef_timeout_seconds: float = 6.0
+
     # Google Sheets: imports by link from the panel. Coverage itself lives in
     # Postgres (ADR 0067); COVERAGE_SHEET_ID is the default source of
     # `scripts.import_coverage`. The service account JSON can come inline

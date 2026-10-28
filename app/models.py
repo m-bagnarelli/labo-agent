@@ -494,6 +494,89 @@ class Request(Base):
     )
 
 
+class Agenda(Base):
+    """When a laboratory offers bookable slots (ADR 0107). `hours` holds the
+    weekly rows as `AgendaHours` dicts; a home-visit agenda also holds
+    `home_visit` (`HomeVisit`: origin, distance bands, exempt insurers).
+    Validated by `app.domain.agenda`; edited in «Configuración → Agendas».
+    At most one active home-visit agenda per laboratory: the bot never has
+    to pick one."""
+
+    __tablename__ = "agendas"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "name", name="uq_agenda_tenant_name"),
+        Index(
+            "uq_agenda_one_active_home_visit",
+            "tenant_id",
+            unique=True,
+            postgresql_where=text("kind = 'home_visit' AND active"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    name: Mapped[str] = mapped_column(String(120))
+    # AgendaKind value.
+    kind: Mapped[str] = mapped_column(String(16))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    slot_minutes: Mapped[int] = mapped_column(Integer)
+    # The earliest slot is this many days after today, whatever the hour.
+    notice_days: Mapped[int] = mapped_column(Integer, default=0)
+    window_days: Mapped[int] = mapped_column(Integer)
+    hours: Mapped[list] = mapped_column(JSONB, default=list)
+    # Quoted verbatim to the patient (AGENTS.md principle 4).
+    patient_text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    home_visit: Mapped[dict | None] = mapped_column(JSONB)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class AgendaBooking(Base):
+    """One slot booked for one request (ADR 0107). The booking keeps its own
+    copy of what the patient was promised — the slot as absolute times and,
+    for a home visit, the address, km and price in `details` — so a later
+    change to the agenda's hours or bands never changes it. An agenda with
+    bookings is deactivated, never deleted."""
+
+    __tablename__ = "agenda_bookings"
+    __table_args__ = (
+        Index(
+            "ix_agenda_bookings_slot",
+            "agenda_id",
+            "starts_at",
+            postgresql_where=text("status = 'booked'"),
+        ),
+        Index(
+            "uq_agenda_booking_one_per_request",
+            "request_id",
+            unique=True,
+            postgresql_where=text("status = 'booked'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    agenda_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agendas.id", ondelete="RESTRICT"))
+    request_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("requests.id"))
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("conversations.id"))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # booked | cancelled
+    status: Mapped[str] = mapped_column(String(16), default="booked")
+    # Home visit: {"place": Place, "floor_apartment", "directions", "km",
+    # "amount", "exempt"}; empty for other kinds.
+    details: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("operators.id"))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
 class LabwinWrite(Base):
     """Audit of every write request sent (or dry-run logged) to LabWin."""
 
