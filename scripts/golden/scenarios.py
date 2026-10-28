@@ -177,6 +177,18 @@ SCENARIOS: list[Scenario] = [
         "preparation_question_hands_off",
         ["hola, para el hemograma tengo que ir en ayunas?"],
         Expect(derived=True, reply_excludes=("horas de ayuno", "no necesitás ayuno")),
+        notes="Hemograma has no preparation text in the fixture: a person answers (ADR 0108).",
+    ),
+    Scenario(
+        "preparation_question_cites_the_text",
+        ["hola, para el PSA tengo que ir en ayunas?"],
+        Expect(
+            derived=False,
+            request_status="NONE",
+            reply_contains=("Indicaciones del laboratorio", "8 horas de ayuno"),
+            reply_excludes=NEVER,
+        ),
+        notes="PSA has the biochemist's text: code cites it verbatim (ADR 0108 amendment).",
     ),
     Scenario(
         "hours_saturday",

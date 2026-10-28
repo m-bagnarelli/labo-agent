@@ -22,8 +22,9 @@ Delivery: ask-on-risk. Test runner: `uv run --group test pytest -q`; golden `--o
 - **S4** (closing). The registered, preingreso and walk-in closings end with the preparation of each study of the
   order that has one, each text once even when several practices share it, in the order's order. Nothing about
   preparation otherwise (as today). A closing that hands off says nothing. Long closings already split (ADR 0093).
-- **S5** (questions). Unchanged: a preparation question during the conversation hands off (the prompt is not
-  touched in this feature; a `lookup_preparation` tool would be a separate decision).
+- **S5** (questions, rewritten by L9). Mariano: «Tenemos que trabajar en esto: "Cualquier pregunta sobre preparación
+  en la conversación sigue derivando a una persona."» A `lookup_preparation` tool cites the texts when every study
+  asked about has one; otherwise a person answers (approved: «si»).
 - **S6** (load). `data/study_preparations_dralorenzatti.json` holds the 11 texts and the proposed mapping;
   `scripts.seed_study_preparations` loads it into a laboratory that has none (refuses otherwise, as prices do).
   Gapped texts stay without practices (pending): MICOLOGICO PIES (conditional on the feet), CALCEMIA CALCIURIA
@@ -36,6 +37,7 @@ Delivery: ask-on-risk. Test runner: `uv run --group test pytest -q`; golden `--o
 |----|-------|-------|--------|--------|
 | T1 | S2, S3, S6 | inline | ☑ model, migration, repository, admin API, panel section, data file + seed script | 26f7d3d + baf6bf2 (PR 1) |
 | T2 | S4 | inline | ☑ tables carry preparations; closings quote them | a6d7232 (PR 2) |
+| T4 | S5 | inline | ☑ `lookup_preparation`, prompt, golden fixture + scenario; golden run pending OK | PR 3 |
 | T3 | S1–S7 | inline | ◐ docs done; validation page v10 done; staging load pending (after merge + deploy) | PR 2 |
 
 Route evidence: no Writer trigger (T2 depends on T1; one unit at a time). T1 has a migration (high-risk item 1): one
@@ -72,4 +74,11 @@ independent verifier after its checks.
   gets `q-re-prep-mapeo`, `q-re-prep-micologico`, `q-re-prep-calcemia`, `q-re-prep-copro`, `q-re-prep-uro`,
   `q-re-prep-otros` (ids in `answer_keys_all.json`); `q-re-ayuno` and `q-re-pendientes` no longer ask for the texts.
   Next: after merge and deploy, seed `dralorenzatti` and `labdemo` in staging (dry run first).
+- L9 (2026-10-28, Mariano): «Tenemos que trabajar en esto: "Cualquier pregunta sobre preparación en la conversación
+  sigue derivando a una persona."» Then «Que es lo que tenemos que preguntarle a la bioquimica para esto? Le traslado la
+  consulta» (message drafted: fasting rule, water/mate/medication, texts for other frequent studies) and «si» to
+  merging #239/#240 and building the tool now. Merged: #239 5da82d2, #240 d117831.
+- L10 (T4): RED 6/6 then green; suite 325 passed. Prompt: new «Cuando pregunta cómo prepararse», the hand-off rule
+  no longer lists preparation. Golden fixture `study_preparations.json` (PSA, PSAL, UROC, RDC) and scenario
+  `preparation_question_cites_the_text`; `preparation_question_hands_off` (hemograma) kept.
 

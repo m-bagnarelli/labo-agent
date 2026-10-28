@@ -64,6 +64,7 @@ from app.services.ingest import IngestService
 from app.services.labwin_tables import LabwinTables
 from app.services.practice_prices import ParticularPrice
 from app.services.reset import reset_conversation
+from app.services.study_preparation import Preparation
 
 from .scenarios import SCENARIOS, Later, Photo, Scenario, Tap
 
@@ -97,6 +98,13 @@ async def _fixture_prices(_slug: str) -> dict[str, ParticularPrice]:
         key: ParticularPrice(written, amount, date(2026, 3, 7))
         for key, (written, amount) in rows.items()
     }
+
+
+async def _fixture_preparations(_slug: str) -> dict[str, Preparation]:
+    """Preparation texts the laboratory's panel would give (ADR 0108)."""
+    raw = json.loads((FIXTURES / "study_preparations.json").read_text())
+    rows = {abrev: value for abrev, value in raw.items() if abrev[0] != "_"}
+    return {abrev: Preparation(title, body) for abrev, (title, body) in rows.items()}
 
 
 _GEOREF_AREAS = {
@@ -541,7 +549,10 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
         llm=llm,
         knowledge_for=lambda _slug, fixture=FixtureKnowledge(): fixture,
         tables=LabwinTables(
-            tenants, practice_timing=_fixture_timing, practice_prices=_fixture_prices
+            tenants,
+            practice_timing=_fixture_timing,
+            practice_prices=_fixture_prices,
+            study_preparations=_fixture_preparations,
         ),
         tenants_by_slug=tenants,
         extraction=vision,

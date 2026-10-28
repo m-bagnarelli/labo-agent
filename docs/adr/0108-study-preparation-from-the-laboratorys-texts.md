@@ -1,6 +1,6 @@
 # ADR 0108 — Study preparation from the laboratory's own texts
 
-**Date:** 2026-10-28 · **Status:** accepted
+**Date:** 2026-10-28 · **Status:** accepted (amended 2026-10-28: questions are answered from the texts)
 **Supersedes:** ADR 0077 in part (the closings say the preparation again; decision 2 stays for questions)
 **Builds on:** ADR 0096/0097 (prices: a panel list, practices from the catalog, pending rows never quoted), principle 4
 
@@ -40,3 +40,15 @@ study: 24 h urine starts at 7:00, VMA at 8:00 after a four-day diet, calciuria a
   before production.
 - Texts written for the sede («Concurrir al laboratorio») also reach a home-visit closing.
 - Golden scenarios are not touched: the prompt did not change and the closings are code's text.
+
+## Amendment 2026-10-28 — questions are answered from the texts
+
+Mariano, the same day: «Tenemos que trabajar en esto: "Cualquier pregunta sobre preparación en la conversación sigue
+derivando a una persona."» Decision 4 is replaced: a tool, `lookup_preparation`, takes the studies the patient asks
+about (or the order's, for «¿cómo me preparo?»). When every one has a text, code cites them as the closing does
+(«Indicaciones del laboratorio:», each once); when one has none — most blood tests, until the biochemist confirms a
+fasting rule (`q-re-ayuno`) — a person answers, never «no tengo esa información» (the same rule as a study without a
+price). A study of several practices has a text when any of them does («Urocultivo»: RDC). The prompt no longer
+says the bot has no preparation information. Golden `preparation_question_cites_the_text`;
+`preparation_question_hands_off` (hemograma, no text) stays.
+
