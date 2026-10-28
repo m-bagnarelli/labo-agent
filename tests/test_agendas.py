@@ -185,3 +185,45 @@ async def test_a_home_visit_belongs_to_one_of_the_sedes(app, client_factory, ses
         {"id": "norte", "name": "Sede Norte"},
     ]
     assert listed["agendas"][0]["home_visit"]["sede_id"] == "norte"
+
+
+async def test_insurers_that_schedule_the_visit_are_kept_and_follow_renames(
+    app, client_factory, sessionmaker, tenant
+):
+    class Tables:
+        async def get(self, tenant_slug: str):
+            return SimpleNamespace(nomen=[], obrasoc=[])
+
+        def invalidate(self, tenant_slug: str) -> None:
+            pass
+
+    app.state.tables = Tables()
+    async with sessionmaker() as session, session.begin():
+        revision = await CoverageRepository(session).save(
+            tenant.id, [CoverageEntry(name="Unidad Coronaria (Método)")], source="import"
+        )
+    _, admin = await _clients(client_factory, sessionmaker, tenant)
+    text = "Con Método el domicilio lo pedís llamando al 3754-7777."
+    body = {
+        **HOME_VISIT,
+        "home_visit": {
+            **HOME_VISIT["home_visit"],
+            "insurer_scheduled": [{"key": "unidad coronaria (metodo)", "text": text}],
+        },
+    }
+    created = await admin.post(BASE, json=body)
+    assert created.json()["home_visit"]["insurer_scheduled"] == [
+        {"key": "unidad coronaria (metodo)", "name": "Unidad Coronaria (Método)", "text": text}
+    ]
+    twice = {**body, "name": "Otra", "active": False}
+    twice["home_visit"] = {
+        **body["home_visit"],
+        "insurer_scheduled": body["home_visit"]["insurer_scheduled"] * 2,
+    }
+    assert (await admin.post(BASE, json=twice)).status_code == 422
+
+    url = "/admin/config/coverage/entries/unidad coronaria (metodo)"
+    renamed = {"base_revision": revision.id, "entry": {"name": "METODO", "acronym": ""}}
+    assert (await admin.put(url, json=renamed)).status_code == 200
+    scheduled = (await admin.get(BASE)).json()["agendas"][0]["home_visit"]["insurer_scheduled"]
+    assert scheduled == [{"key": "metodo", "name": "METODO", "text": text}]

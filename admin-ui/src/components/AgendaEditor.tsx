@@ -60,7 +60,10 @@ type Draft = {
   sede_id: string;
   bands: BandDraft[];
   exempt: string[];
+  scheduled: ScheduledDraft[];
 };
+
+type ScheduledDraft = { id: string; key: string; text: string };
 
 /** A coverage entry the admin can mark as paying nothing: `key` is the backend's normalize(name). */
 export type Insurer = { key: string; name: string };
@@ -90,6 +93,7 @@ function toDraft(agenda: AgendaOut | null, defaultActive: boolean, sedes: SedeRe
       amount: String(band.amount),
     })),
     exempt: (home?.exempt_insurers ?? []).map((insurer) => insurer.key),
+    scheduled: (home?.insurer_scheduled ?? []).map((row) => ({ id: crypto.randomUUID(), key: row.key, text: row.text })),
   };
 }
 
@@ -129,6 +133,15 @@ function validate(draft: Draft, sedes: SedeRef[]): Record<string, string> {
   if (sedes.length > 1 && !sedes.some((sede) => sede.id === draft.sede_id))
     errors.sede = "Elegí la sede de las visitas.";
   if (draft.exempt.length > LIMITS.exempt) errors.exempt = `Hasta ${LIMITS.exempt} obras sociales.`;
+  const seen = new Set<string>();
+  for (const row of draft.scheduled) {
+    const text = row.text.trim();
+    if (!row.key) errors[`scheduled-${row.id}`] = "Elegí la obra social.";
+    else if (seen.has(row.key)) errors[`scheduled-${row.id}`] = "Esa obra social ya está en la lista.";
+    else if (!text || text.length > LIMITS.scheduledText)
+      errors[`scheduled-${row.id}`] = `Escribí cómo lo pide, hasta ${LIMITS.scheduledText} caracteres.`;
+    seen.add(row.key);
+  }
   return errors;
 }
 
@@ -154,6 +167,7 @@ function fromDraft(draft: Draft): AgendaIn {
         .filter((band) => !isBlankBand(band))
         .map((band) => ({ up_to_km: kmOf(band.km), amount: amountOf(band.amount) })),
       exempt_insurers: draft.exempt,
+      insurer_scheduled: draft.scheduled.map((row) => ({ key: row.key, text: row.text.trim() })),
     },
   };
 }
@@ -354,6 +368,14 @@ function EditorSheet({
                   readOnly={readOnly}
                   errors={errors}
                   onChange={(exempt) => set("exempt", exempt)}
+                />
+                <ScheduledField
+                  agenda={agenda}
+                  insurers={insurers}
+                  rows={draft.scheduled}
+                  readOnly={readOnly}
+                  errors={errors}
+                  onChange={(scheduled) => set("scheduled", scheduled)}
                 />
               </FieldSet>
             </FieldGroup>
@@ -837,6 +859,103 @@ function BandsField({ bands, readOnly, errors, onChange }: BandsProps) {
         >
           <PlusIcon />
           Agregar tramo
+        </Button>
+      )}
+    </FieldSet>
+  );
+}
+
+type ScheduledProps = {
+  agenda: AgendaOut | null;
+  insurers: Insurer[] | null;
+  rows: ScheduledDraft[];
+  readOnly: boolean;
+  errors: Errors;
+  onChange: (rows: ScheduledDraft[]) => void;
+};
+
+/** «Obras sociales que agendan el domicilio» (Método): the bot asks no address nor slot and quotes the text. */
+function ScheduledField({ agenda, insurers, rows, readOnly, errors, onChange }: ScheduledProps) {
+  const saved = agenda?.home_visit?.insurer_scheduled ?? [];
+  const options: Insurer[] =
+    insurers ?? saved.flatMap((row) => (row.name ? [{ key: row.key, name: row.name }] : []));
+  const update = (id: string, change: Partial<ScheduledDraft>) =>
+    onChange(rows.map((row) => (row.id === id ? { ...row, ...change } : row)));
+
+  return (
+    <FieldSet>
+      <FieldLegend variant="label">Obras sociales que agendan el domicilio</FieldLegend>
+      <FieldDescription>
+        Sus pacientes piden la visita a su cobertura: el bot no pide dirección ni turno y les dice cómo pedirla, con
+        este texto tal cual.
+      </FieldDescription>
+      {rows.map((row, index) => {
+        const error = errors[`scheduled-${row.id}`];
+        const known = options.some((insurer) => insurer.key === row.key);
+        return (
+          <div key={row.id} className="grid gap-2 rounded-md border p-3">
+            <div className="grid gap-2 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] sm:items-start">
+              <Field data-invalid={error ? true : undefined}>
+                <FieldLabel htmlFor={`agenda-scheduled-${row.id}`} className={index === 0 ? undefined : "sr-only"}>
+                  Obra social
+                </FieldLabel>
+                <Select value={row.key || undefined} onValueChange={(key) => update(row.id, { key })} disabled={readOnly}>
+                  <SelectTrigger id={`agenda-scheduled-${row.id}`} className="w-full" aria-invalid={error ? true : undefined}>
+                    <SelectValue placeholder="Elegí una" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {!known && row.key ? <SelectItem value={row.key}>{row.key} (ya no está)</SelectItem> : null}
+                      {options.map((insurer) => (
+                        <SelectItem key={insurer.key} value={insurer.key}>
+                          {insurer.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field data-invalid={error ? true : undefined}>
+                <FieldLabel htmlFor={`agenda-scheduled-text-${row.id}`} className={index === 0 ? undefined : "sr-only"}>
+                  Cómo lo pide el paciente
+                </FieldLabel>
+                <Input
+                  id={`agenda-scheduled-text-${row.id}`}
+                  value={row.text}
+                  maxLength={LIMITS.scheduledText}
+                  placeholder="Con Método el domicilio lo pedís llamando al 3754-7777."
+                  onChange={(event) => update(row.id, { text: event.target.value })}
+                  disabled={readOnly}
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? `agenda-scheduled-${row.id}-error` : undefined}
+                />
+              </Field>
+              {readOnly ? null : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Quitar obra social"
+                  className={index === 0 ? "sm:mt-6" : undefined}
+                  onClick={() => onChange(rows.filter((other) => other.id !== row.id))}
+                >
+                  <XIcon />
+                </Button>
+              )}
+            </div>
+            {error ? <FieldError id={`agenda-scheduled-${row.id}-error`}>{error}</FieldError> : null}
+          </div>
+        );
+      })}
+      {readOnly || rows.length >= LIMITS.scheduled ? null : (
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={() => onChange([...rows, { id: crypto.randomUUID(), key: "", text: "" }])}
+        >
+          <PlusIcon />
+          Agregar obra social
         </Button>
       )}
     </FieldSet>

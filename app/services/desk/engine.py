@@ -764,6 +764,7 @@ class DeskEngine:
             visit_unbooked = (
                 ok
                 and form.is_home_visit
+                and not form.home_visit_by_insurer
                 and not await self._book_home_visit(
                     session, form, conversation_id, conversation.tenant_id
                 )

@@ -299,6 +299,11 @@ function AgendaRow({ agenda, canEdit, onOpen, onDelete }: RowProps) {
             {exempt.length > 0 ? (
               <span className="text-xs text-muted-foreground">Sin cargo: {exempt.join(", ")}</span>
             ) : null}
+            {(home.insurer_scheduled ?? []).length > 0 ? (
+              <span className="text-xs text-muted-foreground">
+                Lo agenda la cobertura: {(home.insurer_scheduled ?? []).map((row) => row.name ?? row.key).join(", ")}
+              </span>
+            ) : null}
             {gone > 0 ? (
               <span className="flex items-center gap-1 text-xs text-destructive">
                 <TriangleAlertIcon className="size-3.5" aria-hidden="true" />

@@ -125,7 +125,10 @@ def _where(sede: Sede) -> str:
 
 def home_visit_rows(visit: HomeVisitLines) -> list[str]:
     """A home visit's rows (ADR 0107): where, when and what it costs. Code's
-    text; the price only when code has one."""
+    text; the price only when code has one. An insurer that books the visit
+    itself (S11) gets no rows: its text goes with the notes."""
+    if visit.insurer_text:
+        return []
     rows = [f"Domicilio: {visit.address}"]
     if visit.directions:
         rows.append(f"Indicaciones: {visit.directions}")
@@ -136,6 +139,11 @@ def home_visit_rows(visit: HomeVisitLines) -> list[str]:
     elif visit.amount is not None:
         rows.append(f"Extracción a domicilio: {pesos(visit.amount)}")
     return rows
+
+
+def _visiting(home_visit: HomeVisitLines | None) -> bool:
+    """The laboratory books this visit itself (not its insurer, S11)."""
+    return home_visit is not None and not home_visit.insurer_text
 
 
 def confirmation_summary(
@@ -152,7 +160,9 @@ def confirmation_summary(
     lines = ["Antes de registrarla, revisá que esté todo bien:"]
     if practices:
         lines.append(f"• {studies_row(practices)}")
-    if home_visit is not None:
+    if home_visit is not None and home_visit.insurer_text:
+        lines.append(f"• Domicilio: {home_visit.insurer_text}")
+    elif home_visit is not None:
         lines.extend(f"• {row}" for row in home_visit_rows(home_visit))
     else:
         lines.append(f"• {_where(sede)}")
@@ -219,6 +229,8 @@ def _closing(
     extraccionista goes instead of the sede's address and hours (ADR 0107)."""
     if home_visit is not None:
         rows = [*rows, *home_visit_rows(home_visit)]
+        if home_visit.insurer_text:
+            notes = [*notes, home_visit.insurer_text]
         if visit is not None and visit.results_days:
             rows.append(f"Resultados: {results_text(visit.results_days)}")
         blocks = [head, "\n".join(f"• {row}" for row in rows)]
@@ -262,7 +274,7 @@ def closing_registered(
         rows.append(f"Cobertura: {coverage}")
     return _closing(
         "Listo, tu orden quedó registrada."
-        + (" Te visitamos en tu domicilio." if home_visit is not None else ""),
+        + (" Te visitamos en tu domicilio." if _visiting(home_visit) else ""),
         rows,
         sede,
         [*_coverage_notes(requires_authorization), *insurer_notes],
@@ -292,6 +304,8 @@ def closing_preingreso(
     head = (
         "Listo, ya tomé todos los datos de tu pedido. En el laboratorio lo terminan de cargar "
         f"y te visitamos en tu domicilio para hacerte {_the_studies(practices)}."
+        if _visiting(home_visit)
+        else "Listo, ya tomé todos los datos de tu pedido. En el laboratorio lo terminan de cargar."
         if home_visit is not None
         else f"Listo, ya tomé todos los datos de tu pedido. Cuando te acerques a {sede.name}, "
         f"en recepción lo terminan de cargar y te hacen {_the_studies(practices)}."
@@ -325,6 +339,8 @@ def closing_walk_in(
         rows.append(f"Cobertura: {coverage}")
     head = (
         f"Listo, te visitamos en tu domicilio para hacerte {_the_studies(practices)}."
+        if _visiting(home_visit)
+        else "Listo, ya tomé todos los datos de tu pedido."
         if home_visit is not None
         else f"Acercate a {sede.name} para hacerte {_the_studies(practices)}."
     )

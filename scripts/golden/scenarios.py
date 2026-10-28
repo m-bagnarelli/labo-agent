@@ -919,4 +919,16 @@ SCENARIOS: list[Scenario] = [
         notes="An exempt insurer's patient pays nothing for the visit.",
         tags=("home_visit",),
     ),
+    Scenario(
+        "home_visit_insurer_schedules_it",
+        ["Tengo GALENO, quiero un hemograma sin orden y que me lo hagan en mi casa"],
+        Expect(
+            booked=False,
+            derived=False,
+            reply_contains=("0800-555-0000",),
+            reply_excludes=("Visita:", "¿Es correcta esta dirección?"),
+        ),
+        notes="S11: the insurer books the visit itself; the bot cites how and asks no address.",
+        tags=("home_visit",),
+    ),
 ]

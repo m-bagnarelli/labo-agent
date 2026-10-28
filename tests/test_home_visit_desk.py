@@ -12,7 +12,7 @@ import json
 import uuid
 from datetime import UTC, datetime
 
-from app.domain.agenda import DistanceBand, HomeVisit, Place
+from app.domain.agenda import DistanceBand, HomeVisit, InsurerScheduled, Place
 from app.domain.form import FormStatus, IntakeForm, Practice
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
@@ -439,3 +439,57 @@ def test_without_an_agenda_the_tools_have_no_home_visit():
     assert "domicilio" not in json.dumps(plain, ensure_ascii=False).lower()
     home = tool_definitions(home_visits=True)
     assert "locate_address" in [t["name"] for t in home]
+
+
+METODO_TEXT = "Con Método el domicilio lo pedís llamando al 3754-7777."
+
+
+def _scheduled_turn() -> DeskTurn:
+    turn = _turn()
+    settings = turn.home_visit.settings.model_copy(
+        update={
+            "insurer_scheduled": [
+                InsurerScheduled(key="unidad coronaria (metodo)", text=METODO_TEXT)
+            ]
+        }
+    )
+    turn.home_visit = HomeVisitAgenda(
+        agenda_id=turn.home_visit.agenda_id,
+        sede_id="quilmes",
+        patient_text=TEXT,
+        settings=settings,
+        slots=turn.home_visit.slots,
+    )
+    turn.form.record("insurer", "UNIDAD CORONARIA (MÉTODO)")
+    return turn
+
+
+async def test_an_insurer_that_schedules_the_visit_gets_its_text_and_no_booking():
+    """S11: Método books its own visits; the bot asks no address nor slot."""
+    turn = _scheduled_turn()
+
+    result, _ = await _run(turn, "record_field", field="home_visit", value="true")
+
+    assert result["missing"] == []
+    assert METODO_TEXT in turn.citations
+    closed, _ = await _run(turn, "complete_request")
+    assert closed == {"ok": True, "closed": "walk_in"}
+    assert turn.book_home_visit is False
+    reply = terminal_reply(turn.terminal, turn.citations, turn.not_offered)
+    assert reply.count(METODO_TEXT) == 1
+    # Método books the visit; the window is still the laboratory's.
+    assert TEXT in reply
+    assert "Visita:" not in reply and "Extracción a domicilio" not in reply
+
+
+async def test_an_insurer_named_after_the_address_was_asked_stops_the_booking():
+    turn = _scheduled_turn()
+    turn.form.insurer = None
+    turn.form.record("particular", True)
+    await _run(turn, "record_field", field="home_visit", value="true")
+    assert turn.form.missing() == ["address"]
+
+    turn.form.record("insurer", "UNIDAD CORONARIA (MÉTODO)")
+    result, _ = await _run(turn, "record_field", field="particular", value="false")
+
+    assert "address" not in result["missing"]

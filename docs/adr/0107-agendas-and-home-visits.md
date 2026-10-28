@@ -59,3 +59,12 @@ https://cal.com/docs/api-reference/v2/event-types/create-an-event-type).
   `docs/architecture.md` «Home visits»). A home visit belongs to its agenda's sede, which LabWin's write needs.
 - Not in scope: writing the home visit to LabWin (Mariano: «De lo del alta en labwin del domicilio olvidate.»), road
   distance, holidays, buffers, time zones.
+
+## Amendment 2026-10-28 — insurers that book the visit themselves
+
+The laboratory's WhatsApp history (325 home-visit episodes, March–October 2026) shows that a Método patient is told
+«PARA TURNO CON METODO DEBE LLAMAR AL 3754-7777» (143 of 217 Método episodes): Método books and cancels the visit, and
+the laboratory sees the day's visits that morning. Booking those patients in our agenda would promise a visit Método
+never heard of. Mariano agreed («Si») that for such insurers the bot books nothing and tells the patient how to ask,
+with a configured text, while the rest of the request goes on. `HomeVisit.insurer_scheduled` holds `{key, text}`;
+renames follow like exempt keys.

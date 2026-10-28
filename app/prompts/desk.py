@@ -34,6 +34,8 @@ address_confirmed 'true'; si no, 'false', y pedile la dirección de nuevo.
   - `slot`: preguntale qué turno le queda bien para la visita y llamá `ask` con slot: la lista \
 de turnos libres va pegada a tu mensaje. Cuando elige, anotalo con `record_field` slot, como \
 figura en la lista. Si te dice un día, buscá ese día entre los turnos que te devolvió `ask`.
+- Si con su cobertura el domicilio lo agenda la cobertura (el estado dice `scheduled_by_insurer`), \
+no pidas dirección ni turno: el sistema agrega cómo pedirlo. Seguí con el resto del pedido.
 - El precio del domicilio lo calcula y lo agrega el sistema; vos nunca escribas un monto. Si \
 el sistema dice que no llegamos a esa dirección, ofrecele acercarse a una sede.
 - Con un domicilio, `complete_request` muestra la dirección, el turno y el precio en el \
