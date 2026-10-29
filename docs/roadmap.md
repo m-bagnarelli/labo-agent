@@ -37,7 +37,8 @@ Doctors' written forms become synonyms (`practice_aliases`, panel «Sinónimos»
 - ☑ PPD and any LabWin practice the laboratory does not do: «El laboratorio no la hace» on the catalog row (2026-10-26, ADR 0103).
 - ☑ Staging: PPD ticked in `dralorenzatti` and `labdemo` (2026-10-26). An edit that does not send the mark keeps it.
 - ☑ Biochemist, 2026-10-28: «parasitológico» is almost always the seriado one, usually asked with the Graham test; «en fresco» only when the order says so. «parasitológico», «parasitológico seriado (de materia fecal)», «coproparasitológico (seriado)» → PAR; «parasitológico en fresco» → PMF; «test de Graham», «Graham» → EAN, validated (CSV; staging reloaded with `scripts.seed_practice_aliases`).
-- ☐ Particular prices of PAR and EAN (the biochemist is checking them, 2026-10-28).
+- ☑ PAR's particular price (2026-10-28): the list's «PASARITOLOGICO» ($20.000) was waiting on «¿Seriado (PAR) o en fresco (PMF)?»; the biochemist said seriado. Renamed «PARASITOLOGICO» and mapped to PAR in the CSV and in staging (row edited the panel's way; the panel cannot rename a row).
+- ☐ EAN's particular price (test de Graham): not on the list; the biochemist is checking it.
 - ☑ The bare «Graham» synonym is gone (2026-10-28): its key is «gram», the same as «Gram» (the stain, BDG «BACTERIOLOGIA DIRECTA-GRAM»), so «Gram» read as the Graham test. «test de Graham», «escobillado anal», «test de la cinta adhesiva» and «búsqueda de oxiuros» stay. Removed in staging the panel's way (`delete_everywhere`), so a reload of the file does not bring it back.
 - ☐ Ask the biochemist about HIV's turnaround (catalog 3 working days, she says next day).
 - ☐ Production: tick PPD once `dralorenzatti`'s catalog is there.
