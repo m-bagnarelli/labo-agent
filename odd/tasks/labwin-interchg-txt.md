@@ -27,8 +27,8 @@ Branch: `feat/labwin-interchg-txt` (worktree `../labo-agent-labwin-txt`). Delive
 | T1 | S3, S7, S8, S11 (golden + sample), S12 | inline | done (19 tests GREEN) | 7261919 |
 | T2 | S4, S5, S6, S9, S10, S11 (concurrency) | inline | done (export tests GREEN, hook RED without it) | 366ad8a |
 | T3 | S9 panel (endpoint + admin-ui list/button) | inline | done (permission tests, build, react-doctor 91) | 366ad8a |
-| T4 | S2, S13 + its docs | delegated (long-session backstop) | in progress | |
-| T5 | S1 ADR supersessions + docs | folded into T4 (one behavior, one writer) | in progress | |
+| T4 | S2, S13 + its docs | delegated (long-session backstop) | done (369 passed, build, alembic head c4d9e1a7b2f5) | 4d52e09 |
+| T5 | S1 ADR supersessions + docs | folded into T4 | done | 4d52e09 |
 
 Route evidence: no parallel independent units with disjoint surfaces that each need a writer; T2–T4 share `engine.py`/`models.py`. All inline.
 
@@ -39,3 +39,5 @@ Route evidence: no parallel independent units with disjoint surfaces that each n
 - **L3 (2026-12-16):** "Paso por un whatsapp. osea me lo mandaron por ahi. Y otra IA me lo genero devuelta." → the sample's bytes are untrustworthy (it is UTF-8: Ñ = C3 91); generate Latin-1 per spec, configurable, open question. Structure confirmed: 76 P / 20 D fields, CRLF, `11-29033` + Sucursal 11 with D Numero unprefixed, `{CrLf}` in C, Sexo 0–5 observed, VALI on 88/88 orders. The sample is lab Galizia's real data: only at `local/labwin_sample.txt`, gitignored.
 - **L4 (2026-12-16):** asked which flow every lab takes without the API; Mariano: "A" → today's preingreso for all (no summary/confirm, preingreso closing, «Para cargar en LabWin»).
 - **L5:** decisions while building: export re-reads today's coverage code (a code mapped later frees a held order); particular takes the «Particular» coverage row's code; `TrajoMuestra` 0 (sample comes after the load, as the old payload had); no hold on a missing DNI (preingreso never asks it, a held order could not be freed) — open question; abbreviations deduplicated like the closing; staging tenants get `sucursal_virtual` 90, production `tenants.json` none (no file until the lab decides).
+- **L6:** T4 review: the writer turned the coverage panel's missing-code status into `not_needed`; restored `missing` (the export holds those orders) with copy «no salen en el archivo de LabWin hasta que lo cargues» and a panel test. `/reset` now deletes export items first (FK). Golden not run: labdemo scenarios expecting the summary/«quedó registrada» will fail (list in the PR).
+- **L7:** native review: whole branch refused (`lens_context_budget_exceeded`); the export slice (7261919..366ad8a) reviewed with risk/resilience/reliability → approved and acknowledged; advisory R3-001/R4-001/R3-002 fixed in 934e52f (counter per sucursal, never below `first_number`; coverage read once; FNacim test). Stacked PRs opened: #250 (generator) → #251 (export + panel) → #252 (API removal). Golden not run; Railway mock-labwin cleanup manual.

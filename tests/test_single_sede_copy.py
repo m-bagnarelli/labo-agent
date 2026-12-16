@@ -26,21 +26,18 @@ TIMING = {"FVD": ((0, 1, 2, 3, 4), 4)}
 QUILMES = Sede(
     id="quilmes-oeste",
     name="Sede Quilmes Oeste",
-    labwin_base_url="http://localhost",
     address="Av. Calchaquí 4666, Quilmes Oeste",
     opening_hours="Lunes a sábados de 8:00 a 11:00",
 )
 CENTRO = Sede(
     id="centro",
     name="Sede Centro",
-    labwin_base_url="http://localhost",
     address="Av. Ejemplo 1234, Centro",
     opening_hours="Lunes a sábados de 8:00 a 11:00",
 )
 NORTE = Sede(
     id="norte",
     name="Sede Norte",
-    labwin_base_url="http://localhost",
     address="Calle Ficticia 567, Barrio Norte",
     opening_hours="Lunes a sábados de 8:00 a 11:00",
 )

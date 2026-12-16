@@ -38,7 +38,7 @@ def _turn(form: IntakeForm | None = None, extraction: OrderExtraction | None = N
         tenant=TenantConfig(
             id="labdemo",
             name="LAB DEMO",
-            sedes=[Sede(id="centro", name="Centro", labwin_base_url="http://localhost")],
+            sedes=[Sede(id="centro", name="Centro")],
         ),
         form=form or IntakeForm(),
         knowledge=None,
@@ -156,14 +156,13 @@ async def test_an_order_with_an_ecografia_loads_the_rest_and_never_lists_it():
 
     result, is_error = await DeskTools(turn).run("complete_request", {})
 
-    assert (result, is_error) == ({"ok": True, "summary_sent": True}, False)
+    assert (result, is_error) == ({"ok": True, "preingreso": True}, False)
     rows = {r["as_written"]: r for r in turn.validated_data["practices"]}
     assert rows["Ecografía abdominal"]["status"] == "not_offered"
     assert rows["Ecografía abdominal"]["abbreviation"] is None
     assert rows["Glucemia"]["abbreviation"] == "GLU"
     assert not [f for f in turn.validated_data["report"] if f["level"] == "critical"]
     assert "cografía" not in turn.terminal.message
-    assert "Glucemia" in turn.terminal.message
 
 
 def test_an_order_of_only_studies_we_do_not_do_has_nothing_to_load():
@@ -188,7 +187,7 @@ async def test_a_hand_off_in_the_same_turn_still_says_what_we_do_not_do():
     assert reply == f"{NOT_ECOGRAFIA}\n\n{templates.HANDOFF}"
 
 
-async def test_a_closing_in_the_same_turn_says_it_first_and_ends_on_its_question():
+async def test_a_closing_in_the_same_turn_says_it_first_and_ends_on_the_closing():
     turn = _order_turn([("Ecografía abdominal", "ECO"), ("Glucemia", "GLU")])
     turn.say_not_offered(NOT_ECOGRAFIA)
 
@@ -196,4 +195,4 @@ async def test_a_closing_in_the_same_turn_says_it_first_and_ends_on_its_question
 
     reply = terminal_reply(turn.terminal, turn.citations, turn.not_offered)
     assert reply.startswith(NOT_ECOGRAFIA)
-    assert reply.endswith(templates.CONFIRM_QUESTION)
+    assert reply.endswith(templates.PREPARING)

@@ -164,8 +164,8 @@ async def test_a_home_visit_belongs_to_one_of_the_sedes(app, client_factory, ses
             id="labdemo",
             name="LAB DEMO",
             sedes=[
-                Sede(id="centro", name="Sede Centro", labwin_base_url="http://localhost"),
-                Sede(id="norte", name="Sede Norte", labwin_base_url="http://localhost"),
+                Sede(id="centro", name="Sede Centro"),
+                Sede(id="norte", name="Sede Norte"),
             ],
         )
     }

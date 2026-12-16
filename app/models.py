@@ -65,10 +65,6 @@ class Sede(Base):
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
     slug: Mapped[str] = mapped_column(String(64))
     name: Mapped[str] = mapped_column(String(255))
-    labwin_base_url: Mapped[str] = mapped_column(String(512))
-    # No longer written (ADR 0094): the seed sets NULL; the token comes from the
-    # environment variable the tenants file names. Kept to avoid a migration.
-    labwin_bearer_token: Mapped[str | None] = mapped_column(String(255))
     address: Mapped[str] = mapped_column(String(512), default="")
     opening_hours: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = _created_at()
@@ -203,8 +199,7 @@ class PracticeRecord(Base):
     """One practice of the laboratory's LabWin nomenclator, imported from
     LabWin's own export (ADR 0071). Holds what LabWin's API does not give:
     which weekdays the practice is done and how many working days the result
-    takes. Outside production, while the tenant's LabWin is `mock_labwin`,
-    the catalog is also the Nomen the bot matches against."""
+    takes. The catalog is also the Nomen the bot matches against (ADR 0109)."""
 
     __tablename__ = "practice_catalog"
     __table_args__ = (UniqueConstraint("tenant_id", "abrev", name="uq_practice_tenant_abrev"),)
@@ -620,8 +615,9 @@ class LabwinWrite(Base):
     payload: Mapped[dict] = mapped_column(JSONB)
     response: Mapped[dict | None] = mapped_column(JSONB)
     status_code: Mapped[int | None] = mapped_column(Integer)
-    # started | success | failed | preingreso (no API, ADR 0100) | paused (ADR 0101).
-    # `dry_run` is history: rows written before ADR 0101 still carry it.
+    # `preingreso`: queued for the sede's LabWin TXT, nothing written (ADR 0100/0109).
+    # started | success | failed | paused | dry_run are history: rows from the
+    # LabWin API path, removed by ADR 0109.
     status: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = _created_at()
 

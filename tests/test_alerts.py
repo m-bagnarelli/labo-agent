@@ -184,8 +184,8 @@ async def test_one_message_per_kind_in_the_window_then_the_count(sessionmaker, t
     ids = []
     for _ in range(3):
         async with sessionmaker() as session, session.begin():
-            await alerts.Alerts(settings).labwin_write_failed(
-                session, "labwin 500", conversation.id
+            await alerts.Alerts(settings).model_account(
+                session, "credit balance too low", conversation.id
             )
     for item in await _alerts(sessionmaker):
         ids.append(item.id)
@@ -193,7 +193,7 @@ async def test_one_message_per_kind_in_the_window_then_the_count(sessionmaker, t
     await alerts.deliver(sessionmaker, slack, settings, ids[0])
     await alerts.deliver(sessionmaker, slack, settings, ids[1])
     assert len(slack.posts) == 1
-    assert "[staging] Falló el alta en LabWin" in slack.posts[0]
+    assert "[staging] Anthropic rechaza la cuenta" in slack.posts[0]
     assert f"#/conversaciones/{conversation.id}" in slack.posts[0]
 
     # Past the window, the next one goes out and counts the one held back.

@@ -5,13 +5,10 @@
     "name": "LAB DEMO",
     "assistant_name": "LabDemo", "portal_name": "LabDemo", "portal_hosts": [],
     "wa_numbers": [],
-    "has_labwin_api": true,
     "sedes": [
       {
         "id": "sede-1",
         "name": "Sede Centro",
-        "labwin_base_url": "http://localhost:8078",
-        "labwin_bearer_token_env": "",
         "address": "",
         "opening_hours": ""
       }

@@ -1,8 +1,7 @@
 """Application settings loaded from environment variables (and .env locally).
 
-Secrets never live in code. Nothing here decides whether a laboratory is written
-to: that is per-tenant configuration (`has_labwin_api`, ADR 0100) plus the
-`writes_paused` brake below (ADR 0101).
+Secrets never live in code. Nothing here writes to a laboratory's system: orders
+leave as the InterChg TXT an operator downloads (ADR 0109).
 """
 
 import json
@@ -19,14 +18,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     environment: str = "local"  # local | staging | production
-    # The emergency brake (ADR 0101): a paused laboratory performs no external
-    # write at all. It suppresses the write only — never validation, and never a
-    # patient told their order was registered. `writes_paused` stops every
-    # laboratory; `writes_paused_tenants` names specific slugs, so one laboratory
-    # can be stopped while the others keep working. Both are environment variables
-    # on purpose: a brake that needs a commit and a deploy is not a brake.
-    writes_paused: bool = False
-    writes_paused_tenants: str = ""
 
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/labo_agent"
 
@@ -87,8 +78,8 @@ class Settings(BaseSettings):
     # internal, not a write to a laboratory; empty token or channel = off.
     slack_bot_token: str = ""
     slack_reports_channel: str = ""  # channel id (C…), not the #name
-    # Failure alerts for the developers (ADR 0095): dead letters, a failed
-    # LabWin write, WhatsApp refusing a text, a stuck queue. Same bot; empty = off.
+    # Failure alerts for the developers (ADR 0095): dead letters,
+    # WhatsApp refusing a text, a stuck queue. Same bot; empty = off.
     slack_alerts_channel: str = ""  # channel id (C…), not the #name
     # Where operators open the console, for links in Slack messages
     # (e.g. https://staging.example.com/admin-ui/). Empty = no link.
@@ -194,15 +185,6 @@ class Settings(BaseSettings):
         """Load the tenant/sede hierarchy from the configured JSON file."""
         raw = json.loads(self.tenants_config_path.read_text(encoding="utf-8"))
         return [Tenant.model_validate(item) for item in raw]
-
-    def writes_paused_for(self, tenant_slug: str) -> bool:
-        """Whether no write goes out for this laboratory (ADR 0101). The global
-        brake wins; the per-laboratory list holds slugs, spaces and empty items
-        tolerated because an operator types it during an incident."""
-        if self.writes_paused:
-            return True
-        named = {item.strip() for item in self.writes_paused_tenants.split(",")}
-        return tenant_slug in named - {""}
 
 
 @lru_cache

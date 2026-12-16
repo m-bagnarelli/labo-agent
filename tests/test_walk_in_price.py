@@ -54,7 +54,7 @@ def _walk_in(
         tenant=TenantConfig(
             id="labdemo",
             name="LAB DEMO",
-            sedes=[Sede(id="centro", name="Centro", labwin_base_url="http://localhost")],
+            sedes=[Sede(id="centro", name="Centro")],
             particular_bonus_from=bonus_from,
         ),
         form=form,
@@ -128,7 +128,7 @@ async def test_a_total_above_the_bonus_threshold_hands_off_like_a_question():
 
 
 def _sede() -> Sede:
-    return Sede(id="centro", name="Centro", labwin_base_url="http://localhost")
+    return Sede(id="centro", name="Centro")
 
 
 def test_the_walk_in_closing_speaks_of_one_study_in_the_singular():

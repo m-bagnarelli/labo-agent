@@ -17,7 +17,7 @@ from app.services.study_preparation import Preparation, preparations_for
 PSA = Preparation("PSA", "Concurrir al laboratorio con 8 horas de ayuno.")
 URO = Preparation("Urocultivo", "- Higienizar muy bien genitales externos con agua y jabón.")
 BY_PRACTICE = {"PSA": PSA, "PSL": PSA, "RDC": URO}
-SEDE = Sede(id="centro", name="Centro", labwin_base_url="http://localhost")
+SEDE = Sede(id="centro", name="Centro")
 NOMEN = [
     {"Abrev": "GLU", "Nombre": "GLUCEMIA", "Codigo": ""},
     {"Abrev": "PSA", "Nombre": "ANTIGENO PROSTATICO ESPECIFICO", "Codigo": ""},

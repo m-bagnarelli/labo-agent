@@ -246,30 +246,25 @@ async def _tenant_slug(request: Request, tenant_id: uuid.UUID) -> str:
 
 @dataclass(frozen=True)
 class _CodeCheck:
-    """What an insurer's LabWin code is checked against: LabWin's ObraSoc
-    table (None when unreachable), and whether the laboratory needs a code at
-    all — one without LabWin's API sends none (ADR 0100)."""
+    """What an insurer's LabWin code is checked against: the ObraSoc rows
+    (None when unreadable), and whether a code is needed. The conversation never
+    needs one, but the TXT export holds an order whose insurer has none (ADR
+    0109), so the panel keeps flagging it."""
 
     rows: list[dict] | None
     needs_code: bool = True
 
 
-def _needs_code(request: Request, tenant_slug: str) -> bool:
-    tenant = getattr(request.app.state, "tenants", {}).get(tenant_slug)
-    return tenant is None or tenant.has_labwin_api
-
-
 async def _code_check(request: Request, tenant_slug: str) -> _CodeCheck:
-    """LabWin's ObraSoc table (cached per tenant), or None when unreachable."""
-    needs_code = _needs_code(request, tenant_slug)
+    """The ObraSoc rows (cached per tenant), or None when unreadable."""
     tables = getattr(request.app.state, "tables", None)
     if tables is None:
-        return _CodeCheck(None, needs_code)
+        return _CodeCheck(None)
     try:
-        return _CodeCheck((await tables.get(tenant_slug)).obrasoc, needs_code)
+        return _CodeCheck((await tables.get(tenant_slug)).obrasoc)
     except TablesUnavailable as exc:
         log.warning("admin.config.obrasoc_unavailable", tenant=tenant_slug, error=str(exc))
-        return _CodeCheck(None, needs_code)
+        return _CodeCheck(None)
 
 
 def _entry_out(entry: CoverageEntry, check: _CodeCheck) -> CoverageEntryOut:
@@ -524,7 +519,7 @@ async def get_revision(
     username = operator.username if operator is not None else None
     entries = [CoverageEntry(**item) for item in revision.snapshot]
     # A past version is not re-checked against LabWin.
-    check = _CodeCheck(None, _needs_code(request, await _tenant_slug(request, principal.tenant_id)))
+    check = _CodeCheck(None)
     return RevisionDetailOut(
         **_revision_out(revision, username).model_dump(),
         entries=[_entry_out(e, check) for e in entries],

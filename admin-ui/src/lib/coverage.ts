@@ -2,7 +2,7 @@
 
 import { request } from "./api";
 
-/** `not_needed`: no code, and the laboratory has no LabWin API to send it to (ADR 0100). */
+/** `missing`: no code, so the LabWin TXT holds its orders (ADR 0109); `not_needed`: no code and none is needed. */
 export type LabwinStatus = "ok" | "missing" | "not_needed" | "unknown_code" | "unverified";
 
 /** What the patient pays per order on top of the studies (ADR 0106). */

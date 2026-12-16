@@ -89,8 +89,8 @@ def _turn(
     )
     form.record("particular", True)
     sedes = sedes or [
-        Sede(id="quilmes", name="Sede Quilmes Oeste", labwin_base_url="http://localhost"),
-        Sede(id="bernal", name="Sede Bernal", labwin_base_url="http://localhost"),
+        Sede(id="quilmes", name="Sede Quilmes Oeste"),
+        Sede(id="bernal", name="Sede Bernal"),
     ]
     home = (
         HomeVisitAgenda(
@@ -341,7 +341,6 @@ def test_the_summary_shows_the_visit_instead_of_the_sede():
             id="quilmes",
             name="Sede Quilmes Oeste",
             address="Av. Calchaquí 4666",
-            labwin_base_url="http://localhost",
         ),
         coverage="Particular",
         dni=None,

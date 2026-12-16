@@ -27,8 +27,8 @@ class ConversationState(StrEnum):
     READY = "READY"
     WRITING = "WRITING"
     DONE = "DONE"
-    # Prepared for a manual LabWin load (ADR 0100): the laboratory has no API,
-    # so nothing was written and reception loads the order by hand.
+    # Prepared, not written (ADR 0100): the order waits for the sede's LabWin
+    # TXT and reception imports it (ADR 0109). Every laboratory's close.
     PREINGRESO = "PREINGRESO"
     # Reserved for F4 (payments) — defined so adding payments never touches this FSM.
     ESPERANDO_PAGO = "ESPERANDO_PAGO"
@@ -158,7 +158,7 @@ class QueueGroup(StrEnum):
 
     HUMAN = "human"
     TAKEN = "taken"
-    # Prepared but not written: the laboratory has no LabWin API (ADR 0100).
+    # Prepared but not written: queued for the LabWin TXT (ADR 0100/0109).
     PREINGRESO = "preingreso"
     OPEN = "open"
     CLOSED = "closed"

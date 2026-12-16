@@ -100,7 +100,7 @@ Slack is the developers' channel: failures only, never notices for the laborator
 
 1. Create the channel and `/invite @laboagent`; copy its id (`C…`) from *channel details*.
 2. `railway variable set SLACK_ALERTS_CHANNEL=<id> --service api --environment <env> --skip-deploys`. On the next deploy the `startup` line shows `slack_alerts_configured=true`.
-3. What arrives: «Una tarea de la cola se dio por perdida», «Falló el alta en LabWin», «WhatsApp rechazó un mensaje» (an expired token says so), «Anthropic rechaza la cuenta» (no credits, a bad `ANTHROPIC_API_KEY` or a model we may not use: no order is read and no turn answered until it is fixed), «La cola está trabada» / «La cola volvió a andar». Each with `[staging]` / `[production]`, the laboratory and a console link; never the patient's data. One per kind every 15 minutes, then «+N iguales».
+3. What arrives: «Una tarea de la cola se dio por perdida», «WhatsApp rechazó un mensaje» (an expired token says so), «Anthropic rechaza la cuenta» (no credits, a bad `ANTHROPIC_API_KEY` or a model we may not use: no order is read and no turn answered until it is fixed), «La cola está trabada» / «La cola volvió a andar». Each with `[staging]` / `[production]`, the laboratory and a console link; never the patient's data. One per kind every 15 minutes, then «+N iguales».
 4. If one does not arrive: the `slack_alert` item's `last_error` (e.g. `not_in_channel`), or `alert.held` in the logs (grouped on purpose). The stuck-queue watch posts directly: `queue_watch.post_failed` in the logs.
 
 Without code, in each tool:
@@ -117,11 +117,15 @@ Sentry receives every `error` / `exception` log line, the worker's and the sweep
 - Georef is public (`GEOREF_URL`, default `https://apis.datos.gob.ar/georef/api`); when it is down the bot hands home visits off.
 - Golden: the `home_visit_*` scenarios activate labdemo's «Golden: domicilios» agenda only while they run and use a fixture Georef.
 
+## LabWin TXT (ADR 0109)
+
+Nothing is written to a laboratory's LabWin. A closed order waits in its sede's queue; in the panel, «Archivos LabWin» lists each sede's queued orders (held ones with their reason: a practice or insurer without its LabWin code) and the files already generated. «Generar archivo» numbers the sede's ready orders, stores the TXT in the bucket and offers it for download; the laboratory imports it in LabWin. A held order goes out in a later file once its code is set (catalog abbreviation, or the insurer's code in «Obras sociales»). A laboratory without `labwin_txt` in its tenants file cannot generate files.
+
 ## Golden conversations
 
 `python -m scripts.golden` drives turns itself against the **local** Postgres and costs credits (real model). Ask before running; prefer `--only <scenario>` for what a change touched.
 
-- **Stop any local `uvicorn app.main:app` first.** Its in-process outbox worker claims the golden's turns on the same database and produces random failures (`StaleTurn('version 10 != 9')`, a few scenarios red). `mock_labwin` can stay up.
+- **Stop any local `uvicorn app.main:app` first.** Its in-process outbox worker claims the golden's turns on the same database and produces random failures (`StaleTurn('version 10 != 9')`, a few scenarios red).
 - The harness drains the queue ignoring due times, so deferred notices (the 8 s «estoy registrando») still show in its transcripts.
 - Setup and flags: README «Golden conversations».
 
@@ -199,7 +203,7 @@ Mariano reviews UI work from these screenshots, one increment at a time. React e
 
 Every laboratory keeps a staging tenant with the slug it will have in production; the WhatsApp number is lent (ADR 0089).
 
-1. **Tenant.** Add it to `tenants.staging.json`: `id` (the slug, never changed), `name`, `portal_name`, `assistant_name` (empty: the welcome says «Soy el asistente virtual con Inteligencia Artificial del <name>»), its sedes with `labwin_base_url` at `http://mock-labwin.railway.internal:8080` (never the laboratory's real LabWin: staging writes for real) and no `labwin_bearer_token_env` (the mock runs without one while `MOCK_LABWIN_BEARER_TOKEN` is unset, as in staging), and `wa_numbers: []`. A sede on a real LabWin (production) names its token's variable instead, `"labwin_bearer_token_env": "LABWIN_TOKEN_<SLUG>_<SEDE>"`, and the value goes in the service's Railway variables, never in the file (ADR 0094); the app logs `startup.labwin_token_missing` while it is unset. Push; the pre-deploy seed creates it.
+1. **Tenant.** Add it to `tenants.staging.json`: `id` (the slug, never changed), `name`, `portal_name`, `assistant_name` (empty: the welcome says «Soy el asistente virtual con Inteligencia Artificial del <name>»), its sedes (`id`, `name`, `address`, `opening_hours`), `wa_numbers: []` and, once the laboratory says how it numbers, `labwin_txt` (ADR 0109; without it orders are queued but no TXT can be generated). Push; the pre-deploy seed creates it.
 2. **First admin.** Nobody can create it from the panel, so: `railway ssh --service api --environment staging -- python -m scripts.create_admin --tenant <slug> --username <usuario> --display-name "'<nombre>'"` (`railway ssh` re-joins the command for the remote shell, so a name with spaces needs the inner single quotes). It prints a temporary password once; the console asks for a new one on the first login.
 3. **Data.** Catalog (`scripts.seed_practices --tenant <slug>`), coverage («Configuración → Obras sociales» import, `scripts.import_coverage <slug> --json`, or `--from-tenant <other slug>` to copy a tenant's current list when both are the same laboratory, as `dralorenzatti` and `labdemo` are), synonyms (`scripts.seed_practice_aliases`: every laboratory gets the same file; `--tenant <slug>` for the new one only). It can now be checked through the panel, golden and `scripts.order_eval`.
 4. **Lend the chip.** Move the chip's entry (`phone_number_id` `1385697831284957`) from the laboratory that has it to the new one's `wa_numbers` and push. A number listed by two laboratories stops the seed. The previous laboratory keeps its conversations; whoever writes to the chip now starts one under the new laboratory.

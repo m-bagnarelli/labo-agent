@@ -2,7 +2,7 @@
 
 WhatsApp conversational agent for LabWin-based clinical laboratories (first production laboratory: `dralorenzatti`; `labdemo`, «LAB DEMO», is the demo laboratory in staging and on laptops). [AGENTS.md](AGENTS.md) is the project index; design details live in [docs/](docs/).
 
-Today the agent reads orders (photo or PDF), checks coverage and practices, collects the missing data and registers the order in LabWin after the patient confirms, with an operator panel to take over; staging writes against `mock_labwin`. Current state: [AGENTS.md](AGENTS.md) «Estado actual»; history: [docs/changelog.md](docs/changelog.md); operating recipes: [docs/runbook.md](docs/runbook.md).
+Today the agent reads orders (photo or PDF), checks coverage and practices, collects the missing data and queues the order for the sede's LabWin InterChg TXT, which an operator generates from the panel and the laboratory imports (ADR 0109); the panel also lets an operator take over. Nothing is written to a laboratory's LabWin. Current state: [AGENTS.md](AGENTS.md) «Estado actual»; history: [docs/changelog.md](docs/changelog.md); operating recipes: [docs/runbook.md](docs/runbook.md).
 
 ## Local setup
 
@@ -22,7 +22,6 @@ Fill in `.env`:
 - `WA_*` — the Meta credentials (see below).
 - `ADMIN_API_TOKEN` — shared bearer still accepted on `/admin/*` (scripts; sees every tenant). Also the HMAC key for the SPA session cookie.
 - `SLACK_BOT_TOKEN` / `SLACK_REPORTS_CHANNEL` / `SLACK_ALERTS_CHANNEL` / `ADMIN_UI_PUBLIC_URL` — operator reports (ADR 0086) and failure alerts for the developers (ADR 0095) to Slack; setup in `docs/runbook.md`. Leave the token empty locally unless you are testing reports: empty means reports are saved but not posted.
-- `LABWIN_TOKEN_<...>` — a sede's LabWin bearer token, only for a sede whose `labwin_base_url` is a real LabWin: the tenants file names the variable in `labwin_bearer_token_env` and never holds the token (ADR 0094; a literal `labwin_bearer_token` stops the load). The mock needs none while its `MOCK_LABWIN_BEARER_TOKEN` is unset (staging, local); if it ever enforces one, the sede names a `LABWIN_TOKEN_MOCK` variable like any other. It is read from the process environment, not from `.env`: export it in the shell to use one locally. In Railway, a service variable.
 - `ADMIN_UI_USERNAME` / `ADMIN_UI_PASSWORD` — seed the demo operator for LAB DEMO (`labdemo`) during `python -m scripts.seed_tenants`. Empty skips that seed. Login is the `operators` table, not these vars. Never commit real values.
 
 Then seed the tenant rows. This is required: the webhook resolves which laboratory a message belongs to by the WhatsApp phone number id, and without a matching tenant row every message is dropped. If `ADMIN_UI_*` are set, the same command also upserts the LAB DEMO operator (hashed) into `operators`.
@@ -39,7 +38,7 @@ python -m scripts.import_coverage labdemo
 python -m scripts.import_coverage labdemo --json scripts/golden/fixtures/knowledge_coverage.json
 ```
 
-The practice catalog (LabWin's nomenclator export with days and turnaround, ADR 0071) is optional locally: empty, the bot matches against the mock's `data.json`; imported, it matches against the laboratory's real list. Panel ⚙ «Configuración» → «Prácticas» → «Importar», or:
+The practice catalog (LabWin's nomenclator export with days and turnaround, ADR 0071) is the Nomen the bot matches against: seed it locally, or every order hands off. Panel ⚙ «Configuración» → «Prácticas» → «Importar», or:
 
 ```bash
 python -m scripts.seed_practices    # labdemo ← data/nomenclador_labdemo.csv
@@ -67,12 +66,6 @@ Run the API (the outbox worker runs inside the same process, see [ADR 0003](docs
 
 ```bash
 uvicorn app.main:app --reload
-```
-
-Run the LabWin mock, when working on anything that talks to LabWin:
-
-```bash
-uvicorn mock_labwin.main:app --port 8078
 ```
 
 The only tests are the operator panel's permission tests (`tests/`, ADR 0088): login and
@@ -107,16 +100,15 @@ Order photos already uploaded stay in the bucket as unreachable objects — thei
 ## Golden conversations
 
 Scripted patients against the real model, graded on outcomes (request
-status, LabWin write and its `HClin`/sede, handoff, forbidden words), never
+status, the order queued for the LabWin TXT and its `HClin`/sede, handoff, forbidden words), never
 on wording (ADR 0061 §8). Scenarios live in `scripts/golden/scenarios.py`; they
 run on labdemo unless `Scenario.tenant` names another laboratory (the
-`one_sede_*` ones run on dralorenzatti, whose catalog comes from the local
-database: seed it first). Synonyms and «no se hace» marks come from the local
+`one_sede_*` ones run on dralorenzatti). Every laboratory's catalog comes from
+the local database: seed it first. Synonyms and «no se hace» marks come from the local
 database too, as in the app: seed them first (`scripts.seed_practice_aliases`).
 
 ```bash
 docker compose up -d
-uvicorn mock_labwin.main:app --port 8078 &
 TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.seed_tenants   # labdemo's number (ADR 0089)
 ANTHROPIC_API_KEY=... TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.golden
 python -m scripts.golden --only photo_happy_path --show   # one scenario, every reply
@@ -135,22 +127,15 @@ Project `labo-agent`; each environment has its own app service and Postgres inst
 | `staging` | `api` | https://api-staging-abb9.up.railway.app (Meta's webhook, Slack links); panel per laboratory: https://dralorenzatti-staging.up.railway.app/admin-ui/, https://labdemo-staging.up.railway.app/admin-ui/ | Private network only since 2026-10-22 (the public TCP proxy was removed after Railway's credentials incident; laptops use local Postgres, ADR 0062; reads go through `railway ssh`, see [docs/runbook.md](docs/runbook.md)) |
 | `production` | `api-production` | https://api-production-production-192d.up.railway.app | Private network only |
 
-**Staging writes for real against `mock_labwin`** since 2026-08-22 (see below), and production writes when its laboratories have the API. Whether an order is written is per laboratory (`has_labwin_api`, [ADR 0100](docs/adr/0100-preingreso-without-labwin-api.md)) plus the emergency brake `WRITES_PAUSED` ([ADR 0101](docs/adr/0101-writes-paused-instead-of-dry-run.md)); the pre-write gates always block. Build and deploy settings — builder, the migrate-then-seed pre-deploy, the uvicorn start command and the `/health` check — live in [railway.json](railway.json), not in the dashboard, so a commit fully describes its own deployment. Config in that file overrides the dashboard per deploy without rewriting it (a dashboard-only seed command therefore never ran on GitHub deploys).
+**No environment writes to a LabWin.** A confirmed order is queued for its sede's InterChg TXT; an operator generates the file from the panel («Archivos LabWin») and the laboratory imports it ([ADR 0109](docs/adr/0109-labwin-interchg-txt.md)). Staging exports TXT files like production; the gates always block. Build and deploy settings — builder, the migrate-then-seed pre-deploy, the uvicorn start command and the `/health` check — live in [railway.json](railway.json), not in the dashboard, so a commit fully describes its own deployment. Config in that file overrides the dashboard per deploy without rewriting it (a dashboard-only seed command therefore never ran on GitHub deploys).
 
 Secrets live in Railway variables, never in the repo. `.env` is gitignored; `.env.example` is the template. `DATABASE_URL` is a Railway *reference* variable (`${{Postgres-d8UD.DATABASE_URL}}`) rather than a copied connection string; `Settings` rewrites Railway's `postgresql://` onto the asyncpg driver.
 
-### Staging's LabWin is the mock
-
-Since 2026-08-22 staging does not talk to the laboratory's LabWin at all ([ADR 0021](docs/adr/0021-mock-labwin-as-staging-labwin.md)). A second Railway service, `mock-labwin`, runs `mock_labwin/` from this same repo with its own config file ([railway.mock.json](railway.mock.json)) — different start command, no Alembic pre-deploy, since it has no database.
-
-It is reachable **only on the private network**, at `mock-labwin.railway.internal:8080`. No public domain on purpose: the mock has no authentication, so a public URL would be an open write endpoint.
-
-Two variables on the `api` service wire it up:
+### Staging's laboratories
 
 | variable | staging value | why |
 |---|---|---|
-| `TENANTS_CONFIG_PATH` | `tenants.staging.json` | every laboratory with the slug and sede slugs it has (or will have) in production, plus `labdemo` (staging only); `labwin_base_url` points at the mock and the numbers are ours (ADR 0089). Each laboratory also declares `has_labwin_api` (default `true`; `false` is the preingreso mode, ADR 0100). Never change a slug: `conversations.sede_id` and `labwin_writes.sede_id` reference them. |
-| `WRITES_PAUSED` / `WRITES_PAUSED_TENANTS` | `false` / empty | the emergency brake (ADR 0101). `WRITES_PAUSED=true` pauses every laboratory; `WRITES_PAUSED_TENANTS=dralorenzatti,labdemo` pauses only those. A paused laboratory writes nothing: the order is prepared, the patient is told a person will take over, and the case lands in «Necesitan persona». It never relaxes the gates and never changes what is validated. There is no `DRY_RUN` any more — a laboratory without LabWin's API is `has_labwin_api: false` (ADR 0100). |
+| `TENANTS_CONFIG_PATH` | `tenants.staging.json` | every laboratory with the slug and sede slugs it has (or will have) in production, plus `labdemo` (staging only); the numbers are ours (ADR 0089). Never change a slug: `conversations.sede_id` and `labwin_writes.sede_id` reference them. |
 
 A deploy already syncs tenant rows from that file. To sync by hand (local `.env`, or a one-off against staging without waiting for a deploy):
 
@@ -158,13 +143,7 @@ A deploy already syncs tenant rows from that file. To sync by hand (local `.env`
 TENANTS_CONFIG_PATH=tenants.staging.json python -m scripts.seed_tenants
 ```
 
-Production keeps `tenants.json` and must not inherit `TENANTS_CONFIG_PATH`; its brake variables stay at their defaults unless an incident needs them.
-
-The happy-path mapping (sheet `Código Mutual` → mock `ObraSoc`, dossier
-`labwin_backend=mock`, protocols from 990001) is in [ADR 0023](docs/adr/0023-demo-happy-path-against-mock.md).
-Verified live on staging: the api reaches `mock-labwin` over the private network
-and a WhatsApp order ends with a `labwin_numero` and `labwin_writes.status=success`.
-Production writes because its laboratories have `has_labwin_api: true`; to stop the writes, use the brake — not a code change.
+Production keeps `tenants.json` and must not inherit `TENANTS_CONFIG_PATH`.
 
 ### Deploying
 
@@ -263,4 +242,4 @@ railway run --service api --environment staging -- python -c "import os, httpx; 
 
 ## Repository layout
 
-See [docs/architecture.md](docs/architecture.md). In short: `app/domain` is pure models, `app/providers` owns all external I/O, `app/services` orchestrates, `app/repositories` handles Postgres, `mock_labwin/` is a standalone simulator of the Biodata API.
+See [docs/architecture.md](docs/architecture.md). In short: `app/domain` is pure models, `app/providers` owns all external I/O, `app/services` orchestrates, `app/repositories` handles Postgres.

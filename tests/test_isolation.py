@@ -79,7 +79,6 @@ async def _sede(session, tenant, slug: str) -> Sede:
         tenant_id=tenant.id,
         slug=slug,
         name=slug.capitalize(),
-        labwin_base_url="http://mock-labwin.test",
     )
     session.add(row)
     await session.flush()

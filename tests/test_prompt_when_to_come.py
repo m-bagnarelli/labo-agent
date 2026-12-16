@@ -11,8 +11,8 @@ from app.domain.tenant import Tenant as TenantConfig
 from app.prompts.desk import build_desk_system
 
 SEDES = [
-    Sede(id="centro", name="Sede Centro", labwin_base_url="http://localhost"),
-    Sede(id="norte", name="Sede Norte", labwin_base_url="http://localhost"),
+    Sede(id="centro", name="Sede Centro"),
+    Sede(id="norte", name="Sede Norte"),
 ]
 
 

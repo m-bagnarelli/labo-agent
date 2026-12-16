@@ -61,12 +61,9 @@ class Dossier(NamedTuple):
     sede_name: str | None
     order: Order | None
     labwin_error: str | None
-    # Last LabWin write for this order, when one exists. The panel uses
-    # `status` to tell a real write (`success`) from a prepared one
-    # (`preingreso`/`paused`) and a failure; `labwin_base_url` is how it knows the
-    # write hit mock_labwin rather than the laboratory (ADR 0023).
+    # Last audited write for this order, when one exists: `preingreso` (queued
+    # for the TXT, ADR 0109), or a historical `success`/`paused`/`failed`.
     labwin_write_status: str | None
-    labwin_base_url: str | None
     request: Request | None
     llm_turns: list[TurnDebug]
     # The latest operator close (ADR 0065), if the case was ever finalized.
@@ -282,21 +279,17 @@ class ConversationRepository:
 
         labwin_error = None
         labwin_write_status = None
-        labwin_base_url = None
         if order is not None:
-            last_write = (
+            write = (
                 await self._session.execute(
-                    select(LabwinWrite, Sede.labwin_base_url)
-                    .outerjoin(Sede, Sede.id == LabwinWrite.sede_id)
+                    select(LabwinWrite)
                     .where(LabwinWrite.order_id == order.id)
                     .order_by(LabwinWrite.created_at.desc())
                     .limit(1)
                 )
-            ).first()
-            if last_write is not None:
-                write, write_url = last_write
+            ).scalar_one_or_none()
+            if write is not None:
                 labwin_write_status = write.status
-                labwin_base_url = write_url
                 if write.status == "failed":
                     labwin_error = _write_error(write)
 
@@ -306,7 +299,6 @@ class ConversationRepository:
             order=order,
             labwin_error=labwin_error,
             labwin_write_status=labwin_write_status,
-            labwin_base_url=labwin_base_url,
             request=request,
             llm_turns=await TurnDebugRepository(self._session).list_for_conversation(
                 conversation_id

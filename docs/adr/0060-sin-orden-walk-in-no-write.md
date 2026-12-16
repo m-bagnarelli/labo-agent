@@ -27,3 +27,6 @@ hand off. A photo order, including particular with a photo, still writes.
 
 - The patient is told to come to the sede they picked. There is no protocol.
 - The dossier does not list DNI as missing on a sin-orden request. Pedido shows the matched practice. Orden does not show a protocol or a write status; it says there is no alta and the patient comes to the sede.
+
+**Amended by ADR 0109 (2026-12-16):** no order is written to LabWin anymore either; an order is queued for the sede's
+InterChg TXT. A walk-in still creates no order and is never queued.

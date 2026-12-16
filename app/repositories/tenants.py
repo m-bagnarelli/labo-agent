@@ -64,10 +64,6 @@ class TenantRepository:
                 sede = Sede(tenant_id=tenant.id, slug=sede_config.id, name=sede_config.name)
                 self._session.add(sede)
             sede.name = sede_config.name
-            sede.labwin_base_url = sede_config.labwin_base_url
-            # The token is read from the environment, never stored (ADR 0094);
-            # writing NULL also scrubs a value an older seed left.
-            sede.labwin_bearer_token = None
             sede.address = sede_config.address
             sede.opening_hours = sede_config.opening_hours
         await self._session.flush()

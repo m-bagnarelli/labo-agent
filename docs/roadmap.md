@@ -97,12 +97,23 @@ Generic agendas (when) plus home visits (where and how much), booked by the bot;
 - ☐ Stage 2: reminders before the visit (Meta-approved templates).
 - ☐ Later: studies at a fixed hour in a sede as another agenda kind.
 
-### ✓ Preingreso without LabWin's API (ADR 0100, 2026-10-24)
-`tenants*.json` carries `has_labwin_api` (production `dralorenzatti`: `false`); the write is `has_labwin_api and not paused` (the brake, ADR 0101). A laboratory without the API gets the gate tables from Postgres (imported catalog as `Nomen`, `ObraSoc` from the coverage config, empty `Medicos`), a preingreso closing instead of «quedó registrada», and a `PREINGRESO` case in the panel group «Para cargar en LabWin», closed with «Finalizar → cargada a mano + protocolo» (ADR 0065).
+### ◐ LabWin through the InterChg TXT (ADR 0109, 2026-12-16)
+Orders leave as LabWin's interchange TXT: queued at the close, held without a LabWin code, numbered by us, generated and downloaded from «Archivos LabWin», imported by the laboratory. Production still writes nothing.
+- ☑ Pure generator (`app/domain/labwin_txt.py`), golden file and an optional check against the local real sample.
+- ☑ Queue, hold, numbering (`sucursal_virtual` / `rango_reservado`, a Postgres counter), files in the bucket, panel list and download.
+- ☑ The LabWin REST API removed end to end: client, `mock_labwin`, `has_labwin_api`, `WRITES_PAUSED*`, sede `labwin_base_url` / tokens (columns dropped), the API write branch and its alert; every laboratory takes the preingreso flow (2026-12-16).
+- ☐ Manual follow-up (Mariano): remove the `mock-labwin` service from Railway staging, and delete the now-ignored `WRITES_PAUSED`, `WRITES_PAUSED_TENANTS` and `LABWIN_TOKEN_*` variables from the Railway services (the app no longer reads them).
+- ☐ Remove the unreachable summary step (`confirm_order`, `confirmation_summary`, READY): it changes the tool definitions, so it waits for a golden run; update the golden scenarios that expect the summary or «quedó registrada» on labdemo at the same time.
+- ☐ The coverage panel no longer flags an insurer without a LabWin code («Sin código LabWin»), though the export holds those orders: decide whether to show it again.
+- ☐ Laboratory answers: `docs/assumptions.md` («LabWin InterChg TXT»), then `labwin_txt` in `tenants.json` for `dralorenzatti`.
+- ☐ Results TXT back from LabWin (no sample yet).
+
+### ✓ Preingreso without LabWin's API (ADR 0100, 2026-10-24; every laboratory since ADR 0109)
+Until ADR 0109, `tenants*.json` carried `has_labwin_api` (production `dralorenzatti`: `false`); the write was `has_labwin_api and not paused` (the brake, ADR 0101). A laboratory without the API gets the gate tables from Postgres (imported catalog as `Nomen`, `ObraSoc` from the coverage config, empty `Medicos`), a preingreso closing instead of «quedó registrada», and a `PREINGRESO` case in the panel group «Para cargar en LabWin», closed with «Finalizar → cargada a mano + protocolo» (ADR 0065).
 - ☑ An insurer without a LabWin code no longer hands off a preingreso (2026-10-26, ADR 0100 amendment); with the API it still does. Staging `dralorenzatti` now runs without the API, as production does.
 - ☑ Without the API the bot no longer asks for the DNI (2026-10-26, ADR 0100 amendment); one read from the order is kept.
 - ☑ Without the API the patient confirms nothing: no summary, straight to the preingreso closing (2026-10-26, ADR 0100 amendment).
-- ☐ Later: when the laboratory gets the API module, flip `has_labwin_api` to `true` (no code change).
+- ☒ Dropped (ADR 0109): flipping `has_labwin_api` when a laboratory gets the API module — the flag and the API path are gone.
 - **Open operational question (Mariano):** when reception loads the order (on reaching the panel, or when the patient shows up?). The patient is told to come to the sede; nothing is re-sent when the protocol is entered.
 
 ---
@@ -140,7 +151,7 @@ From the read-only external audit at e6c7899 (8 zone auditors + adversarial refu
 ## Production blockers (checklist before go-live)
 
 - ☐ Import obras sociales into **production** before it receives the Configuration-panel code (PR #72).
-- ☐ LabWin: the first laboratory has no API module → **Preingreso without LabWin's API** (above), or real LabWin (assumptions #1/#2/#7).
+- ☐ LabWin: the laboratory's answers on the InterChg TXT (numbering, `Mutual` codes, defaults) and a first import tested at the laboratory → **LabWin through the InterChg TXT** (above).
 - ☐ **WhatsApp numbers per laboratory** (above): own number, coexistence, Meta Tech Provider App Review.
 - ☐ **Validated studies sheet** from the laboratory, and **load the synonyms** (`scripts.seed_practice_aliases`) — without them a bare TSH/PSA goes to an operator.
 - ☐ **Slack** production channel + variables (reports and alerts).

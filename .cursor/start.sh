@@ -2,8 +2,8 @@
 # Per-boot startup for the labo-agent Cloud Agent environment.
 #
 # Brings up the local Postgres server and reconciles the schema/seed. The API
-# and the LabWin mock run as visible foreground processes via `terminals`, so
-# they are intentionally NOT started here. This script must be idempotent and
+# runs as a visible foreground process via `terminals`, so it is
+# intentionally NOT started here. This script must be idempotent and
 # return once Postgres is ready.
 set -euo pipefail
 
