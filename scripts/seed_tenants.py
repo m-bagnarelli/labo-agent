@@ -5,8 +5,6 @@ environment. Each WhatsApp number goes to the laboratory that lists it
 (ADR 0089); a number listed twice stops the seed. When ``ADMIN_UI_USERNAME`` and ``ADMIN_UI_PASSWORD`` are set,
 also upserts the demo operator onto LAB DEMO (``labdemo``) or the first
 tenant — passwords are hashed, never written to the JSON file.
-A sede's LabWin token is never stored: the file names an environment
-variable and ``sedes.labwin_bearer_token`` is written NULL (ADR 0094).
 
     python -m scripts.seed_tenants
 """

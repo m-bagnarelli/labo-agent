@@ -12,21 +12,18 @@
       {
         "id": "sede-centro",
         "name": "Sede Centro",
-        "labwin_base_url": "http://mock-labwin.railway.internal:8080",
         "address": "Av. Ejemplo 1234, Centro",
         "opening_hours": "Lunes a viernes de 7:00 a 12:00"
       },
       {
         "id": "sede-norte",
         "name": "Sede Norte",
-        "labwin_base_url": "http://mock-labwin.railway.internal:8080",
         "address": "Calle Ficticia 567, Barrio Norte",
         "opening_hours": "Lunes a viernes de 7:30 a 11:30, sábados de 8:00 a 11:00"
       },
       {
         "id": "sede-sur",
         "name": "Sede Sur",
-        "labwin_base_url": "http://mock-labwin.railway.internal:8080",
         "address": "Pasaje de Muestra 890, Zona Sur",
         "opening_hours": "Lunes a viernes de 7:00 a 10:30"
       }
@@ -41,12 +38,10 @@
     "wa_numbers": [
       { "phone_number_id": "1385697831284957", "waba_id": "1098489773032378", "display_phone": "+54 9 11 6572-3152" }
     ],
-    "has_labwin_api": false,
     "sedes": [
       {
         "id": "quilmes-oeste",
         "name": "Sede Quilmes Oeste",
-        "labwin_base_url": "http://mock-labwin.railway.internal:8080",
         "address": "Av. Calchaquí 4666, Quilmes Oeste",
         "opening_hours": "Lunes a sábados de 8:00 a 11:00"
       }

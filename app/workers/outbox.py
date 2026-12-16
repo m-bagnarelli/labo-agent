@@ -3,8 +3,8 @@
 Each poll claims up to the free concurrency slots in one short transaction
 (`OutboxRepository.claim_due`: `processing` + `locked_until`) and commits.
 Every item then runs as its own task, outside any transaction — no effect
-holds a lock or a pooled connection while it waits on Meta, the model or
-LabWin (ADR 0005). The outcome is recorded in a fresh transaction: done, or
+holds a lock or a pooled connection while it waits on Meta or the model
+(ADR 0005). The outcome is recorded in a fresh transaction: done, or
 back to pending with backoff, or dead-lettered after `outbox_max_attempts`.
 A turn that found its conversation moved (`StaleTurn`) is not a failure: it
 goes back to pending at once and its attempts stay as they were.
@@ -12,7 +12,7 @@ goes back to pending at once and its attempts stay as they were.
 Delivery is at-least-once. A worker that dies mid-item leaves the lease to
 expire and the next claim runs the item again, so handlers must be safe to
 re-run: turns only consume unhandled messages, extraction is keyed by
-`wa_message_id`, and a LabWin retry verifies before creating (ADR 0018).
+`wa_message_id`, and an order's close returns once its request left WRITING.
 
 Ordering: sends and turns are claimed head-of-line per conversation, so two
 bubbles never race and a conversation never runs two turns at once.
@@ -175,13 +175,8 @@ class OutboxWorker:
         elif item_type == OUTBOX_TYPE_ORDER_EXTRACT:
             await self._desk.process_extraction(payload, outbox_item_id=item_id)
         elif item_type == OUTBOX_TYPE_LABWIN_CREATE:
-            await self._desk.process_write(
-                payload,
-                outbox_item_id=item_id,
-                writes_paused=self._settings.writes_paused_for(payload["tenant_slug"]),
-                attempts=attempts,
-                max_attempts=self._settings.outbox_max_attempts,
-            )
+            # The type keeps its name: rows already in the database carry it.
+            await self._desk.process_write(payload, outbox_item_id=item_id)
         else:
             raise ValueError(f"unknown outbox item type: {item_type}")
         await self._finish(item_id)

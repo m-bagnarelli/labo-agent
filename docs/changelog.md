@@ -6,6 +6,10 @@ Closing a change (ODD step 7): add a line here, tick `docs/roadmap.md`, update `
 
 This file keeps the current quarter; older entries move to `docs/changelog-archive/` (see its README for the convention).
 
+## 2026-12-16
+
+- **LabWin through the InterChg TXT; the API is gone (ADR 0109):** a closed order is queued for its sede's LabWin TXT; in the panel «Archivos LabWin» generates the file (numbered by us, held orders listed with their reason) and the laboratory imports it. Everything about LabWin's REST API is removed: the client, `mock_labwin` and its Railway config, `has_labwin_api`, `WRITES_PAUSED*`, the sedes' `labwin_base_url` and `LABWIN_TOKEN_*` (columns dropped), the API write and the «Falló el alta en LabWin» alert. Every laboratory takes the preingreso flow: no summary to confirm, no DNI asked, «Listo, ya tomé todos los datos de tu pedido…», the case in «Para cargar en LabWin». Supersedes ADR 0012, 0013, 0018, 0021, 0023, 0094, 0101, 0102. Golden counts an order as written when it is queued.
+
 ## 2026-10-28
 
 - **The parasitológico has its price:** the list's «PASARITOLOGICO» ($20.000) was a study still to map, never quoted. It is «PARASITOLOGICO», mapped to PAR (the seriado, the biochemist 2026-10-28): «¿cuánto sale el parasitológico?» now gets «Precio particular de Parasitológico: $20.000». CSV and staging; the Graham test's price is still to come.

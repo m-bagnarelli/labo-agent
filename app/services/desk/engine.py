@@ -4,7 +4,7 @@
 its open form and every unhandled inbound message (a burst is one turn),
 runs the model with the desk tools for at most `max_steps` steps, and
 applies the result in one transaction: form, handled messages, the reply,
-the conversation state, any LabWin write to enqueue, and the turn
+the conversation state, any order write to enqueue, and the turn
 transcript for the operator. Nothing is applied if the conversation moved
 underneath (optimistic `version`): `StaleTurn`, which the worker requeues
 at once without counting it as a failed attempt.
@@ -43,7 +43,6 @@ from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, LabwinWrite, Message, Order, OutboxItem, Request, Tenant
 from app.prompts.desk import build_desk_system, state_block
 from app.providers.knowledge import normalize
-from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.llm import LLMError
 from app.providers.whatsapp import TAP_TYPE
 from app.redact import mask_digit_runs
@@ -107,8 +106,8 @@ TOOL_MARKUP = re.compile(r"<\s*/?\s*(?:[a-z_]+:)?(?:invoke|function_calls|parame
 
 
 def order_dni_note(dni: str | None, *, required: bool) -> str:
-    """What the model is told about the DNI once the order is read. A
-    laboratory without LabWin's API never asks for it (ADR 0100)."""
+    """What the model is told about the DNI once the order is read. No
+    laboratory asks for it today (ADR 0100/0109); `required` keeps the rule."""
     if dni:
         return "El DNI se leyó de la orden."
     if required:
@@ -174,7 +173,7 @@ class _Outcome:
     choices: options.Choices | None = None
     # Anthropic refused our account: the error, alerted to the developers.
     model_account: str | None = None
-    # A home visit closed without a LabWin write: book its slot (ADR 0107).
+    # A home visit closed without the write step: book its slot (ADR 0107).
     book_home_visit: bool = False
 
 
@@ -192,7 +191,6 @@ class DeskEngine:
         reset_command_enabled: bool = False,
         history_limit: int = 60,
         max_steps: int = 4,
-        labwin_factory: Callable[[str, str | None], LabWinProvider] = LabWinProvider,
         alerts: Alerts | None = None,
         supersede_window_seconds: float = 0.0,
         georef=None,
@@ -208,7 +206,6 @@ class DeskEngine:
         self._reset_enabled = reset_command_enabled
         self._history_limit = history_limit
         self._max_steps = max_steps
-        self._labwin_factory = labwin_factory
         # Failure alerts for the developers (ADR 0095); off without a channel.
         self._alerts = alerts
         # A message that lands while the turn runs supersedes it (ADR 0099);
@@ -385,7 +382,7 @@ class DeskEngine:
                 f"{form.unread_practice_count} renglón(es) no se pudieron leer: los revisa el "
                 "laboratorio. No se lo menciones al paciente."
             )
-        parts.append(order_dni_note(dni, required=snap.tenant.has_labwin_api))
+        parts.append(order_dni_note(dni, required=False))
         insurer = (extraction.insurer_name or "").strip()
         # A coverage the patient already gave wins over the order (form.record).
         stated = templates.coverage_label(form.value("insurer"), form.is_particular())
@@ -486,14 +483,6 @@ class DeskEngine:
             validated_data=validated,
         ), validated
 
-    async def _close_audit(
-        self, audit_id, status: str, response: dict | None, status_code: int | None
-    ) -> None:
-        async with self._sessionmaker() as session, session.begin():
-            row = await session.get(LabwinWrite, audit_id)
-            if row is not None:
-                row.status, row.response, row.status_code = status, response, status_code
-
     def _knowledge(self, tenant_slug: str) -> KnowledgeSource | None:
         return self._knowledge_for(tenant_slug) if self._knowledge_for else None
 
@@ -586,26 +575,16 @@ class DeskEngine:
                 max_wait_seconds=0,
             )
 
-    async def process_write(
-        self,
-        payload: dict,
-        *,
-        outbox_item_id: int,
-        writes_paused: bool = False,
-        attempts: int = 0,
-        max_attempts: int = 1,
-    ) -> None:
-        """`POST /Pacientes` for a confirmed request, then close or hand off.
+    async def process_write(self, payload: dict, *, outbox_item_id: int) -> None:
+        """Close a confirmed request: queue its order for the sede's LabWin TXT.
 
-        The payload is built from the stored order and the form (the DNI the
-        patient confirmed). A retryable LabWin error re-raises while attempts
-        remain; the retry verifies before creating (ADR 0018). Every attempt
-        that reaches a decision is audited in `labwin_writes`, even when an
-        operator took the thread meanwhile.
-
-        `writes_paused` is the operator's brake (ADR 0101): the order is prepared
-        but nothing goes out and the case goes to a person. It never means a
-        failure, and the patient is never told the order was registered.
+        Nothing is written to the laboratory's system (ADR 0109): the order is
+        audited in `labwin_writes` as `preingreso` (the payload LabWin would
+        load, for the record), queued for export, the patient gets the
+        preingreso closing and the case waits in «Para cargar en LabWin» (ADR
+        0100). The payload is built from the stored order and the form (the DNI
+        the patient confirmed, if any). A second run of the same item changes
+        nothing (at-least-once outbox).
         """
         conversation_id = uuid.UUID(payload["conversation_id"])
         tenant = self._tenants.get(payload["tenant_slug"])
@@ -638,16 +617,10 @@ class DeskEngine:
             log.info("desk.write_already_applied", status=form.status.value)
             return
         extraction = OrderExtraction.model_validate(order.extraction)
-        dni = form.value("dni")
-        # One rule, named once (ADR 0100/0101): `blocked` is why no write goes out,
-        # or None when one does. The audit status, the closing and the transition
-        # all read it, so they cannot drift apart.
-        will_write = tenant.will_write(writes_paused)
-        blocked = None if will_write else tenant.writes_blocked_reason(writes_paused)
         body = build_pacientes_payload(
             extraction=extraction,
             validated_data=order.validated_data or {},
-            dni=dni,
+            dni=form.value("dni"),
             wa_phone=conversation.wa_phone,
         )
         audit = {
@@ -657,185 +630,85 @@ class DeskEngine:
             "payload": body,
             "response": None,
             "status_code": None,
-            # Why nothing was written (`preingreso`, ADR 0100; `paused`, ADR 0101);
-            # `started` is the write path's placeholder, overwritten right below.
-            "status": blocked or "started",
+            # Nothing was written: the order leaves in the sede's TXT (ADR 0109).
+            "status": "preingreso",
         }
-        protocol = None
-        ok = True
-        audit_id = None
-        if will_write:
-            # Commit "started" before the POST: a run that dies after LabWin
-            # answered leaves this row, and the next run verifies before
-            # creating instead of writing a second protocol (ADR 0018).
-            async with self._sessionmaker() as session, session.begin():
-                earlier = (
-                    await session.execute(
-                        select(func.count())
-                        .select_from(LabwinWrite)
-                        .where(
-                            LabwinWrite.order_id == order.id,
-                            LabwinWrite.status.in_(("started", "failed")),
-                        )
-                    )
-                ).scalar_one()
-                started = LabwinWrite(**{**audit, "status": "started"})
-                session.add(started)
-                await session.flush()
-                audit_id = started.id
-            try:
-                provider = self._labwin_factory(sede.labwin_base_url, sede.labwin_token())
-                response = await provider.create_order_if_missing(
-                    body,
-                    "0",
-                    dni or extraction.document_number or "",
-                    verify_first=attempts > 0 or earlier > 0,
-                )
-                protocol = response.get("Numero")
-                audit.update(response=response, status_code=200, status="success")
-            except LabWinError as exc:
-                if exc.retryable and attempts + 1 < max_attempts:
-                    await self._close_audit(audit_id, "failed", {"error": str(exc)}, None)
-                    raise
-                log.warning("desk.write_failed", error=str(exc), retryable=exc.retryable)
-                audit.update(status="failed", response={"error": str(exc)})
-                ok = False
-
-        if ok:
-            entry = (
-                await self._insurer_entry(payload["tenant_slug"], form.value("insurer"))
-                if form.value("insurer")
-                else None
-            )
-            studies = study_practices(order.validated_data, form)
-            visit = practice_visit(sede, studies, await self._timing(payload["tenant_slug"]))
-            preparations = preparations_for(
-                (abbreviation for _, abbreviation in studies),
-                await self._preparations(payload["tenant_slug"]),
-            )
-            notes = [] if form.is_particular() else templates.insurer_notes(entry)
-            home = (
-                visits.lines_for(form, HomeVisit.model_validate(agenda.home_visit or {}))
-                if agenda is not None
-                else None
-            )
-            if will_write:
-                reply = templates.closing_registered(
-                    sede=sede,
-                    protocol_number=protocol,
-                    practices=practice_names(order.validated_data, form),
-                    coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
-                    requires_authorization=bool(entry and entry.requires_authorization),
-                    visit=visit,
-                    insurer_notes=notes,
-                    home_visit=home,
-                    preparations=preparations,
-                )
-            elif blocked == "paused":
-                # The brake (ADR 0101): the order is prepared, nothing goes out,
-                # and a person takes over. No closing at all — the derivation
-                # notice is what the patient reads, so the agent never claims an
-                # outcome it did not produce, and never sends the preingreso copy
-                # to a laboratory whose reception expects no manual load.
-                reply = None
-            else:
-                # Preingreso: nothing was written, so no "quedó registrada" and no
-                # protocol — reception loads it by hand (ADR 0100).
-                reply = templates.closing_preingreso(
-                    sede=sede,
-                    practices=practice_names(order.validated_data, form),
-                    coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
-                    requires_authorization=bool(entry and entry.requires_authorization),
-                    visit=visit,
-                    insurer_notes=notes,
-                    home_visit=home,
-                    preparations=preparations,
-                    only_sede=tenant.sole_sede is not None,
-                )
-        else:
-            reply = templates.HANDOFF
+        entry = (
+            await self._insurer_entry(payload["tenant_slug"], form.value("insurer"))
+            if form.value("insurer")
+            else None
+        )
+        studies = study_practices(order.validated_data, form)
+        visit = practice_visit(sede, studies, await self._timing(payload["tenant_slug"]))
+        preparations = preparations_for(
+            (abbreviation for _, abbreviation in studies),
+            await self._preparations(payload["tenant_slug"]),
+        )
+        notes = [] if form.is_particular() else templates.insurer_notes(entry)
+        home = (
+            visits.lines_for(form, HomeVisit.model_validate(agenda.home_visit or {}))
+            if agenda is not None
+            else None
+        )
+        # No "quedó registrada" and no protocol: reception imports the TXT (ADR 0100/0109).
+        reply = templates.closing_preingreso(
+            sede=sede,
+            practices=practice_names(order.validated_data, form),
+            coverage=templates.coverage_label(form.value("insurer"), form.is_particular()),
+            requires_authorization=bool(entry and entry.requires_authorization),
+            visit=visit,
+            insurer_notes=notes,
+            home_visit=home,
+            preparations=preparations,
+            only_sede=tenant.sole_sede is not None,
+        )
 
         async with self._sessionmaker() as session, session.begin():
             await ConversationRepository(session).acquire_lock(conversation_id)
             conversation = await session.get(Conversation, conversation_id)
-            if audit_id is None:
-                session.add(LabwinWrite(**audit))
-            else:
-                row = await session.get(LabwinWrite, audit_id)
-                row.status = audit["status"]
-                row.response = audit["response"]
-                row.status_code = audit["status_code"]
+            session.add(LabwinWrite(**audit))
             stored = await session.get(Order, order.id)
-            if ok:
-                stored.status = (
-                    OrderStatus.LOADED.value if protocol else OrderStatus.CONFIRMED.value
-                )
-                stored.labwin_numero = protocol
-                stored.labwin_sucursal = (audit["response"] or {}).get("Sucursal")
-            else:
-                stored.status = OrderStatus.FAILED.value
-            if ok and blocked == "preingreso":
-                # The order waits for the sede's next LabWin TXT (ADR 0109).
-                await labwin_export.queue_order(
-                    session,
-                    tenant_id=conversation.tenant_id,
-                    sede_id=sede_row.id,
-                    order_id=order.id,
-                    request_id=request_row.id,
-                )
-            form.status = FormStatus.DONE if (ok and will_write) else FormStatus.HUMAN
+            stored.status = OrderStatus.CONFIRMED.value
+            # The order waits for the sede's next LabWin TXT (ADR 0109).
+            await labwin_export.queue_order(
+                session,
+                tenant_id=conversation.tenant_id,
+                sede_id=sede_row.id,
+                order_id=order.id,
+                request_id=request_row.id,
+            )
+            form.status = FormStatus.HUMAN
             # A home visit books its slot with the closing (ADR 0107); one that
             # filled meanwhile goes to a person, the order stays as it is.
             visit_unbooked = (
-                ok
-                and form.is_home_visit
+                form.is_home_visit
                 and not form.home_visit_by_insurer
                 and not await self._book_home_visit(
                     session, form, conversation_id, conversation.tenant_id
                 )
             )
             if visit_unbooked:
-                form.status = FormStatus.HUMAN
                 reply = templates.HANDOFF
             await RequestRepository(session).save_form(form)
             conversation.version += 1
             # The outcome is here: a notice still waiting would only delay it.
             await OutboxRepository(session).cancel_pending_notice(conversation_id, WRITING_NOTICE)
-            if not ok and self._alerts is not None:
-                await self._alerts.labwin_write_failed(
-                    session, str((audit["response"] or {}).get("error") or ""), conversation_id
-                )
             current = ConversationState(conversation.state)
             if current in HUMAN_STATES:
                 log.info("desk.write_outcome_to_operator", conversation_id=str(conversation_id))
                 return
-            if reply is not None:
-                await enqueue_reply(session, conversation, reply)
+            await enqueue_reply(session, conversation, reply)
             if visit_unbooked:
                 await derive_to_human(
                     session, conversation, reason="home visit slot no longer free", notify=False
                 )
-            elif ok and will_write:
-                await ConversationRepository(session).set_state(
-                    conversation, ConversationState.DONE.value
-                )
-            elif ok and blocked == "paused":
-                # The brake (ADR 0101): a person takes over and says so; the
-                # patient is not left waiting for a load nobody scheduled.
-                log.warning("desk.writes_paused", conversation_id=str(conversation_id))
-                await derive_to_human(session, conversation, reason="writes paused", notify=True)
-            elif ok:
-                # Preingreso: nothing was written, so the case waits for reception
-                # in its own queue (ADR 0100); «Finalizar → cargada a mano +
-                # protocolo» closes it (ADR 0065). No notice to the patient: the
-                # closing is already on its way.
+            else:
+                # The case waits for reception in its own queue (ADR 0100);
+                # «Finalizar → cargada a mano + protocolo» closes it (ADR 0065).
+                # No notice to the patient: the closing is already on its way.
                 log.info("desk.preingreso_ready", conversation_id=str(conversation_id))
                 await ConversationRepository(session).set_state(
                     conversation, ConversationState.PREINGRESO.value
-                )
-            else:
-                await derive_to_human(
-                    session, conversation, reason="labwin write failed", notify=False
                 )
 
     # -- load --------------------------------------------------------------------
@@ -858,7 +731,7 @@ class DeskEngine:
             requests = RequestRepository(session)
             form = await requests.load_open_form(conversation_id, conversation.tenant_id)
             form.assume_sole_sede(tenant.sole_sede.id if tenant.sole_sede else None)
-            form.require_dni(tenant.has_labwin_api)
+            form.require_dni(False)
             previous = None
             if form.id is None:
                 latest = await requests.latest_for_conversation(conversation_id)

@@ -43,7 +43,7 @@ def _turn(tables: FakeTables | None = None, form: IntakeForm | None = None) -> D
         tenant=TenantConfig(
             id="labdemo",
             name="LAB DEMO",
-            sedes=[Sede(id="centro", name="Centro", labwin_base_url="http://localhost")],
+            sedes=[Sede(id="centro", name="Centro")],
         ),
         form=form or IntakeForm(),
         knowledge=None,

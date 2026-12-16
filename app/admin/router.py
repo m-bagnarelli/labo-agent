@@ -424,15 +424,12 @@ class ConversationDetailOut(BaseModel):
     sede_name: str | None
     order: OrderOut | None
     request: RequestOut | None = None
-    # Set only when the last LabWin write for this order failed.
+    # Set only when the last LabWin write for this order failed (historical rows:
+    # nothing is written to LabWin since ADR 0109).
     labwin_error: str | None
-    # Last write's audit status: success | failed | dry_run. Null if nothing
-    # was written yet. `dry_run` means the write was logged, not executed.
+    # Last write's audit status: `preingreso` (queued for the TXT, ADR 0109),
+    # or a historical success | failed | paused | dry_run. Null if none yet.
     labwin_write_status: str | None = None
-    # Where this environment's LabWin writes go. `mock` = mock_labwin (staging
-    # / any tenant file that points at it). `lab` = a laboratory host. Never
-    # shown to the patient — operator dossier only (ADR 0023).
-    labwin_backend: str = "lab"
     resolution: ResolutionOut | None = None
     # A handed-off request's lines that still need a Nomen practice: not in
     # Nomen, or several fit. The operator picks one each (ADR 0073).
@@ -624,20 +621,6 @@ async def list_sedes(request: Request, principal: AdminUser) -> list[SedeOut]:
     return [SedeOut(id=s.id, slug=s.slug, name=s.name) for s in sedes]
 
 
-def _labwin_backend(tenants: dict[str, TenantConfig], sede_url: str | None) -> str:
-    """Whether writes in this environment hit mock_labwin.
-
-    Prefer the sede that actually received the last write. Before any write,
-    fall back to the tenant config loaded at startup (``app.state.tenants``):
-    staging points every sede at the mock; production does not.
-    """
-    if sede_url and "mock-labwin" in sede_url:
-        return "mock"
-    if any("mock-labwin" in (s.labwin_base_url or "") for t in tenants.values() for s in t.sedes):
-        return "mock"
-    return "lab"
-
-
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetailOut)
 async def get_conversation(
     conversation_id: uuid.UUID, request: Request, principal: AdminUser
@@ -732,9 +715,6 @@ async def get_conversation(
         request=request_out,
         labwin_error=dossier.labwin_error,
         labwin_write_status=dossier.labwin_write_status,
-        labwin_backend=_labwin_backend(
-            getattr(request.app.state, "tenants", None) or {}, dossier.labwin_base_url
-        ),
         resolution=(
             ResolutionOut(
                 outcome=dossier.resolution.resolution.outcome,

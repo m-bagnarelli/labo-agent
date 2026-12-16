@@ -154,3 +154,6 @@ Sources: Meta for Developers — [Become a Tech Provider](https://developers.fac
 [Onboard WhatsApp Business app users](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users/),
 [Hosted Embedded Signup](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/hosted-es.md)
 (read 2026-10-19).
+
+**Amended by ADR 0109 (2026-12-16):** staging sedes no longer point at `mock-labwin` (removed with the LabWin API); a
+staging tenant carries only its sedes' name, address and hours.

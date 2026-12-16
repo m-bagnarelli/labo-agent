@@ -12,7 +12,7 @@ alwaysApply: true
 - El LLM conversa, el código custodia: herramientas validadas por código; formulario, transiciones y escrituras son código. El LLM no llama a LabWin.
 - Sin LangChain/LangGraph. FSM propia; no reescribir la arquitectura.
 - `DERIVADO_HUMANO` es la red universal: nunca silencio al paciente.
-- Staging escribe contra `mock_labwin` (`DRY_RUN=false`). Production queda `DRY_RUN=true` hasta habilitación explícita.
+- Nunca se escribe en el LabWin de un laboratorio: la orden sale como el TXT InterChg que el laboratorio importa (ADR 0109).
 - Nada a `main` sin PR. No inventes tenants ni secretos; todo por env/config. Credenciales de staging solo vía `railway run` (`docs/runbook.md`).
 - Test-first por default (gentle-ai): RED → GREEN cuando aplique. Golden cuesta créditos: preguntá antes de correrlo.
 

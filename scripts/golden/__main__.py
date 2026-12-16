@@ -1,15 +1,15 @@
 """Run the golden conversations against the live model (ADR 0061 §8).
 
     docker compose up -d
-    uvicorn mock_labwin.main:app --port 8078 &
     ANTHROPIC_API_KEY=... python -m scripts.golden [--only name ...]
 
 Each scenario drives the real desk engine, ingest and repositories against
-the local database and `mock_labwin` (real LabWin writes to the mock). The
-model is real; vision is scripted by the scenario; coverage comes from
-`fixtures/knowledge_coverage.json`. A scenario runs on labdemo unless it names
-another laboratory (`Scenario.tenant`); a laboratory without LabWin's API reads
-its practice catalog from the local database, as the app does (ADR 0100).
+the local database. The model is real; vision is scripted by the scenario;
+coverage comes from `fixtures/knowledge_coverage.json`. A scenario runs on
+labdemo unless it names another laboratory (`Scenario.tenant`); every
+laboratory reads its practice catalog from the local database, as the app
+does (ADR 0109). `written` means the order reached the sede's LabWin TXT
+queue: its `labwin_writes` row says `preingreso`.
 The outbox worker is simulated in-process so the run is deterministic in
 order: turns, photo reads, writes and sends happen one after another.
 
@@ -404,9 +404,7 @@ async def drain(sm, desk, conversation_id, run: Run) -> None:
             elif item_type == OUTBOX_TYPE_ORDER_EXTRACT:
                 await desk.process_extraction(payload, outbox_item_id=item_id)
             elif item_type == OUTBOX_TYPE_LABWIN_CREATE:
-                await desk.process_write(
-                    payload, outbox_item_id=item_id, writes_paused=False, attempts=0, max_attempts=1
-                )
+                await desk.process_write(payload, outbox_item_id=item_id)
             else:
                 await desk.process_turn(payload, attempts=0, max_attempts=1)
             async with sm() as session, session.begin():
@@ -435,7 +433,7 @@ async def evaluate(sm, scenario: Scenario, run: Run, conversation_id) -> list[st
                 select(LabwinWrite, Sede.slug)
                 .join(Order, Order.id == LabwinWrite.order_id)
                 .join(Sede, Sede.id == LabwinWrite.sede_id)
-                .where(Order.conversation_id == conversation_id, LabwinWrite.status == "success")
+                .where(Order.conversation_id == conversation_id, LabwinWrite.status == "preingreso")
             )
         ).all()
         state = (await session.get(Conversation, conversation_id)).state
@@ -541,7 +539,7 @@ def _refuse_non_local(url: str) -> None:
         sys.exit(f"golden: DATABASE_URL host is {host!r}; refusing to reset conversations there")
 
 
-async def main(only: list[str], labwin_url: str, show: bool) -> int:
+async def main(only: list[str], show: bool) -> int:
     settings = get_settings()
     _refuse_non_local(settings.database_url)
     if not settings.anthropic_api_key:
@@ -553,15 +551,9 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
         for slug in {DEFAULT_TENANT, *(s.tenant for s in scenarios)}
     }
     tenants = {t.id: t for t in settings.load_tenants()}
-    for tenant in tenants.values():
-        for sede in tenant.sedes:
-            sede.labwin_base_url = labwin_url
     knowledge = FixtureKnowledge()
 
     async def catalog_nomen(slug: str) -> list[dict]:
-        # Only a lab without the API: labdemo keeps the mock's Nomen.
-        if tenants[slug].has_labwin_api:
-            return []
         async with sm() as session:
             entries = await PracticeRepository(session).list_by_slug(slug)
         return [as_nomen_row(entry) for entry in entries]
@@ -655,7 +647,6 @@ async def main(only: list[str], labwin_url: str, show: bool) -> int:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="python -m scripts.golden")
     parser.add_argument("--only", nargs="*", default=[])
-    parser.add_argument("--labwin-url", default="http://localhost:8078")
     parser.add_argument("--show", action="store_true", help="print every reply")
     args = parser.parse_args()
-    sys.exit(asyncio.run(main(args.only, args.labwin_url, args.show)))
+    sys.exit(asyncio.run(main(args.only, args.show)))

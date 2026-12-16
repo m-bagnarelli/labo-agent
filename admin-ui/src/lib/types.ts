@@ -1,7 +1,7 @@
 import type { BookingOut } from "./bookings";
 
-export type LabwinBackend = "mock" | "lab";
-export type LabwinWriteStatus = "success" | "failed" | "dry_run";
+/** `preingreso`: queued for the LabWin TXT (ADR 0109); the rest are historical rows. */
+export type LabwinWriteStatus = "preingreso" | "success" | "failed" | "paused" | "dry_run";
 export type MessageSource = "agent" | "human";
 
 /** An operator as the panel names them: who holds a conversation, who wrote a message (ADR 0085). */
@@ -150,7 +150,6 @@ export type ConversationDetailOut = {
   request?: RequestOut | null;
   labwin_error: string | null;
   labwin_write_status: LabwinWriteStatus | null;
-  labwin_backend: LabwinBackend;
   resolution?: ResolutionOut | null;
   controlled_by?: OperatorRef | null;
   /** Lines of a handed-off request that still need a Nomen practice (ADR 0073). */

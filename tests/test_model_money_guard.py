@@ -62,7 +62,7 @@ def _snapshot(history: list[Message] | None = None) -> _Snapshot:
         tenant=TenantConfig(
             id="labdemo",
             name="LAB DEMO",
-            sedes=[Sede(id="sede-1", name="Centro", labwin_base_url="http://localhost")],
+            sedes=[Sede(id="sede-1", name="Centro")],
         ),
         tenant_row_id=uuid.uuid4(),
         wa_phone="5490000000003",

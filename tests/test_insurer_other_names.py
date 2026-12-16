@@ -113,8 +113,7 @@ def _snapshot(insurer: str) -> _Snapshot:
         tenant=TenantConfig(
             id="dralorenzatti",
             name="Lorenzatti",
-            sedes=[Sede(id="centro", name="Centro", labwin_base_url="http://localhost")],
-            has_labwin_api=False,
+            sedes=[Sede(id="centro", name="Centro")],
         ),
         tenant_row_id=uuid.uuid4(),
         wa_phone="5490000000003",

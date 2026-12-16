@@ -1,11 +1,10 @@
 """The laboratory's practice catalog (ADR 0071): LabWin's own nomenclator
 export, kept per tenant in Postgres.
 
-LabWin's API gives the bot each practice's abbreviation and name (`Nomen`),
-but not which weekdays the laboratory does it or how long its result takes.
-Those come from the «Listado de Nomenclador base» LabWin exports, imported
-from the panel. Outside production, while the tenant's LabWin is the mock,
-the catalog is also the Nomen the bot matches against (`as_nomen_row`).
+The «Listado de Nomenclador base» LabWin exports, imported from the panel,
+gives each practice's abbreviation and name, which weekdays the laboratory
+does it and how long its result takes. The catalog is the Nomen the bot
+matches against (`as_nomen_row`) for every laboratory (ADR 0109).
 
 Parsing is deterministic and keeps cells as written: abbreviations keep their
 case (LabWin has APB and APb), names their spelling. Only the export's

@@ -192,3 +192,7 @@ whole-word step finds.
 - A practice added with a new abbreviation is known to the bot in staging but
   not to the mock's catalog (as in ADR 0069): its protocol line shows blank
   name and code.
+
+**Amended by ADR 0109 (2026-12-16):** there is no LabWin API and no mock: the catalog is the Nomen for every
+laboratory and every environment (point 3's `is_mock` guard is gone), and the abbreviation is what the InterChg TXT
+carries in each `D` record.

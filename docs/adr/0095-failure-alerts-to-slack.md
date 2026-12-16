@@ -76,3 +76,6 @@ the same error derives with only an `INFO` line. Every patient would have gone t
   before; both raise `model_account` («Anthropic rechaza la cuenta»: no order is read and no turn answered until the
   credits, `ANTHROPIC_API_KEY` or the model are fixed), keyed on the kind alone, so a burst is one message, and log
   `desk.model_account_refused` at `error` for Sentry. Same pattern as Meta's code 190 under `whatsapp_refused`.
+
+**Amended by ADR 0109 (2026-12-16):** `labwin_write_failed` is removed — nothing is written to LabWin. Four kinds
+remain: `dead_letter`, `whatsapp_refused`, `model_account`, `queue_stuck`.

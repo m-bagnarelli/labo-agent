@@ -3,7 +3,7 @@
 The model converses; these are its hands. Every value goes through the same
 deterministic validators the old pipeline used (DNI rules, sede tokens,
 insurer exact/prefix, Nomen) before it touches the form. Tools only mutate
-the in-memory `DeskTurn`: nothing is sent, enqueued or written to LabWin
+the in-memory `DeskTurn`: nothing is sent, enqueued or written
 here. The engine applies the turn in one transaction afterwards.
 
 Terminal tools (`complete_request`, `confirm_order`, `hand_off`) end the turn
@@ -1286,30 +1286,13 @@ class DeskTools:
         gated = await self._run_gates(entry)
         if gated is not None:
             return gated
-        if not self.turn.tenant.has_labwin_api:
-            # Nothing is written and reception checks the order: the patient
-            # confirms nothing (ADR 0100 amendment). The write path takes the
-            # preingreso branch and sends its closing.
-            form.status = FormStatus.WRITING
-            self.turn.enqueue_write = True
-            self.turn.end("writing", templates.PREPARING)
-            return {"ok": True, "preingreso": True}, False
-        form.status = FormStatus.READY
-        form.confirmation_hash = form.fingerprint()
-        # Stamped with the database clock when the turn commits.
-        form.summary_sent_at = None
-        practices = self._summary_practices()
-        self.turn.end(
-            "summary",
-            templates.confirmation_summary(
-                practices=practices,
-                sede=sede,
-                coverage=coverage,
-                dni=form.value("dni"),
-                home_visit=home,
-            ),
-        )
-        return {"ok": True, "summary_sent": True}, False
+        # Nothing is written to LabWin and reception checks the order: the
+        # patient confirms nothing (ADR 0100 amendment, ADR 0109). The write
+        # path queues the order for the sede's TXT and sends the closing.
+        form.status = FormStatus.WRITING
+        self.turn.enqueue_write = True
+        self.turn.end("writing", templates.PREPARING)
+        return {"ok": True, "preingreso": True}, False
 
     def _check_home_visit(self) -> visits.HomeVisitLines | tuple[dict, bool]:
         """Before closing a home visit: its slot is still free and code has a
@@ -1362,7 +1345,6 @@ class DeskTools:
             skip_photo_order=particular,
             aliases={k: v for k, v in tables.aliases.items() if k not in chosen},
             context_aliases={k: v for k, v in tables.context_aliases.items() if k not in chosen},
-            needs_insurer_code=self.turn.tenant.has_labwin_api,
             not_done=tables.not_done,
             today=local_date(self.turn.now),
         )

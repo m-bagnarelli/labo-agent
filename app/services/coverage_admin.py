@@ -156,8 +156,8 @@ def field_changes(before: list[CoverageEntry], after: list[CoverageEntry]) -> li
 def labwin_status(
     entry: CoverageEntry, obrasoc_rows: list[dict] | None, *, needs_code: bool = True
 ) -> str:
-    """`ok` | `missing` (no code: every order derives) | `not_needed` (no code,
-    and the laboratory has no LabWin API to send it to, ADR 0100) |
+    """`ok` | `missing` (no code: the TXT export holds its orders, ADR 0109) |
+    `not_needed` (no code, and nothing needs one) |
     `unknown_code` (not in LabWin's ObraSoc) | `unverified` (LabWin tables
     unreachable)."""
     if not entry.obrasoc_code:
@@ -198,7 +198,7 @@ def findings(
                     "warning",
                     "missing_labwin_code",
                     entry.name,
-                    "Sin código LabWin: las altas con esta obra social se derivan a una persona.",
+                    "Sin código LabWin: las órdenes con esta obra social no salen en el archivo de LabWin hasta que lo cargues.",
                 )
             )
         elif status == "unknown_code":

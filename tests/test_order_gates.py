@@ -58,7 +58,7 @@ def _turn(practices: list[Practice], read=READ) -> DeskTurn:
         tenant=TenantConfig(
             id="labdemo",
             name="LAB DEMO",
-            sedes=[Sede(id="centro", name="Centro", labwin_base_url="http://localhost")],
+            sedes=[Sede(id="centro", name="Centro")],
         ),
         form=form,
         knowledge=None,
@@ -87,9 +87,9 @@ async def test_an_abbreviation_vision_printed_does_not_override_a_remembered_stu
 
     result, is_error = await DeskTools(turn).run("complete_request", {})
 
-    assert (result, is_error) == ({"ok": True, "summary_sent": True}, False)
-    assert turn.terminal.kind == "summary"
-    assert turn.form.status is FormStatus.READY
+    assert (result, is_error) == (PREINGRESO_RESULT, False)
+    assert turn.terminal.kind == "writing"
+    assert turn.form.status is FormStatus.WRITING
     assert _matched(turn) == {"Glucemia": ["GLU"], "HbA1c": ["A1C"], "RAC": ["MIA"]}
     assert not [f for f in turn.validated_data["report"] if f["level"] == "critical"]
 
@@ -102,7 +102,7 @@ async def test_a_remembered_study_beats_a_real_code_vision_printed():
 
     result, is_error = await DeskTools(turn).run("complete_request", {})
 
-    assert (result, is_error) == ({"ok": True, "summary_sent": True}, False)
+    assert (result, is_error) == (PREINGRESO_RESULT, False)
     assert _matched(turn)["HbA1c"] == ["A1C"]
 
 
@@ -131,7 +131,7 @@ async def test_an_operator_choice_still_beats_the_remembered_study():
 
     result, is_error = await DeskTools(turn).run("complete_request", {})
 
-    assert (result, is_error) == ({"ok": True, "summary_sent": True}, False)
+    assert (result, is_error) == (PREINGRESO_RESULT, False)
     assert _matched(turn)["HbA1c"] == ["ALG"]
 
 
@@ -158,10 +158,9 @@ class FakeTablesWithout(FakeTables):
         return GateTables(nomen=NOMEN, obrasoc=OBRASOC, medicos=[], aliases=aliases)
 
 
-# --- An insurer without a LabWin code (2026-10-26) ----------------------------
-# The code is the ObraSoc number a LabWin write sends. A laboratory without the
-# API writes nothing: reception picks the insurer by hand, so a missing code
-# must not stop its preingreso. With the API it still does.
+# --- An insurer without a LabWin code (2026-10-26, ADR 0109) -------------------
+# The code is the Mutual the TXT carries. The export holds an order whose
+# insurer has none (ADR 0109), so a missing code never stops the conversation.
 
 
 class FakeKnowledge:
@@ -172,17 +171,16 @@ class FakeKnowledge:
         return self._entries
 
 
-def _insurer_turn(*, has_labwin_api: bool, labwin_code: str = "") -> DeskTurn:
+def _insurer_turn(*, labwin_code: str = "") -> DeskTurn:
     turn = _turn(_as_read())
     turn.form.record("particular", False)
     turn.form.record("insurer", "OSDE")
-    turn.tenant = turn.tenant.model_copy(update={"has_labwin_api": has_labwin_api})
     turn.knowledge = FakeKnowledge([CoverageEntry(name="OSDE", labwin_code=labwin_code)])
     return turn
 
 
-async def test_a_lab_without_the_api_prepares_an_order_whose_insurer_has_no_code():
-    turn = _insurer_turn(has_labwin_api=False)
+async def test_an_order_whose_insurer_has_no_code_is_prepared():
+    turn = _insurer_turn()
 
     result, is_error = await DeskTools(turn).run("complete_request", {})
 
@@ -192,24 +190,10 @@ async def test_a_lab_without_the_api_prepares_an_order_whose_insurer_has_no_code
     assert turn.validated_data["mutual"]["name"] == "OSDE"
 
 
-async def test_a_lab_with_the_api_still_hands_off_an_insurer_without_a_code():
-    turn = _insurer_turn(has_labwin_api=True)
-
-    result, is_error = await DeskTools(turn).run("complete_request", {})
-
-    assert result == {"ok": False, "error": "gates_failed", "handed_off": True}
-    assert is_error is True
-    assert turn.terminal.kind == "handoff"
-    assert turn.form.status is not FormStatus.READY
-    assert [f["level"] for f in turn.validated_data["report"] if f["item"] == "insurer"] == [
-        "critical"
-    ]
-
-
-# --- No DNI without the API (2026-10-26) ---------------------------------------
-# The DNI is the `HClin` a LabWin write sends. Without the API nothing is
-# written and reception identifies the patient at the desk, so the request no
-# longer waits for it. A DNI the order carries is still read and shown.
+# --- No DNI (2026-10-26, every laboratory since ADR 0109) ----------------------
+# Nothing is written to LabWin and reception identifies the patient at the
+# desk, so the request does not wait for the DNI. One the order carries is
+# still read and shown. The form keeps the rule for a required DNI.
 
 
 def _read_order_without_dni(*, dni_required: bool) -> IntakeForm:
@@ -224,17 +208,16 @@ def _read_order_without_dni(*, dni_required: bool) -> IntakeForm:
     return form
 
 
-def test_a_lab_without_the_api_does_not_need_the_dni():
+def test_a_waived_dni_is_not_missing():
     assert "dni" not in _read_order_without_dni(dni_required=False).missing()
 
 
-def test_a_lab_with_the_api_still_needs_the_dni():
+def test_a_required_dni_is_still_missing():
     assert _read_order_without_dni(dni_required=True).missing() == ["dni"]
 
 
-async def test_a_lab_without_the_api_prepares_the_order_without_a_dni():
+async def test_the_order_is_prepared_without_a_dni():
     turn = _turn(_as_read())
-    turn.tenant = turn.tenant.model_copy(update={"has_labwin_api": False})
     turn.form.dni = None
     turn.form.require_dni(False)
 
@@ -244,36 +227,24 @@ async def test_a_lab_without_the_api_prepares_the_order_without_a_dni():
     assert turn.form.status is FormStatus.WRITING
 
 
-async def test_a_lab_with_the_api_still_asks_for_the_dni_before_the_summary():
-    turn = _turn(_as_read())
-    turn.form.dni = None
-
-    result, is_error = await DeskTools(turn).run("complete_request", {})
-
-    assert result == {"ok": False, "error": "incomplete", "missing": ["dni"]}
-    assert is_error is True
-
-
-def test_the_order_read_note_never_asks_for_the_dni_without_the_api():
+def test_the_order_read_note_never_asks_for_a_waived_dni():
     assert "pedíselo" not in order_dni_note(None, required=False)
     assert "no se lo pidas" in order_dni_note(None, required=False)
     assert order_dni_note(None, required=True) == "El DNI no se pudo leer de la orden: pedíselo."
     assert order_dni_note("30111222", required=False) == "El DNI se leyó de la orden."
 
 
-# --- No confirmation without the API (2026-10-26) ------------------------------
-# Mariano: without the API the patient confirms nothing — at most the
-# laboratory's operator checks the studies. Once the request is complete and
-# the gates pass, it goes straight to the preingreso closing (the write path,
-# which writes nothing for such a laboratory). With the API the patient still
-# confirms the summary.
+# --- No confirmation (2026-10-26, every laboratory since ADR 0109) -------------
+# Mariano: the patient confirms nothing — at most the laboratory's operator
+# checks the studies. Once the request is complete and the gates pass, it goes
+# straight to the preingreso closing (the write path queues the order for the
+# sede's TXT).
 
 PREINGRESO_RESULT = {"ok": True, "preingreso": True}
 
 
-async def test_a_lab_without_the_api_skips_the_summary_and_prepares_the_order():
+async def test_a_complete_order_skips_the_summary_and_is_prepared():
     turn = _turn(_as_read())
-    turn.tenant = turn.tenant.model_copy(update={"has_labwin_api": False})
 
     result, is_error = await DeskTools(turn).run("complete_request", {})
 
@@ -283,18 +254,6 @@ async def test_a_lab_without_the_api_skips_the_summary_and_prepares_the_order():
     assert turn.enqueue_write is True
     assert turn.form.status is FormStatus.WRITING
     assert "Confirmás" not in turn.terminal.message
-
-
-async def test_a_lab_with_the_api_still_asks_the_patient_to_confirm_the_summary():
-    turn = _turn(_as_read())
-
-    result, is_error = await DeskTools(turn).run("complete_request", {})
-
-    assert (result, is_error) == ({"ok": True, "summary_sent": True}, False)
-    assert turn.terminal.kind == "summary"
-    assert turn.form.status is FormStatus.READY
-    assert turn.enqueue_write is False
-    assert templates.CONFIRM_QUESTION in turn.terminal.message
 
 
 # --- A bonificación above a total (2026-10-26) ----------------------------------

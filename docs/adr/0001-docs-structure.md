@@ -55,3 +55,5 @@ The project adopted the **gentle-ai** harness (ODD + Engram). `AGENTS.md` «Modo
 ## Consequences
 
 No content was lost in the split. Contract details are now greppable markdown. Two places track status (`AGENTS.md` summary + roadmap detail) — the roadmap is the fine-grained truth; `AGENTS.md` carries only the coarse pointer. Since 2026-10-06 a third place, the changelog, records what happened; the roadmap tracks what is left.
+
+**Amended by ADR 0109 (2026-12-16):** `labwin-api.md` (the LabWin API contract) is removed with the API; the TXT format lives in ADR 0109 and `app/domain/labwin_txt.py`.

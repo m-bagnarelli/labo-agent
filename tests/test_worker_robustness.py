@@ -1,6 +1,6 @@
 """Worker robustness (audit 2026-10-21): a stale turn does not spend an
 attempt, a photo that cannot be fetched or decoded asks for another, a
-truncated model step is never sent, and LabWin's odd 200s are LabWinError."""
+truncated model step is never sent."""
 
 import io
 import uuid
@@ -18,7 +18,6 @@ from app.domain.form import IntakeForm
 from app.domain.tenant import Sede
 from app.domain.tenant import Tenant as TenantConfig
 from app.models import Conversation, OutboxItem
-from app.providers.labwin import LabWinError, LabWinProvider
 from app.providers.llm import LLMError, LLMProvider
 from app.providers.whatsapp import WhatsAppError
 from app.repositories.outbox import (
@@ -250,7 +249,7 @@ def _bare_snapshot() -> _Snapshot:
     tenant = TenantConfig(
         id="labdemo",
         name="LAB DEMO",
-        sedes=[Sede(id="sede-1", name="Centro", labwin_base_url="http://localhost")],
+        sedes=[Sede(id="sede-1", name="Centro")],
     )
     return _Snapshot(
         conversation_id=uuid.uuid4(),
@@ -284,42 +283,3 @@ async def test_an_account_failure_in_a_turn_derives_and_carries_the_alert():
     assert outcome.derive
     assert outcome.reply == templates.HANDOFF
     assert "credit balance" in outcome.model_account
-
-
-# -- LabWin: a 200 that is not what the contract says ----------------------------
-
-
-def _labwin(handler) -> LabWinProvider:
-    return LabWinProvider(
-        "http://labwin.test", client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    )
-
-
-async def test_a_non_json_200_is_a_retryable_labwin_error():
-    provider = _labwin(lambda request: httpx.Response(200, text="<html>proxy</html>"))
-    with pytest.raises(LabWinError) as caught:
-        await provider.fetch_table("Nomen")
-    assert caught.value.retryable
-
-
-async def test_a_non_numeric_numero_is_a_labwin_error():
-    provider = _labwin(
-        lambda request: httpx.Response(
-            200,
-            json={
-                "State": "Ok",
-                "RecordSet": [
-                    {
-                        "Numero": "A1",
-                        "TipoDoc": "0",
-                        "HClin": "30111222",
-                        "Determinaciones": [{"Abrev": "GLU"}],
-                    }
-                ],
-            },
-        )
-    )
-    with pytest.raises(LabWinError) as caught:
-        await provider.find_matching_order("0", "30111222", ["GLU"])
-    assert not caught.value.retryable
-    assert "non-numeric Numero" in str(caught.value)

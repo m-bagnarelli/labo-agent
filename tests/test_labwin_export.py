@@ -21,11 +21,14 @@ from app.models import (
     LabwinExport,
     LabwinExportItem,
     LabwinProtocolCounter,
+    LabwinWrite,
     Order,
+    OutboxItem,
     Sede,
 )
 from app.providers.knowledge import CoverageEntry
 from app.repositories.coverage import CoverageRepository
+from app.repositories.outbox import OUTBOX_TYPE_SEND_TEXT
 from app.repositories.requests import RequestRepository
 from app.services.labwin_export import (
     ExportNotConfigured,
@@ -56,9 +59,7 @@ def _config(**overrides) -> TenantConfig:
 
 async def _sede(sessionmaker, tenant) -> Sede:
     async with sessionmaker() as session, session.begin():
-        row = Sede(
-            id=uuid.uuid4(), tenant_id=tenant.id, slug="centro", name="Centro", labwin_base_url=""
-        )
+        row = Sede(id=uuid.uuid4(), tenant_id=tenant.id, slug="centro", name="Centro")
         session.add(row)
     return row
 
@@ -318,7 +319,13 @@ async def test_concurrent_exports_export_each_order_once(sessionmaker, tenant) -
     assert sorted(exported) == [f"90-{n}" for n in range(1, 7)]
 
 
-async def test_a_preingreso_write_queues_the_order_for_the_txt(sessionmaker, tenant) -> None:
+async def test_a_confirmed_order_takes_the_preingreso_path_and_is_queued(
+    sessionmaker, tenant
+) -> None:
+    """A tenant config that never mentions an API (ADR 0109): the patient gets
+    the preingreso closing, the case waits in PREINGRESO, one `preingreso`
+    audit row is written and the order is queued once, a rerun changing
+    nothing (at-least-once outbox)."""
     from app.domain.tenant import Sede as SedeConfig
     from app.services.desk.engine import DeskEngine
 
@@ -340,8 +347,7 @@ async def test_a_preingreso_write_queues_the_order_for_the_txt(sessionmaker, ten
     config = TenantConfig(
         id="labdemo",
         name="LAB DEMO",
-        has_labwin_api=False,
-        sedes=[SedeConfig(id="centro", name="Centro", labwin_base_url="")],
+        sedes=[SedeConfig(id="centro", name="Centro")],
     )
     engine = DeskEngine(
         sessionmaker,
@@ -357,6 +363,34 @@ async def test_a_preingreso_write_queues_the_order_for_the_txt(sessionmaker, ten
     items = await _items(sessionmaker)
     assert list(items) == [order_id]
     assert (items[order_id].status, items[order_id].sede_id) == ("pending", sede.id)
+    async with sessionmaker() as session:
+        conversation = await session.get(Conversation, uuid.UUID(payload["conversation_id"]))
+        writes = (
+            (await session.execute(select(LabwinWrite).where(LabwinWrite.order_id == order_id)))
+            .scalars()
+            .all()
+        )
+        replies = (
+            (
+                await session.execute(
+                    select(OutboxItem).where(OutboxItem.type == OUTBOX_TYPE_SEND_TEXT)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        request = await RequestRepository(session).latest_for_conversation(conversation.id)
+    assert conversation.state == "PREINGRESO"
+    assert request.status == FormStatus.HUMAN.value
+    assert [w.status for w in writes] == ["preingreso"]
+    bodies = [
+        r.payload["body"]
+        for r in replies
+        if r.payload.get("conversation_id") == str(conversation.id)
+    ]
+    assert len(bodies) == 1
+    assert bodies[0].startswith("Listo, ya tomé todos los datos de tu pedido.")
+    assert "quedó registrada" not in bodies[0]
 
 
 class LinkingBucket(Bucket):
@@ -486,3 +520,21 @@ async def test_the_birth_date_goes_in_fnacim(sessionmaker, tenant) -> None:
     data, _ = bucket.objects[result.export.object_key]
     patient = next(fields for kind, fields in parse(data).records if kind == "P")
     assert patient[PACIENTES_COLUMNS.index("FNacim")] == "17-05-1980"
+
+
+async def test_reset_drops_a_queued_order_with_the_conversation(sessionmaker, tenant) -> None:
+    """`/reset` (ADR 0016) wipes a conversation whose order waits for the TXT:
+    the queue item goes with its order and request, so the reset never trips on
+    the item's foreign keys."""
+    from app.services.reset import reset_conversation
+
+    sede = await _sede(sessionmaker, tenant)
+    order_id = await _confirmed(sessionmaker, tenant, sede)
+    async with sessionmaker() as session, session.begin():
+        conversation_id = (await session.get(Order, order_id)).conversation_id
+        await reset_conversation(session, conversation_id)
+
+    assert await _items(sessionmaker) == {}
+    async with sessionmaker() as session:
+        assert await session.get(Order, order_id) is None
+        assert (await session.get(Conversation, conversation_id)).state == "INICIO"

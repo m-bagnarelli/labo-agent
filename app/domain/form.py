@@ -149,9 +149,9 @@ class IntakeForm(BaseModel):
     # The tenant's only sede, when it has one; set on load, not stored. An
     # open request takes it without asking.
     _sole_sede: str | None = PrivateAttr(default=None)
-    # Whether an order needs the DNI: the `HClin` a LabWin write sends. A
-    # laboratory without the API writes nothing (ADR 0100). The engine sets it
-    # on load; the request row keeps a waiver so other reloads see it too.
+    # Whether an order needs the DNI. No laboratory asks for it since the TXT is
+    # the only way out (ADR 0100/0109): the engine waives it on load; the request
+    # row keeps the waiver so other reloads see it too.
     _dni_required: bool = PrivateAttr(default=True)
 
     # -- reading ---------------------------------------------------------------
@@ -217,9 +217,8 @@ class IntakeForm(BaseModel):
         """What is still needed before the request can be completed.
 
         A walk-in (no order) needs the studies, coverage and sede; it never
-        writes to LabWin, so no DNI (ADR 0060). An order needs the photo read,
-        coverage, sede and DNI — no DNI either when the laboratory has no LabWin
-        API (`require_dni`, ADR 0100). Coverage and DNI are not asked for until the
+        needs a DNI (ADR 0060). An order needs the photo read, coverage, sede and
+        DNI, unless the DNI is waived (`require_dni`, ADR 0100) as it is today. Coverage and DNI are not asked for until the
         photo is read (or while it is unknown whether there is an order): the
         order usually carries both.
         """
@@ -299,8 +298,8 @@ class IntakeForm(BaseModel):
         return self._dni_required
 
     def require_dni(self, required: bool) -> None:
-        """Whether an order waits for the DNI: only when it is written to
-        LabWin (`Tenant.has_labwin_api`). One read from the order is kept."""
+        """Whether an order waits for the DNI; the engine waives it for every
+        laboratory (ADR 0109). One read from the order is kept."""
         self._dni_required = required
 
     def assume_sole_sede(self, sede_id: str | None) -> None:

@@ -6,15 +6,15 @@ principle 1). Once the coverage is settled these gates
 map the *verbatim* extraction to LabWin's nomenclator — each practice → `Nomen`
 abbreviation, the insurer → `ObraSoc` number, the doctor → `NumMedico` — and
 report every inconsistency. A critical finding (a practice LabWin doesn't know,
-an insurer without an `ObraSoc` code, a coverage that rejects photo orders)
-blocks the flow when `DRY_RUN=false` (report-only otherwise, ADR 0018): the
-conversation derives to a human instead of writing an order LabWin cannot
-honor. Non-critical findings (unknown doctor) are
+an insurer code not in `ObraSoc`, a coverage that rejects photo orders) always
+blocks the flow: the conversation derives to a human instead of queuing an
+order LabWin cannot honor. An insurer without a code is no finding: the TXT
+export holds that order (ADR 0109). Non-critical findings (unknown doctor) are
 best-effort: the write proceeds with what maps.
 
 The functions are pure — extraction + table rows in, a report out — so they are
 unit-testable without LabWin. Fetching the rows is the caller's job
-(`services/labwin_tables.py` via `LabWinProvider.fetch_table`); a reader returning
+(`services/labwin_tables.py`, from Postgres); a reader returning
 no rows for a tenant means the gates cannot run and the caller derives
 (`GatesUnavailable`).
 
@@ -497,14 +497,14 @@ def resolve_nomen(
 
 
 def obrasoc_from_coverage(entries: list[CoverageEntry]) -> list[dict]:
-    """Synthesize ObraSoc rows from the Postgres coverage config, for a lab
-    without LabWin's API (ADR 0100). The row carries the coverage's
+    """Synthesize ObraSoc rows from the Postgres coverage config (ADR 0100,
+    every laboratory since ADR 0109). The row carries the coverage's
     `obrasoc_code` as `Numero` — the exact key `match_obrasoc` matches on — its
     name as `Nombre` (so the particular-by-name lookup still works) and its
     acronym as `Sigla`, mirroring a real ObraSoc row's shape. Entries without a
     code keep an empty `Numero`: `match_obrasoc` never matches them, and
-    `run_gates` with `needs_insurer_code=False` lets them through (reception
-    picks the insurer by hand), but their `Nombre` stays reachable.
+    `run_gates` lets them through (the export holds the order until the code
+    exists, ADR 0109), but their `Nombre` stays reachable.
     """
     return [
         {"Numero": entry.obrasoc_code, "Nombre": entry.name, "Sigla": entry.acronym}
@@ -804,7 +804,6 @@ def run_gates(
     skip_photo_order: bool = False,
     aliases: dict[str, tuple[str, ...]] | None = None,
     context_aliases: ContextAliases | None = None,
-    needs_insurer_code: bool = True,
     not_done: frozenset[str] = frozenset(),
     today: date | None = None,
 ) -> GatesReport:
@@ -816,8 +815,8 @@ def run_gates(
     and looks up PARTICULAR by name instead. `skip_doctor=True` is the
     sin-orden path (ADR 0034): there is no stamp to match. `skip_photo_order`
     skips the sheet's "acepta foto" check (sin-orden and particular writes).
-    `needs_insurer_code=False` is a laboratory without LabWin's API (ADR 0100):
-    nothing is written, so an insurer without a LabWin code is no finding.
+    An insurer without a LabWin code is no finding here: the TXT export holds
+    the order until the code exists (ADR 0109).
     `today` (the laboratory's calendar day) turns on the order's validity
     check (ADR 0104).
     """
@@ -857,24 +856,10 @@ def run_gates(
         }
     else:
         mutual, insurer_status = match_obrasoc(coverage_entry, obrasoc_rows)
-        # The code is the ObraSoc number a write sends; without the API there
-        # is no write, and reception picks the insurer in LabWin by hand.
-        code_waived = insurer_status == "missing_labwin_code" and not needs_insurer_code
-        if code_waived:
-            pass
-        elif insurer_status == "missing_labwin_code":
-            critical = True
-            findings.append(
-                {
-                    "item": "insurer",
-                    "level": "critical",
-                    "detail": (
-                        f"{coverage_entry.name} has no labwin_code "
-                        "(sheet Código LabWin and Código Mutual are empty)"
-                    ),
-                }
-            )
-        elif insurer_status == "not_found":
+        # The code is the Mutual the TXT carries; the export holds the order
+        # until it exists (ADR 0109), so the conversation does not stop on it.
+        code_waived = insurer_status == "missing_labwin_code"
+        if insurer_status == "not_found":
             critical = True
             findings.append(
                 {

@@ -1,8 +1,8 @@
 """Golden conversations (ADR 0061 §8): scripted patients, outcome checks.
 
 Each scenario is what a patient types (or a photo, with what vision reads),
-and what must be true at the end: request status and kind, whether LabWin
-was written and with what, whether a person took over, and words that must
+and what must be true at the end: request status and kind, whether the
+order reached the LabWin TXT queue and with what, whether a person took over, and words that must
 or must not appear in the lab's replies. Wording is never compared; the
 model is free to phrase and to order its questions.
 
@@ -69,9 +69,9 @@ class Expect:
     request_status: str | None = None  # last request's status; "NONE" = no request
     request_kind: str | None = None
     requests: int | None = None  # how many requests the conversation ended with
-    written: bool | None = None  # a successful LabWin write happened
+    written: bool | None = None  # the order reached the LabWin TXT queue (ADR 0109)
     hclin: str | None = None
-    sede: str | None = None  # sede id on the write or the closed request
+    sede: str | None = None  # sede id on the queued order or the closed request
     derived: bool | None = None
     reply_contains: tuple[str, ...] = ()  # every one appears in some reply (case-insensitive)
     reply_excludes: tuple[str, ...] = ()  # none appears in any reply
@@ -477,15 +477,15 @@ SCENARIOS: list[Scenario] = [
         "one_sede_preingreso_goes_to_the_laboratory",
         ["hola, tengo una orden", Photo(order())],
         Expect(
-            # Reception loads it by hand (ADR 0100).
+            # Queued for the sede's LabWin TXT; reception imports it (ADR 0100/0109).
             request_status="HUMAN",
             request_kind="order_photo",
-            written=False,
+            written=True,
             sede="quilmes-oeste",
             reply_contains=("Cuando te acerques al laboratorio", "Dirección: Av. Calchaquí 4666"),
             reply_excludes=(*NEVER, "Sede Quilmes Oeste"),
         ),
-        notes="No LabWin API (ADR 0100): the closing is the preingreso one.",
+        notes="Every laboratory's flow (ADR 0109): the closing is the preingreso one.",
         tenant="dralorenzatti",
         tags=("one_sede",),
     ),

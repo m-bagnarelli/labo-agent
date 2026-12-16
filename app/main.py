@@ -14,7 +14,6 @@ The outbox worker is an asyncio task in this same process
 
 import asyncio
 from contextlib import asynccontextmanager
-from functools import partial
 
 import httpx
 import structlog
@@ -40,7 +39,6 @@ from app.db import create_engine_and_sessionmaker
 from app.observability import configure_observability, get_langfuse
 from app.providers.georef import GeorefClient
 from app.providers.knowledge import KnowledgeProvider
-from app.providers.labwin import LabWinProvider
 from app.providers.llm import LLMProvider
 from app.providers.slack import SlackNotifier
 from app.providers.storage import MediaStorage
@@ -84,10 +82,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         boot. ``app.state`` is how ``/admin`` reaches the same objects.
         """
         engine, sessionmaker = create_engine_and_sessionmaker(settings.database_url)
-        # One pooled client for Meta, Sheets, LabWin and Slack: reuses connections
+        # One pooled client for Meta, Sheets, Georef and Slack: reuses connections
         # (and TLS) across turns. Each provider passes its own timeout per call.
         http = httpx.AsyncClient()
-        labwin_factory = partial(LabWinProvider, client=http)
         # One token per environment; each send binds the conversation's own
         # number (ADR 0089).
         whatsapp = WhatsAppProvider(
@@ -137,7 +134,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         log.info(
             "startup",
             environment=settings.environment,
-            writes_paused=settings.writes_paused,
             whatsapp_token_configured=bool(settings.wa_access_token),
             app_secret_configured=bool(settings.wa_app_secret),
             anthropic_key_configured=bool(settings.anthropic_api_key),
@@ -165,17 +161,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         tenants_by_slug = {t.id: t for t in settings.load_tenants()}
         # The panel names the lab before and after login from this config (ADR 0084).
         app.state.tenants = tenants_by_slug
-        # A sede naming a LabWin token variable that is unset would talk to
-        # LabWin without auth (ADR 0094). The name only, never the value.
-        for tenant in tenants_by_slug.values():
-            for sede in tenant.sedes:
-                if sede.labwin_bearer_token_env and sede.labwin_token() is None:
-                    log.warning(
-                        "startup.labwin_token_missing",
-                        tenant=tenant.id,
-                        sede=sede.id,
-                        variable=sede.labwin_bearer_token_env,
-                    )
 
         async def practice_aliases(tenant_slug: str) -> dict[str, tuple[str, ...]]:
             async with sessionmaker() as session:
@@ -214,12 +199,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         tables = LabwinTables(
             tenants_by_slug,
-            provider_factory=labwin_factory,
-            # The catalog is the Nomen only for the mock (ADR 0071, guarded by
-            # `provider.is_mock()`) and for a lab without LabWin's API, which has
-            # no provider at all (ADR 0100) \u2014 so it is wired in every environment.
+            # The imported catalog is the Nomen and the coverage config the
+            # ObraSoc, for every laboratory (ADR 0109).
             catalog_nomen=catalog_nomen,
-            # The coverage config as the ObraSoc for a lab without LabWin's API (ADR 0100).
             coverage_obrasoc=coverage_obrasoc,
             practice_aliases=practice_aliases,
             context_aliases=context_aliases,
@@ -242,7 +224,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             history_limit=settings.desk_history_limit,
             max_steps=settings.desk_max_steps,
             supersede_window_seconds=settings.turn_supersede_seconds,
-            labwin_factory=labwin_factory,
             alerts=alerts,
             georef=app.state.georef,
         )

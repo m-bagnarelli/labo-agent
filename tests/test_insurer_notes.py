@@ -27,7 +27,7 @@ APRES = CoverageEntry(
 OSDE = CoverageEntry(name="OSDE")
 CHARGES = "Con APRES se cobra aparte: APB $25.000 y material descartable $3.000."
 NOTICE = "Concurrir con DNI y credencial."
-SEDE = Sede(id="centro", name="Centro", labwin_base_url="http://localhost")
+SEDE = Sede(id="centro", name="Centro")
 
 
 def test_the_notes_are_the_charges_then_the_notice():

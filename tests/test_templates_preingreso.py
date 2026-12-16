@@ -15,7 +15,6 @@ def _sede() -> Sede:
     return Sede(
         id="central",
         name="Sede Central",
-        labwin_base_url="http://mock",
         address="Av. Siempre Viva 742",
         opening_hours="Lunes a viernes de 7 a 11",
     )

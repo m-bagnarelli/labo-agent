@@ -110,8 +110,7 @@ def _turn(order_date: str | None, *, insurer: str | None = "MEDIFE") -> DeskTurn
         tenant=TenantConfig(
             id="dralorenzatti",
             name="Lorenzatti",
-            sedes=[Sede(id="centro", name="Centro", labwin_base_url="http://localhost")],
-            has_labwin_api=False,
+            sedes=[Sede(id="centro", name="Centro")],
         ),
         form=form,
         knowledge=FakeKnowledge(COVERAGE),

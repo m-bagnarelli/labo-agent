@@ -85,3 +85,8 @@ there (`run_gates(needs_insurer_code=False)`), and the coverage panel reports su
 warning that its orders hand off. Every other gate (studies, photo order) still applies in both modes. With the API the
 missing code still hands off: Mariano asked to drop it for every laboratory and kept it after seeing that it would
 write a protocol with no insurer into the laboratory's real system (principle 2).
+
+**Amended by ADR 0109 (2026-12-16):** preingreso is every laboratory's flow. `has_labwin_api`, the API write and
+`WRITES_PAUSED` are removed; the gate tables come from Postgres for every laboratory; no summary to confirm and no DNI.
+The order is queued for the sede's InterChg TXT, which an operator generates and the laboratory imports. An insurer
+without a LabWin code no longer stops the conversation for anyone: the export holds that order until the code exists.

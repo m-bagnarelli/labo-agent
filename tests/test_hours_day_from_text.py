@@ -19,14 +19,12 @@ from app.services.gates import GateTables
 CENTRO = Sede(
     id="centro",
     name="Sede Centro",
-    labwin_base_url="http://localhost",
     address="Av. Ejemplo 1234, Centro",
     opening_hours="Lunes a viernes de 7:00 a 12:00",
 )
 NORTE = Sede(
     id="norte",
     name="Sede Norte",
-    labwin_base_url="http://localhost",
     address="Calle Ficticia 567, Barrio Norte",
     opening_hours="Lunes a viernes de 7:30 a 11:30, sábados de 8:00 a 11:00",
 )

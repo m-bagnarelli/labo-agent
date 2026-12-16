@@ -14,7 +14,8 @@ lives behind an environment flag:
 
 The purge order is strict — no foreign key in this schema declares
 ON DELETE CASCADE, so children must go before parents:
-outbox → case_resolutions → agenda_bookings → labwin_writes → requests → orders →
+outbox → case_resolutions → agenda_bookings → labwin_export_items → labwin_writes →
+requests → orders →
 turn_debug → messages → conversation update.
 
 The `conversations` row itself is updated in place, not deleted: the outbox
@@ -31,10 +32,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import NamedTuple
 
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.conversation import ConversationState
-from app.models import Conversation
+from app.models import Conversation, LabwinExportItem, Order
 from app.repositories.agendas import AgendaRepository
 from app.repositories.conversations import ConversationRepository
 from app.repositories.messages import MessageRepository
@@ -80,6 +82,18 @@ async def reset_conversation(session: AsyncSession, conversation_id: uuid.UUID) 
     )
     # agenda_bookings.request_id → requests (ADR 0107).
     bookings_deleted = await AgendaRepository(session).delete_for_conversation(conversation_id)
+    # labwin_export_items → requests / orders (ADR 0109): a queued order leaves
+    # the TXT queue with the conversation. An already exported one leaves its
+    # file's record too (dev reset only).
+    await session.execute(
+        delete(LabwinExportItem)
+        .where(
+            LabwinExportItem.order_id.in_(
+                select(Order.id).where(Order.conversation_id == conversation_id)
+            )
+        )
+        .execution_options(synchronize_session=False)
+    )
     # requests.order_id → orders, so the request rows have to go before
     # OrderRepository drops the order (and its labwin_writes).
     requests_deleted = await RequestRepository(session).delete_for_conversation(conversation_id)

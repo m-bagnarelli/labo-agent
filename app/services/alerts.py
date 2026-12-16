@@ -4,11 +4,10 @@ Slack is the builders' channel, not the laboratory's: what lands here is a
 technical failure someone on the team should look at, never an operational
 notice for the front desk (an unattended case belongs in the panel).
 
-Five kinds:
+Four kinds:
 
 - ``dead_letter``: an outbox item gave up after its retries (a turn, a photo,
-  a LabWin write; for those the patient was handed to a person);
-- ``labwin_write_failed``: the alta did not reach LabWin;
+  an order's close; for those the patient was handed to a person);
 - ``whatsapp_refused``: Meta refused a text for good (an expired token stops
   every send);
 - ``model_account``: Anthropic refuses our account (no credits, a bad key, a
@@ -16,7 +15,7 @@ Five kinds:
 - ``queue_stuck``: due items wait well past their time — the worker is down
   or wedged.
 
-The first four are raised in the transaction that records the failure, as a
+The first three are raised in the transaction that records the failure, as a
 ``slack_alert`` outbox item, so an alert is never lost to a Slack outage. The
 stuck queue cannot go through the queue it reports on: ``QueueWatch`` posts
 it directly. Alerts of one kind (``key``) are posted at most once every
@@ -48,7 +47,6 @@ from app.repositories.outbox import (
 log = structlog.get_logger(__name__)
 
 DEAD_LETTER = "dead_letter"
-LABWIN_WRITE_FAILED = "labwin_write_failed"
 WHATSAPP_REFUSED = "whatsapp_refused"
 MODEL_ACCOUNT = "model_account"
 QUEUE_STUCK = "queue_stuck"
@@ -66,7 +64,6 @@ _DETAIL_MAX = 300
 
 _TITLES = {
     DEAD_LETTER: "Una tarea de la cola se dio por perdida",
-    LABWIN_WRITE_FAILED: "Falló el alta en LabWin",
     WHATSAPP_REFUSED: "WhatsApp rechazó un mensaje",
     MODEL_ACCOUNT: "Anthropic rechaza la cuenta",
     QUEUE_STUCK: "La cola está trabada",
@@ -99,14 +96,6 @@ class Alerts:
             detail += "\nLa conversación pasó a una persona."
         await self._raise(
             session, DEAD_LETTER, f"{DEAD_LETTER}:{item_type}", detail, conversation_id
-        )
-
-    async def labwin_write_failed(
-        self, session: AsyncSession, error: str, conversation_id: uuid.UUID
-    ) -> None:
-        detail = f"{error}\nLa conversación pasó a una persona."
-        await self._raise(
-            session, LABWIN_WRITE_FAILED, LABWIN_WRITE_FAILED, detail, conversation_id
         )
 
     async def whatsapp_refused(

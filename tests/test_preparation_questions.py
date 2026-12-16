@@ -49,7 +49,7 @@ def _turn(tables=None) -> DeskTurn:
         tenant=TenantConfig(
             id="labdemo",
             name="LAB DEMO",
-            sedes=[Sede(id="centro", name="Centro", labwin_base_url="http://localhost")],
+            sedes=[Sede(id="centro", name="Centro")],
         ),
         form=IntakeForm(),
         knowledge=None,
