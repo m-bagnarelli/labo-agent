@@ -73,9 +73,10 @@ def upgrade() -> None:
     op.create_table(
         "labwin_protocol_counters",
         sa.Column("sede_id", sa.Uuid(), nullable=False),
+        sa.Column("sucursal", sa.Integer(), nullable=False),
         sa.Column("next_numero", sa.Integer(), nullable=False),
         sa.ForeignKeyConstraint(["sede_id"], ["sedes.id"]),
-        sa.PrimaryKeyConstraint("sede_id"),
+        sa.PrimaryKeyConstraint("sede_id", "sucursal"),
     )
 
 

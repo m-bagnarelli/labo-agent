@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 
 import structlog
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -83,21 +83,27 @@ async def queue_order(
 
 
 async def allocate_numbers(
-    session: AsyncSession, sede_id: uuid.UUID, count: int, first_number: int
+    session: AsyncSession, sede_id: uuid.UUID, sucursal: int, count: int, first_number: int
 ) -> list[int]:
-    """`count` protocol numbers for the sede, never handed out twice: the
-    counter row is created once and advanced with `UPDATE … RETURNING`, which
-    locks it until the caller's transaction ends."""
+    """`count` protocol numbers for the sede's sucursal, never handed out
+    twice: the counter row is created once and advanced with `UPDATE …
+    RETURNING`, which locks it until the caller's transaction ends. A
+    `first_number` raised later (a new reserved range) is honored: numbering
+    never goes below it."""
     await session.execute(
         insert(LabwinProtocolCounter)
-        .values(sede_id=sede_id, next_numero=first_number)
-        .on_conflict_do_nothing(index_elements=["sede_id"])
+        .values(sede_id=sede_id, sucursal=sucursal, next_numero=first_number)
+        .on_conflict_do_nothing(index_elements=["sede_id", "sucursal"])
     )
+    start = func.greatest(LabwinProtocolCounter.next_numero, first_number)
     end = (
         await session.execute(
             update(LabwinProtocolCounter)
-            .where(LabwinProtocolCounter.sede_id == sede_id)
-            .values(next_numero=LabwinProtocolCounter.next_numero + count)
+            .where(
+                LabwinProtocolCounter.sede_id == sede_id,
+                LabwinProtocolCounter.sucursal == sucursal,
+            )
+            .values(next_numero=start + count)
             .returning(LabwinProtocolCounter.next_numero)
         )
     ).scalar_one()
@@ -147,7 +153,9 @@ async def export_sede(
         if not ready:
             return ExportResult(None, 0, held)
 
-        numbers = await allocate_numbers(session, sede_id, len(ready), config.first_number)
+        numbers = await allocate_numbers(
+            session, sede_id, config.sucursal, len(ready), config.first_number
+        )
         numbered = [
             (item, _with_number(order, numero, config.sucursal))
             for (item, order), numero in zip(ready, numbers, strict=True)
@@ -190,10 +198,13 @@ async def export_sede(
 
 
 async def preview_reasons(
-    session: AsyncSession, item: LabwinExportItem, config: LabwinTxt | None
+    session: AsyncSession,
+    item: LabwinExportItem,
+    config: LabwinTxt | None,
+    entries: list[CoverageEntry],
 ) -> list[str]:
-    """Why a queued order would be held right now (the panel's list)."""
-    entries = await CoverageRepository(session).list_entries(item.tenant_id)
+    """Why a queued order would be held right now (the panel's list); the
+    caller reads the coverage list once for every item."""
     return held_reasons(await _export_order(session, item, config, entries))
 
 

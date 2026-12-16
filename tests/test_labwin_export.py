@@ -255,7 +255,7 @@ async def test_a_failed_upload_spends_no_number_and_marks_nothing(sessionmaker, 
     item = (await _items(sessionmaker))[order_id]
     assert (item.status, item.numero) == ("pending", None)
     async with sessionmaker() as session:
-        assert await session.get(LabwinProtocolCounter, sede.id) is None
+        assert await session.get(LabwinProtocolCounter, (sede.id, 90)) is None
         assert (await session.execute(select(LabwinExport))).first() is None
     result = await _export(sessionmaker, tenant, sede, Bucket())
     assert (await _items(sessionmaker))[order_id].numero == 1
@@ -290,7 +290,7 @@ async def test_concurrent_allocations_never_repeat_a_number(sessionmaker, tenant
 
     async def allocate() -> list[int]:
         async with sessionmaker() as session, session.begin():
-            return await allocate_numbers(session, sede.id, 3, 100)
+            return await allocate_numbers(session, sede.id, 90, 3, 100)
 
     batches = await asyncio.gather(*(allocate() for _ in range(10)))
 
@@ -438,3 +438,51 @@ async def test_a_laboratory_without_settings_cannot_generate(
     assert (await operator.get("/admin/labwin-exports")).json()["configured"] is False
     posted = await operator.post("/admin/labwin-exports", json={"sede_id": str(sede.id)})
     assert posted.status_code == 409
+
+
+async def test_a_new_reserved_range_never_continues_the_old_numbers(sessionmaker, tenant) -> None:
+    sede = await _sede(sessionmaker, tenant)
+    await _coverage(sessionmaker, tenant, OSDE="52")
+    await _confirmed(sessionmaker, tenant, sede)
+    await _export(sessionmaker, tenant, sede, Bucket())
+    later = await _confirmed(sessionmaker, tenant, sede, dni="44555666")
+    renumbered = await _confirmed(sessionmaker, tenant, sede, dni="55666777")
+    bucket = Bucket()
+
+    await _export(
+        sessionmaker,
+        tenant,
+        sede,
+        bucket,
+        _config(numbering="rango_reservado", sucursal=0, first_number=500000),
+    )
+
+    items = await _items(sessionmaker)
+    assert [(items[o].sucursal, items[o].numero) for o in (later, renumbered)] == [
+        (0, 500000),
+        (0, 500001),
+    ]
+
+
+async def test_a_raised_first_number_moves_the_counter_up(sessionmaker, tenant) -> None:
+    sede = await _sede(sessionmaker, tenant)
+    async with sessionmaker() as session, session.begin():
+        assert await allocate_numbers(session, sede.id, 0, 2, 10) == [10, 11]
+    async with sessionmaker() as session, session.begin():
+        assert await allocate_numbers(session, sede.id, 0, 1, 900) == [900]
+
+
+async def test_the_birth_date_goes_in_fnacim(sessionmaker, tenant) -> None:
+    sede = await _sede(sessionmaker, tenant)
+    await _coverage(sessionmaker, tenant, OSDE="52")
+    order_id = await _confirmed(sessionmaker, tenant, sede)
+    async with sessionmaker() as session, session.begin():
+        order = await session.get(Order, order_id)
+        order.extraction = {**order.extraction, "birth_date": "17/05/1980"}
+    bucket = Bucket()
+
+    result = await _export(sessionmaker, tenant, sede, bucket)
+
+    data, _ = bucket.objects[result.export.object_key]
+    patient = next(fields for kind, fields in parse(data).records if kind == "P")
+    assert patient[PACIENTES_COLUMNS.index("FNacim")] == "17-05-1980"

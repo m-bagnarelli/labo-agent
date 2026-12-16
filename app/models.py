@@ -674,12 +674,14 @@ class LabwinExportItem(Base):
 
 
 class LabwinProtocolCounter(Base):
-    """The next protocol number we give a sede's orders (ADR 0109), advanced
-    with `UPDATE … RETURNING` inside the export's transaction."""
+    """The next protocol number we give a sede's orders in one sucursal (ADR
+    0109), advanced with `UPDATE … RETURNING` inside the export's transaction.
+    Per sucursal: switching numbering never continues another range."""
 
     __tablename__ = "labwin_protocol_counters"
 
     sede_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sedes.id"), primary_key=True)
+    sucursal: Mapped[int] = mapped_column(Integer, primary_key=True)
     next_numero: Mapped[int] = mapped_column(Integer)
 
 

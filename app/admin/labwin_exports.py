@@ -18,6 +18,7 @@ from sqlalchemy import select
 from app.admin.config import TenantUser, _tenant_slug
 from app.models import LabwinExport, LabwinExportItem, Order, Sede
 from app.providers.storage import StorageError
+from app.repositories.coverage import CoverageRepository
 from app.services.labwin_export import (
     EXPORTED,
     ExportNotConfigured,
@@ -104,6 +105,7 @@ async def list_exports(request: Request, principal: TenantUser) -> ExportsOut:
                 .order_by(LabwinExportItem.queued_at)
             )
         ).scalars()
+        entries = await CoverageRepository(session).list_entries(principal.tenant_id)
         queued = []
         for item in items:
             order = await session.get(Order, item.order_id)
@@ -114,7 +116,7 @@ async def list_exports(request: Request, principal: TenantUser) -> ExportsOut:
                     patient=(order.extraction or {}).get("patient_full_name") or "",
                     sede=sedes[item.sede_id].name,
                     queued_at=item.queued_at,
-                    held_reasons=await preview_reasons(session, item, txt),
+                    held_reasons=await preview_reasons(session, item, txt, entries),
                 )
             )
         files = (
