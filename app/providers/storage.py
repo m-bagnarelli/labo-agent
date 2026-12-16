@@ -113,19 +113,25 @@ class MediaStorage:
             raise StorageError(f"head {key} failed: {exc}", retryable=True) from exc
         return True
 
-    async def presigned_url(self, key: str, *, expires_in: int = 300) -> str:
+    async def presigned_url(
+        self, key: str, *, expires_in: int = 300, filename: str | None = None
+    ) -> str:
         """Time-limited read URL for an object.
 
         Lets the operator panel render order photos without the bucket being
         public and without proxying bytes through the app. The default expiry
         is short: the URL is generated per page render, and a leaked one should
-        stop working quickly.
+        stop working quickly. `filename` makes the browser save the object
+        under that name (a LabWin TXT, ADR 0109).
         """
+        params = {"Bucket": self._bucket, "Key": key}
+        if filename:
+            params["ResponseContentDisposition"] = f'attachment; filename="{filename}"'
         try:
             url = await asyncio.to_thread(
                 self._client.generate_presigned_url,
                 "get_object",
-                Params={"Bucket": self._bucket, "Key": key},
+                Params=params,
                 ExpiresIn=expires_in,
             )
         except (BotoCoreError, ClientError) as exc:

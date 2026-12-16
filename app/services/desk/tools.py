@@ -1594,6 +1594,16 @@ def study_practices(validated_data: dict | None, form: IntakeForm) -> list[tuple
     ]  # fmt: skip
 
 
+def export_practices(validated_data: dict | None, form: IntakeForm) -> list[tuple[str, str | None]]:
+    """(study as listed, abbreviation or None) for each practice, for the
+    LabWin TXT (ADR 0109): a practice without its LabWin code stays None so
+    the export holds the order instead of dropping the line."""
+    return [
+        (label, abbrev) for label, practices in _study_lines(validated_data, form)
+        for abbrev in practices
+    ]  # fmt: skip
+
+
 def _study_lines(
     validated_data: dict | None, form: IntakeForm
 ) -> list[tuple[str, list[str | None]]]:

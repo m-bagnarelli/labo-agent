@@ -23,6 +23,7 @@ from fastapi import FastAPI, Request, Response
 from app.admin.agendas import router as admin_agendas_router
 from app.admin.bookings import router as admin_bookings_router
 from app.admin.config import router as admin_config_router
+from app.admin.labwin_exports import router as admin_labwin_exports_router
 from app.admin.operators import router as admin_operators_router
 from app.admin.practice_choice import router as admin_practice_choice_router
 from app.admin.practices import aliases_router as admin_practice_aliases_router
@@ -296,6 +297,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_preparations_router)
     app.include_router(admin_agendas_router)
     app.include_router(admin_bookings_router)
+    app.include_router(admin_labwin_exports_router)
     app.include_router(admin_profile_router)
     app.include_router(admin_operators_router)
     # After /admin so the API keeps the prefix (ADR 0027).

@@ -56,10 +56,11 @@ PACIENTES_DEFAULTS: dict[str, str] = {
     "EnviadoWhatsApp": "", "MontoCoseguro": "0", "EnviarWhatsApp": "1",
 }  # fmt: skip
 
-# What a `D` record carries where we have no value, from the same rows.
+# What a `D` record carries where we have no value, from the same rows, except
+# `TrajoMuestra`: the patient brings the sample after the order is loaded.
 DETERMINACIONES_DEFAULTS: dict[str, str] = {
     "Numero": "", "Sucursal": "0", "Abrev": "", "Operador": "0", "Impreso": "0",
-    "FactuImpreso": "0", "Facturar": "1", "Informar": "1", "TrajoMuestra": "1", "Cargado": "0",
+    "FactuImpreso": "0", "Facturar": "1", "Informar": "1", "TrajoMuestra": "0", "Cargado": "0",
     "Validado": "0", "AutoVal": "0", "Modificado": "0", "Orden": "", "EnLaOrden": "1",
     "NumTubo": "", "NumBono": "0", "Nota": "", "Autoriz": "0", "Result": "",
 }  # fmt: skip

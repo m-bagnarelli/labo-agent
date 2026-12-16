@@ -1,6 +1,7 @@
 [
   {
     "id": "labdemo",
+    "labwin_txt": { "numbering": "sucursal_virtual", "sucursal": 90, "first_number": 1, "lab_lines": ["LAB DEMO"] },
     "name": "LAB DEMO",
     "assistant_name": "LabDemo", "portal_name": "LabDemo", "portal_hosts": [],
     "wa_numbers": [],
