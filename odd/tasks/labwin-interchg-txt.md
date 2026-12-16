@@ -24,11 +24,11 @@ Branch: `feat/labwin-interchg-txt` (worktree `../labo-agent-labwin-txt`). Delive
 
 | ID | Specs | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S3, S7, S8, S11 (golden + sample), S12 | inline | pending | |
-| T2 | S4, S5, S6, S9, S10, S11 (concurrency) | inline | pending | |
-| T3 | S9 panel (endpoint + admin-ui list/button) | inline | pending | |
-| T4 | S2, S13 | inline | blocked on L4 question | |
-| T5 | S1, docs (changelog, roadmap, architecture, database, README, runbook, AGENTS.md) | inline | pending | |
+| T1 | S3, S7, S8, S11 (golden + sample), S12 | inline | done (19 tests GREEN) | 7261919 |
+| T2 | S4, S5, S6, S9, S10, S11 (concurrency) | inline | done (export tests GREEN, hook RED without it) | 366ad8a |
+| T3 | S9 panel (endpoint + admin-ui list/button) | inline | done (permission tests, build, react-doctor 91) | 366ad8a |
+| T4 | S2, S13 + its docs | delegated (long-session backstop) | in progress | |
+| T5 | S1 ADR supersessions + docs | folded into T4 (one behavior, one writer) | in progress | |
 
 Route evidence: no parallel independent units with disjoint surfaces that each need a writer; T2–T4 share `engine.py`/`models.py`. All inline.
 
@@ -37,4 +37,5 @@ Route evidence: no parallel independent units with disjoint surfaces that each n
 - **L1 (2026-12-16, Mariano, verbatim request):** see the pasted prompt «# Contexto … # No tocar» in the session of 2026-12-16; key fragments are quoted verbatim in S1–S14.
 - **L2 (2026-12-16):** "Eliminar todo lo relacionado a API. Aca te paso el archivo correcto. /Users/mbagna/Desktop/sample.txt"
 - **L3 (2026-12-16):** "Paso por un whatsapp. osea me lo mandaron por ahi. Y otra IA me lo genero devuelta." → the sample's bytes are untrustworthy (it is UTF-8: Ñ = C3 91); generate Latin-1 per spec, configurable, open question. Structure confirmed: 76 P / 20 D fields, CRLF, `11-29033` + Sucursal 11 with D Numero unprefixed, `{CrLf}` in C, Sexo 0–5 observed, VALI on 88/88 orders. The sample is lab Galizia's real data: only at `local/labwin_sample.txt`, gitignored.
-- **L4 (open):** with the API gone, which conversation flow do all labs take — today's preingreso (no summary/confirm) or summary + patient confirmation before the order is queued for the TXT?
+- **L4 (2026-12-16):** asked which flow every lab takes without the API; Mariano: "A" → today's preingreso for all (no summary/confirm, preingreso closing, «Para cargar en LabWin»).
+- **L5:** decisions while building: export re-reads today's coverage code (a code mapped later frees a held order); particular takes the «Particular» coverage row's code; `TrajoMuestra` 0 (sample comes after the load, as the old payload had); no hold on a missing DNI (preingreso never asks it, a held order could not be freed) — open question; abbreviations deduplicated like the closing; staging tenants get `sucursal_virtual` 90, production `tenants.json` none (no file until the lab decides).
