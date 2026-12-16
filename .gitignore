@@ -36,3 +36,5 @@ admin-ui/node_modules/
 admin-ui/dist/
 admin-ui/*.tsbuildinfo
 app/admin/static/
+# Local-only files with real data (e.g. the LabWin InterChg sample); never committed
+local/
