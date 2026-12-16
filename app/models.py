@@ -626,6 +626,65 @@ class LabwinWrite(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
+class LabwinExport(Base):
+    """One InterChg TXT an operator generated for a sede (ADR 0109). The file
+    lives in the bucket under `object_key`; its orders are the items that
+    point here."""
+
+    __tablename__ = "labwin_exports"
+    __table_args__ = (Index("ix_labwin_exports_tenant_created", "tenant_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    sede_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sedes.id"))
+    object_key: Mapped[str] = mapped_column(String(512))
+    filename: Mapped[str] = mapped_column(String(255))
+    order_count: Mapped[int] = mapped_column(Integer)
+    # Who pressed «Generar archivo»: an operator's username, or the token.
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = _created_at()
+
+
+class LabwinExportItem(Base):
+    """A confirmed order on its way to the TXT (ADR 0109): `pending` until an
+    export takes it, `held` with the reason while a LabWin code is missing,
+    `exported` with its protocol once it is in a file. One row per order, so
+    an order is never exported twice; the number is unique per sede."""
+
+    __tablename__ = "labwin_export_items"
+    __table_args__ = (
+        UniqueConstraint("order_id"),
+        UniqueConstraint("sede_id", "sucursal", "numero"),
+        Index("ix_labwin_export_items_tenant_status", "tenant_id", "status"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"))
+    sede_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sedes.id"))
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id"))
+    request_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("requests.id"))
+    # pending | held | exported
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    held_reasons: Mapped[list] = mapped_column(ARRAY(Text), default=list)
+    export_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("labwin_exports.id"))
+    numero: Mapped[int | None] = mapped_column(Integer)
+    sucursal: Mapped[int | None] = mapped_column(Integer)
+    queued_at: Mapped[datetime] = _created_at()
+    exported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LabwinProtocolCounter(Base):
+    """The next protocol number we give a sede's orders in one sucursal (ADR
+    0109), advanced with `UPDATE … RETURNING` inside the export's transaction.
+    Per sucursal: switching numbering never continues another range."""
+
+    __tablename__ = "labwin_protocol_counters"
+
+    sede_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sedes.id"), primary_key=True)
+    sucursal: Mapped[int] = mapped_column(Integer, primary_key=True)
+    next_numero: Mapped[int] = mapped_column(Integer)
+
+
 class CaseResolution(Base):
     """An operator closed a handed-off case from the panel (ADR 0065).
 

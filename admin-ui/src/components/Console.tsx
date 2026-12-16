@@ -11,7 +11,7 @@ import {
   type ResolveOut,
   type SedeOut,
 } from "../lib/types";
-import { CalendarCheckIcon, SettingsIcon } from "lucide-react";
+import { CalendarCheckIcon, FileTextIcon, SettingsIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -20,6 +20,7 @@ import { AccountMenu } from "./AccountMenu";
 import { useQueueNotices } from "./useQueueNotices";
 import { AgendasConfig } from "./AgendasConfig";
 import { BookingsView } from "./BookingsView";
+import { LabwinExportsView } from "./LabwinExportsView";
 import { CoverageConfig } from "./CoverageConfig";
 import { DossierPane } from "./DossierPane";
 import { LabLogo } from "./LabLogo";
@@ -34,12 +35,13 @@ import { SettingsLayout, type SettingsView } from "./SettingsLayout";
 import { ThemeToggle } from "./ThemeToggle";
 import { ThreadPane } from "./ThreadPane";
 
-// «bookings» is front-desk work: full width, outside the configuration's nav.
-type View = "inbox" | "bookings" | SettingsView;
+// «bookings» and «labwin» are front-desk work: full width, outside the configuration's nav.
+type View = "inbox" | "bookings" | "labwin" | SettingsView;
 
 function viewFromHash(): View {
   const hash = window.location.hash;
   if (hash.startsWith("#/reservas")) return "bookings";
+  if (hash.startsWith("#/labwin")) return "labwin";
   if (hash.startsWith("#/perfil")) return "profile";
   if (hash.startsWith("#/config/practicas")) return "practices";
   if (hash.startsWith("#/config/precios")) return "prices";
@@ -329,10 +331,24 @@ export function Console({ onLeave, onSessionLost }: Props) {
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button asChild variant="ghost" size="icon-sm" className="aria-[current=page]:bg-muted">
+                  <a href="#/labwin" aria-label="Archivos LabWin" aria-current={view === "labwin" ? "page" : undefined}>
+                    <FileTextIcon />
+                  </a>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Archivos LabWin</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button asChild variant="ghost" size="icon-sm" className="aria-[current=page]:bg-muted">
                   <a
                     href="#/config"
                     aria-label="Configuración"
-                    aria-current={view !== "inbox" && view !== "profile" && view !== "bookings" ? "page" : undefined}
+                    aria-current={
+                      view !== "inbox" && view !== "profile" && view !== "bookings" && view !== "labwin"
+                        ? "page"
+                        : undefined
+                    }
                   >
                     <SettingsIcon />
                   </a>
@@ -346,7 +362,8 @@ export function Console({ onLeave, onSessionLost }: Props) {
         </header>
         <Separator />
         {view === "bookings" ? <BookingsView onSessionLost={onSessionLost} /> : null}
-        {view !== "inbox" && view !== "bookings" ? (
+        {view === "labwin" ? <LabwinExportsView onSessionLost={onSessionLost} /> : null}
+        {view !== "inbox" && view !== "bookings" && view !== "labwin" ? (
           <SettingsLayout view={view} isAdmin={isAdmin}>
             {view === "coverage" ? <CoverageConfig onSessionLost={onSessionLost} /> : null}
             {view === "practices" ? <PracticesConfig onSessionLost={onSessionLost} /> : null}

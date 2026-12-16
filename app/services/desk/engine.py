@@ -60,7 +60,7 @@ from app.repositories.outbox import (
 from app.repositories.requests import RequestRepository, to_form
 from app.repositories.tenants import TenantRepository
 from app.repositories.turn_debug import TurnDebugRepository
-from app.services import handoff
+from app.services import handoff, labwin_export
 from app.services.agendas import SlotTaken, book, open_slots
 from app.services.alerts import Alerts
 from app.services.coverage import InsurerMatch, match_insurer
@@ -774,6 +774,15 @@ class DeskEngine:
                 stored.labwin_sucursal = (audit["response"] or {}).get("Sucursal")
             else:
                 stored.status = OrderStatus.FAILED.value
+            if ok and blocked == "preingreso":
+                # The order waits for the sede's next LabWin TXT (ADR 0109).
+                await labwin_export.queue_order(
+                    session,
+                    tenant_id=conversation.tenant_id,
+                    sede_id=sede_row.id,
+                    order_id=order.id,
+                    request_id=request_row.id,
+                )
             form.status = FormStatus.DONE if (ok and will_write) else FormStatus.HUMAN
             # A home visit books its slot with the closing (ADR 0107); one that
             # filled meanwhile goes to a person, the order stays as it is.

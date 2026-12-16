@@ -7,7 +7,7 @@ tenant operates today (AGENTS.md principle 6).
 
 import os
 import re
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, field_validator, model_validator
 
@@ -73,6 +73,35 @@ class WhatsAppNumber(BaseModel):
     sede: str | None = None
 
 
+class LabwinTxt(BaseModel):
+    """How this laboratory's InterChg TXT is written (ADR 0109).
+
+    `numbering` is ours to choose until the laboratory decides:
+    ``sucursal_virtual`` numbers ``<sucursal>-<n>`` as a sede dedicated to the
+    agent; ``rango_reservado`` numbers from ``first_number`` in the lab's own
+    range. ``kind`` and ``s`` are the export's ``;T``/``;S``, copied as is."""
+
+    lab_lines: list[str] = []
+    kind: str = "P"
+    s: str = "5"
+    encoding: Literal["latin-1", "utf-8"] = "latin-1"
+    numbering: Literal["sucursal_virtual", "rango_reservado"]
+    sucursal: int = 0
+    first_number: int = 1
+    # LabWin's «Origen» for our orders; empty until the laboratory names one.
+    origin: str = ""
+
+    @model_validator(mode="after")
+    def _numbering_fits(self) -> "LabwinTxt":
+        if self.numbering == "sucursal_virtual" and self.sucursal <= 0:
+            raise ValueError("sucursal_virtual needs the sucursal dedicated to the agent (> 0)")
+        if self.numbering == "rango_reservado" and self.sucursal != 0:
+            raise ValueError("rango_reservado numbers in the lab's own sucursal: leave sucursal 0")
+        if self.first_number < 1:
+            raise ValueError("first_number must be 1 or more")
+        return self
+
+
 class Tenant(BaseModel):
     """A laboratory using the agent. Owns its WhatsApp numbers and sedes."""
 
@@ -98,6 +127,9 @@ class Tenant(BaseModel):
     # A particular total above this (whole pesos) may get a bonificación: the
     # bot says so and hands off (the biochemist, 2026-10-24). None: never.
     particular_bonus_from: int | None = None
+    # The InterChg TXT (ADR 0109). None: orders are queued but no file can be
+    # generated until the laboratory's numbering is set.
+    labwin_txt: LabwinTxt | None = None
 
     @field_validator("portal_logo")
     @classmethod

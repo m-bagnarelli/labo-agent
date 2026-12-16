@@ -1,6 +1,7 @@
 [
   {
     "id": "labdemo",
+    "labwin_txt": { "numbering": "sucursal_virtual", "sucursal": 90, "first_number": 1, "lab_lines": ["LAB DEMO"] },
     "particular_bonus_from": 150000,
     "name": "LAB DEMO",
     "assistant_name": "LabDemo", "portal_name": "LabDemo", "portal_hosts": ["labdemo-staging.up.railway.app"],
@@ -33,6 +34,7 @@
   },
   {
     "id": "dralorenzatti",
+    "labwin_txt": { "numbering": "sucursal_virtual", "sucursal": 90, "first_number": 1, "lab_lines": ["Laboratorio Dra. Laura Lorenzatti"] },
     "particular_bonus_from": 150000,
     "name": "Laboratorio Dra. Laura Lorenzatti",
     "assistant_name": "", "portal_name": "Dra. Laura Lorenzatti", "portal_logo": "logos/dralorenzatti.png", "portal_hosts": ["dralorenzatti-staging.up.railway.app"],
