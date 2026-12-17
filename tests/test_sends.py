@@ -19,7 +19,7 @@ from app.workers.outbox import OutboxWorker
 
 TAKEN = ConversationState.CONTROLADO_POR_HUMANO.value
 DERIVED = ConversationState.DERIVADO_HUMANO.value
-READY = ConversationState.READY.value
+COLLECTING = ConversationState.COLLECTING.value
 
 
 class RefusingWhatsApp:
@@ -94,19 +94,19 @@ async def test_the_operator_message_has_text_and_fits(ana, sessionmaker, tenant)
 
 async def test_a_dead_agent_text_derives_without_telling_the_patient(ana, sessionmaker, tenant):
     _, client = ana
-    conversation = await _conversation(sessionmaker, tenant, READY)
+    conversation = await _conversation(sessionmaker, tenant, COLLECTING)
     async with sessionmaker() as session, session.begin():
         session.add(
             Request(
                 id=uuid.uuid4(),
                 conversation_id=conversation.id,
                 tenant_id=tenant.id,
-                status=READY,
+                status=COLLECTING,
                 kind="estudio_sin_orden",
             )
         )
         row = await session.get(Conversation, conversation.id)
-        await enqueue_reply(session, row, "¿Confirmás el alta?")
+        await enqueue_reply(session, row, "¿Con qué obra social te atendés?")
 
     await _run_queue(sessionmaker, RefusingWhatsApp())
 
@@ -116,7 +116,7 @@ async def test_a_dead_agent_text_derives_without_telling_the_patient(ana, sessio
         [logged] = (await session.execute(select(Message))).scalars().all()
         [dead] = (await session.execute(select(OutboxItem))).scalars().all()
     assert row.state == DERIVED
-    # Closed: giving the thread back must not resume a summary they never saw.
+    # Closed: giving the thread back must not resume a question they never saw.
     assert request.status == "HUMAN"
     assert dead.status == "failed"
     # Nothing new for the patient: the channel to them is what failed.
@@ -124,7 +124,7 @@ async def test_a_dead_agent_text_derives_without_telling_the_patient(ana, sessio
     assert (logged.direction, logged.type, logged.source) == ("out", "undelivered", "agent")
 
     [shown] = (await client.get(f"/admin/conversations/{conversation.id}/messages")).json()
-    assert shown["content"] == "¿Confirmás el alta?"
+    assert shown["content"] == "¿Con qué obra social te atendés?"
     assert "24 h" in shown["undelivered_reason"]
     queue = (await client.get("/admin/conversations")).json()
     assert queue[0]["last_message"] is None
@@ -162,7 +162,7 @@ def test_a_long_text_is_cut_at_its_breaks():
 
 
 async def test_a_long_agent_text_goes_in_order_with_the_options_last(sessionmaker, tenant):
-    conversation = await _conversation(sessionmaker, tenant, READY)
+    conversation = await _conversation(sessionmaker, tenant, COLLECTING)
     offered = options.has_order()
     body = "Primera parte. " * 200 + "\n\n" + "Segunda parte. " * 200  # 3000 + 3000
     async with sessionmaker() as session, session.begin():

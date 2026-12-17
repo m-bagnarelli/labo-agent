@@ -8,6 +8,7 @@ This file keeps the current quarter; older entries move to `docs/changelog-archi
 
 ## 2026-12-17
 
+- **The summary step is removed (ADR 0109):** `confirm_order`, `templates.confirmation_summary` («¿Confirmás el alta?»), the «Sí, confirmo» / «Quiero cambiar algo» buttons, the fingerprint guard and `awaiting_confirmation` are gone; the prompt and `complete_request` describe the preingreso close. Nothing sets READY any more: a stored READY request loads as COLLECTING and completes again; `requests.confirmation_hash` / `summary_sent_at` stay, no longer written. Golden run pending.
 - **Golden follows the preingreso flow (ADR 0109):** `taps_through_an_order`, `change_after_summary_needs_new_summary`, `change_tap_with_a_yes_does_not_write`, `change_tap_then_yes_writes` and `declined_summary_does_not_write` removed (there is no summary to confirm or change); `photo_happy_path`, `pdf_order_happy_path`, `not_offered_on_an_order_loads_the_rest` and `home_visit_order_photo` expect the request in HUMAN, the order queued and the preingreso closing, never «quedó registrada». The 12 touched scenarios: 3/12 before, 4/4 updated after. Without the summary a patient who changes the sede after the closing no longer gets the order re-sent (the old `change_after_summary_needs_new_summary` case).
 
 ## 2026-12-16

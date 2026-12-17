@@ -2,7 +2,8 @@
 
 **Date:** 2026-10-06 · **Status:** accepted · **Roadmap:** Open gaps — «Tap-to-answer options»  
 **Amends:** ADR 0050 (no shortlist of insurers), ADR 0051 (an insurer with no sheet row is a flat «no trabajamos»)  
-**Does not change:** `match_insurer` (exact, unique prefix, name + plan) and everything that uses it (photo read, gates, the panel's «Probar»); the confirmation guard (`confirm_order` still needs a READY form, a reply after the summary and an unchanged fingerprint); one question per message
+**Does not change:** `match_insurer` (exact, unique prefix, name + plan) and everything that uses it (photo read, gates, the panel's «Probar»); the confirmation guard (`confirm_order` still needs a READY form, a reply after the summary and an unchanged fingerprint); one question per message  
+**Amended by ADR 0109 (2026-12-17):** the summary, its «Sí, confirmo» / «Quiero cambiar algo» buttons and the `confirm_order` guard (§2's `old_summary_tapped`, §6, the 2026-10-21 amendment's `change_requested`) are removed; there is no summary to confirm.
 
 ## Context
 

@@ -3,8 +3,8 @@
 The model writes the question; the options always come from code: the
 coverage sheet, the tenant's sedes, or a fixed pair. Each option carries the
 exact text a tap sends back (`reply`), so the next turn reads it as if the
-patient had typed it — an insurer's sheet name matches exactly, «Sí,
-confirmo» is a yes — and no state is kept about what was offered.
+patient had typed it — an insurer's sheet name matches exactly, «Sí, es
+esa» is a yes — and no state is kept about what was offered.
 
 Meta's limits (buttons: 3, title 20; list rows: 10, title 24, description 72,
 id 200) are met here, so a send never fails on length.
@@ -18,8 +18,6 @@ from app.domain.tenant import Sede
 from app.providers.knowledge import CoverageEntry
 
 NONE_OF_THESE = "Ninguna de estas"
-CONFIRM = "Sí, confirmo"
-CHANGE = "Quiero cambiar algo"
 
 _ROW_TITLE = 24
 _ROW_DESCRIPTION = 72
@@ -73,15 +71,6 @@ def sedes(all_sedes: list[Sede]) -> Choices:
     return Choices(
         tuple(Option(reply=s.name, title=_cut(s.name, _ROW_TITLE)) for s in all_sedes),
         button="Elegir sede",
-    )
-
-
-def confirmation() -> Choices:
-    return Choices(
-        (
-            Option(reply=CONFIRM, title=CONFIRM),
-            Option(reply=CHANGE, title=CHANGE),
-        )
     )
 
 

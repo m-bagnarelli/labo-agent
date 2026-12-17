@@ -1,8 +1,7 @@
 """Code-owned patient messages: the ones with consequences (ADR 0061).
 
-The photo ack, the confirmation summary, the "registering" line, the closing
-and the handoff notice are fixed text. The patient confirms exactly what will
-be written, and a registration never reads as an appointment (ADR 0054).
+The photo ack, the "preparing" line, the closings and the handoff notice are
+fixed text, and a registration never reads as an appointment (ADR 0054).
 Copy is rioplatense Spanish; inherited sheet strings (hours) are
 appended verbatim by the caller, never rewritten here.
 """
@@ -49,12 +48,9 @@ UNSUPPORTED_MEDIA = (
     "Por ahora puedo leer mensajes de texto y órdenes médicas en foto o PDF. ¿Me lo escribís?"
 )
 
-WRITING = "Perfecto, estoy registrando la orden. Te aviso en un momento."
-# The same delayed notice for a laboratory without LabWin's API, which skips the
-# summary and writes nothing (ADR 0100 amendment, 2026-10-26).
+# The delayed notice while an order is prepared for the sede's LabWin TXT:
+# nothing is written to LabWin (ADR 0100 amendment, ADR 0109).
 PREPARING = "Estoy terminando de preparar tu pedido. Te aviso en un momento."
-
-CONFIRM_QUESTION = "¿Confirmás el alta?"  # ADR 0058
 
 
 WELCOME_QUESTION = "¿En qué puedo ayudarte? 😊"
@@ -110,13 +106,6 @@ def coverage_label(insurer: str | None, particular: bool) -> str | None:
     return name or None
 
 
-def dni_dotted(dni: str | None) -> str | None:
-    """The whole DNI as Argentines write it (39.339.557): the patient checks
-    it against their card before the alta."""
-    digits = "".join(c for c in (dni or "") if c.isdigit())
-    return f"{int(digits):,}".replace(",", ".") if digits else None
-
-
 def _go_to(sede: Sede, only_sede: bool) -> str:
     """Where the patient goes: «al laboratorio» when it has one sede, whose
     name the patient never chose (Mariano, 2026-10-28); else «a <sede>»."""
@@ -156,36 +145,6 @@ def home_visit_rows(visit: HomeVisitLines) -> list[str]:
 def _visiting(home_visit: HomeVisitLines | None) -> bool:
     """The laboratory books this visit itself (not its insurer, S11)."""
     return home_visit is not None and not home_visit.insurer_text
-
-
-def confirmation_summary(
-    *,
-    practices: list[str],
-    sede: Sede,
-    coverage: str | None,
-    dni: str | None,
-    home_visit: HomeVisitLines | None = None,
-) -> str:
-    """The summary the patient says yes to. Name, doctor and diagnosis never
-    appear (ADR 0025): only what the alta writes and where. Unread lines are
-    the laboratory's to check, not the patient's (ADR 0070 amendment)."""
-    lines = ["Antes de registrarla, revisá que esté todo bien:"]
-    if practices:
-        lines.append(f"• {studies_row(practices)}")
-    if home_visit is not None and home_visit.insurer_text:
-        lines.append(f"• Domicilio: {home_visit.insurer_text}")
-    elif home_visit is not None:
-        lines.extend(f"• {row}" for row in home_visit_rows(home_visit))
-    else:
-        lines.append(f"• {_where(sede)}")
-    if coverage:
-        lines.append(f"• Cobertura: {coverage}")
-    dotted = dni_dotted(dni)
-    if dotted:
-        lines.append(f"• DNI: {dotted}")
-    lines.append("")
-    lines.append(CONFIRM_QUESTION)
-    return "\n".join(lines)
 
 
 def studies_row(practices: list[str]) -> str:

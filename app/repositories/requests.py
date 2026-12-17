@@ -97,8 +97,6 @@ class RequestRepository:
         row.needed = form.missing()
         row.order_id = form.order_id
         row.attempts = dict(form.attempts)
-        row.confirmation_hash = form.confirmation_hash
-        row.summary_sent_at = form.summary_sent_at
         row.confirm = "yes" if form.status in (FormStatus.WRITING, FormStatus.DONE) else "pending"
         await self._session.flush()
         form.id = row.id
@@ -114,6 +112,13 @@ class RequestRepository:
         return result.rowcount
 
 
+def _status(stored: str) -> FormStatus:
+    """A request left at the old summary (READY, before ADR 0109) is open
+    again: it completes through `complete_request` like any other."""
+    status = FormStatus(stored)
+    return FormStatus.COLLECTING if status is FormStatus.READY else status
+
+
 def to_form(row: Request) -> IntakeForm:
     slots = row.slots or {}
     fields: dict[str, Fact | None] = {}
@@ -125,12 +130,10 @@ def to_form(row: Request) -> IntakeForm:
         id=row.id,
         conversation_id=row.conversation_id,
         tenant_id=row.tenant_id,
-        status=FormStatus(row.status),
+        status=_status(row.status),
         order_id=row.order_id,
         unread_practice_count=int(unread.value) if unread is not None else 0,
         attempts=dict(row.attempts or {}),
-        confirmation_hash=row.confirmation_hash,
-        summary_sent_at=row.summary_sent_at,
         awaiting_photo=slots.get(_AWAITING_PHOTO_KEY),
         resume_note=slots.get(_RESUME_NOTE_KEY),
         address_candidates=list(slots.get(_ADDRESS_CANDIDATES_KEY) or []),

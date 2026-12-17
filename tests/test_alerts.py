@@ -63,7 +63,7 @@ class RefusingWhatsApp:
 async def _conversation(sessionmaker, tenant) -> Conversation:
     async with sessionmaker() as session, session.begin():
         row = Conversation(id=uuid.uuid4(), tenant_id=tenant.id, wa_phone=PHONE)
-        row.state = ConversationState.READY.value
+        row.state = ConversationState.COLLECTING.value
         session.add(row)
     return row
 

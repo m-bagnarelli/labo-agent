@@ -231,7 +231,7 @@ async def take_control(
 
 async def return_control(session: AsyncSession, conversation: Conversation) -> None:
     """Operator hands the conversation back. The agent resumes on the open
-    request (COLLECTING / READY / EXTRACTING / WRITING) so the next patient
+    request (COLLECTING / EXTRACTING / WRITING, or a legacy READY) so the next patient
     turn is not a cold start. A missing, HUMAN or NONE paper lands on
     INICIO; a DONE alta stays DONE. Does not auto-resume from
     DERIVADO_HUMANO — the operator has to take the thread first, and a

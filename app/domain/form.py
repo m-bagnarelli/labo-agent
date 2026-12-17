@@ -3,9 +3,9 @@
 Pure domain, no I/O. Persisted as a `requests` row (the repository maps it).
 The model never writes here directly: tools validate a value and then call
 `record`. What is still needed is `missing()`, computed by code and shown to
-the model every turn; whether a write may happen is decided by the
-confirmation guard in the tools, which compares `fingerprint()` with the one
-stored when the patient was shown the summary.
+the model every turn; whether the request closes is decided by the pre-write
+gates in the tools (ADR 0012/0018). There is no summary to confirm: every
+laboratory closes with the preingreso (ADR 0109).
 
 Precedence: the order photo is authoritative for practices (what the doctor
 ordered); for everything else what the patient typed beats OCR.
@@ -13,8 +13,6 @@ ordered); for everything else what the patient typed beats OCR.
 
 from __future__ import annotations
 
-import hashlib
-import json
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
@@ -66,6 +64,8 @@ class FormStatus(StrEnum):
     NONE = "NONE"
     COLLECTING = "COLLECTING"
     EXTRACTING = "EXTRACTING"
+    # Legacy: the summary step is gone (ADR 0109) and nothing sets it. A
+    # stored READY request loads as COLLECTING (`repositories.requests`).
     READY = "READY"
     WRITING = "WRITING"
     DONE = "DONE"
@@ -101,10 +101,8 @@ FIELDS = (
 # Where the photo wins over the chat.
 _ORDER_AUTHORITATIVE = frozenset({"practices"})
 
-# Statuses in which the form is still being filled or confirmed.
-OPEN_STATUSES = frozenset(
-    {FormStatus.COLLECTING, FormStatus.EXTRACTING, FormStatus.READY, FormStatus.WRITING}
-)
+# Statuses in which the form is still being filled or closed.
+OPEN_STATUSES = frozenset({FormStatus.COLLECTING, FormStatus.EXTRACTING, FormStatus.WRITING})
 
 
 def _rank(field: str, source: FactSource) -> int:
@@ -134,8 +132,6 @@ class IntakeForm(BaseModel):
     slot: Fact | None = None
 
     attempts: dict[str, int] = Field(default_factory=dict)
-    confirmation_hash: str | None = None
-    summary_sent_at: datetime | None = None
     # wa_message_id of the photo being read while status is EXTRACTING.
     awaiting_photo: str | None = None
     # What the laboratory resolved while the request was handed off, told to
@@ -287,10 +283,6 @@ class IntakeForm(BaseModel):
         if self.status is FormStatus.NONE:
             self.status = FormStatus.COLLECTING
         self._settle_sole_sede()
-        if self.status is FormStatus.READY and self.fingerprint() != self.confirmation_hash:
-            self.status = FormStatus.COLLECTING
-            self.confirmation_hash = None
-            self.summary_sent_at = None
         return True
 
     @property
@@ -329,41 +321,12 @@ class IntakeForm(BaseModel):
         return self.attempts.get(field, 0) >= ATTEMPT_BUDGETS.get(field, ATTEMPT_BUDGET)
 
     def start_photo(self, wa_message_id: str) -> None:
-        """A photo arrived: read it. Voids any confirmation already shown —
-        the order being confirmed may be about to change."""
+        """A photo arrived: read it."""
         if self.status is FormStatus.NONE:
             self.status = FormStatus.COLLECTING
         self.record("has_order", True)
         self.status = FormStatus.EXTRACTING
         self.awaiting_photo = wa_message_id
-        self.confirmation_hash = None
-        self.summary_sent_at = None
-
-    def fingerprint(self) -> str:
-        """Hash of what the patient confirms. Changes if anything written changes."""
-        payload = {
-            # `removed` left out: a summary shown before the field existed
-            # still matches (removed lines are not listed at all).
-            "practices": [p.model_dump(exclude={"removed"}) for p in self.practice_list()],
-            "unread": self.unread_practice_count,
-            "insurer": self.value("insurer"),
-            "particular": self.value("particular"),
-            "sede_id": self.value("sede_id"),
-            "dni": self.value("dni"),
-            "order_id": str(self.order_id) if self.order_id else None,
-        }
-        # Only home visits add keys: a summary shown before ADR 0107 still matches.
-        if self.is_home_visit:
-            address = self.value("address") or {}
-            payload["home_visit"] = {
-                "by_insurer": self.home_visit_by_insurer,
-                "place": (address.get("place") or {}).get("normalized"),
-                "floor_apartment": address.get("floor_apartment"),
-                "directions": address.get("directions"),
-                "slot": (self.value("slot") or {}).get("starts_at"),
-            }
-        encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False)
-        return hashlib.sha256(encoded.encode()).hexdigest()
 
     def state_for_model(self) -> dict:
         """What the model sees about the request each turn. No DNI digits."""
@@ -382,7 +345,6 @@ class IntakeForm(BaseModel):
             "has_order": self.value("has_order"),
             **self._home_visit_state(),
             "missing": self.missing(),
-            "awaiting_confirmation": self.status is FormStatus.READY,
         }
 
     def _home_visit_state(self) -> dict:

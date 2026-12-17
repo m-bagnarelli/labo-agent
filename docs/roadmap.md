@@ -104,7 +104,7 @@ Orders leave as LabWin's interchange TXT: queued at the close, held without a La
 - ☑ The LabWin REST API removed end to end: client, `mock_labwin`, `has_labwin_api`, `WRITES_PAUSED*`, sede `labwin_base_url` / tokens (columns dropped), the API write branch and its alert; every laboratory takes the preingreso flow (2026-12-16).
 - ☑ Railway: `mock-labwin` service deleted from staging; no `WRITES_PAUSED*` / `LABWIN_TOKEN_*` variables were set on any service (2026-12-16). Staging redeployed on `main` after the workspace's usage hard limit was raised (it had been stopped since 2026-10-29).
 - ☑ Golden scenarios follow the preingreso flow on labdemo: the five summary/confirmation scenarios removed, four expect the preingreso closing (4/4, 2026-12-17).
-- ☐ Remove the unreachable summary step (`confirm_order`, `confirmation_summary`, READY): it changes the tool definitions, so it needs its own golden run.
+- ☑ Remove the unreachable summary step (`confirm_order`, `confirmation_summary`, READY; 2026-12-17). Its golden run is still pending.
 - ☐ The coverage panel no longer flags an insurer without a LabWin code («Sin código LabWin»), though the export holds those orders: decide whether to show it again.
 - ☐ Laboratory answers: `docs/assumptions.md` («LabWin InterChg TXT»), then `labwin_txt` in `tenants.json` for `dralorenzatti`.
 - ☐ Results TXT back from LabWin (no sample yet).
@@ -134,7 +134,7 @@ From the read-only external audit at e6c7899 (8 zone auditors + adversarial refu
 - ☑ **DRY_RUN fake closing** (fixed 2026-10-24, ADR 0100): the closing now follows the write (`will_write = has_labwin_api and not paused`); with nothing written the patient gets the preingreso closing, never «quedó registrada», and the case waits for reception in `PREINGRESO`.
 - ☑ **verify-before-retry** (fixed 2026-10-24, ADR 0102): the DNI POST and lookup use `TipoDoc "0"`; retries require `State: "Ok"` and exactly one protocol matching patient identity and the complete determination set. Missing, ambiguous, or malformed evidence stops before another POST and hands off. The mock now dates protocols in the current UTC window. Real-LabWin acceptance of POST `TipoDoc` and idempotency remain open assumptions.
 - ☐ **Vision abbreviation beats name:** a read abbreviation is matched as a LabWin `Abrev` before the name (`gates.py:405-409`); HCG collision (named in ADR 0071).
-- ☐ **confirm_order has no code-side affirmative check** (`tools.py:850-897`, model-dependent); a `[confirm_order, record_field]` order writes the old DNI.
+- ☑ **confirm_order has no code-side affirmative check**: moot, `confirm_order` was removed (2026-12-17).
 
 **High**
 - ☐ Multi-photo loss (`engine.py:221,243`).
