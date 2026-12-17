@@ -10,8 +10,8 @@ underneath (optimistic `version`): `StaleTurn`, which the worker requeues
 at once without counting it as a failed attempt.
 
 What the model never decides: which messages are consumed, the text of
-messages with consequences (templates), whether a write happens (the
-confirmation guard), and when a person takes over after repeated failures.
+messages with consequences (templates), whether a request closes (the
+pre-write gates), and when a person takes over after repeated failures.
 A transient model failure raises so the worker retries with backoff; the
 last attempt derives. A step cut off by `max_tokens` derives at once (its
 text is never sent). The patient is never left without a reply.
@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.agenda import HomeVisit
@@ -89,8 +89,8 @@ from app.services.validators import validate_dni
 log = structlog.get_logger(__name__)
 
 RESET_COMMAND = "/reset"
-# «Estoy registrando la orden» (`WRITING_NOTICE`) goes out only if the alta
-# is still running this long after the patient confirmed.
+# «Estoy terminando de preparar tu pedido» (`WRITING_NOTICE`) goes out only if
+# the write is still running this long after the request closed.
 WRITING_NOTICE_DELAY_SECONDS = 8
 # What a doctor writes on the coverage line of a private-pay order. «Consumidor
 # final» is the tax category, which laboratories treat as particular.
@@ -161,7 +161,6 @@ class _Outcome:
     reason: str = ""
     enqueue_write: bool = False
     validated_data: dict | None = None
-    summary_sent: bool = False
     # Photo to read: (wa_message_id, media_id).
     extract: tuple[str, str] | None = None
     transcript: list[dict] = field(default_factory=list)
@@ -576,14 +575,14 @@ class DeskEngine:
             )
 
     async def process_write(self, payload: dict, *, outbox_item_id: int) -> None:
-        """Close a confirmed request: queue its order for the sede's LabWin TXT.
+        """Close a completed request: queue its order for the sede's LabWin TXT.
 
         Nothing is written to the laboratory's system (ADR 0109): the order is
         audited in `labwin_writes` as `preingreso` (the payload LabWin would
         load, for the record), queued for export, the patient gets the
         preingreso closing and the case waits in «Para cargar en LabWin» (ADR
         0100). The payload is built from the stored order and the form (the DNI
-        the patient confirmed, if any). A second run of the same item changes
+        the patient gave, if any). A second run of the same item changes
         nothing (at-least-once outbox).
         """
         conversation_id = uuid.UUID(payload["conversation_id"])
@@ -867,12 +866,7 @@ class DeskEngine:
             tapped=frozenset(
                 normalize(m.content or "") for m in snap.pending if m.type == TAP_TYPE
             ),
-            confirm_taps=_taps_on(snap.pending, options.CONFIRM),
-            change_taps=_taps_on(snap.pending, options.CHANGE),
-            summary_wa_id=_last_summary_wa_id(snap.history),
             now=datetime.now(UTC),
-            last_inbound_at=max((m.created_at for m in snap.pending), default=None),
-            ready_at_start=snap.form.status is FormStatus.READY,
             home_visit=snap.home_visit,
             georef=self._georef,
         )
@@ -981,9 +975,6 @@ class DeskEngine:
         if turn.terminal is not None:
             outcome.reply = terminal_reply(turn.terminal, turn.citations, turn.not_offered)
             outcome.derive = turn.terminal.kind == "handoff"
-            outcome.summary_sent = turn.terminal.kind == "summary"
-            if outcome.summary_sent:
-                outcome.choices = options.confirmation()
             if turn.terminal.kind == "writing":
                 outcome.notice = WRITING_NOTICE
             outcome.reason = turn.terminal.reason
@@ -1079,10 +1070,6 @@ class DeskEngine:
                 log.info("desk.reply_discarded", conversation_id=str(snap.conversation_id))
                 return
 
-            if outcome.summary_sent:
-                # The guard counts answers from the moment the summary exists,
-                # on the database clock — the one `messages.created_at` uses.
-                form.summary_sent_at = (await session.execute(select(func.now()))).scalar_one()
             await RequestRepository(session).save_form(form)
             await self._mirror_sede(session, conversation, snap.tenant.id, form)
             if (
@@ -1226,8 +1213,7 @@ _SENTENCE_BREAK = re.compile(r"[.!?]\s+|\n")
 
 def terminal_reply(terminal, citations: list[str], not_offered: list[str]) -> str:
     """The code's message that ends a turn. It replaces the model's text, so
-    what the laboratory does not do goes first — a summary still ends on its
-    question (ADR 0103); a walk-in's closing carries the turn's cited texts
+    what the laboratory does not do goes first (ADR 0103); a walk-in's closing carries the turn's cited texts
     after it."""
     tail = citations if terminal.kind == "closing_walk_in" else []
     return "\n\n".join([*not_offered, terminal.message, *tail])
@@ -1294,31 +1280,6 @@ def _asked_field(reply: str, missing: list[str]) -> str | None:
     pending = {"sede" if f == "sede_id" else f for f in missing}
     found = [f for f, word in _QUESTION_WORDS.items() if f in pending and word in words]
     return found[0] if len(found) == 1 else None
-
-
-def _last_summary_wa_id(history: list[Message]) -> str | None:
-    """The WhatsApp id of the latest summary sent, found by its question —
-    with buttons or, if Meta refused them, as plain text: a tap can only be
-    on that one if it is the latest. A summary still queued is not in the
-    history yet; until it sends, the previous one counts as the latest."""
-    for message in reversed(history):
-        if (
-            message.direction == "out"
-            and message.type != UNDELIVERED_TYPE
-            and templates.CONFIRM_QUESTION in (message.content or "")
-        ):
-            return message.wa_message_id
-    return None
-
-
-def _taps_on(pending: list[Message], option: str) -> tuple[str | None, ...]:
-    """Taps of `option` in the burst: the WhatsApp id of the message each
-    was tapped on (None when Meta sent no context)."""
-    return tuple(
-        m.reply_to_wa_id
-        for m in pending
-        if m.type == TAP_TYPE and normalize(m.content or "") == normalize(option)
-    )
 
 
 # The model never writes an amount, a percentage or a discount of its own (the

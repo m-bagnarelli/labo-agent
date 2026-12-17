@@ -1,6 +1,6 @@
 """A home visit inside the desk (ADR 0107): what one turn knows about the
 laboratory's home-visit agenda, the slot labels the patient picks from, and
-the lines the summary and closings show. Code's text only; the model never
+the lines the closings show. Code's text only; the model never
 writes an address, a slot or an amount of its own."""
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ def scheduling_text(form: IntakeForm, settings: HomeVisit) -> str | None:
 
 @dataclass(frozen=True)
 class HomeVisitLines:
-    """What the summary and closings show for a home visit. `insurer_text`:
+    """What the closings show for a home visit. `insurer_text`:
     the insurer books it itself (S11) — no address, slot nor price."""
 
     address: str

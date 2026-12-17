@@ -3,7 +3,8 @@
 **Date:** 2026-09-23 · **Status:** accepted  
 **Supersedes:** ADR 0030 (turn interpreter), 0032 (scratchpad), 0033 (`decide()` / `render()`), 0042 (dual hours+study rule), 0043–0045 (compose from a brief, no-regreet, slot libretto), 0047 (in-flight silence as a policy branch), 0008 (deterministic injection pre-filter, patient path only)  
 **Amends:** AGENTS.md principle 1; ADR 0034 (collapsed FSM), ADR 0003 (outbox claim becomes a lease)  
-**Keeps:** outbox + `SKIP LOCKED`, `labwin_writes` audit, pre-write gates, intake payload, vision extraction, `DRY_RUN`, operator take/return, `mock_labwin`
+**Keeps:** outbox + `SKIP LOCKED`, `labwin_writes` audit, pre-write gates, intake payload, vision extraction, `DRY_RUN`, operator take/return, `mock_labwin`  
+**Amended by ADR 0109 (2026-12-17):** `confirm_order`, the summary and its fingerprint guard are removed; `complete_request` on an order closes it straight to the preingreso, and nothing sets `READY`.
 
 ## Context
 

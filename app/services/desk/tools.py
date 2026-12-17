@@ -6,7 +6,7 @@ insurer exact/prefix, Nomen) before it touches the form. Tools only mutate
 the in-memory `DeskTurn`: nothing is sent, enqueued or written
 here. The engine applies the turn in one transaction afterwards.
 
-Terminal tools (`complete_request`, `confirm_order`, `hand_off`) end the turn
+Terminal tools (`complete_request`, `hand_off`) end the turn
 and set its outbound message to a template. A spent attempt budget ends it
 too, with the handoff notice — the code derives, not the model.
 
@@ -74,7 +74,7 @@ class KnowledgeSource(Protocol):
     async def list_coverage(self) -> list[CoverageEntry]: ...
 
 
-TerminalKind = Literal["summary", "closing_walk_in", "writing", "handoff"]
+TerminalKind = Literal["closing_walk_in", "writing", "handoff"]
 
 
 @dataclass
@@ -96,11 +96,6 @@ class DeskTurn:
     extraction: OrderExtraction | None
     patient_text: str
     now: datetime
-    # Database clock (`messages.created_at`), like `form.summary_sent_at`.
-    last_inbound_at: datetime | None = None
-    # The form was already READY when this turn began: the summary was
-    # committed in an earlier turn.
-    ready_at_start: bool = False
     # outputs
     citations: list[str] = field(default_factory=list)
     # «En el laboratorio no hacemos …» (ADR 0103): said when the turn ends in
@@ -116,13 +111,6 @@ class DeskTurn:
     # What the patient tapped in this burst, normalized: a picked option is
     # settled, never offered again as a list (ADR 0078).
     tapped: frozenset[str] = frozenset()
-    # «Sí, confirmo» taps in this burst: the WhatsApp id of the summary each
-    # was tapped on, and the id of the latest summary sent (ADR 0078).
-    confirm_taps: tuple[str | None, ...] = ()
-    summary_wa_id: str | None = None
-    # «Quiero cambiar algo» taps in this burst, the same way: one on the
-    # latest summary (or on one we cannot tell) blocks `confirm_order`.
-    change_taps: tuple[str | None, ...] = ()
     # Home visits (ADR 0107): the active agenda and Georef; `book_home_visit`
     # asks the engine to book the slot in the closing's transaction.
     home_visit: visits.HomeVisitAgenda | None = None
@@ -280,18 +268,9 @@ TOOL_DEFINITIONS: list[dict] = [
     {
         "name": "complete_request",
         "description": (
-            "Llamala cuando missing esté vacío. Con orden, le muestra al paciente el resumen "
-            "para confirmar el alta. Sin orden, cierra diciéndole a qué sede acercarse. "
+            "Llamala cuando missing esté vacío. Con orden, cierra el pedido para que el "
+            "laboratorio lo cargue. Sin orden, cierra diciéndole a qué sede acercarse. "
             "Termina el turno: el mensaje lo pone el sistema."
-        ),
-        "strict": True,
-        "input_schema": _object({}, []),
-    },
-    {
-        "name": "confirm_order",
-        "description": (
-            "Llamala solo cuando el paciente responde que sí al resumen que le mostraste en "
-            "un mensaje anterior. Registra la orden. Termina el turno."
         ),
         "strict": True,
         "input_schema": _object({}, []),
@@ -307,7 +286,7 @@ TOOL_DEFINITIONS: list[dict] = [
     },
 ]
 
-TERMINAL_TOOLS = frozenset({"complete_request", "confirm_order", "hand_off"})
+TERMINAL_TOOLS = frozenset({"complete_request", "hand_off"})
 
 _HOME_RECORD = (
     " Para un domicilio también: home_visit ('true' si pide la extracción en su domicilio, "
@@ -393,7 +372,6 @@ class DeskTools:
             "locate_address": self._locate_address,
             "ask": self._ask,
             "complete_request": self._complete_request,
-            "confirm_order": self._confirm_order,
             "hand_off": self._hand_off,
         }
 
@@ -1319,9 +1297,6 @@ class DeskTools:
             return {"ok": False, "error": "no_price", "handed_off": True}, True
         return visits.lines_for(form, agenda.settings)
 
-    def _summary_practices(self) -> list[str]:
-        return practice_names(self.turn.validated_data, self.form)
-
     async def _run_gates(self, entry: CoverageEntry | None) -> tuple[dict, bool] | None:
         """Pre-write gates (ADR 0012/0018). None = proceed; a critical finding
         always derives (ADR 0101: nothing relaxes the gates)."""
@@ -1353,55 +1328,6 @@ class DeskTools:
             self.turn.end("handoff", templates.HANDOFF, reason="gates failed")
             return {"ok": False, "error": "gates_failed", "handed_off": True}, True
         return None
-
-    async def _confirm_order(self) -> tuple[dict, bool]:
-        form = self.form
-        if not self.turn.ready_at_start or form.status is not FormStatus.READY:
-            return {
-                "ok": False,
-                "error": "no_pending_confirmation",
-                "hint": "Primero mostrale el resumen con complete_request.",
-            }, True
-        answered = (
-            form.summary_sent_at is not None
-            and self.turn.last_inbound_at is not None
-            and self.turn.last_inbound_at > form.summary_sent_at
-        )
-        if not answered:
-            return {
-                "ok": False,
-                "error": "summary_not_answered",
-                "hint": "El paciente todavía no respondió el resumen; esperá su respuesta.",
-            }, True
-        tapped_on = {wa_id for wa_id in self.turn.confirm_taps if wa_id}
-        if tapped_on and self.turn.summary_wa_id and self.turn.summary_wa_id not in tapped_on:
-            return {
-                "ok": False,
-                "error": "old_summary_tapped",
-                "hint": "Tocó «Sí, confirmo» en un resumen anterior, no en el último. "
-                "Preguntale si confirma el último resumen que le mandaste.",
-            }, True
-        if form.confirmation_hash != form.fingerprint():
-            return {
-                "ok": False,
-                "error": "form_changed",
-                "hint": "Cambió algo desde el resumen. Llamá complete_request para mostrarle "
-                "el resumen nuevo.",
-            }, True
-        latest = self.turn.summary_wa_id
-        if any(
-            wa_id is None or latest is None or wa_id == latest for wa_id in self.turn.change_taps
-        ):
-            return {
-                "ok": False,
-                "error": "change_requested",
-                "hint": "Tocó «Quiero cambiar algo» en el resumen: no confirmes el alta. "
-                "Preguntale qué quiere cambiar.",
-            }, True
-        form.status = FormStatus.WRITING
-        self.turn.enqueue_write = True
-        self.turn.end("writing", templates.WRITING)
-        return {"ok": True, "registering": True}, False
 
     async def _hand_off(self, reason: str) -> tuple[dict, bool]:
         self.turn.end("handoff", templates.HANDOFF, reason=f"model: {reason}")
@@ -1533,7 +1459,7 @@ def _practice_known(matches: PracticeMatches) -> dict:
 
 
 def practice_names(validated_data: dict | None, form: IntakeForm) -> list[str]:
-    """The studies as the patient reads them in the summary and the closing:
+    """The studies as the patient reads them in the closing:
     an order's lines as the order wrote them («TSH», «CT»), even when the
     matcher forgave a spelling (ADR 0068) or an operator chose the practice
     (ADR 0073) — the dossier shows LabWin's names (ADR 0081 amendment). A

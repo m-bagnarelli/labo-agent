@@ -480,7 +480,7 @@ class Request(Base):
     """One study intake (photo path or sin-orden). The durable paper.
 
     Status mirrors `conversations.state` for the request-status values
-    (COLLECTING / EXTRACTING / READY / WRITING / DONE); HUMAN maps to
+    (COLLECTING / EXTRACTING / WRITING / DONE; READY is legacy); HUMAN maps to
     `DERIVADO_HUMANO`. Wizard conversation states are gone (ADR 0034).
     """
 
@@ -502,14 +502,15 @@ class Request(Base):
     kind: Mapped[str | None] = mapped_column(String(32))
     slots: Mapped[dict] = mapped_column(JSONB, default=dict)
     needed: Mapped[list] = mapped_column(ARRAY(Text), default=list)
-    # Legacy column (ADR 0034); the tools engine guards with confirmation_hash.
+    # Legacy column (ADR 0034): "yes" once the request is closing or closed.
     confirm: Mapped[str] = mapped_column(String(16), default="pending")
     order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id"))
     # Failed validations per field; code derives when a budget is spent.
     attempts: Mapped[dict] = mapped_column(
         JSONB, server_default=text("'{}'::jsonb"), default=dict, nullable=False
     )
-    # Guard for confirm_order: the form the patient saw, and when (ADR 0061).
+    # Legacy (ADR 0061): the summary the patient confirmed, and when. No longer
+    # written since the summary step was removed (ADR 0109); kept for old rows.
     confirmation_hash: Mapped[str | None] = mapped_column(String(64))
     summary_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()

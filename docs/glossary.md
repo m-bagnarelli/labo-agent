@@ -22,13 +22,12 @@ The laboratory, Mariano and the patient-facing copy speak rioplatense Spanish; t
 | **sinónimos** (antes «nombres recordados»), «Guardar como sinónimo para próximas órdenes (todos los laboratorios)» (antes «Recordar para próximas órdenes», «Usar siempre esta») | How a study is written → its LabWin practices, for good: saved by an operator, added by an admin, or loaded from the laboratory's list (`scripts.seed_practice_aliases`) | `practice_aliases` table, `app/repositories/practice_aliases.py` (ADR 0073/0079) |
 | **Elegí la práctica** (was «Resolver prácticas») | Panel picker at the top of the dossier where an operator settles ambiguous lines | `app/services/practice_resolution.py`, `app/admin/practice_choice.py`, `DossierPractices.tsx` / `NomenPicker.tsx` |
 | **obra social**, cobertura, prepaga | The patient's health insurer | `coverage_entries` (`CoverageEntry`), `app/services/coverage.py` (`chat_insurer`), tool `lookup_coverage`, form slot `coverage` |
-| **particular** | Pays out of pocket, no insurer | form slot `particular`; written «Particular» in summary and closing |
+| **particular** | Pays out of pocket, no insurer | form slot `particular`; written «Particular» in the closing |
 | **condiciones de atención** | Curated per-insurer text, quoted verbatim, never rewritten | `coverage_entries.conditions_text` |
 | **ObraSoc**, código Mutual | LabWin's insurer table and code; the TXT's `Mutual` | `coverage_entries.labwin_code` / `mutual_code`; gates in `app/services/gates.py`; an order whose insurer has none is held at export |
 | **DNI**, documento | The patient's ID; LabWin identity is `TipoDoc` + `HClin`; not asked since ADR 0100/0109, kept when the order shows it | form slot `dni`; the model only sees `dni_last4` |
 | **alta** | Registering the order in LabWin: the laboratory imports our TXT (ADR 0109) | `complete_request` (tool) → outbox `labwin_create_order` → `process_write` queues it in `labwin_export_items`, audited in `labwin_writes` |
 | **TXT InterChg**, archivo LabWin | LabWin's interchange file («LabWin 3.65 - InterChg») the laboratory imports; generated per sede from the panel («Archivos LabWin») | `app/domain/labwin_txt.py`, `app/services/labwin_export.py`, `labwin_exports` / `labwin_export_items` (ADR 0109) |
-| **«¿Confirmás el alta?»**, resumen | The summary the patient confirms before the alta | `app/services/desk/templates.py`; guarded by `requests.confirmation_hash` |
 | **protocolo** | The number LabWin assigns to the order | `orders.labwin_numero`, `case_resolutions.protocol` |
 | **cierre** («quedó registrada» / «Acercate a») | The closing message after the alta or a walk-in | `app/services/desk/templates.py` |
 | **compuertas** | Checks against the Nomen and ObraSoc before an order is queued | `app/services/gates.py`; they always block — a critical finding derives |

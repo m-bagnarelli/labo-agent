@@ -24,6 +24,8 @@ class ConversationState(StrEnum):
     INICIO = "INICIO"
     COLLECTING = "COLLECTING"
     EXTRACTING = "EXTRACTING"
+    # Legacy: the summary step is gone (ADR 0109); nothing enters it, but a
+    # stored READY conversation still leaves it and still expires.
     READY = "READY"
     WRITING = "WRITING"
     DONE = "DONE"
@@ -45,7 +47,8 @@ CASE_IDLE = timedelta(hours=24)
 
 # Waiting on the patient with the bot in charge: what `CASE_IDLE` closes as
 # abandoned. A person's states (handed off, taken) are never closed by time,
-# and EXTRACTING / WRITING are the system's own (the watchdog's, T7).
+# and EXTRACTING / WRITING are the system's own (the watchdog's, T7). READY is
+# legacy (ADR 0109), kept so a stored one still closes.
 EXPIRABLE_STATES = frozenset({ConversationState.COLLECTING, ConversationState.READY})
 
 # General chat: where a patient back after `CASE_IDLE` starts a new case.
@@ -64,8 +67,6 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
         {
             ConversationState.COLLECTING,
             ConversationState.EXTRACTING,
-            ConversationState.READY,
-            # A laboratory without LabWin's API skips READY (2026-10-26).
             ConversationState.WRITING,
             ConversationState.DONE,
         }
@@ -74,8 +75,6 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
         {
             ConversationState.COLLECTING,
             ConversationState.EXTRACTING,
-            ConversationState.READY,
-            # A laboratory without LabWin's API skips READY (2026-10-26).
             ConversationState.WRITING,
             ConversationState.INICIO,
             ConversationState.DONE,
@@ -84,8 +83,6 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
     ConversationState.EXTRACTING: frozenset(
         {
             ConversationState.COLLECTING,
-            ConversationState.READY,
-            # A laboratory without LabWin's API skips READY (2026-10-26).
             ConversationState.WRITING,
             ConversationState.INICIO,
             ConversationState.EXTRACTING,
@@ -97,7 +94,6 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
             ConversationState.COLLECTING,
             ConversationState.EXTRACTING,
             ConversationState.INICIO,
-            ConversationState.READY,
         }
     ),
     ConversationState.WRITING: frozenset(
@@ -122,8 +118,6 @@ VALID_TRANSITIONS: dict[ConversationState, frozenset[ConversationState]] = {
             ConversationState.INICIO,
             ConversationState.COLLECTING,
             ConversationState.EXTRACTING,
-            ConversationState.READY,
-            # A laboratory without LabWin's API skips READY (2026-10-26).
             ConversationState.WRITING,
             ConversationState.DONE,
         }

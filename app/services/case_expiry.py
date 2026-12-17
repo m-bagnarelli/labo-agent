@@ -3,7 +3,7 @@
 The help-desk norm: a case waiting on the customer closes on its own after a
 while, and the customer's next message opens a new one. Here the while is
 `CASE_IDLE` (24 h, WhatsApp's customer service window: past it the bot could
-not write anyway). Only what the bot holds closes — COLLECTING / READY. A
+not write anyway). Only what the bot holds closes — COLLECTING (and a legacy READY row). A
 handed-off or taken case is a person's, never closed by time; EXTRACTING and
 WRITING are the system's own (the watchdog's, roadmap T7).
 

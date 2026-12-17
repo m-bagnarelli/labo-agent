@@ -48,12 +48,12 @@ def test_state_for_form_keeps_preingreso() -> None:
     form.status = FormStatus.HUMAN
     assert state_for_form(form, ConversationState.PREINGRESO) is ConversationState.PREINGRESO
     # From any other state a HUMAN request is still a handoff.
-    assert state_for_form(form, ConversationState.READY) is ConversationState.DERIVADO_HUMANO
+    assert state_for_form(form, ConversationState.COLLECTING) is ConversationState.DERIVADO_HUMANO
 
 
 def test_a_request_can_go_to_writing_without_a_summary():
-    """A laboratory without the API skips the summary (2026-10-26): wherever a
-    request can become READY, it can become WRITING."""
+    """There is no summary to confirm (ADR 0109): an open request goes
+    straight to WRITING, and nothing enters the legacy READY."""
     for state in (
         ConversationState.INICIO,
         ConversationState.COLLECTING,
@@ -61,3 +61,4 @@ def test_a_request_can_go_to_writing_without_a_summary():
         ConversationState.DONE,
     ):
         assert can_transition(state, ConversationState.WRITING), state
+        assert not can_transition(state, ConversationState.READY), state

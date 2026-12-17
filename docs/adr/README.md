@@ -46,7 +46,7 @@ On 2026-10-24 the superseded and mostrador-era ADRs (34 files whose mechanism th
 | 0075 | Orders sent as a PDF are read like a photo | |
 | 0076 | Order reading on Sonnet 5 at low effort | |
 | 0077 | No study preparation until a real source | Superseded by 0108 |
-| 0078 | Options the patient answers with a tap | Amended 2026-10-21: a «Quiero cambiar algo» tap blocks `confirm_order` in its burst |
+| 0078 | Options the patient answers with a tap | Amended 2026-10-21: a «Quiero cambiar algo» tap blocked `confirm_order` in its burst; the summary and its taps went with ADR 0109 (2026-12-17) |
 | 0079 | A study can be several practices | Amended 2026-10-21: synonyms are global (the file and the panel write every laboratory); amended by 0091, 0098 (the file never undoes the panel) |
 | 0080 | The dossier is composed by the API, by topic | Amended 2026-10-20: no-request view, `inquiries`; price questions since ADR 0096 |
 | 0081 | Study names as the patient reads them | |

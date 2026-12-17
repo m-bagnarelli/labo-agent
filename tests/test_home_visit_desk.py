@@ -21,7 +21,7 @@ from app.providers.georef import Area, GeorefUnavailable, Located
 from app.services.agendas import Slot
 from app.services.desk import templates
 from app.services.desk.engine import terminal_reply
-from app.services.desk.home_visit import HomeVisitAgenda, HomeVisitLines, slot_label
+from app.services.desk.home_visit import HomeVisitAgenda, slot_label
 from app.services.desk.tools import DeskTools, DeskTurn
 from app.services.order_date import ARGENTINA
 
@@ -334,30 +334,6 @@ async def test_changing_to_a_sede_drops_the_visit():
     assert form.missing() == ["sede_id"]
 
 
-def test_the_summary_shows_the_visit_instead_of_the_sede():
-    summary = templates.confirmation_summary(
-        practices=["glucemia"],
-        sede=Sede(
-            id="quilmes",
-            name="Sede Quilmes Oeste",
-            address="Av. Calchaquí 4666",
-        ),
-        coverage="Particular",
-        dni=None,
-        home_visit=HomeVisitLines(
-            address="AV X 1, Avellaneda",
-            directions="",
-            slot="martes 3/11, de 7:00 a 12:00",
-            amount=30000,
-            exempt=False,
-        ),
-    )
-
-    assert "Dirección:" not in summary
-    assert "• Domicilio: AV X 1, Avellaneda" in summary
-    assert "• Visita: martes 3/11, de 7:00 a 12:00" in summary
-
-
 def test_the_prompt_is_unchanged_without_home_visits():
     tenant = TenantConfig(id="labdemo", name="LAB DEMO", sedes=[])
 
@@ -365,15 +341,6 @@ def test_the_prompt_is_unchanged_without_home_visits():
 
     assert "domicilio" not in plain.lower()
     assert build_desk_system(tenant, home_visits=True).startswith(plain)
-
-
-def test_a_form_without_a_visit_keeps_its_fingerprint():
-    form = IntakeForm()
-    form.record("has_order", False)
-    before = form.fingerprint()
-    form.record("home_visit", False)
-
-    assert form.fingerprint() == before
 
 
 async def test_the_engine_books_the_slot_or_says_it_cannot(sessionmaker, tenant):
