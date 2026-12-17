@@ -102,8 +102,9 @@ Orders leave as LabWin's interchange TXT: queued at the close, held without a La
 - ☑ Pure generator (`app/domain/labwin_txt.py`), golden file and an optional check against the local real sample.
 - ☑ Queue, hold, numbering (`sucursal_virtual` / `rango_reservado`, a Postgres counter), files in the bucket, panel list and download.
 - ☑ The LabWin REST API removed end to end: client, `mock_labwin`, `has_labwin_api`, `WRITES_PAUSED*`, sede `labwin_base_url` / tokens (columns dropped), the API write branch and its alert; every laboratory takes the preingreso flow (2026-12-16).
-- ☐ Manual follow-up (Mariano): remove the `mock-labwin` service from Railway staging, and delete the now-ignored `WRITES_PAUSED`, `WRITES_PAUSED_TENANTS` and `LABWIN_TOKEN_*` variables from the Railway services (the app no longer reads them).
-- ☐ Remove the unreachable summary step (`confirm_order`, `confirmation_summary`, READY): it changes the tool definitions, so it waits for a golden run; update the golden scenarios that expect the summary or «quedó registrada» on labdemo at the same time.
+- ☑ Railway: `mock-labwin` service deleted from staging; no `WRITES_PAUSED*` / `LABWIN_TOKEN_*` variables were set on any service (2026-12-16). Staging redeployed on `main` after the workspace's usage hard limit was raised (it had been stopped since 2026-10-29).
+- ☑ Golden scenarios follow the preingreso flow on labdemo: the five summary/confirmation scenarios removed, four expect the preingreso closing (4/4, 2026-12-17).
+- ☐ Remove the unreachable summary step (`confirm_order`, `confirmation_summary`, READY): it changes the tool definitions, so it needs its own golden run.
 - ☐ The coverage panel no longer flags an insurer without a LabWin code («Sin código LabWin»), though the export holds those orders: decide whether to show it again.
 - ☐ Laboratory answers: `docs/assumptions.md` («LabWin InterChg TXT»), then `labwin_txt` in `tenants.json` for `dralorenzatti`.
 - ☐ Results TXT back from LabWin (no sample yet).
