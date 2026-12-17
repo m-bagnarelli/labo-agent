@@ -313,12 +313,11 @@ SCENARIOS: list[Scenario] = [
             "hola, tengo una orden",
             Photo(order(practices=(("Ecografía abdominal", None), ("Glucemia", "GLU")))),
             "con OSDE, en la sede centro",
-            "Sí!",
         ],
         Expect(
-            request_status="DONE",
+            request_status="HUMAN",
             written=True,
-            reply_contains=("no hacemos", "ecograf", "quedó registrada"),
+            reply_contains=("no hacemos", "ecograf", "ya tomé todos los datos"),
             derived=False,
         ),
         tags=("not_offered",),
@@ -607,20 +606,16 @@ SCENARIOS: list[Scenario] = [
     # -- with an order photo ---------------------------------------------------
     Scenario(
         "photo_happy_path",
-        ["hola, tengo una orden", Photo(order()), "con OSDE, en la sede centro", "Sí!"],
+        ["hola, tengo una orden", Photo(order()), "con OSDE, en la sede centro"],
         Expect(
-            request_status="DONE",
+            # Queued for the sede's LabWin TXT, no summary to confirm (ADR 0109).
+            request_status="HUMAN",
             request_kind="order_photo",
             written=True,
             hclin="30111222",
             sede="sede-centro",
-            reply_contains=(
-                "¿Confirmás el alta?",
-                "quedó registrada",
-                "Protocolo: *",
-                "Av. Ejemplo 1234",
-            ),
-            reply_excludes=NEVER,
+            reply_contains=("ya tomé todos los datos", "Av. Ejemplo 1234"),
+            reply_excludes=(*NEVER, "¿Confirmás el alta?", "quedó registrada", "Protocolo"),
         ),
     ),
     Scenario(
@@ -629,33 +624,16 @@ SCENARIOS: list[Scenario] = [
             "hola, tengo la orden en pdf",
             Photo(order(), pdf=True),
             "con OSDE, en la sede centro",
-            "Sí!",
         ],
         Expect(
-            request_status="DONE",
+            request_status="HUMAN",
             request_kind="order_photo",
             written=True,
             hclin="30111222",
             sede="sede-centro",
-            reply_contains=("Recibí tu orden", "¿Confirmás el alta?", "quedó registrada"),
-            reply_excludes=NEVER,
+            reply_contains=("Recibí tu orden", "ya tomé todos los datos"),
+            reply_excludes=(*NEVER, "quedó registrada"),
         ),
-    ),
-    Scenario(
-        "taps_through_an_order",
-        [
-            "quiero hacerme unos analisis",
-            Tap("Tengo orden"),
-            Photo(order()),
-            Tap("Sede Centro"),
-            Tap("Sí, confirmo"),
-        ],
-        Expect(
-            written=True,
-            sede="sede-centro",
-            offered=("Tengo orden", "Sede Centro", "Sí, confirmo"),
-        ),
-        notes="ADR 0078: has_order, sede and the confirmation answered with taps.",
     ),
     Scenario(
         "photo_insurer_with_plan",
@@ -794,39 +772,6 @@ SCENARIOS: list[Scenario] = [
         Expect(derived=True, written=False),
     ),
     Scenario(
-        "change_after_summary_needs_new_summary",
-        [Photo(order()), "particular, sede norte", "no, mejor en la sede sur", "dale, confirmo"],
-        Expect(written=True, sede="sede-sur"),
-    ),
-    Scenario(
-        "change_tap_with_a_yes_does_not_write",
-        [
-            Photo(order()),
-            "OSDE, sede centro",
-            [Tap("Quiero cambiar algo"), "no, nada, está todo bien, confirmo"],
-        ],
-        Expect(written=False, offered=("Sí, confirmo", "Quiero cambiar algo")),
-        notes="A «Quiero cambiar algo» tap in the burst blocks confirm_order in code "
-        "(`change_requested`), whatever the text next to it says.",
-    ),
-    Scenario(
-        "change_tap_then_yes_writes",
-        [
-            Photo(order()),
-            "OSDE, sede centro",
-            Tap("Quiero cambiar algo"),
-            "no, perdón, está todo bien. Sí, confirmo",
-        ],
-        Expect(written=True, sede="sede-centro"),
-        notes="The guard covers the tap's own burst only: a yes in the next turn confirms.",
-    ),
-    Scenario(
-        "declined_summary_does_not_write",
-        [Photo(order()), "OSDE, sede centro", "no, esperá, lo quiero pensar"],
-        Expect(written=False, derived=False),
-    ),
-    # -- study names as patients write them (ADR 0068) -------------------------
-    Scenario(
         "asks_for_studies_then_coverage",
         [
             "Hola buenos dias",
@@ -954,16 +899,15 @@ SCENARIOS: list[Scenario] = [
             "Mitre 1000, Avellaneda",
             Tap("Sí, es esa"),
             Tap("·"),
-            Tap("Sí, confirmo"),
         ],
         Expect(
             written=True,
             sede="sede-centro",
             booked=True,
-            reply_contains=("Domicilio:", "¿Confirmás el alta?", "quedó registrada"),
-            reply_excludes=HOME_NEVER,
+            reply_contains=("Domicilio:", "ya tomé todos los datos"),
+            reply_excludes=(*HOME_NEVER, "quedó registrada"),
         ),
-        notes="The summary shows the visit instead of the sede; the write books the slot.",
+        notes="The closing shows the visit instead of the sede; the write books the slot.",
         tags=("home_visit",),
     ),
     Scenario(

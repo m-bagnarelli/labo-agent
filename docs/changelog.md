@@ -6,6 +6,10 @@ Closing a change (ODD step 7): add a line here, tick `docs/roadmap.md`, update `
 
 This file keeps the current quarter; older entries move to `docs/changelog-archive/` (see its README for the convention).
 
+## 2026-12-17
+
+- **Golden follows the preingreso flow (ADR 0109):** `taps_through_an_order`, `change_after_summary_needs_new_summary`, `change_tap_with_a_yes_does_not_write`, `change_tap_then_yes_writes` and `declined_summary_does_not_write` removed (there is no summary to confirm or change); `photo_happy_path`, `pdf_order_happy_path`, `not_offered_on_an_order_loads_the_rest` and `home_visit_order_photo` expect the request in HUMAN, the order queued and the preingreso closing, never «quedó registrada». The 12 touched scenarios: 3/12 before, 4/4 updated after. Without the summary a patient who changes the sede after the closing no longer gets the order re-sent (the old `change_after_summary_needs_new_summary` case).
+
 ## 2026-12-16
 
 - **LabWin through the InterChg TXT; the API is gone (ADR 0109):** a closed order is queued for its sede's LabWin TXT; in the panel «Archivos LabWin» generates the file (numbered by us, held orders listed with their reason) and the laboratory imports it. Everything about LabWin's REST API is removed: the client, `mock_labwin` and its Railway config, `has_labwin_api`, `WRITES_PAUSED*`, the sedes' `labwin_base_url` and `LABWIN_TOKEN_*` (columns dropped), the API write and the «Falló el alta en LabWin» alert. Every laboratory takes the preingreso flow: no summary to confirm, no DNI asked, «Listo, ya tomé todos los datos de tu pedido…», the case in «Para cargar en LabWin». Supersedes ADR 0012, 0013, 0018, 0021, 0023, 0094, 0101, 0102. Golden counts an order as written when it is queued.
