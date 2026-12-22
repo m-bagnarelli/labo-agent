@@ -12,7 +12,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.2fr) minm
 h2{font-size:13px;color:var(--soft);margin:12px 20px 0}.scroll{flex:1;overflow:auto;padding:12px 20px;display:flex;flex-direction:column;gap:8px}
 .b{max-width:82%;padding:8px 12px;border-radius:12px;background:var(--card);white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start}.b.mine{align-self:flex-end;background:var(--mine)}.b small{display:block;color:var(--soft)}
 .opts{display:flex;flex-wrap:wrap;gap:6px}button{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--accent);cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-form{display:flex;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}#text{flex:1;min-width:0;font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:inherit}
+form{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}#text{flex:1 1 220px;min-width:0;font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:inherit}
 details{background:var(--card);border-radius:8px;padding:8px 12px}summary{cursor:pointer;font-family:ui-monospace,monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;margin:6px 0 0}.err{color:light-dark(#a3261b,#ff9d90)}p{margin:0;color:var(--soft)}
 @media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:3fr 2fr}section+section{border-left:0;border-top:1px solid var(--line)}}
 </style>
@@ -44,7 +44,7 @@ function render(d) {
     const row = el("div", "opts");
     for (const o of m.options) { const b = el("button", "", o.title); b.type = "button"; b.onclick = () => say(o.reply, true); row.append(b); }
     return [bubble, row];
-  }) : [el("p", "", "Probá: «Hola, tengo una orden» y adjuntá una foto.")]));
+  }) : [el("p", "", "Probá: «Hola, tengo una orden» y después «Orden de ejemplo».")]));
   $("turns").replaceChildren(...d.turns.flatMap((t, i) => [
     el("p", "", "Turno " + (i + 1) + (t.status === "derived" ? " · pasó a una persona" : "") + (t.tools.length ? "" : " · respondió sin herramientas")),
     ...t.tools.map(x => { const n = el("details"); n.append(el("summary", x.error ? "err" : "", x.name), el("pre", "", JSON.stringify({ input: x.input, result: x.result }, null, 2))); return n; }),
