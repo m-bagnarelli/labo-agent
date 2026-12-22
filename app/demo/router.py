@@ -132,7 +132,8 @@ async def conversation(request: Request, phone: str) -> dict:
                     "id": str(m.id),
                     "mine": m.direction == "in",
                     "type": m.type,
-                    "text": m.content,
+                    # The thread keeps the options as text; the page shows buttons.
+                    "text": m.content.partition("\n\n[Opciones: ")[0] if m.content else m.content,
                     "source": m.source,
                     "options": options.get(m.wa_message_id or "", []),
                 }
