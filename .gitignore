@@ -38,3 +38,5 @@ admin-ui/*.tsbuildinfo
 app/admin/static/
 # Local-only files with real data (e.g. the LabWin InterChg sample); never committed
 local/
+# Local demo: photos and TXT files of the demo chat
+.demo-storage/

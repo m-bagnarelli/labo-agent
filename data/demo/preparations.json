@@ -1,0 +1,16 @@
+[
+  {
+    "title": "Glucemia",
+    "body": "Concurrir con 8 horas de ayuno. Se puede tomar agua.",
+    "abrevs": [
+      "GLU"
+    ]
+  },
+  {
+    "title": "Colesterol total",
+    "body": "Concurrir con 12 horas de ayuno. Se puede tomar agua.",
+    "abrevs": [
+      "COL"
+    ]
+  }
+]

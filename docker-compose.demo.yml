@@ -1,0 +1,42 @@
+# The whole demo with one command and one key (README «Ejecución»):
+#   docker compose -f docker-compose.demo.yml up --build
+# Its own project and database: the development Postgres is not touched.
+name: labo-agent-demo
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: labo_agent_demo
+    volumes:
+      - demo_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d labo_agent_demo"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: local
+      DEMO_CHAT: "true"
+      DEMO_STORAGE_PATH: /data
+      TENANTS_CONFIG_PATH: tenants.demo.json
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/labo_agent_demo
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in .env or the shell}
+      # The operator of this local demo; not an account anywhere else.
+      ADMIN_UI_USERNAME: ${DEMO_OPERATOR:-operador}
+      ADMIN_UI_PASSWORD: ${DEMO_PASSWORD:-demo-local}
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-8010}:8000"
+    volumes:
+      - demo_files:/data
+
+volumes:
+  demo_pg:
+  demo_files:

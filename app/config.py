@@ -63,6 +63,11 @@ class Settings(BaseSettings):
     s3_secret_access_key: str = ""
     s3_region: str = "auto"
 
+    # Local demo: a web chat instead of WhatsApp and a folder instead of the
+    # bucket. Ignored unless ENVIRONMENT is `local`.
+    demo_chat: bool = False
+    demo_storage_path: Path = Path(".demo-storage")
+
     # Observability
     sentry_dsn: str = ""
     langfuse_public_key: str = ""
@@ -163,6 +168,10 @@ class Settings(BaseSettings):
         if self.google_service_account_json_path:
             return json.loads(self.google_service_account_json_path.read_text(encoding="utf-8"))
         return None
+
+    def demo_enabled(self) -> bool:
+        """The unauthenticated demo chat only ever exists on a local box."""
+        return self.demo_chat and self.environment == "local"
 
     def s3_configured(self) -> bool:
         """Whether the media bucket is fully configured (all four values)."""

@@ -36,10 +36,12 @@ from app.admin.session import secrets_match
 from app.admin.spa import mount_admin_ui
 from app.config import Settings, get_settings
 from app.db import create_engine_and_sessionmaker
+from app.demo.router import router as demo_router
 from app.observability import configure_observability, get_langfuse
 from app.providers.georef import GeorefClient
 from app.providers.knowledge import KnowledgeProvider
 from app.providers.llm import LLMProvider
+from app.providers.local import LocalStorage, LocalWhatsApp
 from app.providers.slack import SlackNotifier
 from app.providers.storage import MediaStorage
 from app.providers.whatsapp import WhatsAppProvider, parse_webhook, verify_signature
@@ -92,6 +94,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             api_version=settings.wa_api_version,
             client=http,
         )
+        if settings.demo_enabled():
+            whatsapp = LocalWhatsApp()
         llm = LLMProvider(
             api_key=settings.anthropic_api_key,
             model=settings.llm_model,
@@ -113,6 +117,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 secret_access_key=settings.s3_secret_access_key,
                 region=settings.s3_region,
             )
+        if settings.demo_enabled():
+            storage = LocalStorage(settings.demo_storage_path)
         # Vision needs a bucket to persist the photo; no S3 → no extraction.
         extraction = (
             ExtractionService(whatsapp=whatsapp, storage=storage, llm=llm)
@@ -150,6 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.settings = settings
         app.state.sessionmaker = sessionmaker
         app.state.storage = storage
+        app.state.whatsapp = whatsapp
         app.state.llm = llm
         app.state.knowledge = knowledge
         # Reads a sheet by link for the panel import (ADR 0067).
@@ -281,6 +288,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_labwin_exports_router)
     app.include_router(admin_profile_router)
     app.include_router(admin_operators_router)
+    if settings.demo_enabled():
+        app.include_router(demo_router)
     # After /admin so the API keeps the prefix (ADR 0027).
     mount_admin_ui(app)
 

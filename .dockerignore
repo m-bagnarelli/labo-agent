@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+.venv
+.demo-storage
+.codegraph
+local
+**/__pycache__
+**/node_modules
+app/admin/static
+odd

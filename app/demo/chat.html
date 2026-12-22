@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LabDemo · Chat de demostración</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f5f4,#141716);--card:light-dark(#fff,#1e2321);--ink:light-dark(#1a211e,#e8edea);--soft:light-dark(#5d6964,#9aa8a2);--line:light-dark(#dbe1de,#323a36);--mine:light-dark(#d5efe1,#1f4a37);--accent:light-dark(#0b6b4b,#5fcf9f)}
+*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header{padding:12px 20px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:center;flex-wrap:wrap}h1{font-size:17px;margin:0}header a{color:var(--accent)}#state{color:var(--soft);margin-left:auto}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}section{min-height:0;display:flex;flex-direction:column}section+section{border-left:1px solid var(--line)}
+h2{font-size:13px;color:var(--soft);margin:12px 20px 0}.scroll{flex:1;overflow:auto;padding:12px 20px;display:flex;flex-direction:column;gap:8px}
+.b{max-width:82%;padding:8px 12px;border-radius:12px;background:var(--card);white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start}.b.mine{align-self:flex-end;background:var(--mine)}.b small{display:block;color:var(--soft)}
+.opts{display:flex;flex-wrap:wrap;gap:6px}button{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--accent);cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+form{display:flex;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}#text{flex:1;min-width:0;font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:inherit}
+details{background:var(--card);border-radius:8px;padding:8px 12px}summary{cursor:pointer;font-family:ui-monospace,monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;margin:6px 0 0}.err{color:light-dark(#a3261b,#ff9d90)}p{margin:0;color:var(--soft)}
+@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:3fr 2fr}section+section{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header><h1>LabDemo</h1><a href="/admin-ui/" target="_blank">Panel del operador</a><button id="fresh" type="button">Nueva conversación</button><span id="state"></span></header>
+<main>
+<section><h2>Conversación del paciente</h2><div class="scroll" id="chat" aria-live="polite"></div>
+<form id="form"><button type="button" id="sample">Orden de ejemplo</button><button type="button" id="attach">Adjuntar orden</button><input type="file" id="file" accept="image/png,image/jpeg,image/webp,application/pdf" hidden><input id="text" autocomplete="off" aria-label="Mensaje" placeholder="Escribí como paciente"><button>Enviar</button></form></section>
+<section><h2>Decisiones del agente, por turno</h2><div class="scroll" id="turns"></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const newPhone = () => "54900" + String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
+let phone = localStorage.demoPhone || (localStorage.demoPhone = newPhone()), last = "";
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+async function post(url, options) {
+  const r = await fetch(url, { method: "POST", ...options });
+  if (!r.ok) $("state").textContent = "No se pudo enviar (" + r.status + ")"; else poll();
+}
+const say = (text, tapped = false) => post("/demo/messages", { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone, text, tapped }) });
+function render(d) {
+  $("state").textContent = d.state ? "Estado: " + d.state : "";
+  $("chat").replaceChildren(...(d.messages.length ? d.messages.flatMap((m, i) => {
+    const bubble = el("div", "b" + (m.mine ? " mine" : ""));
+    if (m.source === "human") bubble.append(el("small", "", "Operador"));
+    bubble.append(m.text || (m.type === "pdf" ? "Orden en PDF" : "Foto de la orden"));
+    if (!m.options.length || i !== d.messages.length - 1) return [bubble];
+    const row = el("div", "opts");
+    for (const o of m.options) { const b = el("button", "", o.title); b.type = "button"; b.onclick = () => say(o.reply, true); row.append(b); }
+    return [bubble, row];
+  }) : [el("p", "", "Probá: «Hola, tengo una orden» y adjuntá una foto.")]));
+  $("turns").replaceChildren(...d.turns.flatMap((t, i) => [
+    el("p", "", "Turno " + (i + 1) + (t.status === "derived" ? " · pasó a una persona" : "") + (t.tools.length ? "" : " · respondió sin herramientas")),
+    ...t.tools.map(x => { const n = el("details"); n.append(el("summary", x.error ? "err" : "", x.name), el("pre", "", JSON.stringify({ input: x.input, result: x.result }, null, 2))); return n; }),
+  ]));
+  for (const id of ["chat", "turns"]) $(id).scrollTop = $(id).scrollHeight;
+}
+async function poll() {
+  try {
+    const raw = await (await fetch("/demo/messages?phone=" + phone)).text();
+    if (raw !== last) { last = raw; render(JSON.parse(raw)); }
+  } catch { $("state").textContent = "Sin conexión con el servidor"; }
+}
+$("form").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim(); if (t) { $("text").value = ""; say(t); } };
+$("attach").onclick = () => $("file").click();
+const photo = f => post("/demo/photo?phone=" + phone, { headers: { "Content-Type": f.type }, body: f });
+$("file").onchange = () => { const f = $("file").files[0]; if (f) photo(f); $("file").value = ""; };
+$("sample").onclick = async () => photo(await (await fetch("/demo/sample-order.png")).blob());
+$("fresh").onclick = () => { phone = localStorage.demoPhone = newPhone(); last = ""; poll(); };
+poll(); setInterval(poll, 1200);
+</script>
+</body>
+</html>
