@@ -1,4 +1,4 @@
-# LabAgent: agente de WhatsApp para laboratorios de análisis clínicos
+# LabIA: agente de WhatsApp para laboratorios de análisis clínicos
 
 Trabajo Final Integrador · Certificación Profesional en AI Agent Developer, ITBA.
 
@@ -62,7 +62,7 @@ Más detalle en [docs/architecture.md](docs/architecture.md).
 
 ## Decisiones técnicas
 
-- **Un solo agente (arquitectura A).** Es una sola tarea con un solo interlocutor. Varios agentes sumarían latencia, costo y puntos de falla sin resolver nada nuevo.
+- **Un solo agente.** Es una sola tarea con un solo interlocutor. Varios agentes sumarían latencia, costo y puntos de falla sin resolver nada nuevo.
 - **El modelo conversa, el código custodia.** El modelo nunca escribe un precio ni cierra una orden por su cuenta: pide herramientas, y el código valida, calcula y decide si se puede cerrar.
 - **Claude Sonnet 5 sin framework.** El ciclo es corto y propio; así los límites, los errores y la traza quedan a la vista.
 - **Sin RAG.** Coberturas, precios y estudios son datos estructurados que exigen una respuesta exacta. Se consultan en la base; los textos del laboratorio se citan textuales.
