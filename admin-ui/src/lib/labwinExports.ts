@@ -22,11 +22,29 @@ export type QueuedOrder = {
   queued_at: string;
   /** Why the order would not go in the file now (codes the backend names); empty: it goes in the next one. */
   held_reasons: string[];
+  dni: string;
+  insurer: string;
+  practices: string[];
+  review: "pending" | "approved" | "rejected";
+  /** Sent back with a decision, so it applies only to what the operator read (ADR 0111). */
+  version: number;
+  reviewed_by: string | null;
+  review_note: string | null;
 };
+
+export type Corrections = { full_name?: string; dni?: string; insurer?: string; removed_practices?: string[] };
+
+export type Decision =
+  | { action: "approve" }
+  | { action: "reject"; note: string }
+  | { action: "correct"; corrections: Corrections };
 
 export type ExportsOut = {
   /** False: the laboratory's numbering is not set up, so no file can be generated. */
   configured: boolean;
+  /** Only approved orders go in a file. */
+  review_required: boolean;
+  insurers: string[];
   sedes: ExportSede[];
   queued: QueuedOrder[];
   files: ExportFile[];
@@ -39,6 +57,12 @@ const BASE = "/admin/labwin-exports";
 export const labwinExportsApi = {
   list(signal?: AbortSignal) {
     return request<ExportsOut>(BASE, { signal });
+  },
+  review(order: QueuedOrder, decision: Decision) {
+    return request<{ review: string; version: number }>(`${BASE}/orders/${encodeURIComponent(order.order_id)}/review`, {
+      method: "POST",
+      body: JSON.stringify({ ...decision, version: order.version }),
+    });
   },
   generate(sedeId: string) {
     return request<GenerateOut>(BASE, { method: "POST", body: JSON.stringify({ sede_id: sedeId }) });
@@ -66,4 +90,22 @@ export function generatedText(result: GenerateOut): string {
   if (result.exported === 0) return `No había órdenes listas para exportar.${held}`;
   const orders = result.exported === 1 ? "1 orden" : `${result.exported} órdenes`;
   return `Archivo generado con ${orders}.${held}`;
+}
+
+/** Where a queued order stands, in the operator's words. */
+export function orderStatusText(order: QueuedOrder, reviewRequired: boolean): string {
+  if (order.review === "rejected") return `Rechazada: ${order.review_note ?? ""}`;
+  if (order.held_reasons.length > 0) return `Retenida: ${order.held_reasons.map(heldReasonText).join(" · ")}`;
+  if (!reviewRequired) return "Lista para el próximo archivo";
+  if (order.review === "approved") return `Aprobada por ${order.reviewed_by ?? "un operador"}`;
+  return order.version > 1 ? "Corregida, falta aprobarla" : "Falta revisarla";
+}
+
+/** Why a decision did not apply. */
+export function reviewErrorText(detail: string): string {
+  if (detail === "changed") return "Otra persona corrigió esta orden. Revisala de nuevo antes de decidir.";
+  if (detail === "already_exported") return "La orden ya salió en un archivo.";
+  if (detail === "already_rejected") return "La orden ya fue rechazada.";
+  if (detail === "held") return "Le falta un código LabWin. Corregila antes de aprobarla.";
+  return "No se pudo guardar la decisión.";
 }

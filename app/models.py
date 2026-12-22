@@ -668,6 +668,15 @@ class LabwinExportItem(Base):
     sucursal: Mapped[int | None] = mapped_column(Integer)
     queued_at: Mapped[datetime] = _created_at()
     exported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The operator's review (ADR 0111), apart from `status`: pending | approved |
+    # rejected. A correction adds to `corrections` (what the patient and the
+    # order said stays as it was), raises `version` and asks for approval again.
+    review: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    corrections: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    reviewed_by: Mapped[str | None] = mapped_column(String(128))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str | None] = mapped_column(Text)
 
 
 class LabwinProtocolCounter(Base):

@@ -5,12 +5,16 @@ import { isAbortError } from "../lib/api";
 import {
   downloadHref,
   generatedText,
-  heldReasonText,
   labwinExportsApi,
+  orderStatusText,
+  reviewErrorText,
+  type Decision,
   type ExportsOut,
+  type QueuedOrder,
 } from "../lib/labwinExports";
 import { formatClock, formatDay } from "../lib/time";
 import { ApiError } from "../lib/types";
+import { OrderReview } from "./OrderReview";
 import { SettingsPage } from "./SettingsLayout";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -38,6 +42,7 @@ export function LabwinExportsView({ onSessionLost }: Props) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [sedeId, setSedeId] = useState<string>("");
   const [generating, setGenerating] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const load = useCallback(
@@ -79,6 +84,23 @@ export function LabwinExportsView({ onSessionLost }: Props) {
       setNotice({ tone: "error", text: "No se pudo generar el archivo." });
     } finally {
       setGenerating(false);
+    }
+    await load();
+  };
+
+  const decide = async (order: QueuedOrder, decision: Decision) => {
+    setReviewing(true);
+    setNotice(null);
+    try {
+      await labwinExportsApi.review(order, decision);
+    } catch (err) {
+      if (lostSession(err)) {
+        onSessionLost();
+        return;
+      }
+      setNotice({ tone: "error", text: reviewErrorText(err instanceof ApiError ? err.message : "") });
+    } finally {
+      setReviewing(false);
     }
     await load();
   };
@@ -162,6 +184,11 @@ export function LabwinExportsView({ onSessionLost }: Props) {
                 <TableHead>Sede</TableHead>
                 <TableHead>Confirmada</TableHead>
                 <TableHead>Estado</TableHead>
+                {data.review_required ? (
+                  <TableHead>
+                    <span className="sr-only">Revisión</span>
+                  </TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -171,18 +198,24 @@ export function LabwinExportsView({ onSessionLost }: Props) {
                     <a className="underline-offset-4 hover:underline" href={`#/conversaciones/${order.conversation_id}`}>
                       {order.patient || "Sin nombre"}
                     </a>
+                    {data.review_required ? (
+                      <p className="text-sm whitespace-normal text-muted-foreground">
+                        {[order.dni && `DNI ${order.dni}`, order.insurer, order.practices.join(", ")].filter(Boolean).join(" · ")}
+                      </p>
+                    ) : null}
                   </TableCell>
                   <TableCell>{order.sede}</TableCell>
                   <TableCell>{when(order.queued_at)}</TableCell>
                   <TableCell className="whitespace-normal">
-                    {order.held_reasons.length === 0 ? (
-                      "Lista para el próximo archivo"
-                    ) : (
-                      <span className="text-destructive">
-                        Retenida: {order.held_reasons.map(heldReasonText).join(" · ")}
-                      </span>
-                    )}
+                    <span className={order.review === "rejected" || order.held_reasons.length > 0 ? "text-destructive" : undefined}>
+                      {orderStatusText(order, data.review_required)}
+                    </span>
                   </TableCell>
+                  {data.review_required ? (
+                    <TableCell>
+                      <OrderReview order={order} insurers={data.insurers} busy={reviewing} onDecide={decide} />
+                    </TableCell>
+                  ) : null}
                 </TableRow>
               ))}
             </TableBody>

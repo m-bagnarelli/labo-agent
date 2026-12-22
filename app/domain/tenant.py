@@ -50,6 +50,8 @@ class LabwinTxt(BaseModel):
     first_number: int = 1
     # LabWin's «Origen» for our orders; empty until the laboratory names one.
     origin: str = ""
+    # True: an operator approves each order before it can go in a file (ADR 0111).
+    require_approval: bool = False
 
     @model_validator(mode="after")
     def _numbering_fits(self) -> "LabwinTxt":

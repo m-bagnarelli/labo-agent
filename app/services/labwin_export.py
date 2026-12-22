@@ -13,6 +13,7 @@ import re
 import uuid
 from dataclasses import dataclass, replace
 from datetime import date, datetime
+from typing import Literal
 
 import structlog
 from sqlalchemy import func, select, update
@@ -42,8 +43,15 @@ from app.services.order_date import ARGENTINA, parse_order_date
 log = structlog.get_logger(__name__)
 
 PENDING, HELD, EXPORTED = "pending", "held", "exported"
+# The operator's review of a queued order (ADR 0111).
+UNREVIEWED, APPROVED, REJECTED = "pending", "approved", "rejected"
 
 _PARTICULAR = {"particular", "particulares"}
+
+
+class ReviewConflict(RuntimeError):
+    """The decision no longer applies: the order changed, was already decided
+    or exported, or cannot go in a file yet."""
 
 
 class ExportNotConfigured(RuntimeError):
@@ -140,6 +148,8 @@ async def export_sede(
                 )
             ).scalars()
         )
+        # Inside the lock: a decision taken while this waited is the one that counts.
+        items = [item for item in items if _may_export(item, config)]
         entries = await CoverageRepository(session).list_entries(tenant_id)
         ready: list[tuple[LabwinExportItem, ExportOrder]] = []
         for item in items:
@@ -197,15 +207,78 @@ async def export_sede(
         return ExportResult(export, len(orders), held)
 
 
-async def preview_reasons(
+def _may_export(item: LabwinExportItem, config: LabwinTxt) -> bool:
+    if item.review == REJECTED:
+        return False
+    return item.review == APPROVED or not config.require_approval
+
+
+async def review_order(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    order_id: uuid.UUID,
+    config: LabwinTxt,
+    action: Literal["approve", "correct", "reject"],
+    version: int,
+    operator: str,
+    now: datetime,
+    note: str | None = None,
+    corrections: dict | None = None,
+) -> LabwinExportItem | None:
+    """One operator decision on a queued order (ADR 0111); None: no such order.
+
+    The decision is bound to the version the operator read: a correction
+    raises it and withdraws the approval, so what is approved is exactly what
+    goes in the file. The row lock is the one `export_sede` takes."""
+    item = (
+        await session.execute(
+            select(LabwinExportItem)
+            .where(LabwinExportItem.order_id == order_id, LabwinExportItem.tenant_id == tenant_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if item is None:
+        return None
+    if item.status == EXPORTED:
+        raise ReviewConflict("already_exported")
+    if item.review == REJECTED:
+        raise ReviewConflict("already_rejected")
+    if item.version != version:
+        raise ReviewConflict("changed")
+    if action == "approve":
+        entries = await CoverageRepository(session).list_entries(tenant_id)
+        if held_reasons(await _export_order(session, item, config, entries)):
+            raise ReviewConflict("held")
+        item.review = APPROVED
+    elif action == "reject":
+        item.review = REJECTED
+    else:
+        changes = dict(corrections or {})
+        if removed := changes.get("removed_practices"):
+            earlier = item.corrections.get("removed_practices", [])
+            changes["removed_practices"] = list(dict.fromkeys([*earlier, *removed]))
+        item.corrections = {**item.corrections, **changes}
+        item.version += 1
+        item.review = UNREVIEWED
+    item.reviewed_by, item.reviewed_at, item.review_note = operator, now, note
+    log.info("labwin_export.reviewed", order_id=str(order_id), action=action, version=item.version)
+    return item
+
+
+async def order_preview(
     session: AsyncSession,
     item: LabwinExportItem,
     config: LabwinTxt | None,
     entries: list[CoverageEntry],
-) -> list[str]:
-    """Why a queued order would be held right now (the panel's list); the
-    caller reads the coverage list once for every item."""
-    return held_reasons(await _export_order(session, item, config, entries))
+) -> tuple[ExportOrder, str]:
+    """The order as it would go out, and its insurer's name, for the panel."""
+    request = await session.get(Request, item.request_id)
+    form = to_form(request)
+    insurer = item.corrections.get("insurer") or (
+        "Particular" if form.is_particular() else form.value("insurer") or ""
+    )
+    return await _export_order(session, item, config, entries), insurer
 
 
 async def _export_order(
@@ -221,21 +294,27 @@ async def _export_order(
     conversation = await session.get(Conversation, order.conversation_id)
     form = to_form(request)
     extraction = OrderExtraction.model_validate(order.extraction or {})
-    surname, given = _split_name(extraction.patient_full_name or "")
+    fixed = item.corrections or {}
+    full_name = fixed.get("full_name") or extraction.patient_full_name or ""
+    surname, given = _split_name(full_name)
     today = item.queued_at.astimezone(ARGENTINA).date()
     practices: dict[str, ExportPractice] = {}
     for label, abbrev in export_practices(order.validated_data, form):
         # Each abbreviation once, like the closing (ADR 0079); an unmapped one by its name.
+        if label in fixed.get("removed_practices", ()):
+            continue
         practices.setdefault(abbrev or f"?{label}", ExportPractice(label, abbrev))
     return ExportOrder(
         numero=0,
         sucursal=config.sucursal if config else 0,
         created_at=item.queued_at.astimezone(ARGENTINA).replace(tzinfo=None),
-        hclin=re.sub(r"\D", "", form.value("dni") or extraction.document_number or ""),
-        full_name=extraction.patient_full_name or "",
+        hclin=re.sub(
+            r"\D", "", fixed.get("dni") or form.value("dni") or extraction.document_number or ""
+        ),
+        full_name=full_name,
         surname=surname,
         given_names=given,
-        mutual=_mutual(form, entries),
+        mutual=_mutual(form, entries, fixed.get("insurer")),
         practices=tuple(practices.values()),
         external_id=str(order.id),
         birth_date=_past_date(extraction.birth_date, today),
@@ -248,13 +327,13 @@ async def _export_order(
     )
 
 
-def _mutual(form, entries: list[CoverageEntry]) -> str | None:
+def _mutual(form, entries: list[CoverageEntry], corrected: str | None = None) -> str | None:
     """The insurer's LabWin code from the coverage list as it is now; a
     particular order takes the «Particular» row's code. None: no code."""
-    if form.is_particular():
+    if normalize(corrected) in _PARTICULAR if corrected else form.is_particular():
         entry = next((e for e in entries if normalize(e.name) in _PARTICULAR), None)
     else:
-        match = match_insurer(entries, form.value("insurer") or "")
+        match = match_insurer(entries, corrected or form.value("insurer") or "")
         entry = match.entry if match is not None else None
     return (entry.obrasoc_code or None) if entry is not None else None
 
