@@ -144,7 +144,20 @@ export ANTHROPIC_API_KEY=tu-clave
 sh scripts/run_eval.sh
 ```
 
-<!-- RESULTADOS -->
+**Resultados** (21/12/2026, commit `54036a2`, `claude-sonnet-5`, una corrida):
+
+| Métrica | Resultado |
+|---|---|
+| Tareas resueltas | 10 de 10 |
+| Selección de las herramientas esperadas | 10 de 10 |
+| Llamadas a herramientas con error | 0 |
+| Llamadas al modelo | 34 |
+| Tiempo medio por conversación | 4,4 s |
+| Costo total | USD 0,10 |
+
+El detalle por caso está en [evals/resultados/resultados.md](evals/resultados/resultados.md). El saludo figura con 0 pasos porque lo responde el código, sin llamar al modelo.
+
+La suite automática da 382 tests aprobados y 1 omitido.
 
 ## Limitaciones
 
@@ -153,5 +166,5 @@ sh scripts/run_eval.sh
 - Una corrección puede quitar estudios, no agregarlos.
 - Rechazar una orden no avisa al paciente: el operador le escribe desde la conversación.
 - No envía resultados, no interpreta estudios y no cobra.
-- La evaluación es chica (10 casos) y usa datos ficticios; no reemplaza una prueba con pacientes.
+- La evaluación es chica (10 casos, una corrida) y usa datos ficticios; no reemplaza una prueba con pacientes.
 - La demo no tiene autenticación en el chat: solo existe en modo local y escucha en la propia máquina.

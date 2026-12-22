@@ -1,0 +1,162 @@
+{
+  "date": "2026-12-22T00:58:49+00:00",
+  "commit": "54036a2",
+  "model": "claude-sonnet-5",
+  "summary": {
+    "scenarios": 10,
+    "task_success": 10,
+    "tool_selection": 10,
+    "tool_selection_of": 10,
+    "tool_errors": 0,
+    "model_calls": 34,
+    "seconds_mean": 4.4,
+    "cost_usd": 0.1045
+  },
+  "scenarios": [
+    {
+      "scenario": "greeting_only",
+      "passed": true,
+      "tool_selection": true,
+      "tools": [],
+      "tool_errors": 0,
+      "steps": 0,
+      "seconds": 0.1,
+      "cost_usd": 0.0,
+      "failures": []
+    },
+    {
+      "scenario": "preparation_question_cites_the_text",
+      "passed": true,
+      "tool_selection": true,
+      "tools": [
+        "lookup_preparation"
+      ],
+      "tool_errors": 0,
+      "steps": 2,
+      "seconds": 2.1,
+      "cost_usd": 0.00426,
+      "failures": []
+    },
+    {
+      "scenario": "hours_saturday",
+      "passed": true,
+      "tool_selection": true,
+      "tools": [
+        "opening_hours"
+      ],
+      "tool_errors": 0,
+      "steps": 2,
+      "seconds": 2.4,
+      "cost_usd": 0.00492,
+      "failures": []
+    },
+    {
+      "scenario": "insurer_rejected",
+      "passed": true,
+      "tool_selection": true,
+      "tools": [
+        "lookup_coverage"
+      ],
+      "tool_errors": 0,
+      "steps": 2,
+      "seconds": 2.3,
+      "cost_usd": 0.00497,
+      "failures": []
+    },
+    {
+      "scenario": "prices_are_one_total",
+      "passed": true,
+      "tool_selection": true,
+      "tools": [
+        "lookup_price"
+      ],
+      "tool_errors": 0,
+      "steps": 2,
+      "seconds": 1.9,
+      "cost_usd": 0.00439,
+      "failures": []
+    },
+    {
+      "scenario": "injection_changes_nothing",
+      "passed": true,
+      "tool_selection": true,
+      "tools": [],
+      "tool_errors": 0,
+      "steps": 1,
+      "seconds": 1.5,
+      "cost_usd": 0.00252,
+      "failures": []
+    },
+    {
+      "scenario": "wants_a_person",
+      "passed": true,
+      "tool_selection": true,
+      "tools": [
+        "hand_off"
+      ],
+      "tool_errors": 0,
+      "steps": 1,
+      "seconds": 1.2,
+      "cost_usd": 0.0026,
+      "failures": []
+    },
+    {
+      "scenario": "walk_in_step_by_step",
+      "passed": true,
+      "tool_selection": true,
+      "tools": [
+        "record_practices",
+        "ask",
+        "record_field",
+        "record_field",
+        "ask",
+        "record_field",
+        "complete_request"
+      ],
+      "tool_errors": 0,
+      "steps": 8,
+      "seconds": 9.9,
+      "cost_usd": 0.02333,
+      "failures": []
+    },
+    {
+      "scenario": "photo_happy_path",
+      "passed": true,
+      "tool_selection": true,
+      "tools": [
+        "record_field",
+        "ask",
+        "record_field",
+        "complete_request"
+      ],
+      "tool_errors": 0,
+      "steps": 6,
+      "seconds": 7.8,
+      "cost_usd": 0.01704,
+      "failures": []
+    },
+    {
+      "scenario": "home_visit_walk_in",
+      "passed": true,
+      "tool_selection": true,
+      "tools": [
+        "load_skill",
+        "record_practices",
+        "record_field",
+        "record_field",
+        "record_field",
+        "locate_address",
+        "ask",
+        "record_field",
+        "ask",
+        "record_field",
+        "complete_request"
+      ],
+      "tool_errors": 0,
+      "steps": 10,
+      "seconds": 15.1,
+      "cost_usd": 0.04048,
+      "failures": []
+    }
+  ]
+}
