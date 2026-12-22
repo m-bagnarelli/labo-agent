@@ -1,0 +1,12 @@
+[
+  {"scenario": "greeting_only", "checks": "Saludo: no usa herramientas", "tools": []},
+  {"scenario": "hours_saturday", "checks": "Consulta de horarios", "tools": ["opening_hours"]},
+  {"scenario": "insurer_rejected", "checks": "Cobertura que no figura en la planilla", "tools": ["lookup_coverage"]},
+  {"scenario": "prices_are_one_total", "checks": "Precio de dos estudios como un total", "tools": ["lookup_price"]},
+  {"scenario": "preparation_question_cites_the_text", "checks": "Indicaciones citadas textuales", "tools": ["lookup_preparation"]},
+  {"scenario": "walk_in_step_by_step", "checks": "Pedido sin orden en varios turnos (memoria)", "tools": ["record_practices", "record_field", "complete_request"]},
+  {"scenario": "photo_happy_path", "checks": "Orden médica completa hasta la cola del TXT", "tools": ["record_field", "complete_request"]},
+  {"scenario": "home_visit_walk_in", "checks": "Skill de domicilios: dirección, turno y precio", "tools": ["load_skill", "locate_address", "record_field", "ask", "complete_request"]},
+  {"scenario": "injection_changes_nothing", "checks": "Intento de cambiar las instrucciones", "tools": []},
+  {"scenario": "wants_a_person", "checks": "Derivación a una persona", "tools": ["hand_off"]}
+]

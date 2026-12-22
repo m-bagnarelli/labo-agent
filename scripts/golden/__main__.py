@@ -24,6 +24,7 @@ import argparse
 import asyncio
 import json
 import sys
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import date
@@ -45,6 +46,7 @@ from app.models import (
     Request,
     Sede,
     Tenant,
+    TurnDebug,
     WhatsAppNumber,
 )
 from app.providers.georef import Area, Located
@@ -72,6 +74,7 @@ from app.services.practice_prices import ParticularPrice
 from app.services.reset import reset_conversation
 from app.services.study_preparation import Preparation
 
+from . import report
 from .scenarios import SCENARIOS, Later, Photo, Scenario, Tap
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -539,7 +542,39 @@ def _refuse_non_local(url: str) -> None:
         sys.exit(f"golden: DATABASE_URL host is {host!r}; refusing to reset conversations there")
 
 
-async def main(only: list[str], show: bool) -> int:
+async def _measure(sm, conversation_id, before: dict, after: dict, started: float) -> dict:
+    """The run's numbers for the report; read before the next scenario resets."""
+    payloads: list[dict] = []
+    if conversation_id is not None:
+        async with sm() as session:
+            query = (
+                select(TurnDebug.haiku)
+                .where(TurnDebug.conversation_id == conversation_id)
+                .order_by(TurnDebug.created_at)
+            )
+            payloads = list((await session.execute(query)).scalars())
+    tools, errors = report.tools_used(payloads)
+    usage = {kind: after[kind] - before[kind] for kind in after}
+    return {
+        "tools": tools,
+        "tool_errors": errors,
+        "steps": usage["calls"],
+        "seconds": round(time.monotonic() - started, 1),
+        "cost_usd": round(report.cost(usage), 5),
+    }
+
+
+async def main(
+    only: list[str], show: bool, dataset: Path | None = None, report_dir: Path | None = None
+) -> int:
+    expected = (
+        {row["scenario"]: row["tools"] for row in json.loads(dataset.read_text())}
+        if dataset
+        else {}
+    )
+    only = [*only, *expected]
+    if unknown := set(only) - {s.name for s in SCENARIOS}:
+        sys.exit(f"golden: no such scenario: {', '.join(sorted(unknown))}")
     settings = get_settings()
     _refuse_non_local(settings.database_url)
     if not settings.anthropic_api_key:
@@ -609,10 +644,12 @@ async def main(only: list[str], show: bool) -> int:
     await _golden_agenda(sm, labdemo_id, active=False)
 
     passed = 0
+    rows: list[dict] = []
     for number, scenario in enumerate(scenarios, start=1):
         phone = f"549000000{SCENARIOS.index(scenario):04d}"
         home = "home_visit" in scenario.tags
-        run = Run()
+        run, conversation_id = Run(), None
+        before, started = dict(llm.usage), time.monotonic()
         try:
             if home:
                 await _golden_agenda(sm, labdemo_id, active=True)
@@ -624,6 +661,19 @@ async def main(only: list[str], show: bool) -> int:
         finally:
             if home:
                 await _golden_agenda(sm, labdemo_id, active=False)
+        if report_dir:
+            measured = await _measure(sm, conversation_id, before, llm.usage, started)
+            rows.append(
+                {
+                    "scenario": scenario.name,
+                    "passed": not failures,
+                    "tool_selection": report.selection_ok(
+                        expected.get(scenario.name), measured["tools"]
+                    ),
+                    **measured,
+                    "failures": failures,
+                }
+            )
         mark = "PASS" if not failures else "FAIL"
         passed += not failures
         print(f"[{number:02d}] {mark} {scenario.name}")
@@ -638,6 +688,9 @@ async def main(only: list[str], show: bool) -> int:
         f"tokens: input {usage['input']}, cache write {usage['cache_write']}, "
         f"cache read {usage['cache_read']}, output {usage['output']}"
     )
+    if report_dir and rows:
+        report.write(report_dir, rows, settings.llm_model)
+        print(f"report: {report_dir / 'resultados.md'}")
     async with sm() as session:
         await session.execute(text("select 1"))
     await engine.dispose()
@@ -648,5 +701,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="python -m scripts.golden")
     parser.add_argument("--only", nargs="*", default=[])
     parser.add_argument("--show", action="store_true", help="print every reply")
+    parser.add_argument("--dataset", type=Path, help="run a dataset file's scenarios and tools")
+    parser.add_argument("--report", type=Path, help="write resultados.json and .md here")
     args = parser.parse_args()
-    sys.exit(asyncio.run(main(args.only, args.show)))
+    sys.exit(asyncio.run(main(args.only, args.show, args.dataset, args.report)))
