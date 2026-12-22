@@ -11,6 +11,7 @@ header{padding:12px 20px;border-bottom:1px solid var(--line);display:flex;gap:16
 main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}section{min-height:0;display:flex;flex-direction:column}section+section{border-left:1px solid var(--line)}
 h2{font-size:13px;color:var(--soft);margin:12px 20px 0}.scroll{flex:1;overflow:auto;padding:12px 20px;display:flex;flex-direction:column;gap:8px}
 .b{max-width:82%;padding:8px 12px;border-radius:12px;background:var(--card);white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start}.b.mine{align-self:flex-end;background:var(--mine)}.b small{display:block;color:var(--soft)}
+.b a{color:var(--accent)}.b img{display:block;max-width:100%;max-height:360px;border-radius:6px}
 .opts{display:flex;flex-wrap:wrap;gap:6px}button{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--accent);cursor:pointer}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 form{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}#text{flex:1 1 220px;min-width:0;font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:inherit}
 details{background:var(--card);border-radius:8px;padding:8px 12px}summary{cursor:pointer;font-family:ui-monospace,monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;margin:6px 0 0}.err{color:light-dark(#a3261b,#ff9d90)}p{margin:0;color:var(--soft)}
@@ -39,7 +40,12 @@ function render(d) {
   $("chat").replaceChildren(...(d.messages.length ? d.messages.flatMap((m, i) => {
     const bubble = el("div", "b" + (m.mine ? " mine" : ""));
     if (m.source === "human") bubble.append(el("small", "", "Operador"));
-    bubble.append(m.text || (m.type === "pdf" ? "Orden en PDF" : "Foto de la orden"));
+    if (m.file) {
+      const link = el("a", "", m.type === "pdf" ? "Orden en PDF" : null);
+      link.href = m.file; link.target = "_blank";
+      if (m.type !== "pdf") { const img = el("img"); img.src = m.file; img.alt = "Foto de la orden (abrir en grande)"; img.onload = () => { $("chat").scrollTop = $("chat").scrollHeight; }; link.append(img); }
+      bubble.append(link);
+    } else bubble.append(m.text || (m.type === "pdf" ? "Orden en PDF" : "Foto de la orden"));
     if (!m.options.length || i !== d.messages.length - 1) return [bubble];
     const row = el("div", "opts");
     for (const o of m.options) { const b = el("button", "", o.title); b.type = "button"; b.onclick = () => say(o.reply, true); row.append(b); }

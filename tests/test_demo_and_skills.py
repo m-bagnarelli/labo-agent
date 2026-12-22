@@ -188,7 +188,12 @@ async def test_from_the_photo_to_the_approved_file(
             headers={"Content-Type": "image/png"},
         )
         assert sent.status_code == 202
-        await _until(client, lambda v: any("ya leí" in (m["text"] or "") for m in v["messages"]))
+        view = await _until(
+            client, lambda v: any("ya leí" in (m["text"] or "") for m in v["messages"])
+        )
+        # The chat shows the photo that was sent; a text message has none.
+        [shown] = [m["file"] for m in view["messages"] if m["file"]]
+        assert (await client.get(shown)).content == photo
         await client.post("/demo/messages", json={"phone": PHONE, "text": "Centro"})
         view = await _until(client, lambda v: v["state"] == "PREINGRESO")
         assert [t["name"] for t in view["turns"][-1]["tools"]] == [

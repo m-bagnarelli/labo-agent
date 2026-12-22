@@ -8,7 +8,7 @@ This file keeps the current quarter; older entries move to `docs/changelog-archi
 
 ## 2026-12-21
 
-- **Runs locally with one command and one key:** `docker-compose.demo.yml` starts LAB DEMO with invented data, a web chat (`/demo`) in place of WhatsApp and a folder in place of the bucket; the engine, tools, outbox and panel are the real ones. Exists only with `ENVIRONMENT=local` and `DEMO_CHAT=true`.
+- **Runs locally with one command and one key:** `docker-compose.demo.yml` starts LAB DEMO with invented data, a web chat (`/demo`) in place of WhatsApp and a folder in place of the bucket; the engine, tools, outbox and panel are the real ones. Exists only with `ENVIRONMENT=local` and `DEMO_CHAT=true`. The chat shows the order photo that was sent; a click opens it full size.
 - **Home visits are a skill (ADR 0110):** the procedure left the system prompt for `app/skills/domicilios/SKILL.md`; the model loads it with `load_skill` when a patient needs it.
 - **Orders can be reviewed before the TXT (ADR 0111):** with `labwin_txt.require_approval`, «Archivos LabWin» asks to approve, correct or reject each order. Off for every existing laboratory.
 - **Golden reports what it measured:** `--dataset` and `--report` write task success, tools, steps, latency and cost (`evals/`).

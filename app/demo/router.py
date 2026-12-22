@@ -16,9 +16,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.demo.sample_order import sample_order
+from app.domain.tenant import Tenant
 from app.models import Conversation, Message, TurnDebug, WhatsAppNumber
 from app.providers.local import FILES_PATH
-from app.providers.storage import StorageError
+from app.providers.storage import StorageError, media_key_candidates
 from app.providers.whatsapp import MAX_MEDIA_BYTES, TAP_TYPE, InboundMessage
 
 router = APIRouter(prefix="/demo", tags=["demo"])
@@ -39,12 +40,27 @@ class MessageIn(BaseModel):
     tapped: bool = False
 
 
-def _number(request: Request) -> str:
-    """The first number of the first configured laboratory that has one."""
+def _laboratory(request: Request) -> Tenant:
+    """The first configured laboratory that has a number."""
     for tenant in request.app.state.tenants.values():
         if tenant.wa_numbers:
-            return tenant.wa_numbers[0].phone_number_id
+            return tenant
     raise HTTPException(status_code=503, detail="no laboratory number configured")
+
+
+def _number(request: Request) -> str:
+    return _laboratory(request).wa_numbers[0].phone_number_id
+
+
+async def _file(request: Request, message: Message) -> str | None:
+    """Where the page can load a received photo; None until it is stored."""
+    if not message.media_ref or not message.wa_message_id:
+        return None
+    storage = request.app.state.storage
+    for key in media_key_candidates(_laboratory(request).id, message.wa_message_id):
+        if await storage.exists(key):
+            return await storage.presigned_url(key)
+    return None
 
 
 @router.get("", response_class=HTMLResponse)
@@ -136,6 +152,7 @@ async def conversation(request: Request, phone: str) -> dict:
                     "text": m.content.partition("\n\n[Opciones: ")[0] if m.content else m.content,
                     "source": m.source,
                     "options": options.get(m.wa_message_id or "", []),
+                    "file": await _file(request, m),
                 }
                 for m in messages
             ],
