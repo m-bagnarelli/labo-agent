@@ -19,7 +19,7 @@ from app.domain.tenant import Tenant as TenantConfig
 from app.prompts.desk import build_desk_system
 from app.providers.georef import Area, GeorefUnavailable, Located
 from app.services.agendas import Slot
-from app.services.desk import templates
+from app.services.desk import skills, templates
 from app.services.desk.engine import terminal_reply
 from app.services.desk.home_visit import HomeVisitAgenda, slot_label
 from app.services.desk.tools import DeskTools, DeskTurn
@@ -340,7 +340,7 @@ def test_the_prompt_is_unchanged_without_home_visits():
     plain = build_desk_system(tenant)
 
     assert "domicilio" not in plain.lower()
-    assert build_desk_system(tenant, home_visits=True).startswith(plain)
+    assert build_desk_system(tenant, skills=skills.available(home_visits=True)).startswith(plain)
 
 
 async def test_the_engine_books_the_slot_or_says_it_cannot(sessionmaker, tenant):

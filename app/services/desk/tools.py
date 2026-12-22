@@ -38,7 +38,7 @@ from app.services.coverage import chat_insurer
 from app.services.coverage_practice import evaluate_practice_coverage
 from app.services.desk import choices as options
 from app.services.desk import home_visit as visits
-from app.services.desk import templates
+from app.services.desk import skills, templates
 from app.services.gates import GateTables, alias_key, is_administrative_practice, run_gates
 from app.services.labwin_tables import LabwinTables, TablesUnavailable
 from app.services.not_offered import outside_the_lab
@@ -320,12 +320,25 @@ _LOCATE_ADDRESS: dict = {
 }
 
 
+_LOAD_SKILL: dict = {
+    "name": "load_skill",
+    "description": (
+        "Cargá el procedimiento completo de una skill de la lista antes de seguirlo. resource "
+        "vacío trae el procedimiento; con el nombre de uno de sus recursos, trae ese recurso."
+    ),
+    "strict": True,
+    "input_schema": _object(
+        {"name": {"type": "string"}, "resource": {"type": "string"}}, ["name", "resource"]
+    ),
+}
+
+
 def tool_definitions(*, home_visits: bool) -> list[dict]:
     """The tools a turn offers. Without an active home-visit agenda they are
     exactly `TOOL_DEFINITIONS` (the laboratory sees no change, ADR 0107)."""
     if not home_visits:
         return TOOL_DEFINITIONS
-    tools = []
+    tools = [_LOAD_SKILL]
     for tool in TOOL_DEFINITIONS:
         if tool["name"] == "record_field":
             tool = _extended(tool, _HOME_RECORD, RECORDABLE)
@@ -370,6 +383,7 @@ class DeskTools:
             "lookup_preparation": self._lookup_preparation,
             "opening_hours": self._opening_hours,
             "locate_address": self._locate_address,
+            "load_skill": self._load_skill,
             "ask": self._ask,
             "complete_request": self._complete_request,
             "hand_off": self._hand_off,
@@ -553,6 +567,25 @@ class DeskTools:
             self.form.record(field, flag)
             return self._ok(recorded=field)
         return {"ok": False, "error": "unknown_field"}, True
+
+    # -- skills (ADR 0110) -----------------------------------------------------
+
+    async def _load_skill(self, name: str, resource: str = "") -> tuple[dict, bool]:
+        offered = {
+            s.name: s for s in skills.available(home_visits=self.turn.home_visit is not None)
+        }
+        skill = offered.get(name)
+        if skill is None:
+            return {"ok": False, "error": "unknown_skill", "available": list(offered)}, True
+        if resource and resource not in skill.resources:
+            return {
+                "ok": False,
+                "error": "unknown_resource",
+                "resources": list(skill.resources),
+            }, True
+        log.info("desk.skill_loaded", skill=skill.name, version=skill.version, resource=resource)
+        content = skill.resources[resource] if resource else skill.body
+        return {"ok": True, "skill": skill.ref, "content": content}, False
 
     # -- home visits (ADR 0107) ------------------------------------------------
 

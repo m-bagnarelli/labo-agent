@@ -65,7 +65,7 @@ from app.services.alerts import Alerts
 from app.services.coverage import InsurerMatch, match_insurer
 from app.services.desk import choices as options
 from app.services.desk import home_visit as visits
-from app.services.desk import templates
+from app.services.desk import skills, templates
 from app.services.desk.tools import (
     WEEKDAYS,
     DeskTools,
@@ -874,14 +874,20 @@ class DeskEngine:
             turn.say_not_offered(text)
         tools = DeskTools(turn)
         messages = self._messages(snap, events or [], now=turn.now)
-        system = build_desk_system(snap.tenant, home_visits=snap.home_visit is not None)
+        offered = skills.available(home_visits=snap.home_visit is not None)
+        # Tool results do not outlive the turn: once the request is a home
+        # visit, its procedure goes in the prompt instead of being loaded again.
+        active = offered if snap.form.is_home_visit else ()
+        system = build_desk_system(snap.tenant, skills=offered, active=active)
         transcript: list[dict] = []
         # Text the model writes next to its tool calls is part of the reply:
         # all steps are joined into one message (never several bubbles).
         said: list[str] = []
         finished = False
 
-        for step in range(1, self._max_steps + 1):
+        step, max_steps, loaded = 0, self._max_steps, False
+        while step < max_steps:
+            step += 1
             try:
                 response = await self._llm.desk_turn(
                     system=system,
@@ -918,6 +924,8 @@ class DeskEngine:
                 "text": text_out,
                 "tools": [],
             }
+            if active:
+                entry["skills"] = [skill.ref for skill in active]
             transcript.append(entry)
             if response.stop_reason == "max_tokens":
                 # Cut off mid-sentence or mid tool call: neither this step's
@@ -946,11 +954,16 @@ class DeskEngine:
             results = []
             for block in tool_uses:
                 result, is_error = await tools.run(block.name, dict(block.input))
+                # A skill's text is versioned in the repository, not in the trace.
+                kept = {k: v for k, v in result.items() if k != "content"}
                 entry["tools"].append(
-                    {"name": block.name, "input": block.input, "result": result, "error": is_error}
+                    {"name": block.name, "input": block.input, "result": kept, "error": is_error}
                 )
                 results.append(tool_result_block(block.id, result, is_error))
             messages.append({"role": "user", "content": results})
+            if not loaded and all(block.name == "load_skill" for block in tool_uses):
+                # Reading a procedure is not work on the request: once per turn it is free.
+                loaded, max_steps = True, max_steps + 1
             if turn.terminal is not None:
                 finished = True
                 break
