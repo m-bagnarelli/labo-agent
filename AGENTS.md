@@ -71,7 +71,8 @@ No introduzcas dependencias nuevas sin justificarlas antes.
 | `docs/phases/` | Resumen de cierre de las fases F0–F3 (histórico) |
 | `odd/tasks/` | Specs de features en vuelo (ODD) + mirror en Engram |
 | `admin-ui/` | Consola operador (Vite/React). Workflow: `.cursor/rules/admin-ui.mdc` + Modern Web Guidance + React Doctor |
-| `README.md` | Setup local y de environments |
+| `README.md` | Presentación del proyecto, demo local con Docker y evaluación |
+| `docs/development.md` | Setup local y de environments |
 
 ## Kickoff (qué abrir por tipo de ticket)
 
@@ -85,6 +86,6 @@ Siempre: este índice (principios + Estado) + la asignación. Tocá solo el cami
 | SPA operador | `.cursor/rules/admin-ui.mdc` + ADR 0027 **y 0028** + ADR 0048 + `app/admin/router.py` | Prompts de WhatsApp |
 | Schema / `/reset` | `docs/database.md` + ADR 0016/0046 | Roadmap entero |
 | Prácticas / cobertura / cierre | «How it works today» de `docs/architecture.md` + el código que nombra | Los ADRs de la cadena, solo por el porqué |
-| Env / Railway / Cloud VM | `README.md` + `docs/runbook.md`; si es Cloud Agent, `.cursor/install.sh` | ADR 0015 salvo que estés deployando |
+| Env / Railway / Cloud VM | `docs/development.md` + `docs/runbook.md`; si es Cloud Agent, `.cursor/install.sh` | ADR 0015 salvo que estés deployando |
 | Copy al paciente | `app/prompts/desk.py` + `app/services/desk/templates.py` (ADR 0061, 0072, 0078); reglas de idioma de este índice; golden `--only` de lo tocado, previa consulta | Copy del panel operador |
 | “Qué sigue / auditoría T6” | La sección pertinente de `docs/roadmap.md` | El archivo entero como always-on |

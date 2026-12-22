@@ -158,6 +158,10 @@ The rules below are spread over chains of ADRs that amend each other. This is th
 - **Conversation** (`app/services/desk/tools.py`, `home_visit.py`): `record_field home_visit` cites the agenda's text and takes its sede; `missing` then asks `address` (`locate_address`), `address_confirmation` (buttons «Sí, es esa» / «No, es otra») and `slot` (`ask slot`: up to 10 free slots, «martes 4/11, de 7:00 a 12:00»). The prompt gains a home-visit section only when the laboratory has an active agenda (so «turno» is allowed for the visit there). `complete_request` re-checks the slot against the turn's free slots and the price; the closings show the visit rows instead of the sede's address and hours. The slot is booked in the closing's transaction — `_apply` for a walk-in, `process_write` for an order; a slot that filled meanwhile hands off.
 - **Panel:** «Reservas» (`#/reservas`, `app/admin/bookings.py`) lists a day's bookings for every operator, with Mover (a free slot, under the lock) and Cancelar; neither messages the patient. The conversation detail carries its current request's booking.
 
+### Skills (ADR 0110)
+
+`app/skills/<name>/SKILL.md` holds a procedure. The prompt lists the name and description of those the laboratory's configuration allows; the model reads one with `load_skill`. Today there is one, `domicilios`, offered with an active home-visit agenda; once the request is a home visit the engine keeps it in the prompt.
+
 ### Closing (ADR 0025 → 0060 → 0074 → 0078 → 0081 → 0109)
 
 - **No summary (ADR 0100 amendment, 2026-10-26; every laboratory since ADR 0109):** the patient confirms nothing — reception checks the order. Once the gates pass, `complete_request` sets the request `WRITING` and enqueues the order close, which sends the preingreso closing; the delayed notice, if it fires, is «Estoy terminando de preparar tu pedido. Te aviso en un momento.» (`templates.PREPARING`). `INICIO`, `COLLECTING`, `EXTRACTING` and `DONE` go to `WRITING` directly. The summary step (`confirm_order`, `confirmation_summary`, its fingerprint guard and buttons) was removed on 2026-12-17; nothing sets `READY`, and a stored `READY` request loads as `COLLECTING` (`requests.to_form`) and completes again. `requests.confirmation_hash` / `summary_sent_at` are no longer written.
@@ -206,6 +210,8 @@ The request facts live in one place: the `IntakeForm` stored as the `requests` r
 - **The gates always block.** A critical finding or tables that cannot be read derive the conversation; nothing relaxes validation.
 
 ### To LabWin: the InterChg TXT (ADR 0109)
+
+With `labwin_txt.require_approval` (ADR 0111) an order goes in a file only after an operator approves it in «Archivos LabWin»; a correction asks for approval again and a rejected order never goes out.
 
 - **Nothing is written to a laboratory's LabWin**, in any environment. The way out of an order is LabWin's interchange file («LabWin 3.65 - InterChg»), which the laboratory imports.
 - **Queue.** The order close (`DeskEngine.process_write`) queues the order in `labwin_export_items` (`labwin_export.queue_order`, one item per order) in the same transaction as its audit row, the closing and the `PREINGRESO` state.

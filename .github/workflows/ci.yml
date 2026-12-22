@@ -7,7 +7,7 @@
 # laboratory isolation and the WhatsApp webhook, against a throwaway Postgres
 # service. The bot's behaviour is checked with the
 # golden conversations, which call the real model and cost credits, so they run
-# by hand (README «Golden conversations»).
+# by hand (docs/development.md «Golden conversations»).
 name: CI
 
 on:

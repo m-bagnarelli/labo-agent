@@ -9,6 +9,9 @@ services:
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: labo_agent_demo
+    ports:
+      # For the evaluation, which runs on the host (scripts/run_eval.sh).
+      - "127.0.0.1:${DEMO_DB_PORT:-5544}:5432"
     volumes:
       - demo_pg:/var/lib/postgresql/data
     healthcheck:

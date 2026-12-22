@@ -1,6 +1,6 @@
 # Runbook — operating staging and local checks without leaking secrets
 
-Recipes that cost a session time to learn. Setup, environments and the Meta ids live in `README.md`; this is how to *operate* them. Never paste a secret into a command line or a chat: it ends up in transcripts and shell history.
+Recipes that cost a session time to learn. Setup, environments and the Meta ids live in `docs/development.md`; this is how to *operate* them. Never paste a secret into a command line or a chat: it ends up in transcripts and shell history.
 
 ## Credentials: let Railway inject them
 
@@ -59,7 +59,7 @@ A preparation with empty `abrevs` is pending: loaded, shown as «Falta confirmar
 
 **Cancelling a deployment** — neither the CLI nor the MCP has it; the GraphQL mutation `deploymentCancel(id)` with the CLI's token works.
 
-**Meta stops delivering webhooks** — see README «Gotchas that cost us time» (re-subscribe the WABA).
+**Meta stops delivering webhooks** — see `docs/development.md` «Gotchas that cost us time» (re-subscribe the WABA).
 
 ## Slack: operator reports (ADR 0086)
 
@@ -127,7 +127,7 @@ Nothing is written to a laboratory's LabWin. A closed order waits in its sede's 
 
 - **Stop any local `uvicorn app.main:app` first.** Its in-process outbox worker claims the golden's turns on the same database and produces random failures (`StaleTurn('version 10 != 9')`, a few scenarios red).
 - The harness drains the queue ignoring due times, so deferred notices (the 8 s «estoy registrando») still show in its transcripts.
-- Setup and flags: README «Golden conversations».
+- Setup and flags: `docs/development.md` «Golden conversations».
 
 ## Vision on real orders in bulk
 
