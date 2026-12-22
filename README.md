@@ -75,7 +75,7 @@ Más detalle en [docs/architecture.md](docs/architecture.md).
 Requisitos: Docker con Compose y una clave de la API de Anthropic. No hacen falta credenciales de WhatsApp ni de almacenamiento.
 
 ```bash
-git clone <url-del-repositorio>
+git clone --branch v1.0-tfi https://github.com/m-bagnarelli/labo-agent.git
 cd labo-agent
 ```
 

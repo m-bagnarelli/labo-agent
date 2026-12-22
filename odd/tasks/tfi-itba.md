@@ -16,7 +16,7 @@ Branch `feat/tfi-itba`. Delivery: work-unit commits; push, tag and publication a
 - [x] T2 skill (S2), inline, 78cf24f
 - [x] T3 order review (S3), inline, d2cbf6b
 - [x] T4 evaluation report (S4), inline
-- [ ] T5 README and docs (S5), inline
+- [x] T5 README and docs (S5), inline
 
 ## Log
 
@@ -24,3 +24,4 @@ Branch `feat/tfi-itba`. Delivery: work-unit commits; push, tag and publication a
 - L2 2026-12-21: suite 382 passed, 1 skipped; the demo starts with Compose. Pending: real-model walkthrough and evaluation (credits), publication.
 - L3 2026-12-21: from a clean clone at 54036a2: demo up, sample order photo read by the real model, order queued, not exported before approval, corrected, approved, TXT with the corrected DNI. Evaluation 10/10, USD 0.10. Suite 382 passed, 1 skipped. Home visit completed in the chat. Pending: publication (Mariano decides).
 - Risk: item 1 (additive columns on persisted orders, reversible migration; off by default).
+- L4 2026-12-21: Mariano chose to deliver this repository rather than a clean copy. Branch and tag `v1.0-tfi` pushed; main untouched.
